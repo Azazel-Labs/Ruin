@@ -4,7 +4,8 @@
 //! time, and save as a `.ruincap` the inspector opens.
 
 use super::*;
-use crate::document::{Document, Input, KeyEvent, KeyOutcome, RenderNote, User};
+use crate::Change;
+use crate::document::{Document, Input, KeyEvent, KeyOutcome, RenderNote, Toward, User};
 
 mod view;
 use view::View;
@@ -143,21 +144,19 @@ impl Hotkey {
 ///
 /// ```
 /// use ruin::document::{Document, Viewport};
-/// use ruin::render::{FrameCosts, PerfOverlay};
+/// use ruin::render::{CostSource, PerfOverlay};
 ///
 /// let view = Viewport { width: 640.0, height: 360.0, auto_height: false };
 /// let mut page = Document::from_html("game.html", r#"<body><p id="score">0</p></body>"#);
 /// let mut overlay = PerfOverlay::new();
-/// overlay.show(true);
+/// overlay.set_shown(true);
 /// for frame in 0..3 {
 ///     page.set_time(frame as f64 / 60.0);
 ///     page.update(view);
-///     // The costs are counted only when it asks for them.
-///     let costs = overlay.wants_costs(&page).then(|| {
-///         let list = page.current().unwrap().display_list.clone();
-///         FrameCosts::of_list(&list, page.engine_mut())
-///     });
-///     overlay.sync(&page, costs.as_ref(), false);
+///     // The costs are counted only when it wants them: here as a GPU would draw the frame, at 1 device pixel per
+///     // CSS pixel.
+///     let costs = overlay.count_costs(&mut page, 1.0);
+///     overlay.sync(&page, costs.as_ref(), CostSource::List);
 ///     // Laid out over the view, and drawn over the page by a renderer of its own.
 ///     let doc = overlay.document_mut().unwrap();
 ///     let damage = doc.update(view);
@@ -192,6 +191,8 @@ pub struct PerfOverlay {
     /// What Save said, until the next frame is shown.
     said: Option<String>,
     saves: Saves,
+    /// Counts the page's costs for a host with no core that drew it, while the overlay is shown.
+    pub(super) counter: CostCounter,
     /// Whether the pointer is over the overlay, and whether a press began on it.
     over: bool,
     pressed: bool,
@@ -233,17 +234,18 @@ impl PerfOverlay {
             rebuilt: None,
             said: None,
             saves: Saves::default(),
+            counter: CostCounter::default(),
             over: false,
             pressed: false,
         }
     }
 
     /// Shows it, starting a new recording, or hides it, letting go of its document and frames.
-    pub fn show(&mut self, on: bool) {
-        if on == self.shown {
-            return;
+    pub fn set_shown(&mut self, shown: bool) -> Change {
+        if shown == self.shown {
+            return Change::Unchanged;
         }
-        self.shown = on;
+        self.shown = shown;
         self.pinned = None;
         self.counted_at = None;
         self.last_time = None;
@@ -252,14 +254,16 @@ impl PerfOverlay {
         self.said = None;
         self.over = false;
         self.pressed = false;
-        if on {
+        if shown {
             self.recorder.start();
             self.generation += 1;
             self.view = Some(Box::new(View::new(self.corner, self.budget)));
         } else {
             self.recorder = FrameRecorder::new(OVERLAY_FRAMES);
             self.view = None;
+            self.counter = CostCounter::default();
         }
+        Change::Changed
     }
 
     pub fn is_shown(&self) -> bool {
@@ -268,24 +272,28 @@ impl PerfOverlay {
 
     /// Shows it if it's hidden, hides it if it's shown: what its hotkey does.
     pub fn toggle(&mut self) {
-        self.show(!self.shown);
+        self.set_shown(!self.shown);
     }
 
     /// Lets `key` show and hide it (see [`PerfOverlay::input`]): a key's name or code with the modifiers held,
     /// joined by `+`, as `F3`, `Ctrl+Shift+P` or `Backquote`. `None`, the default, leaves it to code.
-    pub fn set_hotkey(&mut self, key: Option<&str>) -> Result<(), HotkeyError> {
-        self.hotkey = key.map(Hotkey::parse).transpose()?;
+    pub fn set_hotkey(&mut self, key: Option<&str>) -> Change<HotkeyError> {
+        let hotkey = match key.map(Hotkey::parse).transpose() {
+            Ok(hotkey) => hotkey,
+            Err(why) => return Change::Failed(why),
+        };
         self.held = false;
-        Ok(())
+        Change::set(&mut self.hotkey, hotkey)
     }
 
     /// The time a frame has (a 120 Hz game's is 8.3 ms): the graph's line is at it, a bar is tall up to three
     /// times it, and a frame over it is slow. 1/60 s unless told otherwise.
-    pub fn set_budget(&mut self, budget: std::time::Duration) {
-        self.budget = budget.as_secs_f64().max(1e-4);
+    pub fn set_budget(&mut self, budget: std::time::Duration) -> Change {
+        let change = Change::set(&mut self.budget, budget.as_secs_f64().max(1e-4));
         if let Some(view) = &mut self.view {
             view.set_budget(self.budget);
         }
+        change
     }
 
     pub fn budget(&self) -> std::time::Duration {
@@ -295,15 +303,16 @@ impl PerfOverlay {
     /// Counts a frame's costs at most once in `interval` (a frame built again sooner, once a fifth of it has
     /// passed): the costliest elements it lists are at most that old. Zero counts every frame, which costs the
     /// most. [`OVERLAY_COST_INTERVAL`] unless told otherwise.
-    pub fn set_cost_interval(&mut self, interval: std::time::Duration) {
-        self.cost_interval = interval.as_secs_f64();
+    pub fn set_cost_interval(&mut self, interval: std::time::Duration) -> Change {
+        Change::set(&mut self.cost_interval, interval.as_secs_f64())
     }
 
-    pub fn set_corner(&mut self, corner: OverlayCorner) {
-        self.corner = corner;
+    pub fn set_corner(&mut self, corner: OverlayCorner) -> Change {
+        let change = Change::set(&mut self.corner, corner);
         if let Some(view) = &mut self.view {
             view.set_corner(corner);
         }
+        change
     }
 
     pub fn corner(&self) -> OverlayCorner {
@@ -350,16 +359,25 @@ impl PerfOverlay {
         since < 0.0 || since >= self.cost_interval || (since >= self.cost_interval / 5.0 && why_rebuilt(r).is_some())
     }
 
+    /// The costs of `page`'s last update for [`PerfOverlay::sync`], if it wants them ([`PerfOverlay::wants_costs`]),
+    /// counted as a GPU would draw the frame afresh at `scale` device pixels per CSS pixel: for a host that draws on
+    /// the CPU or on another thread. One with the core that drew the frame at hand asks that ([`RenderCore::costs`]).
+    pub fn count_costs(&mut self, page: &mut Document, scale: f32) -> Option<FrameCosts> {
+        self.wants_costs(page)
+            .then(|| self.counter.count(page, scale))
+            .flatten()
+    }
+
     /// Records `page`'s last update, if it's new and the overlay is shown and live, with `costs` when they were
-    /// counted for it (`drawn` saying how, see [`FrameReport::drawn`]), and brings its document up to date. Call
+    /// counted for it (`from` saying how), and brings its document up to date. Call
     /// it once a frame, after the page's update and, where the renderer notes what it did
     /// ([`Document::note_render`]), after that.
-    pub fn sync(&mut self, page: &Document, costs: Option<&FrameCosts>, drawn: bool) {
+    pub fn sync(&mut self, page: &Document, costs: Option<&FrameCosts>, from: CostSource) {
         let Some(view) = &mut self.view else { return };
         view.doc.set_time(page.time());
         if self.pinned.is_none() && self.recorder.wants(page) {
             let report = match costs {
-                Some(costs) => FrameReport::of(page, costs, drawn, OVERLAY_ELEMENTS),
+                Some(costs) => FrameReport::of(page, costs, from, OVERLAY_ELEMENTS),
                 None => FrameReport::uncounted(page),
             };
             let Some(record) = report.record else { return };
@@ -386,7 +404,7 @@ impl PerfOverlay {
             if counted {
                 view.show_costs(&report, None);
             }
-            self.recorder.push(report);
+            self.recorder.push_drawn(page, report);
             self.said = None;
             view.push_bar(class, height / (3.0 * self.budget));
             if record.time - start >= REFRESH || record.time < start {
@@ -520,10 +538,10 @@ impl PerfOverlay {
         match button {
             Button::Freeze if self.pinned.is_some() => self.live(),
             Button::Freeze => self.freeze(),
-            Button::BackRebuilt => self.step_rebuilt(false),
+            Button::BackRebuilt => self.step_rebuilt(Toward::Previous),
             Button::Back => self.step(-1),
             Button::Forward => self.step(1),
-            Button::ForwardRebuilt => self.step_rebuilt(true),
+            Button::ForwardRebuilt => self.step_rebuilt(Toward::Next),
             Button::Save => {
                 self.freeze();
                 // What came of it is on the overlay.
@@ -557,8 +575,8 @@ impl PerfOverlay {
 
     /// Gives what Save saves to the host, from [`PerfOverlay::take_save`], rather than writing it to a file: for a
     /// host with no files, as in a browser. Off by default.
-    pub fn set_saves_to_host(&mut self, on: bool) {
-        self.saves.set_to_host(on);
+    pub fn set_saves_to_host(&mut self, on: bool) -> Change {
+        self.saves.set_to_host(on)
     }
 
     /// The oldest save the host hasn't had, when it keeps them ([`PerfOverlay::set_saves_to_host`]).
@@ -598,14 +616,17 @@ impl PerfOverlay {
         }
     }
 
-    /// Shows the nearest frame built again before the one shown (after it, `forward`), freezing it; from the
+    /// Shows the nearest frame built again before the one shown (or after it), freezing it; from the
     /// newest when live. Where there's none, it says so.
-    pub fn step_rebuilt(&mut self, forward: bool) {
-        match self.recorder.step_rebuilt(self.pinned, forward) {
+    pub fn step_rebuilt(&mut self, toward: Toward) {
+        match self.recorder.step_rebuilt(self.pinned, toward) {
             Some(i) => self.pin(i),
             None => {
                 self.freeze();
-                let which = if forward { "after" } else { "before" };
+                let which = match toward {
+                    Toward::Next => "after",
+                    Toward::Previous => "before",
+                };
                 let kept = self.recorder.frames().len();
                 self.said = Some(format!("None built again {which} it, of the {kept} kept"));
                 if let Some(view) = &mut self.view {

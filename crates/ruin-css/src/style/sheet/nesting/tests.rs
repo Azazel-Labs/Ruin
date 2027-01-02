@@ -106,7 +106,56 @@ fn what_cant_nest_is_reported() {
     assert!(codes(&deep).contains(&"nesting-too-deep"));
     let doubling = format!("{}color: red{}", ".a { & & & & & & & & { ".repeat(12), " }".repeat(12));
     assert!(codes(&doubling).contains(&"nested-selector-too-long"));
+    // Lists without a `&` multiply as well: ten in each of nine are a billion selectors.
+    let lists = format!(
+        "{}color: red{}",
+        ".a,.b,.c,.d,.e,.f,.g,.h,.i,.j { ".repeat(9),
+        " }".repeat(9)
+    );
+    assert!(codes(&lists).contains(&"nested-selector-too-long"));
     assert_eq!(codes(".a { &::before { color: red } }"), Vec::<&str>::new());
+}
+
+#[test]
+fn a_long_list_nests_in_a_long_list() {
+    for (n, amp) in [(40, ""), (40, "& "), (100, ""), (100, "& ")] {
+        let parents = list(n, ".a");
+        same(
+            &format!("{parents} {{ {} {{ color: red }} }}", list(n, &format!("{amp}.b"))),
+            &format!("{} {{ color: red }}", list(n, &format!(":is({parents}) .b"))),
+        );
+    }
+}
+
+/// `n` selectors that start with `by`.
+fn list(n: usize, by: &str) -> String {
+    (0..n).map(|i| format!("{by}{i}")).collect::<Vec<_>>().join(",")
+}
+
+/// Each of them is short enough, and together they'd be a hundred times what all of a sheet's may be.
+#[test]
+fn long_lists_nested_in_one_stop_together() {
+    let nested = |body: &str| format!("{} {{ {} {{ {body} }}", list(100, ".a"), list(100, ".b"));
+    for css in [
+        nested("color: red").replace(
+            "{ .b0",
+            &format!(
+                "{{ {} .b0",
+                format!("{} {{ color: red }}", list(100, ".c")).repeat(9000)
+            ),
+        ),
+        nested(&"color: red; i { } ".repeat(9000)),
+    ] {
+        let mut diags = Vec::new();
+        let flat = super::flatten(tokenize(&css), SourceId(0), 0, &mut diags);
+        assert!(flat.len() < super::SHEET_TOKENS + 200_000, "{}", flat.len());
+        let codes: Vec<_> = diags
+            .iter()
+            .map(|d| d.code)
+            .filter(|&c| c != "unclosed-block")
+            .collect();
+        assert_eq!(codes, ["nested-selector-too-long"], "once");
+    }
 }
 
 /// Where each `{` that `css` reports as never closed is.

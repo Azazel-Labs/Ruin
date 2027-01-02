@@ -3,16 +3,18 @@
 //! draws a frame each display frame. A second canvas, laid over the pane, shows the inspector when it's open
 //! (see [`crate::inspector`]).
 
+use ruin::reflector::PageUpdate;
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
+#[cfg(not(feature = "webgl"))]
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 use ruin::gpu::{HdrOutput, wgpu};
 use wasm_bindgen::prelude::*;
 use web_sys::{HtmlCanvasElement, OffscreenCanvas};
 
-use crate::ahead::compiled_ahead;
 use crate::protocol::Message;
 use crate::start::Held;
 use crate::{CPU_MAX_SIDE, Canvas, GpuTime, Screen, Session, draw_on_cpu, drawn_json, inspector_json};
@@ -23,7 +25,18 @@ type Starting = Rc<RefCell<Option<Result<Gpu, String>>>>;
 /// The frames in a row the canvas may have nothing to draw into before drawing fails: a second's worth.
 const MISSED_FRAMES: u32 = 60;
 
+/// What draws where the GPU does: this build's one way.
+const RENDERER: &str = if WEBGL { "webgl2" } else { "webgpu" };
+
+/// Whether that's WebGL 2, for browsers without WebGPU, rather than WebGPU.
+const WEBGL: bool = cfg!(feature = "webgl");
+
+/// The most frames submitted with WebGL that the GPU hasn't said it finished. It says so a frame late, so a GPU that keeps
+/// up has one or two.
+const MOST_WAITING: u32 = 3;
+
 /// What the GPU is given to give back (see [`Playground::ask_gpu`]).
+#[cfg(not(feature = "webgl"))]
 const SIGN_OF_LIFE: [u8; 4] = *b"ruin";
 
 /// Ruin on the playground's canvas.
@@ -57,7 +70,8 @@ pub fn last_panic() -> Option<String> {
 
 /// Makes a [`Playground`] that draws into `canvas`, a canvas in the page, with WebGPU, or on the CPU where the
 /// browser has no WebGPU (see [`Playground::renderer`]); with WebGPU, the inspector draws into `overlay`, a
-/// canvas over the pane.
+/// canvas over the pane. A build with the feature `webgl` draws with WebGL 2 in WebGPU's place, and the inspector on
+/// the CPU.
 ///
 /// `hdr` keeps colors brighter than white: `true` where the screen shows them (`dynamic-range: high`, which a worker
 /// can't ask), `false` where they only glow. Left out, the page is clipped at white, as in most browsers.
@@ -125,9 +139,9 @@ impl Playground {
 
 #[wasm_bindgen]
 impl Playground {
-    /// What draws: `webgpu` into the canvas, or `wasm`, the CPU, into [`Playground::pixels`].
+    /// What draws: `webgpu` or `webgl2` into the canvas, or `wasm`, the CPU, into [`Playground::pixels`].
     pub fn renderer(&self) -> String {
-        if self.gpu.is_ok() { "webgpu" } else { "wasm" }.into()
+        if self.gpu.is_ok() { RENDERER } else { "wasm" }.into()
     }
 
     /// Why it draws on the CPU, if it does.
@@ -163,18 +177,30 @@ impl Playground {
     /// Whether the browser took the GPU device away: a phone's browser does when the tab is put away for a while, a
     /// desktop's when its GPU process restarts. Nothing drawn after that shows, so the page loads Ruin afresh.
     pub fn gpu_lost(&self) -> bool {
+        #[cfg(feature = "webgl")]
+        if let Ok(gpu) = &self.gpu
+            && gpu.context_lost()
+        {
+            return true;
+        }
         self.lost.load(Ordering::Relaxed)
     }
 
     /// Takes the GPU device away as the browser does, to try what the page does then.
     pub fn lose_gpu(&self) {
         if let Ok(gpu) = &self.gpu {
+            #[cfg(feature = "webgl")]
+            if let Some(ext) = crate::ahead_gl::call(&gpu.context, "getExtension", &["WEBGL_lose_context".into()]) {
+                crate::ahead_gl::call(&ext, "loseContext", &[]);
+            }
+            #[cfg(not(feature = "webgl"))]
             gpu.device.destroy();
         }
     }
 
     /// Asks the GPU for a sign of life, for [`Playground::gpu_answer`] to tell: a browser may lose it with a tab put
     /// away and not say so. False when the CPU draws.
+    #[cfg(not(feature = "webgl"))]
     pub fn ask_gpu(&mut self) -> bool {
         let Ok(gpu) = &mut self.gpu else { return false };
         // What's written has to come back: a browser that lost the GPU may still call any work done.
@@ -194,7 +220,20 @@ impl Playground {
         true
     }
 
+    /// Asks the GPU for a sign of life: false when the CPU draws. A WebGL canvas knows at any time.
+    #[cfg(feature = "webgl")]
+    pub fn ask_gpu(&mut self) -> bool {
+        self.gpu.is_ok()
+    }
+
+    /// Whether the GPU is there.
+    #[cfg(feature = "webgl")]
+    pub fn gpu_answer(&self) -> Option<bool> {
+        self.gpu.as_ref().ok().map(|gpu| !gpu.context_lost())
+    }
+
     /// Whether the GPU answered [`Playground::ask_gpu`]: `None` until it does, false when it's gone.
+    #[cfg(not(feature = "webgl"))]
     pub fn gpu_answer(&self) -> Option<bool> {
         let (buffer, mapped) = self.gpu.as_ref().ok()?.asked.as_ref()?;
         let came_back = || buffer.get_mapped_range(..).is_ok_and(|bytes| bytes[..] == SIGN_OF_LIFE);
@@ -247,16 +286,9 @@ impl Playground {
     /// The CPU draws until the GPU's shaders have compiled (see [`Playground::compiling`]).
     pub fn draw(&mut self, time: f64) -> Result<String, String> {
         self.take_over();
-        let Session {
-            page,
-            pane,
-            scroll,
-            inspector,
-            ..
-        } = &mut self.session;
-        let (pane, scroll) = (*pane, scroll.1);
+        let pane = self.session.pane;
         let (width, height, scale) = (pane.width, pane.height, pane.scale);
-        let page = page.as_mut().ok_or("no page loaded")?;
+        let page = self.session.page.as_mut().ok_or("no page loaded")?;
         let start = now();
         page.doc
             .set_media_resolution(ruin::MediaResolution::dppx(scale).ok_or("scale must be positive and finite")?);
@@ -265,7 +297,11 @@ impl Playground {
             high_dynamic_range: self.gpu.as_ref().is_ok_and(|gpu| gpu.hdr.is_some()),
             ..page.doc.media_screen()
         });
-        let damage = page.update(width, height, time);
+        let damage = self.session.update(time).ok_or("no page loaded")?;
+        // Where the update moved the view to, too.
+        let scroll = self.session.scroll.1;
+        let Session { page, inspector, .. } = &mut self.session;
+        let page = page.as_mut().ok_or("no page loaded")?;
         // The page can't read a clock in here: the frame history (and the inspector's recorder) gets the update's
         // time from this one.
         page.doc
@@ -286,7 +322,7 @@ impl Playground {
                 };
                 gpu.screen.upload(&gpu.device, &gpu.queue, page, damage, canvas.scale);
                 // A page that moves differs each frame, and so does the frame after it stops.
-                let moves = page.is_animating() || page.canvases().is_some();
+                let moves = page.doc.moves() || page.canvases().is_some();
                 gpu.stale |=
                     changed || moves || gpu.top != canvas.top || gpu.page.size() != (canvas.width, canvas.height);
                 // A canvas keeps what it shows until it's drawn into again.
@@ -295,7 +331,7 @@ impl Playground {
                 if self.hand_over {
                     changed = drew;
                 }
-                (canvas, "webgpu")
+                (canvas, RENDERER)
             }
             Err(_) => {
                 let canvas = Canvas::new(width, size, height, scale, CPU_MAX_SIDE);
@@ -308,12 +344,12 @@ impl Playground {
             }
         };
         // The perf overlay and the inspector, after the page's update, over the pane: in the overlay canvas with
-        // WebGPU, else in `overlay_pixels`.
+        // WebGPU, else in `overlay_pixels`: a WebGL context draws into its own canvas alone.
         let mut overlay_error = None;
         let drawn = self.gpu.as_ref().ok().and_then(|gpu| gpu.screen.drawn());
         let perf = inspector.update_perf(&mut page.doc, pane, drawn);
         let drawn = self.gpu.as_ref().ok().and_then(|gpu| gpu.screen.drawn());
-        let panel = inspector.update(&mut page.doc, page_changed, pane, drawn);
+        let panel = inspector.update(&mut page.doc, PageUpdate::when(page_changed), pane, drawn);
         let overlay = if perf.is_none() && panel.is_none() {
             if let Ok(gpu) = &mut self.gpu {
                 gpu.overlay_screens = [None, None];
@@ -321,7 +357,7 @@ impl Playground {
             None
         } else {
             match &mut self.gpu {
-                Ok(gpu) => {
+                Ok(gpu) if !WEBGL => {
                     let canvas = Canvas::new(width, (width, height), height, scale, gpu.max_side);
                     let (perf_doc, open) = inspector.overlays_mut();
                     let perf = perf
@@ -341,7 +377,7 @@ impl Playground {
                     }
                     Some((canvas, true))
                 }
-                Err(_) => {
+                _ => {
                     let canvas = Canvas::new(width, (width, height), height, scale, CPU_MAX_SIDE);
                     let changed = draw_overlays_on_cpu(inspector, perf, panel, &canvas, &mut self.overlay_pixels);
                     Some((canvas, changed))
@@ -357,8 +393,21 @@ impl Playground {
         let gpu = self.gpu.as_mut().ok().and_then(Gpu::time);
         page.report_timing(layout_ms, draw_ms, gpu);
         Ok(drawn_json(
-            &canvas, renderer, changed, layout_ms, draw_ms, gpu, page, &overlay,
+            &canvas,
+            renderer,
+            PageUpdate::when(changed),
+            layout_ms,
+            draw_ms,
+            gpu,
+            page,
+            &overlay,
         ))
+    }
+
+    /// What changed for screen readers since it was last asked, as JSON for `ruin_access.js`, or an empty string (see
+    /// [`Session::access_changes`]). Asked after each [`Playground::draw`].
+    pub fn access_changes(&mut self) -> String {
+        self.session.access_changes(now() / 1e3).unwrap_or_default()
     }
 
     /// The last CPU drawing, RGBA, row by row.
@@ -407,6 +456,16 @@ impl Target {
         }
     }
 
+    /// Its WebGL 2 context: the one wgpu draws with, once it has.
+    #[cfg(feature = "webgl")]
+    fn context(&self) -> Option<JsValue> {
+        let context = match self {
+            Target::Element(c) => c.get_context("webgl2"),
+            Target::Offscreen(c) => c.get_context("webgl2"),
+        };
+        context.ok().flatten().map(JsValue::from)
+    }
+
     fn surface(&self) -> wgpu::SurfaceTarget<'static> {
         match self {
             Target::Element(c) => wgpu::SurfaceTarget::Canvas(c.clone()),
@@ -415,7 +474,7 @@ impl Target {
     }
 }
 
-/// A canvas drawn into with WebGPU, configured at its size.
+/// A canvas the GPU draws into, configured at its size.
 struct Surface {
     canvas: Target,
     surface: wgpu::Surface<'static>,
@@ -462,6 +521,9 @@ impl Surface {
 
 struct Gpu {
     page: Surface,
+    /// The page's canvas's.
+    #[cfg(feature = "webgl")]
+    context: JsValue,
     device: wgpu::Device,
     queue: wgpu::Queue,
     /// The format Ruin draws in: the surface's, without sRGB encoding.
@@ -479,6 +541,8 @@ struct Gpu {
     /// Whether its first frame was submitted, and whether the GPU has finished it.
     submitted: bool,
     shows: Arc<AtomicBool>,
+    /// The frames submitted with WebGL that the GPU hasn't finished, as far as it said when it was last asked.
+    waiting: Arc<AtomicU32>,
     /// Whether what's in the canvas isn't the page as it is.
     stale: bool,
     /// The page's row at the top of what's in the canvas ([`Canvas::top`]).
@@ -489,20 +553,27 @@ struct Gpu {
     /// `f64` bits; NaN before the first.
     latency: Arc<AtomicU64>,
     /// What [`Playground::ask_gpu`] asked last: the buffer, and whether it could be mapped, once that's known.
+    #[cfg(not(feature = "webgl"))]
     asked: Option<(wgpu::Buffer, Arc<OnceLock<bool>>)>,
 }
 
 impl Gpu {
     async fn open(canvas: Target, overlay: Target, hdr: Option<bool>, lost: Arc<AtomicBool>) -> Result<Gpu, String> {
-        if !wgpu::util::is_browser_webgpu_supported().await {
+        if !WEBGL && !wgpu::util::is_browser_webgpu_supported().await {
             return Err("this browser has no WebGPU".into());
         }
         let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
-        desc.backends = wgpu::Backends::BROWSER_WEBGPU;
+        desc.backends = if WEBGL {
+            wgpu::Backends::GL
+        } else {
+            wgpu::Backends::BROWSER_WEBGPU
+        };
         let instance = wgpu::Instance::new(desc);
         let surface = instance
             .create_surface(canvas.surface())
-            .map_err(|e| format!("no WebGPU canvas: {e}"))?;
+            .map_err(|e| format!("no {} canvas: {e}", if WEBGL { "WebGL 2" } else { "WebGPU" }))?;
+        #[cfg(feature = "webgl")]
+        let context = canvas.context().ok_or("the canvas has no WebGL 2 context")?;
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 compatible_surface: Some(&surface),
@@ -517,7 +588,7 @@ impl Gpu {
                 // block-compressed pictures stay compressed.
                 required_features: adapter.features()
                     & (wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TEXTURE_COMPRESSION_BC),
-                required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
+                required_limits: ruin::gpu::wanted_limits(&adapter),
                 memory_hints: wgpu::MemoryHints::MemoryUsage,
                 ..Default::default()
             })
@@ -543,10 +614,13 @@ impl Gpu {
         let config = wgpu::SurfaceConfiguration {
             // Copies out too, so a backdrop filter blurs what's under it; and in, so the frame kept from the last
             // is copied in rather than drawn whole. A WebGPU canvas takes both, though wgpu reports only
-            // RENDER_ATTACHMENT for one (and passes what's asked on to the browser).
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                | wgpu::TextureUsages::COPY_SRC
-                | wgpu::TextureUsages::COPY_DST,
+            // RENDER_ATTACHMENT for one (and passes what's asked on to the browser). A WebGL one takes neither, and the
+            // renderer does without.
+            usage: if WEBGL {
+                wgpu::TextureUsages::RENDER_ATTACHMENT
+            } else {
+                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST
+            },
             format,
             width: canvas.size().0.max(1),
             height: canvas.size().1.max(1),
@@ -574,7 +648,13 @@ impl Gpu {
         };
         surface.configure(&device, &config);
         // The inspector's canvas, on the same device, in the same format; see-through around the panel, so the
-        // page shows under it.
+        // page shows under it. A WebGL device draws into its own canvas alone, so there the CPU draws the inspector.
+        #[cfg(feature = "webgl")]
+        let overlay = {
+            drop(overlay);
+            Err("the CPU draws it".into())
+        };
+        #[cfg(not(feature = "webgl"))]
         let overlay = match instance.create_surface(overlay.surface()) {
             Ok(surface) if config.alpha_mode == wgpu::CompositeAlphaMode::PreMultiplied => {
                 let config = wgpu::SurfaceConfiguration {
@@ -596,7 +676,7 @@ impl Gpu {
             Err(e) => Err(format!("no WebGPU canvas for the inspector: {e}")),
         };
         // The CPU draws the page until every pipeline is compiled.
-        let (mut screen, hdr) = compiled_ahead(&device, || match hdr {
+        let make = || match hdr {
             Some(_) => {
                 let mut output = HdrOutput::new(&device, view_format);
                 if bright {
@@ -605,11 +685,14 @@ impl Gpu {
                 (Screen::hdr(&device), Some(output))
             }
             None => (Screen::new(&device, view_format), None),
-        })
-        .await;
+        };
+        #[cfg(feature = "webgl")]
+        let (mut screen, hdr) = crate::ahead_gl::compiled_ahead(&context, make).await;
+        #[cfg(not(feature = "webgl"))]
+        let (mut screen, hdr) = crate::ahead::compiled_ahead(&device, make).await;
         // The page's frame is kept, and drawn again only where it changes.
         screen.renderer.set_retained(true);
-        let timestamps = screen.renderer.set_gpu_timing(&queue, true);
+        let timestamps = !screen.renderer.set_gpu_timing(&queue, true).failed();
         let max_side = device.limits().max_texture_dimension_2d;
         Ok(Gpu {
             page: Surface {
@@ -618,6 +701,8 @@ impl Gpu {
                 config,
                 missed: 0,
             },
+            #[cfg(feature = "webgl")]
+            context,
             device,
             queue,
             view_format,
@@ -628,12 +713,19 @@ impl Gpu {
             max_side,
             submitted: false,
             shows: Arc::default(),
+            waiting: Arc::default(),
             stale: true,
             top: 0,
             timestamps,
             latency: Arc::new(AtomicU64::new(f64::NAN.to_bits())),
+            #[cfg(not(feature = "webgl"))]
             asked: None,
         })
+    }
+
+    #[cfg(feature = "webgl")]
+    fn context_lost(&self) -> bool {
+        crate::ahead_gl::call(&self.context, "isContextLost", &[]).is_none_or(|lost| lost.is_truthy())
     }
 
     /// What the GPU took for the newest frame it finished: by timestamps where the browser has them, else from
@@ -654,9 +746,14 @@ impl Gpu {
         canvases: Option<&dyn crate::samples::Canvases>,
         time: f64,
     ) -> Result<bool, String> {
+        // WebGL says what's done when it's asked, WebGPU by itself.
+        if WEBGL {
+            let _ = self.device.poll(wgpu::PollType::Poll);
+        }
         // The frames after the first wait for it, rather than queue up behind the shaders it compiles.
         let shows = self.shows.load(Ordering::Relaxed);
-        if self.submitted && !shows {
+        // A browser may take any number of WebGL's frames, however far behind its GPU is: past a few, this one waits.
+        if (self.submitted && !shows) || (WEBGL && self.waiting.load(Ordering::Relaxed) >= MOST_WAITING) {
             return Ok(false);
         }
         let size = (canvas.width, canvas.height);
@@ -697,7 +794,7 @@ impl Gpu {
         }
         if let Some(hdr) = &mut self.hdr {
             // A canvas may hold anything.
-            let light = canvases.is_some() || self.screen.renderer.has_light();
+            let light = ruin::gpu::Light::when(canvases.is_some() || self.screen.renderer.has_light());
             hdr.render(&self.device, &self.queue, &mut encoder, &shown, light);
         }
         self.queue.submit([encoder.finish()]);
@@ -707,7 +804,14 @@ impl Gpu {
             self.queue
                 .on_submitted_work_done(move || shows.store(true, Ordering::Relaxed));
         }
-        if !self.timestamps {
+        // Asked once a frame, WebGL would say a frame late: that's no time to show, but tells how many frames wait.
+        if WEBGL {
+            self.waiting.fetch_add(1, Ordering::Relaxed);
+            let waiting = self.waiting.clone();
+            self.queue.on_submitted_work_done(move || {
+                waiting.fetch_sub(1, Ordering::Relaxed);
+            });
+        } else if !self.timestamps {
             let (submitted, latency) = (now(), self.latency.clone());
             self.queue.on_submitted_work_done(move || {
                 latency.store((now() - submitted).to_bits(), Ordering::Relaxed);

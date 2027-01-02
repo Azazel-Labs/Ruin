@@ -119,7 +119,7 @@ fn opaque8_is_to8_clamped() {
 }
 
 #[test]
-fn round_px_rounds_as_f32_round() {
+fn round_px_rounds_to_the_nearest_and_halves_up() {
     let mut xs = vec![
         0.0,
         -0.0,
@@ -144,7 +144,12 @@ fn round_px_rounds_as_f32_round() {
     xs.extend((-40_000..40_000).map(|i| i as f32 * 0.0137));
     xs.extend((0..2000).map(|i| f32::from_bits(0x4AFF_FF00 + i)));
     for x in xs {
-        assert_eq!(round_px(x).to_bits(), x.round().to_bits(), "{x}");
+        let nearest = if x.fract() == -0.5 { x.ceil() } else { x.round() };
+        assert_eq!(round_px(x).to_bits(), nearest.to_bits(), "{x}");
+        assert!(
+            x.abs() > 1000.0 || x.fract().abs() != 0.5 || round_px(x) + 8.0 == round_px(x + 8.0),
+            "{x}"
+        );
     }
     assert!(round_px(f32::NAN).is_nan());
 }

@@ -1,12 +1,17 @@
 //! `@font-face`: a font file for a family, at a weight and style, for some characters.
 
 use crate::dom::{Diagnostic, SourceId, Span};
+use crate::style::computed::{FontFeatureSettings, FontVariations};
+use crate::style::props::font_details::{oblique, variations, width};
+use crate::style::props::font_features::settings;
 use crate::style::token::{Tok, Token, lowercase, name_value, tokenize, unescape};
+use crate::style::values::{Input, Length};
 use std::borrow::Cow;
 use std::sync::Arc;
 
 /// An `@font-face` rule.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct FontFaceRule {
     /// Innermost media group in the declaring sheet.
     pub media: Option<u32>,
@@ -16,16 +21,60 @@ pub struct FontFaceRule {
     pub family: Arc<str>,
     /// `src`'s files Ruin can read, in order: the first that loads is the face.
     pub sources: Vec<FontSource>,
-    /// `font-weight`: the weights it's for, or `None` for `auto` (the font's own).
+    /// `font-weight`: the weights it's for, or `None` for `auto`: picked as a regular face is, and a variable font is
+    /// drawn as far as its axis goes.
     pub weight: Option<(u16, u16)>,
-    /// `font-style` is `italic` or `oblique`.
-    pub italic: bool,
+    pub style: FaceStyle,
+    /// `font-width`: the widths it's for, in percent, or `None` for `auto`, as with `weight`.
+    pub width: Option<(f32, f32)>,
+    /// `font-variation-settings`: where its axes are, unless the text says otherwise.
+    pub variations: FontVariations,
+    /// `font-feature-settings`: its OpenType features, unless the text says otherwise.
+    pub features: FontFeatureSettings,
+    /// `size-adjust`, `ascent-override`, `descent-override` and `line-gap-override`.
+    pub metrics: FaceMetrics,
     /// `unicode-range`: the characters it draws, inclusive; every one when empty.
     pub ranges: Arc<[(u32, u32)]>,
     pub display: FontDisplay,
     /// Where it's written, for what's reported about loading it.
     pub source: SourceId,
     pub span: Span,
+}
+
+/// What `@font-face` changes of its font's size and line height, so that text keeps its place when one font stands in
+/// for another. Each is a part of the font size: 1.1 for `110%`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FaceMetrics {
+    /// `size-adjust`: how big it's drawn, for the same font size.
+    pub size: f32,
+    /// `ascent-override`, `descent-override` and `line-gap-override`: how far its lines reach above and below the
+    /// baseline, and the space between them; `None` for `normal`, the font's own.
+    pub ascent: Option<f32>,
+    pub descent: Option<f32>,
+    pub line_gap: Option<f32>,
+}
+
+impl Default for FaceMetrics {
+    fn default() -> Self {
+        Self {
+            size: 1.0,
+            ascent: None,
+            descent: None,
+            line_gap: None,
+        }
+    }
+}
+
+/// `font-style`, as `@font-face` has it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum FaceStyle {
+    /// Picked as an upright face is, and a variable font leans as far as its axes go.
+    #[default]
+    Auto,
+    Normal,
+    Italic,
+    /// The angles it leans by, in degrees, from the least to the most.
+    Oblique(f32, f32),
 }
 
 /// One of `src`'s fonts.
@@ -49,7 +98,7 @@ pub enum FontDisplay {
 }
 
 /// The file formats Ruin reads, by `format()`'s names.
-const FORMATS: [&str; 4] = ["truetype", "opentype", "woff2", "collection"];
+const FORMATS: [&str; 5] = ["truetype", "opentype", "woff", "woff2", "collection"];
 
 /// Parses `@font-face`'s prelude and block, `toks` (after the at-keyword) of `text`.
 pub(crate) fn rule(
@@ -75,13 +124,18 @@ pub(crate) fn rule(
     }
     let close = toks.len() - usize::from(toks.last().is_some_and(|t| t.tok == Tok::RBrace));
     let body = &toks[open + 1..close.max(open + 1)];
+    let mut named = false;
     let mut face = FontFaceRule {
         media: None,
         layer: None,
         family: Arc::from(""),
         sources: Vec::new(),
-        weight: Some((400, 400)),
-        italic: false,
+        weight: None,
+        style: FaceStyle::Auto,
+        width: None,
+        variations: Arc::from([]),
+        features: None,
+        metrics: FaceMetrics::default(),
         ranges: Arc::from([]),
         display: FontDisplay::Auto,
         source,
@@ -136,25 +190,28 @@ pub(crate) fn rule(
         let value = value.strip_suffix("!important").map_or(value, str::trim_end);
         let value = &*unescaped(value);
         let parsed: Result<(), String> = match name.as_ref() {
-            "font-family" => family(value).map(|f| face.family = f),
+            "font-family" => family(value).map(|f| {
+                named = true;
+                face.family = f;
+            }),
             "src" => {
                 had_src = true;
                 sources(value).map(|s| face.sources = s)
             }
             "font-weight" => weight(value).map(|w| face.weight = w),
-            "font-style" => style(value).map(|i| face.italic = i),
+            "font-style" => style(value).map(|s| face.style = s),
+            "font-width" | "font-stretch" => widths(value).map(|w| face.width = w),
+            "font-variation-settings" => axes(value).map(|a| face.variations = a),
+            "font-feature-settings" => features(value).map(|f| face.features = f),
+            "size-adjust" => percentage(value)
+                .map(|v| face.metrics.size = v)
+                .ok_or_else(|| format!("`{value}` isn't a percentage of 0 or more")),
+            "ascent-override" => percentage_or_normal(value).map(|v| face.metrics.ascent = v),
+            "descent-override" => percentage_or_normal(value).map(|v| face.metrics.descent = v),
+            "line-gap-override" => percentage_or_normal(value).map(|v| face.metrics.line_gap = v),
             "unicode-range" => ranges(value).map(|r| face.ranges = r.into()),
             "font-display" => display(value).map(|d| face.display = d),
-            "font-stretch"
-            | "font-width"
-            | "font-feature-settings"
-            | "font-variation-settings"
-            | "font-named-instance"
-            | "font-language-override"
-            | "size-adjust"
-            | "ascent-override"
-            | "descent-override"
-            | "line-gap-override" => {
+            "font-named-instance" | "font-language-override" => {
                 diags.push(
                     Diagnostic::warning(
                         "unsupported-font-descriptor",
@@ -162,7 +219,10 @@ pub(crate) fn rule(
                         at(whole),
                         format!("`@font-face` doesn't take `{name}` yet; it's ignored"),
                     )
-                    .with_help("it takes font-family, src, font-weight, font-style, unicode-range and font-display"),
+                    .with_help(
+                        "it takes font-family, src, font-weight, font-style, font-width, font-variation-settings, \
+                         font-feature-settings, size-adjust, ascent-override, descent-override, line-gap-override, unicode-range and font-display",
+                    ),
                 );
                 Ok(())
             }
@@ -178,14 +238,14 @@ pub(crate) fn rule(
         }
     }
     let files = face.sources.iter().any(|s| matches!(s, FontSource::Url(_)));
-    if face.family.is_empty() || !files {
-        let why = if face.family.is_empty() {
+    if !named || !files {
+        let why = if !named {
             "`@font-face` needs a `font-family`; the rule has no effect"
         } else if !face.sources.is_empty() {
             "Ruin reads `@font-face` fonts from files, by `url()`, and passes over `local()` ones, as a machine \
              without them does; give the font's file too, or the rule has no effect"
         } else if had_src {
-            "none of `src`'s fonts is one Ruin reads (TrueType, OpenType or WOFF2); the rule has no effect"
+            "none of `src`'s fonts is one Ruin reads (TrueType, OpenType, WOFF or WOFF2). The rule has no effect"
         } else {
             "`@font-face` needs a `src`; the rule has no effect"
         };
@@ -241,7 +301,7 @@ fn unescaped(v: &str) -> Cow<'_, str> {
 fn family(v: &str) -> Result<Arc<str>, String> {
     let bad = || "`font-family` here is one name: a string or words".to_string();
     if let Some((s, rest)) = string(v) {
-        return if rest.trim().is_empty() && !s.is_empty() {
+        return if rest.trim().is_empty() {
             Ok(s.into())
         } else {
             Err(bad())
@@ -341,7 +401,7 @@ fn sources(v: &str) -> Result<Vec<FontSource>, String> {
             rest = after.trim();
         }
         if readable {
-            out.push(FontSource::Url(url.into()));
+            out.push(FontSource::Url(crate::style::address::here(url.into()).into()));
         }
     }
     Ok(out)
@@ -413,15 +473,80 @@ fn weight(v: &str) -> Result<Option<(u16, u16)>, String> {
     }
 }
 
-/// `font-style`: whether it's `italic` or `oblique` (with any angles), or `normal`.
-fn style(v: &str) -> Result<bool, String> {
-    let words: Vec<String> = v.split_whitespace().map(str::to_ascii_lowercase).collect();
-    match words.first().map(String::as_str) {
-        Some("normal" | "auto") if words.len() == 1 => Ok(false),
-        Some("italic") if words.len() == 1 => Ok(true),
-        Some("oblique") if words.len() <= 3 && words[1..].iter().all(|a| a.ends_with("deg")) => Ok(true),
-        _ => Err(format!("`{v}` isn't `normal`, `italic` or `oblique`")),
+/// `font-width`: `auto`, or one or two widths in percent.
+fn widths(v: &str) -> Result<Option<(f32, f32)>, String> {
+    let bad = || format!("`{v}` isn't a width or two: `normal`, `condensed`, `75%`, or `auto`");
+    let toks = tokenize(v);
+    let mut i = Input::new(&toks);
+    if i.eat_ident("auto") {
+        return if i.at_end() { Ok(None) } else { Err(bad()) };
     }
+    let a = width(&mut i).ok_or_else(bad)?;
+    let b = if i.at_end() { a } else { width(&mut i).ok_or_else(bad)? };
+    if i.at_end() {
+        Ok(Some((a.min(b), a.max(b))))
+    } else {
+        Err(bad())
+    }
+}
+
+/// A percentage of 0 or more, as a part: 1.1 for `110%`.
+fn percentage(v: &str) -> Option<f32> {
+    let toks = tokenize(v);
+    let mut i = Input::new(&toks);
+    match i.length_at_least_zero() {
+        Some(Length::Percent(v)) if i.at_end() => Some(v / 100.0),
+        _ => None,
+    }
+}
+
+/// `ascent-override` and its like: `normal`, or a percentage of 0 or more.
+fn percentage_or_normal(v: &str) -> Result<Option<f32>, String> {
+    if v.eq_ignore_ascii_case("normal") {
+        return Ok(None);
+    }
+    match percentage(v) {
+        Some(v) => Ok(Some(v)),
+        None => Err(format!("`{v}` isn't `normal` or a percentage of 0 or more")),
+    }
+}
+
+/// `font-variation-settings`: `normal`, or axes and where each is.
+fn axes(v: &str) -> Result<FontVariations, String> {
+    let toks = tokenize(v);
+    let mut i = Input::new(&toks);
+    variations(&mut i)
+        .filter(|_| i.at_end())
+        .ok_or_else(|| format!("`{v}` isn't `normal` or a list of axes, like `\"wght\" 650, \"GRAD\" 20`"))
+}
+
+/// `font-feature-settings`: `normal`, or features and what each is set to.
+fn features(v: &str) -> Result<FontFeatureSettings, String> {
+    let toks = tokenize(v);
+    let mut i = Input::new(&toks);
+    settings(&mut i)
+        .ok()
+        .filter(|_| i.at_end())
+        .ok_or_else(|| format!("`{v}` isn't `normal` or a list of features, like `\"ss01\", \"cv05\" 2`"))
+}
+
+/// `font-style`: `auto`, `normal`, `italic`, or `oblique` and up to two angles.
+fn style(v: &str) -> Result<FaceStyle, String> {
+    let toks = tokenize(v);
+    let mut i = Input::new(&toks);
+    let style = match i.ident().map(lowercase).as_deref() {
+        Some("auto") => Some(FaceStyle::Auto),
+        Some("normal") => Some(FaceStyle::Normal),
+        Some("italic") => Some(FaceStyle::Italic),
+        Some("oblique") => oblique(&mut i).and_then(|a| {
+            let b = if i.at_end() { a } else { oblique(&mut i)? };
+            Some(FaceStyle::Oblique(a.min(b), a.max(b)))
+        }),
+        _ => None,
+    };
+    style
+        .filter(|_| i.at_end())
+        .ok_or_else(|| format!("`{v}` isn't `auto`, `normal`, `italic`, or `oblique` with an angle or two"))
 }
 
 /// `unicode-range`: `U+` code points, ranges (`U+0-7F`) and wildcards (`U+4??`).

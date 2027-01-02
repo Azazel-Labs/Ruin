@@ -2,11 +2,11 @@
 //! encoded the way it's taken. Like the rest of the core it calls no GPU: a backend makes the textures and pipelines
 //! and draws the passes ([`passes`]) with [`SHADER`].
 //!
-//! The page is drawn first, by a renderer that keeps light past white ([`RenderCore::keep_light`]), into a float
+//! The page is drawn first, by a renderer that keeps light past white ([`RenderCore::set_keeps_light`]), into a float
 //! texture of its own, sRGB-encoded as an 8-bit page is, on past 1. What's past white there is what's seen past white,
 //! so it's what blooms: light that's covered, clipped away or faded below white doesn't leak.
 //!
-//! [`RenderCore::keep_light`]: crate::render::RenderCore::keep_light
+//! [`RenderCore::set_keeps_light`]: crate::render::RenderCore::set_keeps_light
 
 /// The passes' shader: a triangle over the target (`vs`), and a fragment stage for each [`Stage`].
 pub const SHADER: &str = include_str!("hdr.wgsl");
@@ -104,6 +104,15 @@ impl Bloom {
     }
 }
 
+/// Whether a page may have anything brighter than white, and so anything to bloom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Light {
+    PastWhite,
+    UpToWhite,
+}
+
+ruin_css::when!(Light: PastWhite else UpToWhite);
+
 /// What a pass draws: its fragment stage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Stage {
@@ -180,9 +189,13 @@ const SPREAD: f32 = 0.55;
 /// to bloom, as when no color drawn is past white (`light`; see [`RenderCore::has_light`]).
 ///
 /// [`RenderCore::has_light`]: crate::render::RenderCore::has_light
-pub fn passes(out: &mut Vec<Pass>, size: (u32, u32), display: Display, bloom: Bloom, light: bool) {
+pub fn passes(out: &mut Vec<Pass>, size: (u32, u32), display: Display, bloom: Bloom, light: Light) {
     out.clear();
-    let levels = if light { bloom.levels(size) } else { 0 };
+    let levels = if light == Light::PastWhite {
+        bloom.levels(size)
+    } else {
+        0
+    };
     let from = |s: (u32, u32), amount| Uniforms {
         texel: [1.0 / s.0.max(1) as f32, 1.0 / s.1.max(1) as f32],
         amount,
@@ -240,7 +253,7 @@ pub fn passes(out: &mut Vec<Pass>, size: (u32, u32), display: Display, bloom: Bl
 mod tests {
     use super::*;
 
-    fn made(size: (u32, u32), display: Display, bloom: Bloom, light: bool) -> Vec<Pass> {
+    fn made(size: (u32, u32), display: Display, bloom: Bloom, light: Light) -> Vec<Pass> {
         let mut out = Vec::new();
         passes(&mut out, size, display, bloom, light);
         out
@@ -248,7 +261,7 @@ mod tests {
 
     #[test]
     fn a_page_with_no_light_or_no_bloom_takes_one_pass() {
-        for (bloom, light) in [(Bloom::default(), false), (Bloom::NONE, true)] {
+        for (bloom, light) in [(Bloom::default(), Light::UpToWhite), (Bloom::NONE, Light::PastWhite)] {
             let made = made((800, 600), Display::SDR, bloom, light);
             assert_eq!(made.len(), 1);
             assert_eq!((made[0].stage, made[0].uniforms.amount), (Stage::Out, 0.0));
@@ -259,14 +272,14 @@ mod tests {
     fn a_wider_bloom_takes_a_pass_down_and_one_up_more() {
         let count = |radius| {
             let bloom = Bloom { strength: 1.0, radius };
-            made((800, 600), Display::SDR, bloom, true).len()
+            made((800, 600), Display::SDR, bloom, Light::PastWhite).len()
         };
         assert_eq!((count(2.0), count(4.0), count(64.0)), (2, 4, 12));
         // However wide it's asked to be, or small the page is.
         assert!(count(1e9) <= 2 * MOST_LEVELS as usize);
-        assert_eq!(made((1, 1), Display::SDR, Bloom::default(), true).len(), 2);
+        assert_eq!(made((1, 1), Display::SDR, Bloom::default(), Light::PastWhite).len(), 2);
         // Each pass reads what another drew, never the texture it draws into.
-        for p in made((333, 77), Display::SDR, Bloom::default(), true) {
+        for p in made((333, 77), Display::SDR, Bloom::default(), Light::PastWhite) {
             assert_ne!(p.from, p.to);
         }
     }
@@ -278,7 +291,7 @@ mod tests {
                 headroom,
                 ..Display::SDR
             };
-            made((800, 600), display, Bloom::default(), true)
+            made((800, 600), display, Bloom::default(), Light::PastWhite)
                 .last()
                 .unwrap()
                 .uniforms

@@ -153,12 +153,13 @@ impl Gpu {
         }))
         .map_err(|e| format!("no GPU adapter: {e}"))?;
         let info = adapter.get_info();
-        if info.device_type == wgpu::DeviceType::Cpu && !takes_cpu {
+        if crate::gpu::is_cpu_adapter(&info) && !takes_cpu {
             return Err(format!(
                 "the only GPU adapter, {}, is the CPU standing in for one",
                 info.name
             ));
         }
+        crate::gpu::draws_with(&adapter)?;
         let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("ruin"),
             // Timestamps where the GPU has them, to time frames when asked to, and the adapter's own format
@@ -450,7 +451,7 @@ impl Gpu {
         }
         if let Some(hdr) = &mut self.hdr {
             // A canvas may hold anything.
-            let light = self.canvases.is_some() || self.renderer.has_light();
+            let light = crate::gpu::Light::when(self.canvases.is_some() || self.renderer.has_light());
             hdr.output
                 .render(&self.device, &self.queue, &mut encoder, &shown, light);
         }

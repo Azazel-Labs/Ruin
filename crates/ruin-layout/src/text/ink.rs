@@ -1,6 +1,7 @@
 //! Where a glyph's ink crosses a band across it: the gaps an underline or overline leaves for descenders and
 //! accents (CSS `text-decoration-skip-ink`). Found from the outline once for each glyph and band, and cached.
 
+use ruin_css::sort::Sort as _;
 use std::sync::Arc;
 
 use crate::text::{FontId, OutlineSegment, TextEngine};
@@ -64,7 +65,7 @@ pub fn crossings(outline: &[Vec<OutlineSegment>], lo: f32, hi: f32, out: &mut Ve
                 hits.push((a[0] + t * (b[0] - a[0]), if y1 > y0 { 1 } else { -1 }));
             }
         }
-        hits.sort_by(|p, q| p.0.total_cmp(&q.0));
+        hits.order_by(|p, q| p.0.total_cmp(&q.0));
         let mut winding = 0;
         for w in hits.windows(2) {
             winding += w[0].1;
@@ -73,7 +74,7 @@ pub fn crossings(outline: &[Vec<OutlineSegment>], lo: f32, hi: f32, out: &mut Ve
             }
         }
     }
-    out.sort_by(|p, q| p[0].total_cmp(&q[0]));
+    out.order_by(|p, q| p[0].total_cmp(&q[0]));
     let mut merged: Vec<[f32; 2]> = Vec::with_capacity(out.len());
     for &[x0, x1] in out.iter() {
         match merged.last_mut() {
@@ -139,35 +140,4 @@ fn flatten(s: &OutlineSegment, lines: &mut Vec<[[f32; 2]; 2]>) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A square from 0 to 1, and a stem from 2 to 2.5 going down to -0.5.
-    fn shapes() -> Vec<Vec<OutlineSegment>> {
-        let poly = |p: &[[f32; 2]]| {
-            (0..p.len())
-                .map(|i| OutlineSegment::Line([p[i], p[(i + 1) % p.len()]]))
-                .collect::<Vec<_>>()
-        };
-        vec![
-            poly(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]),
-            poly(&[[2.0, -0.5], [2.5, -0.5], [2.5, 1.0], [2.0, 1.0]]),
-        ]
-    }
-
-    #[test]
-    fn a_band_below_the_baseline_crosses_only_the_descender() {
-        let mut out = Vec::new();
-        crossings(&shapes(), -0.2, -0.1, &mut out);
-        assert_eq!(out, [[2.0, 2.5]]);
-    }
-
-    #[test]
-    fn a_band_inside_a_shape_crosses_its_whole_width() {
-        let mut out = Vec::new();
-        crossings(&shapes(), 0.4, 0.6, &mut out);
-        assert_eq!(out, [[0.0, 1.0], [2.0, 2.5]]);
-        crossings(&shapes(), 1.1, 1.2, &mut out);
-        assert!(out.is_empty());
-    }
-}
+mod tests;

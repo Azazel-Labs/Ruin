@@ -1,6 +1,7 @@
 //! Turning computed styles into `ruin::flow`'s box styles.
 
 use super::*;
+use crate::style::computed::BaselineSource;
 
 /// Whether a style converted with `rel` is the same for any element with the computed style: no length in it
 /// is kept for its element, nor in viewport units.
@@ -86,8 +87,14 @@ impl Lengths<'_> {
             Size::MinContent => crate::flow::Dimension::min_content(),
             Size::MaxContent => crate::flow::Dimension::max_content(),
             Size::FitContent => crate::flow::Dimension::fit_content(),
+            Size::FitContentLimit(l) => match self.of(l.length()) {
+                Lp::Px(v) => crate::flow::Dimension::fit_content_px(v),
+                Lp::Fraction(f) => crate::flow::Dimension::fit_content_percent(f),
+                Lp::Calc(h) => crate::flow::Dimension::fit_content_calc(h),
+            },
             Size::Stretch => crate::flow::Dimension::stretch(),
             Size::Content => crate::flow::Dimension::content(),
+            Size::TwoRows => self.dimension(Size::Length(Size::TWO_ROWS)),
         }
     }
 
@@ -96,6 +103,16 @@ impl Lengths<'_> {
         match s {
             Size::Length(l) => self.lpa(LengthAuto::Length(l)),
             _ => crate::flow::LengthPercentageAuto::auto(),
+        }
+    }
+
+    /// A minimum. The narrowest content of a box with proportions is as wide as they make it, so a keyword there is no
+    /// minimum at all, where `auto` lets its content stretch it.
+    pub(crate) fn least(&mut self, s: Size, in_proportion: bool) -> crate::flow::LengthPercentageAuto {
+        match s {
+            Size::Length(_) | Size::Auto => self.limit(s),
+            _ if in_proportion => crate::flow::LengthPercentageAuto::length(0.0),
+            _ => self.limit(s),
         }
     }
 
@@ -177,8 +194,16 @@ impl Lengths<'_> {
                 A::PaddingRight => t.padding.right = self.animated_lp(v),
                 A::PaddingBottom => t.padding.bottom = self.animated_lp(v),
                 A::PaddingLeft => t.padding.left = self.animated_lp(v),
-                A::RowGap => t.gap.height = self.animated_lp(v),
+                A::RowGap => {
+                    let normal = matches!(v, LayoutValue::Size(Size::Auto));
+                    inherit_gap(&mut t.grid_template_rows, normal);
+                    t.gap.height = match normal {
+                        true => crate::flow::LengthPercentage::length(0.0),
+                        false => self.animated_lp(v),
+                    };
+                }
                 A::ColumnGap => {
+                    inherit_gap(&mut t.grid_template_columns, matches!(v, LayoutValue::Size(Size::Auto)));
                     t.gap.width = match v {
                         LayoutValue::Size(Size::Auto) => gap_normal(self.ctx, multicol),
                         v => self.animated_lp(v),
@@ -240,13 +265,21 @@ impl Lengths<'_> {
     }
 
     /// A track list's tracks, and the names of its lines: one set before each track (or `repeat()`) and one
-    /// after the last, or none when no line is named.
+    /// after the last, or none when no line is named. `normal_gap` is whether the gap between them is `normal`.
     pub(crate) fn tracks(
         &mut self,
         list: &[Track],
+        normal_gap: bool,
     ) -> (Vec<crate::flow::GridTemplateComponent<String>>, Vec<Vec<String>>) {
+        if let Some((Track::Subgrid, names)) = list.split_first() {
+            let lines = crate::flow::SubgridLines {
+                names: subgrid_names(names),
+                inherits_gap: normal_gap,
+            };
+            return (vec![crate::flow::GridTemplateComponent::Subgrid(lines)], Vec::new());
+        }
         let mut tracks = Vec::new();
-        let names = line_name_sets(list, |t| {
+        let mut names = line_name_sets(list, |t| {
             tracks.push(match t {
                 Track::Single(s) => crate::flow::GridTemplateComponent::Single(self.track_size(*s)),
                 Track::Repeat(r, inner) => {
@@ -257,19 +290,64 @@ impl Lengths<'_> {
                         }
                     });
                     crate::flow::GridTemplateComponent::Repeat(crate::flow::GridTemplateRepetition {
-                        count: match *r {
-                            Repeat::Count(n) => crate::flow::RepetitionCount::Count(n),
-                            Repeat::AutoFill => crate::flow::RepetitionCount::AutoFill,
-                            Repeat::AutoFit => crate::flow::RepetitionCount::AutoFit,
-                        },
+                        count: repetitions(*r),
                         tracks: sizes,
                         line_names,
                     })
                 }
-                Track::Names(_) => unreachable!("names aren't tracks"),
+                Track::Names(_) | Track::Subgrid => unreachable!("names aren't tracks, and `subgrid` stands alone"),
             })
         });
+        // Where only lines inside a `repeat()` have names, those outside still take their places.
+        let names_lines =
+            |t: &_| matches!(t, crate::flow::GridTemplateComponent::Repeat(r) if !r.line_names.is_empty());
+        if names.is_empty() && tracks.iter().any(names_lines) {
+            names.resize(tracks.len() + 1, Vec::new());
+        }
         (tracks, names)
+    }
+}
+
+/// How often a `repeat()` repeats.
+fn repetitions(r: Repeat) -> crate::flow::RepetitionCount {
+    match r {
+        Repeat::Count(n) => crate::flow::RepetitionCount::Count(n),
+        Repeat::AutoFill => crate::flow::RepetitionCount::AutoFill,
+        Repeat::AutoFit => crate::flow::RepetitionCount::AutoFit,
+    }
+}
+
+/// The names `subgrid` gives its lines: `list` is what follows it.
+fn subgrid_names(list: &[Track]) -> Vec<crate::flow::SubgridNames<String>> {
+    let line = |t: &Track| match t {
+        Track::Names(names) => names.iter().map(|n| n.to_string()).collect(),
+        _ => Vec::new(),
+    };
+    let mut out: Vec<crate::flow::SubgridNames<String>> = Vec::new();
+    let once = crate::flow::RepetitionCount::Count(1);
+    for t in list {
+        match t {
+            Track::Repeat(r, names) => out.push(crate::flow::SubgridNames {
+                count: repetitions(*r),
+                lines: names.iter().map(line).collect(),
+            }),
+            // Those one after another share an entry.
+            t => match out.last_mut() {
+                Some(last) if last.count == once => last.lines.push(line(t)),
+                _ => out.push(crate::flow::SubgridNames {
+                    count: once,
+                    lines: vec![line(t)],
+                }),
+            },
+        }
+    }
+    out
+}
+
+/// Says of an animated gap whether it's `normal`, for a subgrid.
+fn inherit_gap(tracks: &mut [crate::flow::GridTemplateComponent<String>], normal: bool) {
+    if let Some(crate::flow::GridTemplateComponent::Subgrid(lines)) = tracks.first_mut() {
+        lines.inherits_gap = normal;
     }
 }
 
@@ -362,7 +440,9 @@ pub(crate) fn item_align(a: Aligned<ItemAlign>) -> crate::flow::AlignItems {
         // Centered on the anchor by the area its containing block is narrowed to (see boxes/anchors.rs).
         ItemAlign::Center | ItemAlign::AnchorCenter => A::CENTER,
         ItemAlign::Baseline => A::BASELINE,
+        ItemAlign::LastBaseline => A::LAST_BASELINE,
         ItemAlign::Stretch => A::STRETCH,
+        ItemAlign::Normal => A::NORMAL,
     };
     A {
         safety: safety(a.safety),
@@ -374,7 +454,7 @@ pub(crate) fn overflow(o: Overflow) -> crate::flow::Overflow {
     match o {
         Overflow::Visible => crate::flow::Overflow::Visible,
         Overflow::Clip => crate::flow::Overflow::Clip,
-        Overflow::Hidden => crate::flow::Overflow::Hidden,
+        Overflow::Hidden | Overflow::Held => crate::flow::Overflow::Hidden,
         Overflow::Scroll => crate::flow::Overflow::Scroll,
         // A scroll container like `scroll`, but its bar takes no room (it would only once the content overflows).
         Overflow::Auto => crate::flow::Overflow::Hidden,
@@ -407,10 +487,9 @@ pub(crate) fn to_flow(
     if !samples.is_empty() {
         let mut l = Lengths { ctx, owner, out };
         l.animate(&mut t, samples, s.is_multicol());
-        // CSS ignores the ratio when both sizes are given, as they are now.
-        t.aspect_ratio = s
-            .aspect_ratio
-            .filter(|_| !(definite(t.size.width) && definite(t.size.height)));
+    }
+    if s.aspect_ratio_auto && t.aspect_ratio.is_some() {
+        size_content_box(&mut t);
     }
     t
 }
@@ -433,14 +512,18 @@ impl Placement {
         };
         let anchored = |l: Length| matches!(l, Length::Calc(c) if c.has_anchor());
         let auto = |v: LengthAuto| matches!(v, LengthAuto::Length(l) if anchored(l));
-        let size = |v: Size| matches!(v, Size::Length(l) if anchored(l));
+        let size = |v: Size| match v {
+            Size::Length(l) => anchored(l),
+            Size::FitContentLimit(l) => anchored(l.length()),
+            _ => false,
+        };
         if !(p.inset.iter().any(|&v| auto(v)) || p.margin.iter().any(|&v| auto(v)) || p.sizes.iter().any(|&v| size(v)))
         {
             return p;
         }
         use crate::style::anchor::{AnchorProp, settle};
-        let positioned = matches!(s.position, Position::Absolute | Position::Fixed);
-        let rtl = s.direction == TextDirection::Rtl;
+        let positioned = s.position.out_of_flow();
+        let rtl = s.used_direction() == TextDirection::Rtl;
         let settled = |l: LengthAuto, prop, initial| match l {
             LengthAuto::Length(l) => settle(l, prop, positioned, rtl).map_or(initial, LengthAuto::Length),
             auto => auto,
@@ -454,11 +537,13 @@ impl Placement {
             );
         }
         for (i, v) in p.sizes.iter_mut().enumerate() {
-            if let Size::Length(l) = *v {
-                let initial = if i < 4 { Size::Auto } else { Size::None };
-                *v =
-                    settle(l, AnchorProp::Size { vertical: i % 2 == 1 }, positioned, rtl).map_or(initial, Size::Length);
-            }
+            let initial = if i < 4 { Size::Auto } else { Size::None };
+            let at = |l| settle(l, AnchorProp::Size { vertical: i % 2 == 1 }, positioned, rtl);
+            *v = match *v {
+                Size::Length(l) => at(l).map_or(initial, Size::Length),
+                Size::FitContentLimit(l) => at(l.length()).map_or(initial, |v| Size::FitContentLimit(v.into())),
+                s => s,
+            };
         }
         p
     }
@@ -467,6 +552,12 @@ impl Placement {
 /// `column-gap: normal`: `1em` between columns, nothing between flex or grid tracks.
 fn gap_normal(ctx: &LengthCtx, multicol: bool) -> crate::flow::LengthPercentage {
     crate::flow::LengthPercentage::length(if multicol { ctx.font_size } else { 0.0 })
+}
+
+/// Whether a box of `size` has a use for its `aspect-ratio`: CSS ignores it when both sides are given. One that's a
+/// share of a size that isn't known is `auto`, and so left out after all.
+pub(crate) fn ratio_matters(size: crate::flow::Size<crate::flow::Dimension>) -> bool {
+    !(fixed(size.width) && fixed(size.height))
 }
 
 pub(crate) fn style_to_flow(
@@ -481,14 +572,28 @@ pub(crate) fn style_to_flow(
         width: l.dimension(p.sizes[0]),
         height: l.dimension(p.sizes[1]),
     };
-    let (grid_template_columns, grid_template_column_names) = l.tracks(&s.grid_template_columns);
-    let (grid_template_rows, grid_template_row_names) = l.tracks(&s.grid_template_rows);
+    // A query container is laid out apart from what's around it, so the tracks of the grid it's in aren't its.
+    let is_apart = s.container.kind != crate::style::container::ContainerKind::Normal;
+    let mut tracks = |list: &[Track], gap: &Option<_>| match list {
+        // Lanes go the way `subgrid` says all the same: one track, as with no template, keeps them so.
+        [Track::Subgrid, ..] if is_apart && s.display.inner() == Display::GridLanes => {
+            let auto = crate::flow::MinMax {
+                min: crate::flow::MinTrackSizingFunction::auto(),
+                max: crate::flow::MaxTrackSizingFunction::auto(),
+            };
+            (vec![crate::flow::GridTemplateComponent::Single(auto)], Vec::new())
+        }
+        [Track::Subgrid, ..] if is_apart => (Vec::new(), Vec::new()),
+        _ => l.tracks(list, gap.is_none()),
+    };
+    let (grid_template_columns, grid_template_column_names) = tracks(&s.grid_template_columns, &s.column_gap);
+    let (grid_template_rows, grid_template_row_names) = tracks(&s.grid_template_rows, &s.row_gap);
     crate::flow::Style {
         display: match s.display.inner() {
-            Display::None => crate::flow::Display::None,
+            Display::None | Display::Contents => crate::flow::Display::None,
             // A multi-column box holds a formatting context of its own (see `View::multicol_layout`), and so does one
             // whose lines are clamped.
-            Display::Block if s.is_multicol() || s.line_clamp.is_some() => crate::flow::Display::FlowRoot,
+            Display::Block if s.is_multicol() || s.clamped_to().is_some() => crate::flow::Display::FlowRoot,
             Display::Block | Display::Inline => crate::flow::Display::Block,
             // An inline box lays out what's in it as the block it is inside; where it sits is its text's (see
             // `View::inline_layout`), or a flex or grid container's when it's their item.
@@ -501,22 +606,34 @@ pub(crate) fn style_to_flow(
             Display::Layout => crate::flow::Display::FlowRoot,
             // And a formula, which `View::math_layout` lays out.
             Display::Math => crate::flow::Display::FlowRoot,
+            // And a table with its parts, which `View::table_layout` lays out. A part outside a table (floated, say)
+            // is a block.
+            Display::Table
+            | Display::TableRow
+            | Display::TableRowGroup
+            | Display::TableHeaderGroup
+            | Display::TableFooterGroup
+            | Display::TableColumn
+            | Display::TableColumnGroup => crate::flow::Display::FlowRoot,
             Display::Flex | Display::InlineFlex => crate::flow::Display::Flex,
             Display::Grid | Display::InlineGrid => crate::flow::Display::Grid,
+            Display::GridLanes | Display::InlineGridLanes => crate::flow::Display::GridLanes,
             Display::ListItem
             | Display::ListItemFlowRoot
             | Display::InlineListItem
             | Display::InlineListItemFlowRoot
             | Display::InlineMath
-            | Display::RubyText => unreachable!("inner display strips list-item, ruby-text and inline math"),
+            | Display::InlineTable
+            | Display::TableCell
+            | Display::TableCaption
+            | Display::RubyText => unreachable!("inner display strips what a box is outside"),
         },
-        text_align: match s.text_align {
-            TextAlign::LegacyLeft => crate::flow::TextAlign::LegacyLeft,
-            TextAlign::LegacyRight => crate::flow::TextAlign::LegacyRight,
-            TextAlign::LegacyCenter => crate::flow::TextAlign::LegacyCenter,
-            _ => crate::flow::TextAlign::Auto,
+        item: match s.display.inner() {
+            Display::Table => crate::flow::ItemKind::Table,
+            _ => crate::flow::ItemKind::Plain,
         },
-        direction: match s.direction {
+        text_align: split::legacy_align(s),
+        direction: match s.used_direction() {
             TextDirection::Ltr => crate::flow::Direction::Ltr,
             TextDirection::Rtl => crate::flow::Direction::Rtl,
         },
@@ -524,31 +641,49 @@ pub(crate) fn style_to_flow(
             BoxSizing::ContentBox => crate::flow::BoxSizing::ContentBox,
             BoxSizing::BorderBox => crate::flow::BoxSizing::BorderBox,
         },
-        overflow: crate::flow::Point {
-            x: overflow(s.overflow_x),
-            y: overflow(s.overflow_y),
+        overflow: {
+            let mut o = crate::flow::Point {
+                x: overflow(s.overflow_x),
+                y: overflow(s.overflow_y),
+            };
+            // One that keeps room for a bar it may not have is laid out as one that has it.
+            if s.scrollbar_gutter != crate::style::computed::ScrollbarGutter::Auto {
+                let down = if s.writing_mode.is_vertical() {
+                    &mut o.x
+                } else {
+                    &mut o.y
+                };
+                if *down == crate::flow::Overflow::Hidden {
+                    *down = crate::flow::Overflow::Scroll;
+                }
+            }
+            o
         },
-        scrollbar_width: 0.0,
+        scrollbars: crate::flow::Scrollbars::NONE,
         position: match s.position {
             Position::Static => crate::flow::Position::Static,
             Position::Relative => crate::flow::Position::Relative,
             Position::Absolute => crate::flow::Position::Absolute,
             Position::Fixed => crate::flow::Position::Fixed,
+            Position::Held => crate::flow::Position::Held,
         },
         inset: sides(p.inset, |v| l.lpa(v)),
         size,
         min_size: crate::flow::Size {
-            width: l.limit(p.sizes[2]),
-            height: l.limit(p.sizes[3]),
+            width: l.least(p.sizes[2], s.aspect_ratio.is_some()),
+            height: l.least(p.sizes[3], s.aspect_ratio.is_some()),
         },
         max_size: crate::flow::Size {
             width: l.limit(p.sizes[4]),
             height: l.limit(p.sizes[5]),
         },
-        // CSS ignores the ratio when both sizes are given; `ruin::flow` would stretch the height to it.
-        aspect_ratio: s
-            .aspect_ratio
-            .filter(|_| !(definite(size.width) && definite(size.height))),
+        // Even with both sizes given: a flex item's `flex-basis: content` and its smallest size still go by it.
+        aspect_ratio: s.aspect_ratio,
+        line_baseline: match s.baseline_source {
+            BaselineSource::Auto => crate::flow::LineBaseline::Content,
+            BaselineSource::First => crate::flow::LineBaseline::First,
+            BaselineSource::Last => crate::flow::LineBaseline::Last,
+        },
         margin: sides(p.margin, |v| l.lpa(v)),
         padding: sides(s.padding, |v| l.lp(v)),
         border: sides([0, 1, 2, 3], |side| {
@@ -566,7 +701,9 @@ pub(crate) fn style_to_flow(
             width: s
                 .column_gap
                 .map_or_else(|| gap_normal(ctx, s.is_multicol()), |g| l.lp(g)),
-            height: l.lp(s.row_gap),
+            height: s
+                .row_gap
+                .map_or(crate::flow::LengthPercentage::length(0.0), |g| l.lp(g)),
         },
         flex_direction: match s.flex_direction {
             FlexDirection::Row => crate::flow::FlexDirection::Row,
@@ -599,6 +736,15 @@ pub(crate) fn style_to_flow(
             GridAutoFlow::RowDense => crate::flow::GridAutoFlow::RowDense,
             GridAutoFlow::ColumnDense => crate::flow::GridAutoFlow::ColumnDense,
         },
+        fit_tolerance: match (s.display, s.columns().fit_tolerance) {
+            (Display::GridLanes | Display::InlineGridLanes, Some(tolerance)) => l.lp(tolerance),
+            // `normal` is `1em`.
+            (Display::GridLanes | Display::InlineGridLanes, None) => {
+                crate::flow::LengthPercentage::length(ctx.font_size)
+            }
+            // Boxes with the same style share it, whatever the size of their text.
+            _ => crate::flow::LengthPercentage::length(0.0),
+        },
         grid_column: crate::flow::Line {
             start: placement(&s.grid_column.0),
             end: placement(&s.grid_column.1),
@@ -628,23 +774,71 @@ pub(crate) fn style_to_flow(
             if holds_fixed(s) {
                 c |= crate::flow::Contain::POSITIONED;
             }
-            if s.line_clamp.is_some() {
+            if s.scrollbar_gutter == crate::style::computed::ScrollbarGutter::StableBothEdges {
+                c |= crate::flow::Contain::BOTH_GUTTERS;
+            }
+            if s.will_change.position() {
+                c |= crate::flow::Contain::HOLDS_ABSOLUTE;
+            }
+            if s.clamped_to().is_some() {
                 c |= crate::flow::Contain::FLOATS_OUT;
+            }
+            if s.position.out_of_flow() && (s.display.is_inline() || s.display.is_inline_box()) {
+                c |= crate::flow::Contain::INLINE_STATIC;
+            }
+            // Text alignment also positions an inline static position where
+            // no text was built, independently of legacy block alignment.
+            use crate::style::computed::TextAlign as Align;
+            match s.text_align {
+                Align::Center | Align::LegacyCenter => c |= crate::flow::Contain::LINE_CENTER,
+                Align::End => c |= crate::flow::Contain::LINE_END,
+                Align::Left | Align::LegacyLeft if s.used_direction() == TextDirection::Rtl => {
+                    c |= crate::flow::Contain::LINE_END
+                }
+                Align::Right | Align::LegacyRight if s.used_direction() == TextDirection::Ltr => {
+                    c |= crate::flow::Contain::LINE_END
+                }
+                _ => (),
+            }
+            if s.overlay.is_on() {
+                c |= crate::flow::Contain::TOP_LAYER;
+            }
+            if s.display == Display::Inline && s.float == Float::None && !s.position.out_of_flow() {
+                c |= crate::flow::Contain::SHARES_THROUGH;
             }
             c
         },
+        clamp: s.clamped_to().and_then(|c| crate::flow::Clamp::new(c.lines, c.height)),
+        contain_intrinsic: match &s.skipping {
+            Some(k) => {
+                let mut px = |i: usize| match k.intrinsic[i].length.map(|v| l.of(v)) {
+                    Some(Lp::Px(v)) => v,
+                    _ => 0.0,
+                };
+                crate::flow::Size {
+                    width: px(0),
+                    height: px(1),
+                }
+            }
+            None => crate::flow::Size::ZERO,
+        },
         // An absolutely positioned box isn't floated (CSS 2.2 9.7).
         float: match (s.float, s.position) {
-            (_, Position::Absolute | Position::Fixed) | (Float::None, _) => crate::flow::Float::None,
+            (_, Position::Absolute | Position::Fixed | Position::Held) | (Float::None, _) => crate::flow::Float::None,
             (Float::Left, _) => crate::flow::Float::Left,
             (Float::Right, _) => crate::flow::Float::Right,
         },
-        clear: match s.clear {
-            Clear::None => crate::flow::Clear::None,
-            Clear::Left => crate::flow::Clear::Left,
-            Clear::Right => crate::flow::Clear::Right,
-            Clear::Both => crate::flow::Clear::Both,
-        },
+        clear: clear(s),
         ..Default::default()
+    }
+}
+
+/// The floats a box styled `s` goes under.
+pub(crate) fn clear(s: &ComputedStyle) -> crate::flow::Clear {
+    match s.clear {
+        Clear::None => crate::flow::Clear::None,
+        Clear::Left => crate::flow::Clear::Left,
+        Clear::Right => crate::flow::Clear::Right,
+        Clear::Both => crate::flow::Clear::Both,
     }
 }

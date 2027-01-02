@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<title>Typos</title>
+<p>{helth} {mana} {name}</p>
+{for t in shop}<p>{t.prise} {t.weight}</p>{/for}
+{for t in pairs}<p>{t.price}</p>{/for}
+<button on:activated="{slel(1)}">Sell</button>
+<button on:activated="{sell()}">Sell</button>
+<button on:activated="{give(1, 2)}">Give</button>
+<input value="{level}">

@@ -1,10 +1,10 @@
-//! Godot's input events as Ruin's: the mouse, the wheel, keys and the text they type, and gamepads, and the cursor
+//! Godot's input events as Ruin's: the mouse, the wheel, fingers, keys and the text they type, and gamepads, and the cursor
 //! shape and clipboard back.
 
 use godot::classes::control::CursorShape;
 use godot::classes::{
     DisplayServer, Input as GodotInput, InputEvent, InputEventJoypadButton, InputEventJoypadMotion, InputEventKey,
-    InputEventMouseButton, InputEventMouseMotion,
+    InputEventMouse, InputEventMouseButton, InputEventMouseMotion, InputEventScreenDrag, InputEventScreenTouch,
 };
 use godot::global::{JoyAxis, JoyButton, Key, MouseButton};
 use godot::obj::EngineEnum;
@@ -13,8 +13,6 @@ use ruin::{Button, Input, KeyEvent, Modifiers, PadAxis, PadButton, PadKind, Poin
 
 pub struct InputResult {
     pub taken: bool,
-    /// What the inspector's self-test checks.
-    #[cfg_attr(not(feature = "inspector"), allow(dead_code))]
     pub outcome: ruin::KeyOutcome,
 }
 
@@ -46,10 +44,117 @@ pub fn find_pad(page: &mut crate::page::Page) {
     show_pad(page, device);
 }
 
+/// Whether Godot made `event` from another: the mouse from a touch (which it does unless a project says not to), or a
+/// touch from the mouse.
+pub fn is_emulated(event: &Gd<InputEvent>) -> bool {
+    // InputEvent.DEVICE_ID_EMULATION.
+    event.get_device() == -1
+}
+
+/// Whether `event`, of the mouse or a finger, is over something of the page's.
+pub fn is_over_ui(page: &crate::page::Page, event: &Gd<InputEvent>, scale: f32) -> bool {
+    let mouse = event.clone().try_cast::<InputEventMouse>().map(|m| m.get_position());
+    let touch = event
+        .clone()
+        .try_cast::<InputEventScreenTouch>()
+        .map(|t| t.get_position());
+    let drag = event
+        .clone()
+        .try_cast::<InputEventScreenDrag>()
+        .map(|d| d.get_position());
+    let Ok(p) = mouse.or(touch).or(drag) else { return false };
+    page.covers(p.x / scale, p.y / scale)
+}
+
+/// Presses the element of `page` that has the key or the gamepad's button in `event` as its `accesskey`: `None` for an event
+/// that's neither.
+pub fn press_access_key(page: &mut crate::page::Page, event: &Gd<InputEvent>) -> Option<InputResult> {
+    if crate::touch::is_ours(event) {
+        return None;
+    }
+    if let Ok(k) = event.clone().try_cast::<InputEventKey>() {
+        let (key, code, mods) = (key_of(&k), code_name(k.get_physical_keycode()), mods_of(&k));
+        let down = k.is_pressed().then(|| KeyEvent::down(&key, code))?;
+        return Some(page.access_key(Input::Key(down.with_mods(mods).repeated(k.is_echo()))));
+    }
+    let b = event.clone().try_cast::<InputEventJoypadButton>().ok()?;
+    let button = pad_button(b.get_button_index()).filter(|_| b.is_pressed())?;
+    Some(page.access_key(Input::Pad { button, down: true }))
+}
+
+fn mods_of(k: &Gd<InputEventKey>) -> Modifiers {
+    Modifiers::NONE
+        .with_shift(k.is_shift_pressed())
+        .with_ctrl(k.is_ctrl_pressed())
+        .with_alt(k.is_alt_pressed())
+        .with_meta(k.is_meta_pressed())
+}
+
+/// The character a key types.
+fn typed_by(k: &Gd<InputEventKey>) -> Option<char> {
+    char::from_u32(k.get_unicode()).filter(|c| !c.is_control())
+}
+
+fn key_of(k: &Gd<InputEventKey>) -> String {
+    key_name(k.get_keycode(), typed_by(k))
+}
+
+/// Takes in what `event` says of what the player plays with, wherever in the game it goes.
+pub fn follow(page: &mut crate::page::Page, event: &Gd<InputEvent>) {
+    if crate::touch::is_ours(event) {
+        return;
+    }
+    let mut playing = page.doc.playing(User::FIRST);
+    if let Ok(k) = event.clone().try_cast::<InputEventKey>() {
+        if k.is_pressed() {
+            playing.take(&Input::Key(KeyEvent::down(&key_of(&k), "")));
+        }
+    } else if let Ok(b) = event.clone().try_cast::<InputEventJoypadButton>() {
+        if b.is_pressed() {
+            show_pad(page, Some(b.get_device()));
+            playing = page.doc.playing(User::FIRST);
+            playing.use_pad();
+        }
+    } else if let Ok(m) = event.clone().try_cast::<InputEventJoypadMotion>() {
+        if m.get_axis_value().abs() >= 0.5 {
+            show_pad(page, Some(m.get_device()));
+            playing = page.doc.playing(User::FIRST);
+            playing.use_pad();
+        }
+    } else if let Ok(t) = event.clone().try_cast::<InputEventScreenTouch>()
+        && t.is_pressed()
+        && !is_emulated(event)
+    {
+        let (pointer, button) = (Pointer::touch(0, 0.0, 0.0), Button::Primary);
+        playing.take(&Input::PointerDown { pointer, button });
+    }
+    page.doc.set_playing(User::FIRST, playing);
+}
+
 /// Sends `event` to `doc`, with positions in the view's pixels turned into CSS pixels by `scale`: the responses
 /// of what it sent (none for an event Ruin has no use for).
 pub fn forward(doc: &mut crate::page::Page, event: &Gd<InputEvent>, scale: f32) -> Vec<InputResult> {
     let css = |p: Vector2| (p.x / scale, p.y / scale);
+    if crate::touch::is_ours(event) {
+        return Vec::new();
+    }
+    let finger = |index: i32, p: Vector2| {
+        let (x, y) = css(p);
+        Pointer::touch(u64::from(index.unsigned_abs()), x, y)
+    };
+    if let Ok(t) = event.clone().try_cast::<InputEventScreenTouch>() {
+        let (pointer, button) = (finger(t.get_index(), t.get_position()), Button::Primary);
+        return vec![doc.input(if t.is_canceled() {
+            Input::PointerCancel(pointer)
+        } else if t.is_pressed() {
+            Input::PointerDown { pointer, button }
+        } else {
+            Input::PointerUp { pointer, button }
+        })];
+    }
+    if let Ok(d) = event.clone().try_cast::<InputEventScreenDrag>() {
+        return vec![doc.input(Input::PointerMove(finger(d.get_index(), d.get_position())))];
+    }
     if let Ok(m) = event.clone().try_cast::<InputEventMouseMotion>() {
         let (x, y) = css(m.get_position());
         return vec![doc.input(Input::PointerMove(Pointer::mouse(x, y)))];
@@ -97,14 +202,7 @@ pub fn forward(doc: &mut crate::page::Page, event: &Gd<InputEvent>, scale: f32) 
         return vec![doc.input(input)];
     }
     if let Ok(k) = event.clone().try_cast::<InputEventKey>() {
-        let mods = Modifiers::new(
-            k.is_shift_pressed(),
-            k.is_ctrl_pressed(),
-            k.is_alt_pressed(),
-            k.is_meta_pressed(),
-        );
-        let typed = char::from_u32(k.get_unicode()).filter(|c| !c.is_control());
-        let key = key_name(k.get_keycode(), typed);
+        let (mods, typed, key) = (mods_of(&k), typed_by(&k), key_of(&k));
         let code = code_name(k.get_physical_keycode());
         let event = if k.is_pressed() {
             KeyEvent::down(&key, code)

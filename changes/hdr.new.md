@@ -2,5 +2,5 @@
 
 - Pictures brighter than white glow too: a PNG whose cICP says PQ or HLG, a DDS or KTX2 of floats or BC6H blocks, or `Image::from_light`. Ordinary renderers clip them to white, where such a PNG was drawn as if its numbers were sRGB, washed out, and the others weren't read.
 - `@media (dynamic-range: high)` matches when the app says so with `MediaScreen::high_dynamic_range`.
-- From C and C#, `ruin_core_keep_light` keeps them, with `ruin_core_lights` for the shaders `ruin_shader_wgsl_hdr` and the HLSL with `RUIN_HDR` defined, and `ruin_document_set_high_dynamic_range` answers the page's query. Pictures brighter than white then come as `RUIN_TEXEL_RGBA16F`, or as `RUIN_TEXEL_BC6H` in any core that takes blocks.
+- From C and C#, `ruin_core_set_keeps_light` keeps them, with `ruin_core_lights` for the shaders `ruin_shader_wgsl_hdr` and the HLSL with `RUIN_HDR` defined, and `ruin_document_set_high_dynamic_range` answers the page's query. Pictures brighter than white then come as `RUIN_TEXEL_RGBA16F`, or as `RUIN_TEXEL_BC6H` in any core that takes blocks.
 - Blend modes, `effect:`s and an engine's `Rgba16Float` textures keep what they have past white.

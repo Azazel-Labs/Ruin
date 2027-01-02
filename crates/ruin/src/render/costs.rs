@@ -21,7 +21,8 @@
 
 use super::capture::{DrawTable, LeftOut, NONE};
 use super::*;
-use crate::document::NodeId;
+use crate::document::{Document, NodeId};
+use ruin_css::sort::Sort as _;
 
 /// What one command of a list costs a frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -86,13 +87,48 @@ impl RenderCore {
     }
 }
 
+/// Counts frames' costs as a GPU would draw each afresh ([`FrameCosts::of_list`]), for a host with no core that drew
+/// them, with one core kept from frame to frame: the glyphs it has aren't drawn again, which is most of a count.
+#[derive(Default)]
+pub(crate) struct CostCounter {
+    pub(super) core: Option<Box<RenderCore>>,
+    /// The document counted last: another's fonts have the same numbers, so its glyphs aren't this one's.
+    page: u64,
+}
+
+impl CostCounter {
+    /// What `page`'s live frame costs at `scale` device pixels per CSS pixel: `None` before its first update.
+    pub(crate) fn count(&mut self, page: &mut Document, scale: f32) -> Option<FrameCosts> {
+        profiling::scope!("ruin count costs");
+        let list = page.current()?.display_list.scaled(scale);
+        let core = self.core.get_or_insert_with(|| Box::new(RenderCore::new(8192)));
+        let (id, _) = page.picture();
+        if std::mem::replace(&mut self.page, id) != id {
+            core.forget_glyphs();
+        }
+        Some(FrameCosts::of_list_with(core, &list, page.engine_mut()))
+    }
+}
+
 impl FrameCosts {
     /// What `list` costs drawn afresh by a core of its own, every layer drawn: for a host that draws on the CPU,
-    /// to see what the GPU would do.
+    /// to see what the GPU would do. The core is new, so every glyph is drawn for it again: to count frame after
+    /// frame, [`PerfOverlay::count_costs`] and the inspector keep theirs.
     pub fn of_list(list: &DisplayList, engine: &mut dyn GlyphSource) -> FrameCosts {
-        let mut core = RenderCore::new(8192);
+        FrameCosts::of_list_with(&mut RenderCore::new(8192), list, engine)
+    }
+
+    /// [`FrameCosts::of_list`] with a core kept for it, which has the glyphs of the last list counted.
+    fn of_list_with(core: &mut RenderCore, list: &DisplayList, engine: &mut dyn GlyphSource) -> FrameCosts {
+        FrameCosts::of(&FrameCosts::afresh(core, list, engine))
+    }
+
+    /// The draws of `list` drawn afresh, every layer drawn.
+    pub(super) fn afresh(core: &mut RenderCore, list: &DisplayList, engine: &mut dyn GlyphSource) -> DrawTable {
         core.prepare(list, engine);
-        FrameCosts::of(&DrawTable::of(&core, list, &[]))
+        // No backend takes what it has to upload, which would pile up frame after frame.
+        core.clear_writes();
+        DrawTable::of(core, list, &[])
     }
 
     /// What the draws of `table` cost, command by command.
@@ -164,7 +200,7 @@ impl FrameCosts {
     /// The costs by element, costliest first, `owners` naming the element each command draws for
     /// ([`Document::command_owners`](crate::document::Document::command_owners)).
     pub fn by_element(&self, owners: &[Option<NodeId>]) -> Vec<ElementCost> {
-        let mut at: FastMap<Option<NodeId>, usize> = FastMap::default();
+        let mut at: SlimMap<Option<NodeId>, usize> = SlimMap::default();
         let mut out: Vec<(ElementCost, [f64; KIND_NAMES.len()])> = Vec::new();
         for c in &self.commands {
             let node = owners.get(c.cmd as usize).copied().flatten();
@@ -201,7 +237,7 @@ impl FrameCosts {
                 e
             })
             .collect();
-        elements.sort_by(|a, b| {
+        elements.order_by(|a, b| {
             b.cost
                 .total_cmp(&a.cost)
                 .then(b.layer_pixels.cmp(&a.layer_pixels))

@@ -2,6 +2,7 @@
 //! straight, without drawing the box (or what's under it) there. Most of a button, a card or a page's background
 //! is such: what a band draws there it would only fill with one color and store back.
 
+use ruin_css::sort::Sort as _;
 use std::ops::Range;
 
 use super::*;
@@ -163,7 +164,7 @@ impl Bares {
                 .filter(|b| b.at.y0 <= y && y < b.at.y1)
                 .map(|b| (b.at.x0, b.at.x1, b.made)),
         );
-        row.sort_unstable_by_key(|r| r.0);
+        row.order_by_key(|r| r.0);
         row
     }
 
@@ -175,7 +176,7 @@ impl Bares {
 
 /// Calls `f` with the runs of `x0..x1` at least [`BARE`] long that none of `columns` has, in order.
 fn runs((x0, x1): (usize, usize), columns: &mut [Range<usize>], mut f: impl FnMut(usize, usize)) {
-    columns.sort_unstable_by_key(|r| r.start);
+    columns.order_by_key(|r| r.start);
     let mut x = x0;
     for r in columns.iter() {
         if r.start >= x + BARE {

@@ -7,9 +7,10 @@ use crate::common::*;
 #[allow(dead_code)]
 #[path = "../../fonts/features/cases.rs"]
 mod fixture;
+use fixture::TextIn;
 
-fn document(css: &str, text: &str, svg: bool) -> Document {
-    let mut doc = Document::from_html("features.html", &fixture::html(css, text, svg));
+fn document(css: &str, text: &str, within: TextIn) -> Document {
+    let mut doc = Document::from_html("features.html", &fixture::html(css, text, within));
     doc.load_fonts_with(|_| Ok(fixture::FONT.to_vec()));
     doc
 }
@@ -36,9 +37,9 @@ fn font_feature_deltas_match_known_pixels_on_cpu_and_retained_gpu() {
         ("font-variant-east-asian:jis04", "aA0\u{e01a} \u{e01e}\u{e013}"),
         ("font:40px 'Ruin Features'", "aA0\u{e01a} \u{e01e}一"),
     ];
-    for svg in [false, true] {
+    for within in [TextIn::Html, TextIn::Svg] {
         for scale in [1.0, 1.5, 2.0] {
-            let mut doc = document("", text, svg);
+            let mut doc = document("", text, within);
             let subject = doc.element_by_id("subject").unwrap();
             let mut renderer = gpu.renderer.sibling();
             renderer.set_retained(true);
@@ -48,7 +49,7 @@ fn font_feature_deltas_match_known_pixels_on_cpu_and_retained_gpu() {
             for (index, (css, expected)) in steps.iter().enumerate() {
                 doc.set_attr(subject, "style", Some(css));
                 let damage = doc.update(viewport);
-                assert_ne!(damage, Damage::None, "{css}, svg={svg}");
+                assert_ne!(damage, Damage::None, "{css}, {within:?}");
                 assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
                 doc.record_delta(&damage, scale, &mut delta);
                 mirror.apply(&delta);
@@ -65,10 +66,10 @@ fn font_feature_deltas_match_known_pixels_on_cpu_and_retained_gpu() {
                 }
                 let size = (mirror.list.size.0.ceil() as u32, mirror.list.size.1.ceil() as u32);
                 let actual = renderer.capture(&gpu.device, &gpu.queue, size);
-                let mut oracle = document(fixture::ORACLE_CSS, expected, svg);
+                let mut oracle = document(fixture::ORACLE_CSS, expected, within);
                 let frame = oracle.frame(viewport);
                 let cpu = oracle.render(&frame, scale);
-                let name = format!("font-features-{index}-svg-{svg}");
+                let name = format!("font-features-{index}-{within:?}");
                 check(&name, &cpu, &actual, scale);
 
                 let mut fresh = gpu.renderer.sibling();

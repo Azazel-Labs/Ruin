@@ -19,11 +19,11 @@ pub enum Value {
     Text {
         value: String,
     },
-    /// What `data-for="item in name"` copies its element for.
+    /// What `{for item in name}` copies its element for.
     List {
         items: Vec<Value>,
     },
-    /// What `{{name.field}}` reads.
+    /// What `{name.field}` reads.
     Record {
         fields: HashMap<String, Value>,
     },
@@ -64,6 +64,16 @@ impl From<&Data> for Value {
     }
 }
 
+/// Where what was drawn as row `row` of the list `drawn` is in the list as it is `now`, or none when it's gone: for a
+/// language that can't tell by its own objects. `key` is the origin's: with one, an item is the one with the same key,
+/// whatever else changed. Without, it's found by what its fields say, and one that changed where it is counts as the same
+/// while at least half of them are as they were.
+#[uniffi::export]
+pub fn find_row(drawn: Vec<Value>, now: Vec<Value>, row: u32, key: Vec<String>) -> Option<u32> {
+    let data = |values: Vec<Value>| values.into_iter().map(Data::from).collect::<Vec<_>>();
+    ruin::bind::find_row(&data(drawn), &data(now), row as usize, &key).map(|row| row as u32)
+}
+
 /// What went wrong with a page.
 #[derive(Clone, Debug, PartialEq, uniffi::Error)]
 pub enum PageError {
@@ -73,6 +83,8 @@ pub enum PageError {
     Markup { reason: String },
     /// No element has this id.
     NoElement { id: String },
+    /// No row of the list with this id has this key.
+    NoRow { list: String, key: String },
     /// It was asked for something it can't do now.
     NotNow { reason: String },
     /// Something it was given can't be used.
@@ -85,6 +97,7 @@ impl fmt::Display for PageError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             PageError::NoElement { id } => write!(f, "the page has no element with the id {id:?}"),
+            PageError::NoRow { list, key } => write!(f, "the list {list:?} has no row with the key {key:?}"),
             PageError::Unreadable { reason }
             | PageError::Markup { reason }
             | PageError::NotNow { reason }

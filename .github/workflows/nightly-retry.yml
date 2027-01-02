@@ -1,14 +1,15 @@
 name: Nightly retry
 
-# Runs the jobs of a Nightly again, once, when GitHub let them down rather than Ruin: no Mac was free within about 15
-# minutes, a runner went away, or one hung until its job's time ran out. A Nightly with a job that failed by itself is left
+# Runs the jobs of a Nightly again when GitHub let them down rather than Ruin: no Mac was free within about 15 minutes, a
+# runner went away, or one hung until its job's time ran out. The last two only once. A Nightly with a job that failed by itself is left
 # as it is (scripts/retry.py). For a release's own checks the Gauntlet does the same.
 
 on:
   workflow_run:
     workflows: [Nightly]
     types: [completed]
-    branches-ignore: [next, release, 'stable/**']
+    # dev/pc-* are tried on a PC of the maintainer's, which has no Mac to wait for.
+    branches-ignore: [stabilize, 'stable/**', 'dev/pc-**']
   workflow_dispatch:
     inputs:
       run:
@@ -20,11 +21,16 @@ permissions:
   checks: read
   contents: read
 
+env:
+  # git gives up on GitHub when nothing comes for a minute, and the checkout tries again. It would wait for ever.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   retry:
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.run_attempt == 1 && github.event.workflow_run.conclusion != 'success')
+      github.event.workflow_run.conclusion != 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

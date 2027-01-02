@@ -28,6 +28,8 @@ mod gallery_demo;
 mod hud_demo;
 #[path = "../../../../../examples/rust/im_demo.rs"]
 mod im_demo;
+#[path = "../../../../../examples/rust/level_editor_demo.rs"]
+mod level_editor_demo;
 #[path = "../../../../../examples/rust/library_demo.rs"]
 mod library_demo;
 #[path = "../../../../../examples/rust/loot_demo.rs"]
@@ -56,6 +58,10 @@ mod sparkle;
 mod splitscreen_demo;
 #[path = "../../../../../examples/rust/table_demo.rs"]
 mod table_demo;
+#[path = "../../../../../examples/rust/touch_demo.rs"]
+mod touch_demo;
+#[path = "../../../../../examples/rust/visualizers_demo.rs"]
+mod visualizers_demo;
 #[path = "../../../../../examples/rust/voxels_demo.rs"]
 mod voxels_demo;
 #[path = "../../../../../examples/rust/widgets_demo.rs"]
@@ -80,6 +86,14 @@ pub const SAMPLES: &[(&str, &str)] = &[
         "carousel-3d.html",
         include_str!("../../../../../examples/carousel-3d.html"),
     ),
+    (
+        "level-editor.html",
+        include_str!("../../../../../examples/level-editor.html"),
+    ),
+    (
+        "visualizers.html",
+        include_str!("../../../../../examples/visualizers.html"),
+    ),
     ("radar.html", include_str!("../../../../../examples/radar.html")),
     ("molecule.html", include_str!("../../../../../examples/molecule.html")),
     ("orbits.html", include_str!("../../../../../examples/orbits.html")),
@@ -98,6 +112,7 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ),
     ("journal.html", include_str!("../../../../../examples/journal.html")),
     ("newspaper.html", include_str!("../../../../../examples/newspaper.html")),
+    ("shapes.html", include_str!("../../../../../examples/shapes.html")),
     (
         "combat-text.html",
         include_str!("../../../../../examples/combat-text.html"),
@@ -120,6 +135,12 @@ pub const SAMPLES: &[(&str, &str)] = &[
         include_str!("../../../../../examples/splitscreen.html"),
     ),
     ("menu.html", include_str!("../../../../../examples/menu.html")),
+    (
+        "touch-controls.html",
+        include_str!("../../../../../examples/touch-controls.html"),
+    ),
+    ("carousels.html", include_str!("../../../../../examples/carousels.html")),
+    ("triggers.html", include_str!("../../../../../examples/triggers.html")),
     ("gamepad.html", include_str!("../../../../../examples/gamepad.html")),
     ("anchors.html", include_str!("../../../../../examples/anchors.html")),
     ("music.html", include_str!("../../../../../examples/music.html")),
@@ -162,6 +183,10 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ("property.html", include_str!("../../../../../examples/property.html")),
     ("stress.html", include_str!("../../../../../examples/stress.html")),
     ("clips.html", include_str!("../../../../../examples/clips.html")),
+    (
+        "corner-shapes.html",
+        include_str!("../../../../../examples/corner-shapes.html"),
+    ),
     (
         "backdrop-animation.html",
         include_str!("../../../../../examples/backdrop-animation.html"),
@@ -255,9 +280,27 @@ pub fn sources(name: &str) -> &'static [(&'static str, &'static str)] {
             "controls_demo.rs",
             include_str!("../../../../../examples/rust/controls_demo.rs"),
         )],
+        "level-editor.html" => &[(
+            "level_editor_demo.rs",
+            include_str!("../../../../../examples/rust/level_editor_demo.rs"),
+        )],
+        "visualizers.html" => &[
+            (
+                "visualizers_demo.rs",
+                include_str!("../../../../../examples/rust/visualizers_demo.rs"),
+            ),
+            (
+                "visualizers_charts.rs",
+                include_str!("../../../../../examples/rust/visualizers_charts.rs"),
+            ),
+        ],
         "radar.html" => &[(
             "radar_demo.rs",
             include_str!("../../../../../examples/rust/radar_demo.rs"),
+        )],
+        "touch-controls.html" => &[(
+            "touch_demo.rs",
+            include_str!("../../../../../examples/rust/touch_demo.rs"),
         )],
         "orbits.html" => &[(
             "orbits_demo.rs",
@@ -395,7 +438,7 @@ doc.set_effects(effects);
 "#;
 
 /// How the playground defines its layouts, shown with them.
-const DEFINE: &str = r#"// An app defines each layout once, under the name pages use in CSS (`display: layout(radial)`), and gives
+const DEFINE: &str = r#"// An app defines each layout once, under the name pages use in CSS (`display: -ruin-layout(radial)`), and gives
 // the set to its documents. The playground does this for every page:
 let mut layouts = Layouts::new();
 layouts.define("radial", Radial);
@@ -410,15 +453,45 @@ pub fn group(name: &str) -> &'static str {
         "im.rs" | "widgets.rs" | "both.rs" | "editor.rs" | "gallery.rs" | "table.rs" | "hud.rs" | "servers.rs" => {
             "Built from Rust"
         }
-        "title-screen.html" | "hero.html" | "carousel-3d.html" | "radar.html" | "library.html" | "heroes.html"
-        | "character.html" | "store.html" | "map.html" | "journal.html" | "achievements.html" | "leaderboard.html"
-        | "squad.html" | "loadout.html" | "settings.html" | "players.html" | "headset.html" | "menu.html"
-        | "gamepad.html" | "anchors.html" | "city.html" | "controls.html" | "newspaper.html" | "combat-text.html"
-        | "loot.html" | "visual-novel.html" | "voxels.html" => "Game screens",
-        "music.html" | "dashboard.html" | "grid-dashboard.html" | "molecule.html" | "orbits.html" | "notebook.html" => {
-            "App screens"
-        }
-        "effects.html" | "goat-garden.html" | "blend.html" | "text-showcase.html" => "Effects",
+        "title-screen.html"
+        | "hero.html"
+        | "carousel-3d.html"
+        | "level-editor.html"
+        | "radar.html"
+        | "library.html"
+        | "heroes.html"
+        | "character.html"
+        | "store.html"
+        | "map.html"
+        | "journal.html"
+        | "achievements.html"
+        | "leaderboard.html"
+        | "squad.html"
+        | "loadout.html"
+        | "settings.html"
+        | "players.html"
+        | "headset.html"
+        | "menu.html"
+        | "carousels.html"
+        | "triggers.html"
+        | "gamepad.html"
+        | "touch-controls.html"
+        | "anchors.html"
+        | "city.html"
+        | "controls.html"
+        | "newspaper.html"
+        | "combat-text.html"
+        | "loot.html"
+        | "visual-novel.html"
+        | "voxels.html" => "Game screens",
+        "music.html"
+        | "dashboard.html"
+        | "grid-dashboard.html"
+        | "molecule.html"
+        | "orbits.html"
+        | "notebook.html"
+        | "visualizers.html" => "App screens",
+        "effects.html" | "goat-garden.html" | "blend.html" | "corner-shapes.html" | "text-showcase.html" => "Effects",
         "radial.html" => "Layouts",
         "gameplay.html" => "Played from JavaScript",
         _ => "Pages",
@@ -438,6 +511,8 @@ pub fn app(name: &str, doc: &mut Document) -> Option<Box<dyn App>> {
         "servers.rs" => Some(Box::new(servers_demo::ServersDemo::new(doc))),
         "carousel-3d.html" => Some(Box::new(carousel_demo::CarouselDemo::new(doc))),
         "library.html" => Some(Box::new(library_demo::LibraryDemo::new(doc))),
+        "level-editor.html" => Some(Box::new(level_editor_demo::LevelEditorDemo::new(doc))),
+        "visualizers.html" => Some(Box::new(visualizers_demo::VisualizersDemo::new(doc))),
         "radar.html" => Some(Box::new(radar_demo::RadarDemo::new(doc))),
         "combat-text.html" => Some(Box::new(combat_demo::CombatDemo::new(doc))),
         "controls.html" => Some(Box::new(controls_demo::ControlsDemo::new(doc))),
@@ -448,6 +523,7 @@ pub fn app(name: &str, doc: &mut Document) -> Option<Box<dyn App>> {
         "loot.html" => Some(Box::new(loot_demo::LootDemo::new(doc))),
         "map.html" => Some(Box::new(map_demo::MapDemo::new(doc))),
         "splitscreen.html" => Some(Box::new(splitscreen_demo::SplitscreenDemo::new(doc))),
+        "touch-controls.html" => Some(Box::new(touch_demo::TouchDemo::new(doc))),
         "visual-novel.html" => Some(Box::new(novel_demo::NovelDemo::new(doc))),
         "voxels.html" => Some(Box::new(voxels_demo::VoxelsDemo::new(doc))),
         _ => None,
@@ -468,6 +544,8 @@ pub fn has_app(name: &str) -> bool {
             | "servers.rs"
             | "carousel-3d.html"
             | "library.html"
+            | "level-editor.html"
+            | "visualizers.html"
             | "radar.html"
             | "combat-text.html"
             | "controls.html"
@@ -478,16 +556,32 @@ pub fn has_app(name: &str) -> bool {
             | "loot.html"
             | "map.html"
             | "splitscreen.html"
+            | "touch-controls.html"
             | "visual-novel.html"
             | "voxels.html"
     )
 }
 
-/// The name of the sample whose app ([`app`]) may drive `page`: the page's own, for a sample `built` from Rust,
+/// Where a sample's page comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PageFrom {
+    File,
+    /// Built by the sample's Rust.
+    Rust,
+}
+
+impl PageFrom {
+    /// [`PageFrom::Rust`] when `rust` is true, and [`PageFrom::File`] otherwise.
+    pub fn when(rust: bool) -> PageFrom {
+        if rust { PageFrom::Rust } else { PageFrom::File }
+    }
+}
+
+/// The name of the sample whose app ([`app`]) may drive `page`: the page's own, for a sample built from Rust,
 /// or the file name of one of the repository's own `examples/*.html` (the radar, the hero carousel), which a small
 /// app drives as it does in the playground.
-pub fn app_name(page: &std::path::Path, built: bool) -> Option<String> {
-    if built {
+pub fn app_name(page: &std::path::Path, from: PageFrom) -> Option<String> {
+    if from == PageFrom::Rust {
         return Some(page.to_string_lossy().into_owned());
     }
     let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -539,7 +633,7 @@ pub fn effects() -> ruin::fx::effect::Effects {
     effects
 }
 
-/// The layouts the playground's pages can name in CSS: `display: layout(radial)`.
+/// The layouts the playground's pages can name in CSS: `display: -ruin-layout(radial)`.
 pub fn layouts() -> ruin::layout::custom::Layouts {
     let mut layouts = ruin::layout::custom::Layouts::new();
     layouts.define("radial", ruin::layout::custom::Radial);

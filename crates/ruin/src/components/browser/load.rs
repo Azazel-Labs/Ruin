@@ -109,7 +109,7 @@ impl Loader {
         self.last_id += 1;
         let id = RequestId(self.last_id);
         self.wanted.insert(id, want);
-        match url::data(&url) {
+        match crate::document::data_address(&url) {
             Some(data) => self.ready.push_back((id, data.map(Response::new))),
             None => self.outbox.push_back(Request { id, url, kind }),
         }
@@ -286,7 +286,7 @@ impl Browser {
         let Some(mut page) = self.loader.page.take() else {
             return;
         };
-        let mut doc = Document::from_html(&page.url, html);
+        let mut doc = Document::from_web(&page.url, html);
         complete(&mut doc);
         doc.set_stylesheet_with_origin(BROWSER_CSS_NAME, BROWSER_CSS, Origin::UserAgent);
         if self.scripting.is_some() {
@@ -339,15 +339,35 @@ impl Browser {
         if !ready {
             return;
         }
-        let page = self.loader.page.take().expect("a page that's ready");
-        let mut doc = page.doc.expect("a page that's in");
-        let mut sheets = page.sheets;
-        doc.load_links_with(|href| {
-            let answer = sheets.iter_mut().find(|(h, s)| h == href && s.is_some());
-            answer
-                .and_then(|(_, s)| s.take())
-                .unwrap_or_else(|| Err("it was never asked for".into()))
-        });
+        let mut page = self.loader.page.take().expect("a page that's ready");
+        let mut doc = page.doc.take().expect("a page that's in");
+        // Again for what the sheets import: each time round loads some, and a page has only so many.
+        loop {
+            let wanted = doc.wanted_stylesheets();
+            if wanted.is_empty() {
+                break;
+            }
+            let asked = page.sheets.len();
+            for href in wanted {
+                if !page.sheets.iter().any(|(h, _)| *h == href) {
+                    let url = url::resolve(&page.base, &href);
+                    let i = page.sheets.len();
+                    self.loader.ask(RequestKind::StyleSheet, url, Want::Sheet(i));
+                    page.sheets.push((href, None));
+                }
+            }
+            if page.sheets.len() > asked {
+                page.doc = Some(doc);
+                self.loader.page = Some(page);
+                return;
+            }
+            doc.load_wanted(|href| {
+                let answer = page.sheets.iter().find(|(h, s)| h == href && s.is_some());
+                answer
+                    .and_then(|(_, s)| s.clone())
+                    .unwrap_or_else(|| Err("it was never asked for".into()))
+            });
+        }
         if let Some(engine) = &mut self.scripting {
             engine.unload(&mut self.doc);
         }
@@ -480,7 +500,12 @@ fn inline_text(doc: &Document, node: NodeId) -> String {
     let Some(source) = n.source else {
         return String::new();
     };
-    let text = &doc.sources().get(source).text;
+    let source = doc.sources().get(source);
+    // One that code made has no text there.
+    if source.is_code() {
+        return String::new();
+    }
+    let text = &source.text;
     let start = (n.span.end as usize).min(text.len());
     let rest = &text[start..];
     let end = rest

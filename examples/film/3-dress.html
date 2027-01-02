@@ -25,7 +25,7 @@
   .bare { animation: gone .01s linear var(--dress) both; }
   .round.on { animation: dressed .45s var(--boing) var(--dress) both; }
   @keyframes gone { to { opacity: 0; } }
-  .on { animation: dressed .45s var(--boing) var(--dress) both; }
+  .b.on { animation: dressed .45s var(--boing) var(--dress) both; }
   /* `button { ... }` fits all three; Play's and Quit's own rules go over it. */
   .round .body { background: var(--paper); border: 3px solid var(--ink); border-radius: 16px; color: var(--ink); font-weight: 700; }
   @keyframes dressed { 0% { opacity: 0; transform: scale(1.3, .7); } 1% { opacity: 1; } 100% { opacity: 1; transform: scale(1); } }
@@ -94,15 +94,15 @@
     <div class="rule r4" style="--c: #14805a"><svg viewBox="0 0 80 46"><path d="M34 14 C34 2 50 4 48 14 C46 20 40 20 40 27 L4 44 L76 44 L40 27"/></svg><div class="paper"><b>h1</b> { font-weight: 900 }</div></div>
     <div class="nope">no match!</div>
 
-    <div class="note" style="--at: .61s"><b><i>2</i> Style</b><p>each rule finds its match</p></div>
-    <div class="say" style="--at: .8s; --for: 2.1s"><span>They all arrive plain and gray.</span></div>
-    <div class="say" style="--at: 3.6s; --for: 2.1s"><span>A style sheet is a list of rules.</span></div>
+    <div class="note on" style="--s: 2; --at: .61s"><b><i>2</i> Style</b><p>each rule finds its match</p></div>
+    <div class="say" style="--at: 0.8s; --for: 2.1s"><span>They all arrive plain and gray.</span></div>
+    <div class="say" style="--at: 3.6s; --for: 2.19s"><span>A style sheet is a list of rules.</span></div>
     <div class="say" style="--at: 6.1s; --for: 1.9s"><span>This one fits every button.</span></div>
     <div class="say" style="--at: 8.9s; --for: 2s"><span>This one, only Play.</span></div>
     <div class="say" style="--at: 12s; --for: 2.9s"><span>This one keeps trying, until it finds Quit.</span></div>
     <div class="say" style="--at: 15.6s; --for: 2.3s"><span>And the heading has a rule of its own.</span></div>
     <div class="wipe open" style="background: #ffc531"></div>
-    <div class="wipe shut" style="background: #f3ede2; --at: 18.15s"></div>
+    <div class="wipe shut" style="background: #ffb39e; --at: 18.15s"></div>
   </div>
 </body>
 </html>

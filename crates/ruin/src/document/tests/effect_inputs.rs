@@ -1,4 +1,5 @@
 use super::*;
+use crate::Change;
 use crate::fx::effect::{Effect, Frame as FxFrame, Inputs, Param, Value};
 use crate::style::values::Color;
 
@@ -85,8 +86,8 @@ fn typed_effect_inputs_override_css_and_repaint_their_reach() {
                     .unwrap()
             );
             assert!(
-                d.set_effect_input(a, "dot", "color", Some(Value::Color(Color::from_hex(0x0088ff))))
-                    .is_ok()
+                !d.set_effect_input(a, "dot", "color", Some(Value::Color(Color::from_hex(0x0088ff))))
+                    .failed()
             );
             // A CSS color edit at the same time must not hide the effect's repaint behind a recolor.
             d.set_attr(a, "style", Some(&format!("color:rgb({} 0 0)", radius as u8)));
@@ -117,15 +118,15 @@ fn typed_effect_inputs_override_css_and_repaint_their_reach() {
     assert_eq!(value(&doc, a, "radius"), Value::Number(12.0));
     assert_eq!(
         doc.set_effect_input(a, "dot", "radius", Some(Value::Number(f32::NAN))),
-        Err(EffectInputError::Value)
+        Change::Failed(EffectInputError::Value)
     );
     assert_eq!(
         doc.set_effect_input(a, "dot", "color", Some(Value::Number(1.0))),
-        Err(EffectInputError::Type)
+        Change::Failed(EffectInputError::Type)
     );
     assert_eq!(
         doc.set_effect_input(a, "dot", "missing", None),
-        Err(EffectInputError::Parameter)
+        Change::Failed(EffectInputError::Parameter)
     );
     let mut reload = Document::from_html("reload", PAGE);
     reload.set_effects(doc.effects().clone());
@@ -141,6 +142,6 @@ fn typed_effect_inputs_override_css_and_repaint_their_reach() {
     assert_eq!(doc.effect_input(a, "dot", "color"), None);
     assert_eq!(
         doc.set_effect_input(a, "dot", "radius", None),
-        Err(EffectInputError::Element)
+        Change::Failed(EffectInputError::Element)
     );
 }

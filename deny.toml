@@ -11,6 +11,8 @@ all-features = true
 # A crate nobody maintains is worth knowing about when Ruin depends on it itself, not when something else does.
 unmaintained = "workspace"
 yanked = "warn"
+# One that's here no longer than it has to be: this fails once nothing in Cargo.lock has the hole any more.
+unused-ignored-advisory = "deny"
 ignore = []
 
 # Ruin is MIT-0, for use in anything, so what it's built from must be as easy to use: no copyleft. Ask before adding

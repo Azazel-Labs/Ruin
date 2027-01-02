@@ -1,0 +1,13 @@
+# Unreal's build output.
+/Binaries/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+*.sln
+
+# Made by Scripts/make_look.py from Niagara's own empty module and emitter, which are Epic's.
+/Content/Fireflies/NS_Fireflies.uasset
+/Content/Fireflies/Swarm.uasset
+
+# Copied from Windows by Scripts/make_making.py.
+/Pages/Making/CascadiaMono.ttf

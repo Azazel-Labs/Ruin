@@ -41,7 +41,7 @@ fn rings_draw_what_whole_quads_do() {
         compare("rings", &mut doc, &mut gpu, vp, scale);
         // Scrolled, the boxes are moved by a transform, and their rings with them.
         let scroll = doc.element_by_id("scroll").unwrap();
-        assert!(doc.scroll_to(scroll, (0.0, 37.5)));
+        assert!(doc.scroll_to(scroll, (0.0, 37.5)).changed());
         compare("rings-scrolled", &mut doc, &mut gpu, vp, scale);
     }
 }

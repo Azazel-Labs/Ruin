@@ -6,6 +6,7 @@ use crate::style::{
     selector::PseudoElement,
     transition::{Animatable, Track},
 };
+use ruin_css::sort::Sort as _;
 use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -109,6 +110,10 @@ impl Reporter {
     fn collect(&mut self, media: &Media, tree: &Tree) {
         self.next.clear();
         let mut add = |node, property, source, start, duration| {
+            // The picture of an element that has left isn't in the page: the app has no such node.
+            if tree.is_leaving(node) {
+                return;
+            }
             let mut seen = Seen {
                 node,
                 property,
@@ -161,7 +166,7 @@ impl Reporter {
                 );
             }
             self.next
-                .sort_by(|a, b| (a.node, &a.property).cmp(&(b.node, &b.property)));
+                .order_by(|a, b| (a.node, &a.property).cmp(&(b.node, &b.property)));
         }
     }
     /// Start from current state, without replaying run/start for transitions already in progress.
@@ -176,6 +181,9 @@ impl Reporter {
     }
 
     pub(crate) fn sync(&mut self, media: &Media, tree: &Tree, mut emit: impl FnMut(TransitionEvent)) {
+        if self.seen.is_empty() && media.tracks.is_empty() && media.ramps.is_empty() && media.properties.is_empty() {
+            return;
+        }
         self.collect(media, tree);
         let mut old = self.seen.iter_mut().peekable();
         for now in &mut self.next {
@@ -212,6 +220,7 @@ impl Reporter {
 
 impl Document {
     pub(crate) fn sync_transition_events(&mut self) {
+        self.settle_places();
         if self.events.on {
             self.events
                 .transitions

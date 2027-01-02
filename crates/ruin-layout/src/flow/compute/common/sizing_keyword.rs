@@ -30,22 +30,23 @@ pub(crate) fn resolve_sizing_keyword(
     style: Dimension,
     stretch_size: Option<f32>,
     percent_resolution_basis: Option<f32>,
+    margins: f32,
     calc_resolver: impl Fn(CalcHandle, f32) -> f32,
 ) -> Option<SizingKeywordResolution> {
+    // The argument to fit-content() sizes the margin box. Measurement takes the
+    // border box as its available space, including for content-box sizing.
+    let fit = |limit: f32| SizingKeywordResolution::Measure(AvailableSpace::Definite((limit - margins).max(0.0)));
     match style.tag() {
         CompactLength::MIN_CONTENT_TAG => Some(SizingKeywordResolution::Measure(AvailableSpace::MinContent)),
         CompactLength::MAX_CONTENT_TAG => Some(SizingKeywordResolution::Measure(AvailableSpace::MaxContent)),
-        CompactLength::FIT_CONTENT_PX_TAG => Some(SizingKeywordResolution::Measure(AvailableSpace::Definite(
-            style.value(),
-        ))),
-        CompactLength::FIT_CONTENT_PERCENT_TAG => percent_resolution_basis
-            .map(|basis| SizingKeywordResolution::Measure(AvailableSpace::Definite(basis * style.value()))),
+        CompactLength::FIT_CONTENT_PX_TAG => Some(fit(style.value())),
+        CompactLength::FIT_CONTENT_PERCENT_TAG => percent_resolution_basis.map(|basis| fit(basis * style.value())),
         CompactLength::FIT_CONTENT_KEYWORD_TAG => {
             stretch_size.map(|size| SizingKeywordResolution::Measure(AvailableSpace::Definite(size)))
         }
-        _ if style.is_fit_content_calc() => percent_resolution_basis.map(|basis| {
-            SizingKeywordResolution::Measure(AvailableSpace::Definite(calc_resolver(style.calc_value(), basis)))
-        }),
+        _ if style.is_fit_content_calc() => {
+            percent_resolution_basis.map(|basis| fit(calc_resolver(style.calc_value(), basis)))
+        }
         CompactLength::STRETCH_TAG => stretch_size.map(SizingKeywordResolution::Exact),
         _ => None,
     }
@@ -97,6 +98,7 @@ pub(crate) fn resolve_absolute_sizing_keywords(
             size_style.width,
             Some(stretch_size.width),
             Some(area_size.width),
+            margin.left.unwrap_or_default() + margin.right.unwrap_or_default(),
             |val, basis| tree.calc(val, basis),
         )
     } else {
@@ -107,6 +109,7 @@ pub(crate) fn resolve_absolute_sizing_keywords(
             size_style.height,
             Some(stretch_size.height),
             Some(area_size.height),
+            margin.top.unwrap_or_default() + margin.bottom.unwrap_or_default(),
             |val, basis| tree.calc(val, basis),
         )
     } else {

@@ -1,13 +1,18 @@
 use super::*;
+use crate::style::computed::FontStyle;
 mod cells;
+mod chain;
 mod distribute;
 mod features;
+mod joined;
+mod languages;
 mod line_metrics;
 mod spacing;
 mod trim;
+pub(super) mod tuned;
 
 pub(super) fn run(e: &mut TextEngine, text: &str, size: f32) -> Vec<TextRun> {
-    let f = e.choose(&[Arc::from("sans-serif")], 400, false).font;
+    let f = e.choose(&[Arc::from("sans-serif")], 400, FontStyle::Normal).font;
     vec![TextRun {
         features: Default::default(),
         line_height: None,
@@ -15,6 +20,7 @@ pub(super) fn run(e: &mut TextEngine, text: &str, size: f32) -> Vec<TextRun> {
         font: f,
         size,
         style: 0,
+        language: Default::default(),
         letter_spacing: 0.0,
         inline_box: None,
         vertical_align: VerticalAlign::default(),
@@ -586,15 +592,19 @@ fn refilled_entries_match_fresh_ones() {
 #[test]
 fn chooses_weights_and_italics() {
     let mut e = TextEngine::new();
-    let regular = e.choose(&[Arc::from("Inter")], 400, false);
-    let bold_italic = e.choose(&[Arc::from("nonexistent"), Arc::from("sans-serif")], 700, true);
+    let regular = e.choose(&[Arc::from("Inter")], 400, FontStyle::Normal);
+    let bold_italic = e.choose(
+        &[Arc::from("nonexistent"), Arc::from("sans-serif")],
+        700,
+        FontStyle::Italic,
+    );
     assert_ne!(regular.font, bold_italic.font);
     assert!(!bold_italic.synthetic_italic, "the built-in has a real italic");
-    assert_eq!(e.choose(&[Arc::from("inter")], 400, false), regular);
+    assert_eq!(e.choose(&[Arc::from("inter")], 400, FontStyle::Normal), regular);
 
     // A family without an italic face gets a synthetic one.
     e.add_face("upright", INTER.to_vec(), FaceInfo::default()).unwrap();
-    let fake = e.choose(&[Arc::from("upright")], 400, true);
+    let fake = e.choose(&[Arc::from("upright")], 400, FontStyle::Italic);
     assert!(fake.synthetic_italic);
     assert_ne!(fake.font, regular.font);
 }
@@ -625,13 +635,13 @@ fn finds_installed_families_only_when_asked() {
         name, "inter",
         "the file's family must differ from the built-in's for this test"
     );
-    let builtin = e.choose(&[Arc::from("inter")], 400, false);
+    let builtin = e.choose(&[Arc::from("inter")], 400, FontStyle::Normal);
     let families = [Arc::from(name.to_uppercase().as_str()), Arc::from("serif")];
     // Off, the family isn't found and `serif` stands for the built-in.
-    assert_eq!(e.choose(&families, 400, false), builtin);
+    assert_eq!(e.choose(&families, 400, FontStyle::Normal), builtin);
     e.set_system_fonts(true);
-    let upright = e.choose(&families, 400, false);
-    let italic = e.choose(&families, 400, true);
+    let upright = e.choose(&families, 400, FontStyle::Normal);
+    let italic = e.choose(&families, 400, FontStyle::Italic);
     assert_ne!(upright.font, builtin.font, "the installed face, not the built-in");
     assert!(!italic.synthetic_italic, "the installed italic face");
     assert_ne!(italic.font, upright.font);
@@ -644,6 +654,7 @@ fn finds_installed_families_only_when_asked() {
         font: upright.font,
         size: 16.0,
         style: 0,
+        language: Default::default(),
         letter_spacing: 0.0,
         inline_box: None,
         vertical_align: VerticalAlign::default(),
@@ -654,15 +665,16 @@ fn finds_installed_families_only_when_asked() {
     let p = e.layout(text, &runs, &unwrapped());
     assert!(p.glyphs.iter().all(|g| g.font == upright.font && g.glyph != 0));
     // A list with nothing installed falls back to the built-in, and a family added by the host comes first.
-    assert_eq!(e.choose(&[Arc::from("no such font")], 400, false), builtin);
+    assert_eq!(e.choose(&[Arc::from("no such font")], 400, FontStyle::Normal), builtin);
     e.add_face(&name, INTER.to_vec(), FaceInfo::default()).unwrap();
-    let added = e.choose(&families, 400, false);
+    let added = e.choose(&families, 400, FontStyle::Normal);
     assert_ne!(added.font, upright.font);
     // Off again, installed faces aren't chosen.
     e.set_system_fonts(false);
-    assert_eq!(e.choose(&families, 400, false), added);
+    let still = e.choose(&families, 400, FontStyle::Normal);
+    assert_eq!(e.drawn_as(still.font), e.drawn_as(added.font));
     assert!(
-        e.choose(&families, 400, true).synthetic_italic,
+        e.choose(&families, 400, FontStyle::Italic).synthetic_italic,
         "the installed italic isn't chosen"
     );
 }
@@ -921,7 +933,7 @@ fn draws_what_the_built_in_lacks_from_the_hosts_fallbacks() {
     assert_eq!(latin, runs[0].font);
     assert!(latin != arabic && arabic != hebrew && hebrew != latin);
     // Bold text's fallback is bold too.
-    let bold = e.choose(&[Arc::from("inter")], 700, false).font;
+    let bold = e.choose(&[Arc::from("inter")], 700, FontStyle::Normal).font;
     let runs = [TextRun {
         font: bold,
         ..runs[0].clone()
@@ -932,15 +944,15 @@ fn draws_what_the_built_in_lacks_from_the_hosts_fallbacks() {
     assert_eq!(e.instance_of[heavy_arabic.0 as usize].1, 700);
     // The fallbacks aren't a family a page can name.
     assert_eq!(
-        e.choose(&[Arc::from("")], 400, false),
-        e.choose(&[Arc::from("inter")], 400, false)
+        e.choose(&[Arc::from("")], 400, FontStyle::Normal),
+        e.choose(&[Arc::from("inter")], 400, FontStyle::Normal)
     );
 }
 
 #[test]
 fn a_familys_faces_for_some_characters_each_draw_theirs_and_the_built_in_the_rest() {
     let mut e = TextEngine::new();
-    let builtin = e.choose(&[Arc::from("sans-serif")], 400, false).font;
+    let builtin = e.choose(&[Arc::from("sans-serif")], 400, FontStyle::Normal).font;
     // Capitals from one face, lowercase from a newer one that also claims `b` and `C`, nothing for digits.
     e.add_face_for("split", INTER.to_vec(), FaceInfo::default(), &[(0x41, 0x5A)])
         .unwrap();
@@ -957,7 +969,7 @@ fn a_familys_faces_for_some_characters_each_draw_theirs_and_the_built_in_the_res
         ..FaceInfo::default()
     };
     e.add_face_for("split", INTER.to_vec(), bold, &[(0x30, 0x39)]).unwrap();
-    let font = e.choose(&[Arc::from("split")], 400, false).font;
+    let font = e.choose(&[Arc::from("split")], 400, FontStyle::Normal).font;
     let mut runs = run(&mut e, "", 16.0);
     let text = "ABCab1";
     runs[0].range = 0..text.len();
@@ -979,10 +991,10 @@ fn a_familys_faces_for_some_characters_each_draw_theirs_and_the_built_in_the_res
 #[test]
 fn a_face_for_some_characters_alone_leaves_the_rest_to_the_built_in() {
     let mut e = TextEngine::new();
-    let builtin = e.choose(&[Arc::from("sans-serif")], 400, false).font;
+    let builtin = e.choose(&[Arc::from("sans-serif")], 400, FontStyle::Normal).font;
     e.add_face_for("digits", INTER.to_vec(), FaceInfo::default(), &[(0x30, 0x39)])
         .unwrap();
-    let font = e.choose(&[Arc::from("digits")], 400, false).font;
+    let font = e.choose(&[Arc::from("digits")], 400, FontStyle::Normal).font;
     let mut runs = run(&mut e, "", 16.0);
     runs[0].range = 0..4;
     runs[0].font = font;
@@ -1005,4 +1017,33 @@ fn the_engine_caches_where_its_glyphs_ink_crosses_a_band() {
     );
     assert!(Arc::ptr_eq(&under, &e.ink_crossings(font, g, -0.15, -0.1)));
     assert!(e.ink_crossings(font, x, -0.15, -0.1).is_empty());
+}
+
+/// Lines of one inline box, alike, are one paragraph; one of another size, or with text beside it, is its own.
+#[test]
+fn lines_of_one_box_alike_share_their_layout() {
+    let mut e = TextEngine::new();
+    let boxed = |e: &mut TextEngine, text: &str, width: f32| {
+        let mut runs = run(e, text, 16.0);
+        runs[0].range = 0..'\u{fffc}'.len_utf8();
+        runs[0].inline_box = Some(Box::new(InlineBox {
+            width,
+            ascent: 20.0,
+            descent: 6.0,
+        }));
+        e.unwrapped_fresh(text, &runs, None, Some(false), None).expect("a line")
+    };
+    let first = boxed(&mut e, "\u{fffc}", 80.0);
+    assert!(Arc::ptr_eq(&first, &boxed(&mut e, "\u{fffc}", 80.0)));
+    let wider = boxed(&mut e, "\u{fffc}", 90.0);
+    assert_eq!((first.content_width, wider.content_width), (80.0, 90.0));
+    assert!(!Arc::ptr_eq(&first, &boxed(&mut e, "\u{fffc} ", 80.0)));
+    // The first is still kept beside the second, until enough others come.
+    assert!(Arc::ptr_eq(&first, &boxed(&mut e, "\u{fffc}", 80.0)));
+    for k in 0..BOXED {
+        boxed(&mut e, "\u{fffc}", 100.0 + k as f32);
+    }
+    let again = boxed(&mut e, "\u{fffc}", 80.0);
+    assert!(!Arc::ptr_eq(&first, &again));
+    assert_eq!(first.glyphs, again.glyphs);
 }

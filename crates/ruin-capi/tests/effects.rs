@@ -1,7 +1,9 @@
 //! A C-style custom effect: CSS inputs, animation, CPU/GPU data, lifetime and callback failures.
+#![cfg(feature = "gpu")]
 #![allow(unsafe_code)]
+use ruin_capi::ffi::{RUIN_CHANGE_FAILED, RUIN_CHANGED, ruin_last_status};
 use ruin_capi::{document::*, effect_shapes::*, effects::*, ffi::*, records::*, render::*};
-use std::ffi::{CStr, c_void};
+use std::ffi::c_void;
 use std::ptr;
 use std::sync::{
     Arc,
@@ -18,11 +20,8 @@ struct State {
     audit: Arc<Audit>,
     fail: bool,
 }
-fn s(s: &CStr) -> RuinStr {
-    RuinStr {
-        ptr: s.as_ptr(),
-        len: RUIN_NUL,
-    }
+fn s(s: &str) -> RuinStr {
+    RuinStr::of(s)
 }
 
 unsafe extern "C" fn reach(_: *const RuinEffectValue, _: usize, _: *mut c_void) -> f32 {
@@ -58,24 +57,23 @@ unsafe extern "C" fn release(data: *mut c_void) {
     let state = unsafe { Box::from_raw(data.cast::<State>()) };
     state.audit.releases.fetch_add(1, Ordering::Relaxed);
 }
-const PAGE: &CStr = c"<body style='margin:0'><div style='width:80px;height:40px;effect:custom;--custom-speed:2;--custom-radius:6px;--custom-color:#112233'></div><div style='width:80px;height:40px;effect:custom;--custom-speed:2;--custom-radius:6px;--custom-color:#112233'></div></body>";
+const PAGE: &str = "<body style='margin:0'><div style='width:80px;height:40px;effect:custom;--custom-speed:2;--custom-radius:6px;--custom-color:#112233'></div><div style='width:80px;height:40px;effect:custom;--custom-speed:2;--custom-radius:6px;--custom-color:#112233'></div></body>";
 
 #[test]
 fn typed_inputs_reach_c_callbacks_and_validate_kinds() {
     // SAFETY: strings and callback data live through their calls; the document is used exclusively.
     unsafe {
-        let doc = ruin_document_from_html(
-            c"<div id='x' style='width:80px;height:40px;effect:custom'></div>".as_ptr(),
-            RUIN_NUL,
-        );
+        let doc = ruin_document_from_html(RuinStr::of(
+            "<div id='x' style='width:80px;height:40px;effect:custom'></div>",
+        ));
         let audit = Arc::new(Audit::default());
         assert_eq!(register(doc, audit.clone(), false), RUIN_OK);
-        let node = ruin_document_element(doc, c"x".as_ptr(), RUIN_NUL);
+        let node = ruin_document_element(doc, RuinStr::of("x"));
         for (param, kind, value) in [
-            (c"speed", RUIN_EFFECT_NUMBER, RuinEffectValue { number: 2.0, color: 0 }),
-            (c"radius", RUIN_EFFECT_LENGTH, RuinEffectValue { number: 6.0, color: 0 }),
+            ("speed", RUIN_EFFECT_NUMBER, RuinEffectValue { number: 2.0, color: 0 }),
+            ("radius", RUIN_EFFECT_LENGTH, RuinEffectValue { number: 6.0, color: 0 }),
             (
-                c"color",
+                "color",
                 RUIN_EFFECT_COLOR,
                 RuinEffectValue {
                     number: 0.0,
@@ -84,35 +82,37 @@ fn typed_inputs_reach_c_callbacks_and_validate_kinds() {
             ),
         ] {
             assert_eq!(
-                ruin_document_set_effect_input(doc, node, s(c"custom"), s(param), kind, value),
-                RUIN_OK
+                ruin_document_set_effect_input(doc, node, s("custom"), s(param), kind, value),
+                RUIN_CHANGED
             );
         }
         assert_eq!(
             ruin_document_set_effect_input(
                 doc,
                 node,
-                s(c"custom"),
-                s(c"radius"),
+                s("custom"),
+                s("radius"),
                 RUIN_EFFECT_NUMBER,
                 RuinEffectValue { number: 10.0, color: 0 }
             ),
-            RUIN_ERROR_RANGE
+            RUIN_CHANGE_FAILED
         );
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_eq!(
             ruin_document_set_effect_input(
                 doc,
                 node,
-                s(c"custom"),
-                s(c"speed"),
+                s("custom"),
+                s("speed"),
                 RUIN_EFFECT_NUMBER,
                 RuinEffectValue {
                     number: f32::INFINITY,
                     color: 0
                 }
             ),
-            RUIN_ERROR_RANGE
+            RUIN_CHANGE_FAILED
         );
+        assert_eq!(ruin_last_status(), RUIN_ERROR_RANGE);
         assert_ne!(ruin_document_update(doc, 100, 60, 1.0), RUIN_DAMAGE_ERROR);
         let mut image = RuinImage {
             width: 0,
@@ -124,11 +124,11 @@ fn typed_inputs_reach_c_callbacks_and_validate_kinds() {
         assert!(audit.paints.load(Ordering::Relaxed) > 0);
         assert_eq!(audit.bad_inputs.load(Ordering::Relaxed), 0);
         assert_eq!(
-            ruin_document_clear_effect_input(doc, node, s(c"custom"), s(c"speed")),
+            ruin_document_clear_effect_input(doc, node, s("custom"), s("speed")),
             RUIN_OK
         );
         assert_eq!(
-            ruin_document_clear_effect_input(doc, node, s(c"custom"), s(c"missing")),
+            ruin_document_clear_effect_input(doc, node, s("custom"), s("missing")),
             RUIN_ERROR_RANGE
         );
         ruin_image_free(&mut image);
@@ -157,14 +157,13 @@ unsafe extern "C" fn additive(fx: *mut RuinFx, _: *const RuinEffectFrame, _: *mu
 fn cpu_backdrop_is_composed_before_additive_light() {
     // SAFETY: all borrowed strings and outputs live through their calls; no callback retains anything.
     unsafe {
-        let doc = ruin_document_from_html(
-            c"<body style='margin:0'><div style='width:20px;height:20px;effect:light'></div></body>".as_ptr(),
-            RUIN_NUL,
-        );
+        let doc = ruin_document_from_html(RuinStr::of(
+            "<body style='margin:0'><div style='width:20px;height:20px;effect:light'></div></body>",
+        ));
         assert_eq!(
             ruin_document_register_effect(
                 doc,
-                s(c"light"),
+                s("light"),
                 ptr::null(),
                 0,
                 Some(reach),
@@ -194,17 +193,17 @@ fn cpu_backdrop_is_composed_before_additive_light() {
 unsafe fn register(doc: *mut RuinDocument, audit: Arc<Audit>, fail: bool) -> RuinStatus {
     let params = [
         RuinEffectParam {
-            name: s(c"speed"),
+            name: s("speed"),
             kind: RUIN_EFFECT_NUMBER,
             default_value: RuinEffectValue { number: 1.0, color: 0 },
         },
         RuinEffectParam {
-            name: s(c"radius"),
+            name: s("radius"),
             kind: RUIN_EFFECT_LENGTH,
             default_value: RuinEffectValue { number: 3.0, color: 0 },
         },
         RuinEffectParam {
-            name: s(c"color"),
+            name: s("color"),
             kind: RUIN_EFFECT_COLOR,
             default_value: RuinEffectValue {
                 number: 0.0,
@@ -217,7 +216,7 @@ unsafe fn register(doc: *mut RuinDocument, audit: Arc<Audit>, fail: bool) -> Rui
     unsafe {
         ruin_document_register_effect(
             doc,
-            s(c"custom"),
+            s("custom"),
             params.as_ptr(),
             params.len(),
             Some(reach),
@@ -270,19 +269,19 @@ fn custom_effects_animate_reload_and_release_after_the_last_reference() {
     let audit = Arc::new(Audit::default());
     // SAFETY: all handles are live until freed; callbacks and their shared data satisfy the contract.
     unsafe {
-        let old = ruin_document_from_html(PAGE.as_ptr(), RUIN_NUL);
+        let old = ruin_document_from_html(RuinStr::of(PAGE));
         assert_eq!(register(old, audit.clone(), false), RUIN_OK);
         assert_ne!(ruin_document_update(old, 200, 200, 2.0), RUIN_DAMAGE_ERROR);
         let core = ruin_core_new(1024);
         assert_eq!(ruin_core_update(core, old), RUIN_OK);
         assert_eq!(instances(core), 2);
         let before = pixels(old);
-        assert_eq!(ruin_document_set_time(old, 2.0), RUIN_OK);
+        assert_eq!(ruin_document_set_time(old, 2.0), RUIN_CHANGED);
         assert_ne!(ruin_document_update(old, 200, 200, 2.0), RUIN_DAMAGE_ERROR);
         assert_eq!(ruin_core_update(core, old), RUIN_OK);
         assert_eq!(instances(core), 2);
         assert_ne!(before, pixels(old), "time updates must repaint custom effects");
-        let new = ruin_document_from_html(PAGE.as_ptr(), RUIN_NUL);
+        let new = ruin_document_from_html(RuinStr::of(PAGE));
         assert_eq!(ruin_document_keep_state_from(new, old), RUIN_OK);
         ruin_document_free(old);
         assert_eq!(audit.releases.load(Ordering::Relaxed), 0);
@@ -295,7 +294,7 @@ fn custom_effects_animate_reload_and_release_after_the_last_reference() {
         })
         .join()
         .unwrap();
-        assert!(ruin_document_unregister_effect(new, c"custom".as_ptr(), RUIN_NUL));
+        assert!(ruin_document_unregister_effect(new, RuinStr::of("custom")));
         assert_ne!(ruin_document_update(new, 200, 200, 2.0), RUIN_DAMAGE_ERROR);
         assert_eq!(ruin_core_update(core, new), RUIN_OK);
         assert_eq!(instances(core), 0);
@@ -312,7 +311,7 @@ fn callback_errors_do_not_cross_c_and_rejected_registration_keeps_host_ownership
     let audit = Arc::new(Audit::default());
     // SAFETY: all arguments remain valid; failed registration does not take ownership of data.
     unsafe {
-        let doc = ruin_document_from_html(PAGE.as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of(PAGE));
         let state = Box::into_raw(Box::new(State {
             audit: audit.clone(),
             fail: false,
@@ -320,7 +319,7 @@ fn callback_errors_do_not_cross_c_and_rejected_registration_keeps_host_ownership
         assert_eq!(
             ruin_document_register_effect(
                 doc,
-                s(c"custom"),
+                s("custom"),
                 ptr::null(),
                 0,
                 None,
@@ -350,12 +349,15 @@ fn owned_frames_retain_effect_callbacks_until_render_consumption_finishes() {
     let audit = Arc::new(Audit::default());
     // SAFETY: handles are exclusively owned, and registered callback state uses shared atomics.
     unsafe {
-        let doc = ruin_document_from_html(PAGE.as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of(PAGE));
         assert_eq!(register(doc, audit.clone(), false), RUIN_OK);
         ruin_document_update(doc, 200, 120, 1.0);
         let recorder = ruin_frame_recorder_new();
         let frame = ruin_frame_new();
-        assert_eq!(ruin_document_record_frame(doc, recorder, frame, false), RUIN_OK);
+        assert_eq!(
+            ruin_document_record_frame(doc, recorder, frame, RUIN_FRAME_KIND_CHANGES),
+            RUIN_OK
+        );
         ruin_document_free(doc);
         ruin_frame_recorder_free(recorder);
         assert_eq!(audit.releases.load(Ordering::Relaxed), 0);

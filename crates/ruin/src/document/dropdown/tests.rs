@@ -1,3 +1,4 @@
+use crate::Modifiers;
 use crate::dom::ElementState;
 
 use super::*;
@@ -114,12 +115,15 @@ fn selects_show_their_chosen_option() {
     assert!(doc.element_rect(s).is_some_and(|r| r.w == 120.0));
 
     // By value, as a script would.
-    assert!(step(&mut doc, |d| d.set_value(s, "d")));
+    assert!(step(&mut doc, |d| d.set_value(s, "d")).changed());
     assert_eq!(shown(&doc, s), "Date");
     assert!(!doc.tree().node(id(&doc, "b")).state.contains(ElementState::CHECKED));
-    assert!(!step(&mut doc, |d| d.set_value(s, "nothing")), "no option has it");
+    assert!(
+        !step(&mut doc, |d| d.set_value(s, "nothing")).changed(),
+        "no option has it"
+    );
     assert_eq!(doc.value(s), Some("d"));
-    assert!(step(&mut doc, |d| d.select_option(id(d, "e"))));
+    assert!(step(&mut doc, |d| d.select_option(id(d, "e"))).changed());
     assert_eq!(shown(&doc, s), "Elder", "an option's label is shown");
     // `selected` set on an option chooses it.
     step(&mut doc, |d| d.set_attr(id(d, "b"), "selected", None));
@@ -143,7 +147,7 @@ fn options_added_removed_and_relabeled_are_taken_in() {
         d.create_element(s, None, "option", &[("value", "f")]).unwrap()
     });
     step(&mut doc, |d| d.create_text(added, None, "Fig").unwrap());
-    assert!(step(&mut doc, |d| d.set_value(s, "f")));
+    assert!(step(&mut doc, |d| d.set_value(s, "f")).changed());
     assert_eq!(shown(&doc, s), "Fig");
     // A select made from code, and a copy of one, hold one set of boxes.
     let body = doc.body().unwrap();
@@ -208,31 +212,37 @@ fn keys_choose_options_and_work_the_picker() {
     doc.focus(U, Some(s), FocusFrom::Keyboard);
     // Closed, the arrows choose, skipping disabled options.
     assert_eq!(
-        step(&mut doc, |d| d.key_down(U, Key::Down, false)),
+        step(&mut doc, |d| d.key_down(U, Key::Down, Modifiers::NONE)),
         KeyOutcome::Edited(s)
     );
     assert_eq!(doc.value(s), Some("d"));
-    assert_eq!(step(&mut doc, |d| d.key_down(U, Key::Up, false)), KeyOutcome::Edited(s));
+    assert_eq!(
+        step(&mut doc, |d| d.key_down(U, Key::Up, Modifiers::NONE)),
+        KeyOutcome::Edited(s)
+    );
     assert_eq!(doc.value(s), Some("Banana split"));
     assert_eq!(
-        step(&mut doc, |d| d.key_down(U, Key::End, false)),
+        step(&mut doc, |d| d.key_down(U, Key::End, Modifiers::NONE)),
         KeyOutcome::Edited(s)
     );
     assert_eq!(doc.value(s), Some("e"));
-    assert_eq!(step(&mut doc, |d| d.key_down(U, Key::End, false)), KeyOutcome::Pressed);
     assert_eq!(
-        step(&mut doc, |d| d.key_down(U, Key::Home, false)),
+        step(&mut doc, |d| d.key_down(U, Key::End, Modifiers::NONE)),
+        KeyOutcome::Pressed
+    );
+    assert_eq!(
+        step(&mut doc, |d| d.key_down(U, Key::Home, Modifiers::NONE)),
         KeyOutcome::Edited(s)
     );
     assert_eq!(doc.value(s), Some("a"));
     // Open, they move the keys' option, and Enter chooses it.
     assert_eq!(
-        step(&mut doc, |d| d.key_down(U, Key::Space, false)),
+        step(&mut doc, |d| d.key_down(U, Key::Space, Modifiers::NONE)),
         KeyOutcome::Pressed
     );
     assert_eq!(doc.is_open(s), Some(true));
-    step(&mut doc, |d| d.key_down(U, Key::Down, false));
-    step(&mut doc, |d| d.key_down(U, Key::Down, false));
+    step(&mut doc, |d| d.key_down(U, Key::Down, Modifiers::NONE));
+    step(&mut doc, |d| d.key_down(U, Key::Down, Modifiers::NONE));
     assert_eq!(doc.value(s), Some("a"), "not chosen yet");
     let active: Vec<bool> = mirrors(&doc, s)
         .iter()
@@ -247,21 +257,21 @@ fn keys_choose_options_and_work_the_picker() {
         .collect();
     assert_eq!(active, [false, false, false, true, false]);
     assert_eq!(
-        step(&mut doc, |d| d.key_down(U, Key::Enter, false)),
+        step(&mut doc, |d| d.key_down(U, Key::Enter, Modifiers::NONE)),
         KeyOutcome::Edited(s)
     );
     assert_eq!(doc.is_open(s), Some(false));
     assert_eq!(doc.value(s), Some("d"));
     // Escape closes it without choosing; so does Tab, which goes on to move the focus.
-    step(&mut doc, |d| d.key_down(U, Key::Enter, false));
-    step(&mut doc, |d| d.key_down(U, Key::Up, false));
+    step(&mut doc, |d| d.key_down(U, Key::Enter, Modifiers::NONE));
+    step(&mut doc, |d| d.key_down(U, Key::Up, Modifiers::NONE));
     assert_eq!(
-        step(&mut doc, |d| d.key_down(U, Key::Escape, false)),
+        step(&mut doc, |d| d.key_down(U, Key::Escape, Modifiers::NONE)),
         KeyOutcome::Pressed
     );
     assert_eq!((doc.is_open(s), doc.value(s)), (Some(false), Some("d")));
-    step(&mut doc, |d| d.key_down(U, Key::Enter, false));
-    let to = step(&mut doc, |d| d.key_down(U, Key::Tab, false));
+    step(&mut doc, |d| d.key_down(U, Key::Enter, Modifiers::NONE));
+    let to = step(&mut doc, |d| d.key_down(U, Key::Tab, Modifiers::NONE));
     assert_eq!(doc.is_open(s), Some(false));
     assert_eq!(to, KeyOutcome::Focused(id(&doc, "none")));
 }
@@ -338,7 +348,7 @@ fn a_native_menu_opens_with_the_chosen_option_over_the_select() {
         let (words, option) = (doc.words_left(shown).unwrap(), doc.words_left(options[2]).unwrap());
         assert!((words - option).abs() <= 1.0, "{name}: {words} {option}");
         // It stays there as the keys go to another option, and that one is chosen.
-        step(&mut doc, |d| d.key_down(U, Key::Up, false));
+        step(&mut doc, |d| d.key_down(U, Key::Up, Modifiers::NONE));
         assert_eq!(doc.drawn_rect(options[2]), Some(chosen), "{name}");
         step(&mut doc, |d| click(d, center(d, options[0])));
         assert_eq!(doc.select_value(s), Some("One"), "{name}");

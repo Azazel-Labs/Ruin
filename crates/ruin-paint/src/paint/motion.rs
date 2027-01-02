@@ -2,10 +2,12 @@
 //! resolves a transform against.
 
 use super::*;
-use crate::paint::clip::{circle, corner_radii, ellipse, inset_box};
+use crate::layout::basic_shape::{circle, corner_radii, ellipse, inset_box, polygon_points};
+use crate::paint::clip::{rounded_polygon, shape_path};
+use crate::paint::vector::{ArcSize, ArcTurn, Polyline};
 use crate::style::computed::{
     BasicShape, CoordBox, MotionPath, OffsetPath, OffsetPosition, Position, Ray, RaySize, RotateFollow, TransformBox,
-    holds_fixed,
+    holds_absolute, holds_fixed,
 };
 use crate::style::transition::{AnimatedValue, LayoutValue};
 
@@ -129,11 +131,19 @@ pub fn motion_transform(
 
 /// The box holding `node`'s: the nearest up the tree whose box has it among its children, else the nearest with a box.
 /// For one out of flow, its containing block, though a stacking context inside that may draw it.
-fn holder_box<'l>(tree: &Tree, styles: &Styles, layout: &'l LayoutResult, node: NodeId) -> Option<&'l BoxLayout> {
+pub(crate) fn holder_box<'l>(
+    tree: &Tree,
+    styles: &Styles,
+    layout: &'l LayoutResult,
+    node: NodeId,
+) -> Option<&'l BoxLayout> {
     let own = layout.box_index(node).map(Item::Box);
     let position = styles.get(node).map_or(Position::Static, |s| s.position);
+    if styles.get(node).is_some_and(|s| s.overlay.is_on()) {
+        return None;
+    }
     if matches!(position, Position::Absolute | Position::Fixed) {
-        let holds = |s: &ComputedStyle| holds_fixed(s) || (position == Position::Absolute && s.position.positioned());
+        let holds = |s: &ComputedStyle| holds_fixed(s) || (position == Position::Absolute && holds_absolute(s));
         let block = tree
             .ancestors(node)
             .find(|&a| layout.box_index(a).is_some() && styles.get(a).is_some_and(holds));
@@ -230,12 +240,18 @@ fn path_geometry(
                     let radii = corner_radii(radii, cb, x1 - x0, y1 - y0, ctx);
                     rounded(&mut p, Rect::new(x0, y0, x1 - x0, y1 - y0), radii);
                 }
-                BasicShape::Polygon { points, .. } => {
-                    let pts: Vec<vector::Point> = points
-                        .iter()
-                        .map(|(x, y)| [cb.x + x.resolve(cb.w, ctx), cb.y + y.resolve(cb.h, ctx)])
-                        .collect();
-                    p.polyline(&pts, true);
+                BasicShape::Polygon { round, points, .. } => {
+                    let pts: Vec<vector::Point> = polygon_points(points, cb, ctx);
+                    let round = round.resolve(0.0, ctx);
+                    if round > 0.0 {
+                        return Some((rounded_polygon(&pts, round), true));
+                    }
+                    p.polyline(&pts, Polyline::Closed);
+                }
+                BasicShape::Shape { path, .. } => {
+                    let path = shape_path(path, cb, ctx).transformed(&[1.0, 0.0, 0.0, 1.0, cb.x, cb.y]);
+                    let closed = matches!(path.segs().last(), Some(vector::Seg::Close));
+                    return Some((path, closed));
                 }
                 BasicShape::Path { .. } => return None,
             }
@@ -252,13 +268,20 @@ fn rounded(p: &mut vector::PathBuilder, r: Rect, radii: [f32; 4]) {
     let (x1, y1) = (r.x + r.w, r.y + r.h);
     p.move_to([r.x + tl[0], r.y]);
     p.line_to([x1 - tr[0], r.y]);
-    p.arc_to(tr[0], tr[1], 0.0, false, true, [x1, r.y + tr[1]]);
+    p.arc_to(tr[0], tr[1], 0.0, ArcSize::Small, ArcTurn::Clockwise, [x1, r.y + tr[1]]);
     p.line_to([x1, y1 - br[1]]);
-    p.arc_to(br[0], br[1], 0.0, false, true, [x1 - br[0], y1]);
+    p.arc_to(br[0], br[1], 0.0, ArcSize::Small, ArcTurn::Clockwise, [x1 - br[0], y1]);
     p.line_to([r.x + bl[0], y1]);
-    p.arc_to(bl[0], bl[1], 0.0, false, true, [r.x, y1 - bl[1]]);
+    p.arc_to(bl[0], bl[1], 0.0, ArcSize::Small, ArcTurn::Clockwise, [r.x, y1 - bl[1]]);
     p.line_to([r.x, r.y + tl[1]]);
-    p.arc_to(tl[0], tl[1], 0.0, false, true, [r.x + tl[0], r.y]);
+    p.arc_to(
+        tl[0],
+        tl[1],
+        0.0,
+        ArcSize::Small,
+        ArcTurn::Clockwise,
+        [r.x + tl[0], r.y],
+    );
     p.close();
 }
 

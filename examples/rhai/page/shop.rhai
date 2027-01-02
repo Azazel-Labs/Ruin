@@ -8,12 +8,12 @@ state.shop = state.shop ?? [
     #{ name: "Map", price: 40 },
 ];
 
-// {{money(gold)}} shows what this returns.
+// {money(gold)} shows what this returns.
 fn money(n) {
     `${n} g`
 }
 
-// data-on-activated="buy(i)" calls this.
+// on:activated="{buy(i)}" calls this.
 on("buy", |i| {
     let item = state.shop.remove(i);
     state.gold -= item.price;

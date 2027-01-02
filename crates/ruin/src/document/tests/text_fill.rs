@@ -161,13 +161,13 @@ fn color_animation_survives_a_fill_track_elsewhere_and_live_text_edits() {
     doc.set_time(1.0);
     doc.update(VP);
     let a = doc.element_by_id("a").unwrap();
-    let b = doc.element_by_id("b").unwrap();
     for text in ["New text", "I", "Many more letters again"] {
         doc.set_text(a, text);
         doc.update(VP);
         let frame = doc.current().unwrap().clone();
         assert_eq!(frame.display_list, doc.frame(VP).display_list);
         let mut still = Document::from_html("reference", html);
+        let [a, b] = ["a", "b"].map(|id| still.element_by_id(id).unwrap());
         still.set_text(a, text);
         still.set_attr(a, "style", Some("animation:none;color:rgb(127.5,0,0)"));
         still.set_attr(

@@ -1,6 +1,10 @@
-//! Lints: names on the page that lead nowhere, each likely a typo, as warnings where they're written. `ruin check`
-//! prints them; they aren't among [`Document::diagnostics`], as an app may still add what they name.
+//! Lints: names on the page that lead nowhere, and what it asks for and doesn't get, each likely a mistake, as warnings
+//! where they're written. `ruin check` prints them; they aren't among [`Document::diagnostics`], as an app may still add
+//! what they name.
 
+mod unheard;
+
+use ruin_css::sort::Sort as _;
 use std::sync::Arc;
 
 use crate::document::Document;
@@ -90,23 +94,30 @@ fn line_names(tracks: &[Track], out: &mut Vec<Arc<str>>) {
         match t {
             Track::Names(names) => out.extend(names.iter().cloned()),
             Track::Repeat(_, inner) => line_names(inner, out),
-            Track::Single(_) => {}
+            Track::Single(_) | Track::Subgrid => {}
         }
     }
 }
 
 impl Document {
-    /// Warnings for names on the page that lead nowhere, each likely a typo:
+    /// Warnings for names on the page that lead nowhere, and for what it asks for and doesn't get, each likely a mistake:
     ///
     /// - `unknown-animation`: an `animation` with no `@keyframes` of its name.
+    /// - `undefined-function`: a call in `@keyframes` with no `@function` of its name.
     /// - `unknown-grid-line`: a `grid-area`, `grid-row` or `grid-column` naming an area or a line no grid on the
     ///   page has.
     /// - `unknown-label-target`: a `label` whose `for` is no element's `id`.
     /// - `font-not-found`: a `font-family` with none of its fonts here and no `sans-serif` one, so its text is
     ///   drawn in Inter, the built-in font. Each list is reported once.
+    /// - `no-glyph`: characters no font here has, so they're drawn as empty boxes. Each is reported once.
+    /// - `file-not-loaded`: a style sheet, image, animation or font the page names that it was never given, nor told is missing.
+    /// - `rule-without-element`: a rule for `body` or `html` on a page without one, which Ruin doesn't add. The first
+    ///   is reported.
+    /// - `unknown-class`: an element's class no rule has, a letter or two from a rule's class no element has.
+    /// - `script-not-run`: a `<script>` of JavaScript, or an attribute such as `onclick`. Ruin runs none.
     ///
     /// A page is judged as it stands: call it once its styles and fonts are loaded and what the app adds is in. The
-    /// first three wait for a style sheet that isn't loaded.
+    /// first four and `unknown-class` wait for a style sheet that isn't loaded.
     pub fn lints(&mut self) -> Vec<Diagnostic> {
         let mut names = Names::default();
         for sheet in self.sheets.iter().filter(|s| s.origin != Origin::UserAgent) {
@@ -129,7 +140,10 @@ impl Document {
                 labels.extend(attr(n, "for").map(|a| (a.value.as_str(), a.value_span)));
             }
         }
-        let mut out = Vec::new();
+        let mut out = match &self.index {
+            Some(index) if self.pending_links.is_empty() => index.keyframe_problems(&self.sheets),
+            _ => Vec::new(),
+        };
         let mut lost = |code, source, span, message: String, name: &str, there: &[&str], what: &str| {
             let help = match (suggest(name, there.iter().copied()), there) {
                 (Some(near), _) => format!("did you mean `{near}`?"),
@@ -138,7 +152,7 @@ impl Document {
             };
             out.push(Diagnostic::warning(code, source, span, message).with_help(help));
         };
-        if self.pending_links.is_empty() {
+        if self.pending_links.is_empty() && self.imports.waiting.is_empty() {
             let named = |own: bool| -> Vec<&str> {
                 let sheets = self.sheets.iter();
                 let sheets = sheets.filter(|s| !own || s.origin != Origin::UserAgent);
@@ -159,7 +173,7 @@ impl Document {
                 );
             }
             let mut grid: Vec<&str> = names.grid.iter().map(|g| &**g).collect();
-            grid.sort_unstable();
+            grid.order();
             grid.dedup();
             for u in names.grid_lines.iter().filter(|u| !names.has_line(&u.name)) {
                 if names.grid_unknown {
@@ -196,6 +210,10 @@ impl Document {
                 )),
             );
         }
+        self.glyph_lints(&mut out);
+        self.unloaded_lints(&mut out);
+        self.unmatched_lints(&mut out);
+        self.script_lints(&mut out);
         out
     }
 }
@@ -210,109 +228,4 @@ fn list(names: &[&str]) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn lints(html: &str) -> Vec<(&'static str, String)> {
-        Document::from_html("t.html", html)
-            .lints()
-            .into_iter()
-            .map(|d| (d.code, d.help.unwrap_or_default()))
-            .collect()
-    }
-
-    #[test]
-    fn an_animation_with_no_keyframes_is_a_warning() {
-        let page = |name: &str| {
-            format!(
-                "<style>@keyframes pulse {{ to {{ opacity: 0 }} }} .a {{ animation: {name} 1s }}</style><p class=a>x</p>"
-            )
-        };
-        assert_eq!(
-            lints(&page("pulze")),
-            [("unknown-animation", "did you mean `pulse`?".to_string())]
-        );
-        assert_eq!(lints(&page("pulse")), []);
-        assert_eq!(lints(&page("none")), []);
-        let inline = lints(r#"<p style="animation-name: fade">x</p>"#);
-        assert_eq!(
-            inline,
-            [("unknown-animation", "the page has no `@keyframes`".to_string())]
-        );
-    }
-
-    #[test]
-    fn a_grid_area_no_grid_has_is_one_warning() {
-        let page = |item: &str| {
-            format!(
-                "<style>.g {{ display: grid; grid-template-areas: 'sidebar main'; \
-                 grid-template-columns: [left] 1fr repeat(2, [mid] 1fr) }} .i {{ {item} }}</style><div class=g><p class=i>x</p></div>"
-            )
-        };
-        assert_eq!(
-            lints(&page("grid-area: sidbar")),
-            [("unknown-grid-line", "did you mean `sidebar`?".to_string())]
-        );
-        for right in [
-            "grid-area: sidebar",
-            "grid-column: main-start / main-end",
-            "grid-column: left / mid 2",
-            "grid-row: 1 / span 2",
-        ] {
-            assert_eq!(lints(&page(right)), [], "{right}");
-        }
-        let given = "<style>.g { --a: 'x y'; grid-template-areas: var(--a) } .i { grid-area: z }</style>";
-        assert_eq!(lints(given), [], "a template in a variable isn't read");
-    }
-
-    #[test]
-    fn a_label_for_no_element_is_a_warning() {
-        let l = lints(r#"<label for="nam">Name</label><input id="name"><label for="name">Name</label>"#);
-        assert_eq!(l, [("unknown-label-target", "did you mean `name`?".to_string())]);
-    }
-
-    /// A list of fonts none of which is here is one warning; a sans-serif one is what Inter stands for, and an
-    /// `@font-face` or a font the app added is here.
-    #[test]
-    fn a_font_that_isnt_here_is_a_warning() {
-        let codes = |css: &str| -> Vec<&'static str> {
-            let l = lints(&format!("<style>{css}</style><p>x</p>"));
-            l.into_iter().map(|(code, _)| code).collect()
-        };
-        for missing in ["Georgia, serif", "monospace", "No Such Font", "'Comic Sans MS'"] {
-            let css = format!("p {{ font-family: {missing} }} b {{ font-family: {missing} }}");
-            assert_eq!(codes(&css), ["font-not-found"], "{missing}");
-        }
-        for found in ["Georgia, sans-serif", "Inter", "system-ui", "Segoe UI", "inherit"] {
-            assert_eq!(codes(&format!("p {{ font-family: {found} }}")), [""; 0], "{found}");
-        }
-        let face = "@font-face { font-family: Mine; src: url(m.woff2) } p { font: 12px Mine }";
-        assert_eq!(codes(face), [""; 0]);
-        // The defaults' own `monospace`, for `code`, isn't the page's.
-        assert_eq!(lints("<code>x</code>"), []);
-        let mut doc = Document::from_html("t.html", "<style>p { font-family: Mine }</style><p>x</p>");
-        assert_eq!(doc.lints().len(), 1);
-        let inter = crate::text::INTER.to_vec();
-        assert!(doc.add_font("Mine", inter, crate::text::FaceInfo::default()));
-        assert_eq!(doc.lints(), []);
-    }
-
-    /// The example pages name nothing that isn't there: this found a twig that had stopped growing.
-    #[test]
-    fn the_examples_have_none() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
-        for entry in std::fs::read_dir(&dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.extension().is_some_and(|e| e == "html") {
-                let mut doc = Document::open(&path).unwrap();
-                let found = doc.lints();
-                assert!(
-                    found.is_empty(),
-                    "{}: {}",
-                    path.display(),
-                    doc.render_diagnostics(&found)
-                );
-            }
-        }
-    }
-}
+mod tests;

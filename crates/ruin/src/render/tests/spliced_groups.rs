@@ -90,7 +90,7 @@ fn groups_spliced_in_and_out_draw_what_a_fresh_core_does() {
         let damage = doc.update(VIEW);
         let list = doc.current().unwrap().display_list.clone();
         match &damage {
-            Damage::None => core.set_time(list.time),
+            Damage::None => _ = core.set_time(list.time),
             Damage::Paint(ranges) => _ = core.patch(&list, ranges, doc.engine_mut()),
             Damage::Splice(edit) => {
                 if core.splice(&list, edit, doc.engine_mut()) {
@@ -166,7 +166,7 @@ fn text_that_outgrows_its_room_is_drawn_anew_in_its_place() {
         let damage = doc.update(VIEW);
         let list = doc.current().unwrap().display_list.clone();
         match &damage {
-            Damage::None => core.set_time(list.time),
+            Damage::None => _ = core.set_time(list.time),
             Damage::Paint(ranges) => patched += usize::from(core.patch(&list, ranges, doc.engine_mut())),
             Damage::Splice(edit) => _ = core.splice(&list, edit, doc.engine_mut()),
             Damage::Full => core.prepare(&list, doc.engine_mut()),

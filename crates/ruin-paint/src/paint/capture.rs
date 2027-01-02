@@ -10,14 +10,17 @@
 pub mod wire;
 
 mod list;
+#[doc(hidden)]
+pub mod set;
 
+use ruin_css::sort::Sort as _;
 use std::sync::Mutex;
 
 use super::*;
 use crate::fx::Instance;
 use crate::fx::effect::{Call, Effect, Frame, Inputs, Param};
 use crate::text::{ColorArt, ColorPicture, GlyphSource, Outline, OutlineSegment};
-use list::{ImageTable, read_list, write_list};
+use list::{Named, Tables, read_list, write_list};
 pub use wire::{CaptureError, Reader, Writer};
 
 /// The shapes an effect drew, as a capture keeps them: drawn again, they're the same pixels.
@@ -85,9 +88,9 @@ impl Effect for Recorder {
 /// The glyph outlines a capture recorded, served as a [`GlyphSource`]: a glyph it doesn't have has none.
 #[derive(Clone, Debug, Default)]
 pub struct RecordedGlyphs {
-    outlines: FastMap<(u32, u32), Outline>,
+    outlines: SlimMap<(u32, u32), Outline>,
     /// The color ones, each as a picture of it [`RECORDED_PPEM`] pixels to the em.
-    colors: FastMap<(u32, u32), ColorPicture>,
+    colors: SlimMap<(u32, u32), ColorPicture>,
 }
 
 /// How big a capture keeps a color glyph, in pixels to the em.
@@ -105,33 +108,61 @@ impl RecordedGlyphs {
 
     /// Records the outline of every glyph `list`'s runs draw, from `engine`.
     pub fn record(list: &DisplayList, engine: &mut dyn GlyphSource) -> RecordedGlyphs {
-        let mut outlines = FastMap::default();
-        let mut colors = FastMap::default();
+        let mut glyphs = RecordedGlyphs::default();
+        glyphs.add(list, engine);
+        glyphs
+    }
+
+    /// Records the glyphs of `list` that it hasn't yet. They're all of one page's fonts: another page numbers its own the
+    /// same.
+    fn add(&mut self, list: &DisplayList, engine: &mut dyn GlyphSource) {
         for cmd in &list.cmds {
-            if let Cmd::Glyphs {
+            let Cmd::Glyphs {
                 font, color, glyphs, ..
             } = cmd
-            {
-                for g in list.run(*glyphs) {
-                    let key = (font.to_bits(), g.glyph);
-                    if engine.has_color(*font)
-                        && !colors.contains_key(&key)
-                        && let Some(p) = picture_of(engine, *font, g.glyph, Rgba8::pack(*color))
-                    {
-                        colors.insert(key, p);
-                    }
-                    outlines
-                        .entry((font.to_bits(), g.glyph))
-                        .or_insert_with(|| engine.outline(*font, g.glyph));
+            else {
+                continue;
+            };
+            let in_color = engine.has_color(*font);
+            for g in list.run(*glyphs) {
+                let key = (font.to_bits(), g.glyph);
+                if self.outlines.contains_key(&key) {
+                    continue;
+                }
+                if in_color && let Some(p) = picture_of(engine, *font, g.glyph, Rgba8::pack(*color)) {
+                    self.colors.insert(key, p);
+                }
+                self.outlines.insert(key, engine.outline(*font, g.glyph));
+            }
+        }
+    }
+
+    /// Those of them that `list` draws.
+    fn only(&self, list: &DisplayList) -> RecordedGlyphs {
+        let mut out = RecordedGlyphs::default();
+        for cmd in &list.cmds {
+            let Cmd::Glyphs { font, glyphs, .. } = cmd else {
+                continue;
+            };
+            for g in list.run(*glyphs) {
+                let key = (font.to_bits(), g.glyph);
+                if out.outlines.contains_key(&key) {
+                    continue;
+                }
+                if let Some(outline) = self.outlines.get(&key) {
+                    out.outlines.insert(key, outline.clone());
+                }
+                if let Some(picture) = self.colors.get(&key) {
+                    out.colors.insert(key, picture.clone());
                 }
             }
         }
-        RecordedGlyphs { outlines, colors }
+        out
     }
 
     fn write(&self, w: &mut Writer) {
         let mut keys: Vec<_> = self.outlines.keys().copied().collect();
-        keys.sort_unstable();
+        keys.order();
         w.len(keys.len());
         for key in keys {
             w.u32(key.0);
@@ -162,7 +193,7 @@ impl RecordedGlyphs {
             }
         }
         let mut keys: Vec<_> = self.colors.keys().copied().collect();
-        keys.sort_unstable();
+        keys.order();
         w.len(keys.len());
         for key in keys {
             let p = &self.colors[&key];
@@ -177,7 +208,7 @@ impl RecordedGlyphs {
 
     fn read(r: &mut Reader<'_>) -> Result<RecordedGlyphs, CaptureError> {
         let n = r.len(12)?;
-        let mut outlines = FastMap::default();
+        let mut outlines = SlimMap::default();
         for _ in 0..n {
             let key = (r.u32()?, r.u32()?);
             let contours = r.len(4)?;
@@ -197,7 +228,7 @@ impl RecordedGlyphs {
             }
             outlines.insert(key, outline.into());
         }
-        let mut colors = FastMap::default();
+        let mut colors = SlimMap::default();
         for _ in 0..r.len(36)? {
             let key = (r.u32()?, r.u32()?);
             let picture = ColorPicture {
@@ -238,24 +269,17 @@ fn picture_of(engine: &mut dyn GlyphSource, font: FontId, glyph: u32, color: Rgb
         .to_picture(RECORDED_PPEM)
 }
 
-/// A display list kept by value: see the [module docs](self).
-#[derive(Clone, Debug)]
-pub struct ListCapture {
-    /// The list, baked: no transitions, no animated shadows, its effects drawing what they drew.
-    pub list: DisplayList,
-    pub glyphs: RecordedGlyphs,
-    /// What each effect drew, by command, in order.
-    pub effects: Vec<EffectDraw>,
-    /// What drawing it again can't show as the page did (a host's canvas, a texture only the GPU has), one
-    /// sentence each.
-    pub notes: Vec<String>,
+/// A list baked, as it is at a time: see the [module docs](self).
+struct Baked {
+    list: DisplayList,
+    effects: Vec<EffectDraw>,
+    notes: Vec<String>,
 }
 
-impl ListCapture {
-    /// Bakes `list` and records the outlines and images it draws: see the [module docs](self). A list with effects
-    /// is drawn once on the CPU to record their shapes.
-    pub fn record(list: &DisplayList, engine: &mut dyn GlyphSource) -> ListCapture {
+impl Baked {
+    fn of(list: &DisplayList, time: f64) -> Baked {
         let mut baked = list.clone();
+        baked.time = time;
         baked.tracks.clear();
         baked.animated.clear();
         let mut tied = list.animated.as_slice();
@@ -264,7 +288,7 @@ impl ListCapture {
             let (bindings, rest) = tied.split_at(count);
             tied = rest;
             if let Some(cmd) = list.cmds.get(c as usize) {
-                baked.cmds[c as usize] = animated_tracks(cmd, &list.tracks, bindings, list.time);
+                baked.cmds[c as usize] = animated_tracks(cmd, &list.tracks, bindings, time);
             }
         }
         let mut recorders = Vec::new();
@@ -287,7 +311,14 @@ impl ListCapture {
         }
         let mut effects = Vec::with_capacity(recorders.len());
         if !recorders.is_empty() {
-            cpu::render(&baked, engine);
+            // What only draws, such as text and images, draws nothing the effects can see.
+            let alone = DisplayList {
+                size: baked.size,
+                time: baked.time,
+                cmds: baked.cmds.iter().filter(|c| !c.draws_only()).cloned().collect(),
+                ..DisplayList::default()
+            };
+            cpu::render(&alone, &mut RecordedGlyphs::default());
             for (i, recorder) in recorders {
                 let drawn = recorder.drawn.lock().unwrap_or_else(|e| e.into_inner()).take();
                 let draw = EffectDraw {
@@ -315,12 +346,38 @@ impl ListCapture {
                 if textures == 1 { "" } else { "s" },
             ));
         }
-        let glyphs = RecordedGlyphs::record(&baked, engine);
-        ListCapture {
+        Baked {
             list: baked,
-            glyphs,
             effects,
             notes,
+        }
+    }
+}
+
+/// A display list kept by value: see the [module docs](self).
+#[derive(Clone, Debug)]
+pub struct ListCapture {
+    /// The list, baked: no transitions, no animated shadows, its effects drawing what they drew.
+    pub list: DisplayList,
+    pub glyphs: RecordedGlyphs,
+    /// What each effect drew, by command, in order.
+    pub effects: Vec<EffectDraw>,
+    /// What drawing it again can't show as the page did (a host's canvas, a texture only the GPU has), one
+    /// sentence each.
+    pub notes: Vec<String>,
+}
+
+impl ListCapture {
+    /// Bakes `list` and records the outlines and images it draws: see the [module docs](self). A list with effects
+    /// has them drawn once on the CPU to record their shapes.
+    pub fn record(list: &DisplayList, engine: &mut dyn GlyphSource) -> ListCapture {
+        let baked = Baked::of(list, list.time);
+        let glyphs = RecordedGlyphs::record(&baked.list, engine);
+        ListCapture {
+            list: baked.list,
+            glyphs,
+            effects: baked.effects,
+            notes: baked.notes,
         }
     }
 
@@ -331,13 +388,10 @@ impl ListCapture {
 
     /// Writes it (see [`wire`]): its images, then its list, then its glyphs, then its notes.
     pub fn write(&self, w: &mut Writer) {
-        let mut images = ImageTable::default();
+        let mut tables = Tables::default();
         let mut cmds = Writer::new();
-        write_list(&mut cmds, &self.list, &mut images, &self.effects);
-        w.len(images.images.len());
-        for image in &images.images {
-            write_image(w, image);
-        }
+        write_list(&mut cmds, &self.list, &mut tables, &self.effects);
+        write_images(w, &tables.images);
         w.bytes.extend_from_slice(&cmds.bytes);
         self.glyphs.write(w);
         w.len(self.notes.len());
@@ -348,11 +402,13 @@ impl ListCapture {
 
     /// Reads what [`ListCapture::write`] wrote.
     pub fn read(r: &mut Reader<'_>) -> Result<ListCapture, CaptureError> {
-        let n = r.len(9)?;
-        let images: Result<Vec<_>, _> = (0..n).map(|_| read_image(r).map(Arc::new)).collect();
-        let images = images?;
+        let images = read_images(r)?;
+        let named = Named {
+            images: &images,
+            paths: None,
+        };
         let mut effects = Vec::new();
-        let list = read_list(r, &images, &mut effects)?;
+        let list = read_list(r, named, &mut effects)?;
         let glyphs = RecordedGlyphs::read(r)?;
         let n = r.len(4)?;
         let notes: Result<Vec<_>, _> = (0..n).map(|_| r.str()).collect();
@@ -363,6 +419,18 @@ impl ListCapture {
             notes: notes?,
         })
     }
+}
+
+fn write_images(w: &mut Writer, images: &[Arc<image::Image>]) {
+    w.len(images.len());
+    for image in images {
+        write_image(w, image);
+    }
+}
+
+fn read_images(r: &mut Reader<'_>) -> Result<Vec<Arc<image::Image>>, CaptureError> {
+    let n = r.len(9)?;
+    (0..n).map(|_| read_image(r).map(Arc::new)).collect()
 }
 
 /// An image as its pixels: those it was made with (each level a file's blocks had, decoded), or for a host's

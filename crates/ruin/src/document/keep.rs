@@ -9,8 +9,21 @@ use crate::document::Document;
 use crate::document::focus::{FocusFrom, User};
 
 impl Document {
+    /// Install a rebuilt page after a successful live reload. Like
+    /// [`keep_state_from`](Self::keep_state_from), this matches controls by ID
+    /// or position. It also transfers the host's clipboard and display settings.
+    /// Construct bindings and node handles against `next` before installing it.
+    pub fn replace_page(&mut self, mut next: Document) {
+        next.keep_state_from(self);
+        next.set_screen_density(self.screen_density());
+        next.set_system_fonts(self.engine.system_fonts());
+        next.set_scrollbar_width(self.scrollbar_width());
+        next.clipboard = self.clipboard.take();
+        *self = next;
+    }
+
     /// Carries what users did on `old`, an earlier version of this page, into this one, for a live reload that
-    /// loses nothing: how far each scroll container is scrolled, each user's focus and their caret and selection
+    /// loses nothing: how far each scroll container is scrolled, where the mouse is and so what it hovers, each user's focus and their caret and selection
     /// in the field they're editing, what's been typed into text fields and text areas, checkboxes and radio
     /// buttons checked, sliders' values and selects' choices, and compatible host effect inputs (register the
     /// effects first). Host media preferences, input capabilities, resolution, screen, environment variables, touch adjustment and the shared job
@@ -25,15 +38,19 @@ impl Document {
         self.set_media_preferences(old.media_preferences());
         self.set_media_input(old.media_input());
         self.set_media_resolution(old.media_resolution());
+        _ = self.set_text_fields(old.text_fields());
         self.set_media_screen(old.media_screen());
         self.set_env_variables(old.env_variables());
         self.set_system_accent(old.accent);
+        self.told = old.told;
         self.page_scroll = old.page_scroll;
+        self.animating.set_page(old.page_scroll);
         self.set_page_scrollbar(old.page_scrollbar());
         self.set_touch_selection(old.touch_selection());
         self.set_edit_menu(old.edit_menu());
         self.set_platform(old.platform());
         self.keep_playing_from(old);
+        self.keep_pointers_from(old);
         self.set_touch_adjustment(old.touch_adjustment());
         let mut places = HashMap::new();
         let mut prefix = String::new();
@@ -67,6 +84,11 @@ impl Document {
                     self.set_value(to, v);
                 }
             }
+        }
+
+        #[cfg(feature = "cast")]
+        for to in old.passwords.iter().filter_map(|&n| find(n)) {
+            self.passwords.insert(to);
         }
 
         // The focus domain, then focus, and the selection in a field.

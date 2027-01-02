@@ -7,11 +7,12 @@ fn scaled_pointer_drag_updates_selected_options_and_releases_without_a_click() {
     // SAFETY: NUL-terminated inputs, writable stack outputs, and one live document until free.
     // Every borrowed tag slice is consumed before the next call on that document.
     unsafe {
-        let doc = ruin_document_from_html(c"<style>body{margin:0}select{width:120px}</style><select id=s multiple size=6><option id=a>A</option><option id=b>B</option><option id=c disabled>C</option><option id=d>D</option></select>".as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of(
+            "<style>body{margin:0}select{width:120px}</style><select id=s multiple size=6><option id=a>A</option><option id=b>B</option><option id=c disabled>C</option><option id=d>D</option></select>",
+        ));
         assert!(!doc.is_null());
         assert_ne!(ruin_document_update(doc, 800, 600, 2.0), RUIN_DAMAGE_ERROR);
-        let [s, a, b, c, d] =
-            [c"s", c"a", c"b", c"c", c"d"].map(|id| ruin_document_element(doc, id.as_ptr(), RUIN_NUL));
+        let [s, a, b, c, d] = ["s", "a", "b", "c", "d"].map(|id| ruin_document_element(doc, RuinStr::of(id)));
         let mut child = ruin_document_first_child(doc, s);
         while child != RUIN_NO_NODE {
             let tag = ruin_document_tag(doc, child);
@@ -37,13 +38,13 @@ fn scaled_pointer_drag_updates_selected_options_and_releases_without_a_click() {
         assert_eq!((response.outcome, response.node), (RUIN_OUTCOME_EDITED, s));
         assert_eq!(
             [a, b, c, d].map(|o| ruin_document_option_selected(doc, o)),
-            [1, 1, 0, 1]
+            [true, true, false, true]
         );
         let response = ruin_document_pointer_up(doc, x, y, RUIN_BUTTON_PRIMARY);
         assert_eq!(response.outcome, RUIN_OUTCOME_PRESSED);
         assert_eq!(
             [a, b, c, d].map(|o| ruin_document_option_selected(doc, o)),
-            [1, 1, 0, 1]
+            [true, true, false, true]
         );
         assert_ne!(ruin_document_update(doc, 800, 600, 2.0), RUIN_DAMAGE_ERROR);
         ruin_document_free(doc);

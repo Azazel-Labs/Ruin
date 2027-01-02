@@ -7,7 +7,7 @@
 
 use crate::dom::{NodeId, NodeKind, Span};
 
-use super::lines::Rows;
+use super::lines::{self, Rows, Stretch};
 use super::{Field, Marks, USER_COUNT, push_clean};
 use crate::document::Document;
 use crate::document::focus::{KeyOutcome, User};
@@ -72,6 +72,14 @@ impl Document {
         self.field_index(node).is_some_and(|i| self.fields.list[i].multiline)
     }
 
+    /// The box that keeps text area `node`'s content, its starting value; `None` for a node that isn't one.
+    pub(crate) fn area_content(&self, node: NodeId) -> Option<NodeId> {
+        self.is_area(node).then_some(())?;
+        self.tree
+            .children(node)
+            .find(|&c| self.tag_name(c) == Some("ruin-default"))
+    }
+
     /// Types a line break over `user`'s selection in text area `field` (Enter).
     pub(super) fn type_line_break(&mut self, user: User, field: NodeId) -> KeyOutcome {
         let Some(e) = self.selection(user) else {
@@ -129,11 +137,7 @@ impl Document {
                 continue;
             }
             let (node, inner, dirty) = (f.node, f.inner, f.dirty);
-            let Some(default) = self
-                .tree
-                .children(node)
-                .find(|&c| self.tag_name(c) == Some("ruin-default"))
-            else {
+            let Some(default) = self.area_content(node) else {
                 continue;
             };
             let stray: Vec<NodeId> = self
@@ -206,9 +210,9 @@ impl Document {
 
     /// Places text area `i`'s marks: each editing user's caret on its line, their selection as up to three
     /// boxes (the first line's end, the whole lines between, the last line's start), and a composition's
-    /// underline. Scrolls the area to keep the caret that last moved in view. Returns whether any moved, and
-    /// whether a caret did.
-    pub(super) fn place_area(&mut self, i: usize) -> (bool, bool) {
+    /// underline. Scrolls the area to keep the caret that last moved in view. A selection that isn't `boxed` gets no
+    /// boxes. Returns whether any moved, and whether a caret did.
+    pub(super) fn place_area(&mut self, i: usize, boxed: bool) -> (bool, bool) {
         let Some((frame, _)) = self.current.as_ref() else {
             return (false, false);
         };
@@ -224,15 +228,16 @@ impl Document {
         // How far the text box is down the area's scrolled content, and how much of it the area shows.
         let offset = inner_box.padding_box().y - area_box.padding_box().y;
         let shown_height = area_box.padding_box().h;
-        let mut places: [Option<[(f32, f32, f32); 2]>; USER_COUNT] = [None; USER_COUNT];
+        let mut places: [[Option<Stretch>; 3]; USER_COUNT] = Default::default();
         let mut carets: [Option<(f32, f32, f32)>; USER_COUNT] = [None; USER_COUNT];
         let p = &f.preedit;
         let mut underline = None;
         if let Some(pu) = p.user {
             let start = Self::shown_at(f, p.at);
-            let (x0, top, h) = rows.caret(start);
-            let (x1, _, _) = rows.caret(start + p.text.len());
-            underline = Some((x0, x1.max(x0), top + h - inner_height));
+            let row = rows.row_of(start);
+            let at = rows.get(row);
+            let pieces = rows.pieces(row, start..start + p.text.len());
+            underline = Some((pieces, at.top + at.height - inner_height));
             carets[pu.index()] = Some(rows.caret(start + p.cursor.1));
         }
         for (u, e) in self.fields.edits.iter().enumerate() {
@@ -243,11 +248,8 @@ impl Document {
                 carets[u] = Some(rows.caret(Self::shown_at(f, e.caret)));
             }
             let r = e.range();
-            if !r.is_empty() {
-                places[u] = Some([
-                    rows.caret(Self::shown_at(f, r.start)),
-                    rows.caret(Self::shown_at(f, r.end)),
-                ]);
+            if boxed && !r.is_empty() {
+                places[u] = rows.selected(Self::shown_at(f, r.start)..Self::shown_at(f, r.end), width);
             }
         }
         let node = f.node;
@@ -259,18 +261,18 @@ impl Document {
             let (sx, sy) = self.scroll_offset(node);
             let (top, bottom) = (offset + top, offset + top + h);
             if top < sy {
-                moved |= self.scroll_to(node, (sx, top));
+                moved |= self.scroll_to(node, (sx, top)).changed();
             } else if bottom > sy + shown_height {
-                moved |= self.scroll_to(node, (sx, bottom - shown_height));
+                moved |= self.scroll_to(node, (sx, bottom - shown_height)).changed();
             }
         }
         if let Some(m) = mark {
-            if let Some((x0, x1, y)) = underline {
-                moved |= self.set_translate(m, Some((x0, y)));
-                let style = format!("width: {}px", x1 - x0);
-                moved |= self.set_attr(m, "style", Some(&style));
+            if let Some((pieces, y)) = &underline {
+                let (x, style) = lines::over(pieces);
+                moved |= self.set_translate(m, Some((x, *y))).changed();
+                moved |= self.set_attr(m, "style", Some(&style)).changed();
             }
-            moved |= self.set_class(m, "on", underline.is_some());
+            moved |= self.set_class(m, "on", underline.is_some()).changed();
         }
         let mut caret_moved = false;
         for u in 0..USER_COUNT {
@@ -278,41 +280,40 @@ impl Document {
             self.fields.list[i].carets[u] = x.round();
             self.fields.list[i].rows[u] = (top, h);
             let Some(m) = marks[u] else { continue };
-            caret_moved |= self.set_translate(m.caret, Some((x.round(), top)));
-            moved |= self.set_attr(m.caret, "style", Some(&format!("height: {h}px")));
-            moved |= self.place_selection(m, places[u], width);
+            caret_moved |= self.set_translate(m.caret, Some((x.round(), top))).changed();
+            moved |= self
+                .set_attr(m.caret, "style", Some(&format!("height: {h}px")))
+                .changed();
+            moved |= self.place_selection(m, &places[u]);
         }
         (moved || caret_moved, caret_moved)
     }
 
-    /// Draws a user's selection in a text area, from its start to its end (each a caret's x, top and height):
-    /// on one line, one box; over several, the first line's end, the lines between and the last line's start.
-    fn place_selection(&mut self, m: Marks, place: Option<[(f32, f32, f32); 2]>, width: f32) -> bool {
+    /// Draws a user's selection in a text area: on one line, one box; over several, the first line's end, the lines
+    /// between and the last line's start.
+    fn place_selection(&mut self, m: Marks, place: &[Option<Stretch>; 3]) -> bool {
         let more = m.more.unwrap_or([m.selection; 2]);
-        let mut boxes: [Option<(f32, f32, f32, f32)>; 3] = [None; 3];
-        if let Some([(x0, t0, h0), (x1, t1, h1)]) = place {
-            if t1 <= t0 {
-                boxes[0] = Some((x0, t0, x1 - x0, h0));
-            } else {
-                boxes[0] = Some((x0, t0, (width - x0).max(0.0), h0));
-                let band = t1 - (t0 + h0);
-                if band > 0.5 {
-                    boxes[1] = Some((0.0, t0 + h0, width, band));
-                }
-                boxes[2] = Some((0.0, t1, x1, h1));
-            }
-        }
         let mut moved = false;
-        for (n, b) in [m.selection, more[0], more[1]].into_iter().zip(boxes) {
-            if let Some((x, y, w, h)) = b.filter(|b| b.2 > 0.0) {
-                moved |= self.set_translate(n, Some((x, y)));
-                moved |= self.set_attr(n, "style", Some(&format!("width: {w}px; height: {h}px")));
-                moved |= self.set_class(n, "on", true);
-            } else {
-                moved |= self.set_class(n, "on", false);
+        for (n, b) in [m.selection, more[0], more[1]].into_iter().zip(place) {
+            if let Some(s) = b {
+                let (x, style) = lines::over(&s.pieces);
+                moved |= self.set_translate(n, Some((x, s.top))).changed();
+                moved |= self
+                    .set_attr(n, "style", Some(&format!("height: {}px; {style}", s.height)))
+                    .changed();
             }
+            moved |= self.set_class(n, "on", b.is_some()).changed();
         }
         moved
+    }
+
+    /// Whether the line byte `at` of text field `i`'s value is on is read from right to left.
+    pub(super) fn field_rtl(&self, i: usize, at: usize) -> bool {
+        let f = &self.fields.list[i];
+        self.current
+            .as_ref()
+            .and_then(|(frame, _)| Rows::of(frame, f.inner))
+            .is_some_and(|rows| rows.rtl(rows.row_of(Self::shown_at(f, at))))
     }
 }
 

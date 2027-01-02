@@ -3,6 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
+use crate::gpu::parsed::Reads;
+use crate::gpu::records;
 use crate::render::{RenderCore, TEXTURES_AT_ONCE};
 
 /// A picture's texture.
@@ -40,14 +42,23 @@ fn bindless(device: &wgpu::Device) -> bool {
 pub(crate) const BINDLESS: wgpu::Features = wgpu::Features::TEXTURE_BINDING_ARRAY
     .union(wgpu::Features::SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING);
 
-/// The limits Ruin asks of an adapter when it makes the device itself: what WebGL 2's GPUs have at least, textures as big
-/// as the adapter's, and as many pictures bound at once as Ruin's shaders choose among, if it can.
+/// The limits Ruin asks of an adapter when it makes the device itself: what an old GPU has at least, textures as big as
+/// the adapter's, and as many pictures bound at once as Ruin's shaders choose among, if it can. Where shaders read no
+/// storage buffers, as in WebGL 2 and on phones with an OpenGL ES 3.0 driver, what WebGL 2 has: a renderer on such a
+/// device keeps its records in textures.
 pub fn wanted_limits(adapter: &wgpu::Adapter) -> wgpu::Limits {
     let most = adapter.limits();
     let many = most.max_binding_array_elements_per_shader_stage;
+    let reads_buffers = wgpu::DownlevelFlags::VERTEX_STORAGE | wgpu::DownlevelFlags::FRAGMENT_STORAGE;
+    let buffers = adapter.get_downlevel_capabilities().flags.contains(reads_buffers)
+        && most.max_storage_buffers_per_shader_stage as usize >= records::RECORDS.len();
+    let least = match buffers {
+        true => wgpu::Limits::downlevel_defaults(),
+        false => wgpu::Limits::downlevel_webgl2_defaults(),
+    };
     wgpu::Limits {
         max_binding_array_elements_per_shader_stage: many.min(TEXTURES_AT_ONCE),
-        ..wgpu::Limits::downlevel_defaults().using_resolution(most)
+        ..least.using_resolution(most)
     }
 }
 
@@ -57,11 +68,14 @@ pub(crate) struct Binding {
     sampler: wgpu::Sampler,
     /// Whether many are bound at once, which the shaders choose among.
     pub(crate) many: bool,
+    /// Whether the records are in textures beside them ([`records`]).
+    in_textures: bool,
 }
 
 impl Binding {
     pub(crate) fn new(device: &wgpu::Device) -> Binding {
-        let many = bindless(device);
+        let in_textures = records::needed(device);
+        let many = bindless(device) && !in_textures;
         let entry = |binding, ty, count| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -89,6 +103,16 @@ impl Binding {
                 ..Default::default()
             }),
             many,
+            in_textures,
+        }
+    }
+
+    /// What the shaders that draw with it read.
+    pub(crate) fn reads(&self) -> Reads {
+        match (self.in_textures, self.many) {
+            (true, _) => Reads::Textures,
+            (false, true) => Reads::Pictures,
+            (false, false) => Reads::Buffers,
         }
     }
 

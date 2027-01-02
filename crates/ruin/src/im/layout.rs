@@ -4,13 +4,31 @@ use std::fmt::Write as _;
 
 use crate::components::{PopupSide, TOOLTIP_FRAMES, split_fraction, split_percent};
 
-use crate::im::{Kind, Response, SplitAt, Ui, mix, shown_part};
+use crate::im::{Kind, Response, Selected, SplitAt, Ui, mix, shown_part};
 
 /// Mixed into a widget's id to make the id of its tooltip.
 const TOOLTIP: u64 = 0x7001_7139;
 
 impl Ui<'_> {
     /// An app's frame, filling the view: build its menu bar, toolbar, panes and status bar in it, top to bottom.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # let mut left = 0.25;
+    /// # im.frame(&mut doc, |ui| {
+    /// ui.app(|ui| {
+    ///     ui.menu_bar(|ui| {
+    ///         ui.menu("File", |ui| ui.menu_item("Open", "Ctrl+O"));
+    ///     });
+    ///     ui.split_h("main", &mut left, |ui| {
+    ///         ui.pane(|ui| ui.panel("Files", |ui| ui.text("notes.txt")));
+    ///         ui.pane(|ui| ui.panel("Editor", |ui| ui.text("Nothing is open.")));
+    ///     });
+    ///     ui.status_bar(|ui| ui.text("Ready"));
+    /// });
+    /// # });
+    /// ```
     #[track_caller]
     pub fn app<R>(&mut self, build: impl FnOnce(&mut Self) -> R) -> R {
         let s = self.widget(Kind::App, None);
@@ -60,14 +78,13 @@ impl Ui<'_> {
         *fraction = at.fraction;
         // The first pane's share, as the splitter left it.
         if let Some(p) = at.first {
-            let pane = self.slot(p).node;
             let f = split_percent(at.fraction);
             if self.slot(p).shown != f {
                 self.cx.slots[p as usize].shown = f;
                 let mut buf = std::mem::take(&mut self.cx.scratch);
                 buf.clear();
                 _ = write!(buf, "flex-basis: {f}%");
-                self.doc.set_attr(pane, "style", Some(&buf));
+                self.cx.set_own_style(self.doc, p, &buf);
                 self.cx.scratch = buf;
             }
         }
@@ -117,6 +134,19 @@ impl Ui<'_> {
 
     /// A strip of tabs, one for each of `labels`, setting `current` to the index of the one clicked. Build the
     /// chosen tab's content after it.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # let mut tab = 0;
+    /// # im.frame(&mut doc, |ui| {
+    /// ui.tabs("settings", &["Video", "Sound"], &mut tab);
+    /// match tab {
+    ///     0 => ui.text("Resolution, brightness"),
+    ///     _ => ui.text("Volume, voices"),
+    /// };
+    /// # });
+    /// ```
     #[track_caller]
     pub fn tabs<S: AsRef<str>>(&mut self, id: &str, labels: &[S], current: &mut usize) -> Response {
         let s = self.widget(Kind::Tabs, Some(id));
@@ -144,20 +174,36 @@ impl Ui<'_> {
     }
 
     /// A toolbar: [`Ui::tool`]s and [`Ui::tool_separator`]s side by side.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # use ruin::im::Selected;
+    /// # let mut tool = 0;
+    /// # im.frame(&mut doc, |ui| {
+    /// ui.toolbar(|ui| {
+    ///     for (i, name) in ["Move", "Turn", "Scale"].into_iter().enumerate() {
+    ///         if ui.tool(name, Selected::when(i == tool)).clicked() {
+    ///             tool = i;
+    ///         }
+    ///     }
+    /// });
+    /// # });
+    /// ```
     #[track_caller]
     pub fn toolbar<R>(&mut self, build: impl FnOnce(&mut Self) -> R) -> R {
         let s = self.widget(Kind::Toolbar, None);
         self.inside(s, build)
     }
 
-    /// A toolbar's button, shown pressed while `on`: give it an icon with [`Ui::icon`] first, and a label of
+    /// A toolbar's button, shown pressed when `selected` says so: give it an icon with [`Ui::icon`] first, and a label of
     /// `"##name"` to show the icon alone.
     #[track_caller]
-    pub fn tool(&mut self, label: &str, on: bool) -> Response {
+    pub fn tool(&mut self, label: &str, selected: Selected) -> Response {
         let s = self.widget(Kind::Tool, Some(label));
         self.set_label(s, shown_part(label));
         let node = self.slot(s).node;
-        self.doc.set_class(node, "on", on);
+        self.doc.set_class(node, "on", selected == Selected::Yes);
         let clicked = self.slot(s).input.clicks > 0;
         self.response(s, clicked, false)
     }
@@ -176,6 +222,15 @@ impl Ui<'_> {
     }
 
     /// A tooltip of `text` for a widget ([`Response`]), shown under it once the pointer has rested on it a moment.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # im.frame(&mut doc, |ui| {
+    /// let bake = ui.button("Bake");
+    /// ui.tooltip(&bake, "Computes the lighting. Takes a minute.");
+    /// # });
+    /// ```
     #[track_caller]
     pub fn tooltip(&mut self, of: &Response, text: &str) {
         let (frame, hovered) = (self.cx.frame, of.hovered);

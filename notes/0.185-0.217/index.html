@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ruin 0.185 to 0.217: Unity, Bevy and screen readers</title>
+<meta name="description" content="What's new in Ruin 0.185 to 0.217, in pictures: screen readers, Unity, Bevy, four players typing at once, math and color emoji.">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Ruin 0.185 to 0.217: Unity, Bevy and screen readers">
+<meta property="og:description" content="What's new in Ruin 0.185 to 0.217, in pictures: screen readers, Unity, Bevy, four players typing at once, math and color emoji.">
+<meta property="og:url" content="https://azazel-labs.github.io/Ruin/notes/0.185-0.217/">
+<meta property="og:image" content="https://azazel-labs.github.io/Ruin/notes/0.185-0.217/media/visual-novel.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="ruin:from" content="2026-12-24">
+<meta name="ruin:to" content="2026-12-24">
+<link rel="icon" href="../../press/icon/favicon.ico">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* A poster on top, then one feature after another, each led by a moving picture of it: the picture says what, the words
+   say how to turn it on. Same cream, ink and tomato as Ruin's press kit. */
+:root {
+  color-scheme: light;
+  --ground: #f3ede2; --sheet: #fffaf2; --ink: #141414; --quiet: #5f584d; --tomato: #ff4f2b; --deep: #c4310f; --line: #d9cfbc;
+  --face: Inter, system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 500 17px/1.55 var(--face); }
+h1, h2, h3, p, ul, figure, pre { margin: 0; }
+a { color: inherit; text-decoration-color: var(--tomato); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+a:hover { background: #ffc531; }
+:focus-visible { outline: 3px solid #2348ff; outline-offset: 3px; }
+code { font: 500 .88em/1.5 var(--mono); }
+p code, li code { background: #e6ddcc; padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+
+.poster { background: #0c0f12; color: #f3ede2; }
+.poster .clip { border-radius: 0; max-width: 1600px; margin: 0 auto; }
+.poster video { max-height: 72vh; object-fit: cover; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+.top { padding-top: 34px; padding-bottom: 8px; display: grid; gap: 18px; }
+.top .when { color: var(--quiet); font-weight: 600; }
+h1 { font-size: clamp(52px, 13vw, 128px); line-height: .92; font-weight: 900; letter-spacing: -.055em; }
+h1 i { font-style: normal; color: var(--tomato); }
+.lede { font-size: clamp(19px, 2.4vw, 23px); line-height: 1.45; max-width: 36em; }
+.in { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.in a { display: block; padding: 9px 14px; border: 2px solid var(--ink); border-radius: 12px; text-decoration: none; font-weight: 700; font-size: 15px; background: var(--sheet); }
+
+.feature { padding-top: 72px; display: grid; gap: 20px; }
+.feature > * { min-width: 0; }
+h2 { font-size: clamp(30px, 5.4vw, 48px); line-height: 1.06; font-weight: 900; letter-spacing: -.035em; text-wrap: balance; max-width: 20em; }
+h2 b { color: var(--deep); font-weight: inherit; }
+h3 { font-size: 19px; line-height: 1.3; font-weight: 800; letter-spacing: -.01em; }
+.feature > p, .say p { max-width: 62ch; }
+.say { display: grid; gap: 16px; align-content: start; }
+.not { color: var(--quiet); font-size: 15.5px; }
+.go { display: flex; flex-wrap: wrap; gap: 6px 22px; font-weight: 700; }
+
+.clip { position: relative; border-radius: 16px; overflow: hidden; background: #0c0f12; }
+.clip video, .clip img { display: block; width: 100%; height: auto; }
+.clip button { position: absolute; right: 8px; bottom: 8px; width: 40px; height: 40px; border: 0; border-radius: 50%; padding: 0;
+  background: #0009; color: #fff; display: grid; place-items: center; cursor: pointer; }
+.clip button svg { width: 16px; height: 16px; fill: currentColor; }
+.clip button .play, .clip.still button .pause { display: none; }
+.clip.still button .play { display: block; }
+figcaption { font-size: 15.5px; color: var(--quiet); padding-top: 10px; }
+figcaption a { color: var(--ink); font-weight: 700; }
+
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 20px; }
+.beside { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px; align-items: center; }
+.shelf { display: grid; grid-template-columns: 454fr 270fr 880fr; gap: 20px; align-items: end; }
+.shelf .round .clip { border-radius: 50%; }
+.shelf .round button { right: 50%; margin-right: -20px; }
+
+pre { background: #141414; color: #f3ede2; padding: 18px 20px; border-radius: 16px; overflow-x: auto; font: 500 14.5px/1.6 var(--mono); }
+pre em { font-style: normal; color: #ff8a6d; }
+pre s { text-decoration: none; color: #a29a8c; }
+
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 14px 14px 14px 0; border-top: 1px solid var(--line); vertical-align: top; }
+thead th { border-top: 0; color: var(--quiet); font-size: 14px; font-weight: 600; padding-bottom: 8px; }
+tbody th { font-weight: 600; width: 46%; }
+td:last-child { font-weight: 800; padding-right: 0; }
+
+.short { padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 36px; }
+.short p { font-size: 16px; }
+.care { margin-top: 80px; background: var(--ink); color: var(--ground); padding: 56px 0 64px; }
+.care h2 { margin-bottom: 14px; }
+.care .short { margin-top: 32px; }
+.care code { background: #333; padding: 1px 5px; border-radius: 5px; }
+.care a:hover { color: var(--ink); }
+.care h3 { color: #ff8a6d; margin-bottom: 4px; }
+footer { padding: 40px 0 64px; }
+footer .wrap { display: grid; gap: 16px; }
+footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
+
+@media (max-width: 760px) {
+  .feature { padding-top: 60px; gap: 16px; }
+  .two, .short { grid-template-columns: minmax(0, 1fr); }
+  .beside { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .shelf { grid-template-columns: 454fr 270fr; align-items: center; }
+  .shelf .wide { grid-column: 1 / -1; }
+  pre { font-size: 13px; padding: 16px; }
+  th, td { padding-right: 10px; font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+/* The milestone pages: first steps, a version each, and what a milestone cost. */
+.clock { list-style: none; padding: 0; margin: 0; display: grid; gap: 0; max-width: 62ch; }
+.clock li { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.clock b { font-weight: 800; font-variant-numeric: tabular-nums; }
+.quote { font-size: clamp(22px, 3.4vw, 32px); line-height: 1.25; font-weight: 800; letter-spacing: -.02em; max-width: 26em; border-left: 6px solid var(--tomato); padding-left: 18px; }
+.poster img { display: block; width: 100%; height: auto; }
+</style>
+</head>
+<body>
+
+<div class="poster">
+  <div class="clip"><video src="media/visual-novel.mp4" poster="media/visual-novel.jpg" width="1280" height="720" muted loop playsinline preload="metadata" aria-label="A visual novel. Lines type themselves out and the characters react"></video></div>
+</div>
+
+<header class="wrap top">
+  <p class="when">December 24, 2026</p>
+  <h1>Ruin 0.185 to 0.217<i>.</i></h1>
+  <p class="lede">These versions add Unity, Bevy, screen reader support, math and color emoji. The visual novel above is one of the new samples.</p>
+  <ul class="in" aria-label="On this page">
+    <li><a href="#standards">Layout</a></li>
+    <li><a href="#access">Screen readers</a></li>
+    <li><a href="#players">On-screen keyboards</a></li>
+    <li><a href="#engines">Unity and Bevy</a></li>
+    <li><a href="#text">Text</a></li>
+    <li><a href="#math">Math</a></li>
+    <li><a href="#emoji">Emoji</a></li>
+    <li><a href="#first">Faster start</a></li>
+    <li><a href="#cost">Performance</a></li>
+    <li><a href="#also">Also in these versions</a></li>
+  </ul>
+</header>
+
+<main class="wrap">
+
+<section class="feature" id="standards">
+  <h2><b>0.188 to 0.190:</b> layout</h2>
+  <p>0.190 passes every layout test for blocks and flexbox, and all but eight for grids.</p>
+  <table>
+    <thead><tr><th scope="col">Layout tests passed</th><th scope="col">Before</th><th scope="col">0.190</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Blocks</th><td>1,120 of 1,156</td><td>1,156 of 1,156</td></tr>
+      <tr><th scope="row">Flexbox</th><td>2,736 of 2,800</td><td>2,800 of 2,800</td></tr>
+      <tr><th scope="row">Grid</th><td>2,364 of 2,400</td><td>2,392 of 2,400</td></tr>
+    </tbody>
+  </table>
+  <p class="not">Taffy's test pages, with the sizes Chrome gave every box. The last eight need JavaScript, which Ruin doesn't run.</p>
+</section>
+
+<section class="feature" id="access">
+  <h2><b>0.192:</b> screen readers</h2>
+  <p>Narrator, NVDA, VoiceOver and Orca can read a Ruin window and press its buttons. Every element has a role, a name and a state, taken
+    from the same markup you already wrote. The checker lists what a screen reader or a finger couldn't use:</p>
+<pre>ruin check page.html <em>--access</em></pre>
+</section>
+
+<section class="feature" id="players">
+  <h2><b>0.189:</b> an on-screen keyboard for each player</h2>
+  <figure><div class="clip"><video src="media/splitscreen.mp4" poster="media/splitscreen.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="A split screen for four players. Each types into their own search field with an on-screen keyboard of their own"></video></div>
+    <figcaption>Each player's keyboard stays in their quarter.</figcaption></figure>
+  <p>On-screen keyboards in thirteen layouts, AZERTY to Greek, and one made for a pad: letters that follow each other in English sit next to
+    each other. A letter takes about 3.2 presses there, and 4.9 on QWERTY.</p>
+  <p>Also for game menus: a bump and a sound when the focus hits a wall, controls you define yourself, and
+    sticks that aim an emote wheel.</p>
+</section>
+
+<section class="feature" id="engines">
+  <h2><b>0.192 to 0.217:</b> Unity and Bevy</h2>
+  <div class="two">
+    <figure><div class="clip"><video src="media/boats.mp4" poster="media/boats.jpg" width="800" height="450" muted loop playsinline preload="none" aria-label="A boat race in Unity with a countdown, positions, a map and a speedometer"></video></div><figcaption>Unity 6</figcaption></figure>
+    <figure><div class="clip"><video src="media/cake.mp4" poster="media/cake.jpg" width="800" height="450" muted loop playsinline preload="none" aria-label="A Bevy game: an alien crosses a board to a cake, with a score, a sugar bar and a minimap"></video></div><figcaption>Bevy</figcaption></figure>
+  </div>
+  <p class="not">The engines' own demos with a Ruin HUD on top. Filmed after 0.217.</p>
+  <p>Ruin runs in Unity 6 and Bevy on the game's own graphics device, and in macroquad with its CPU renderer. In Godot, 0.217 fixes a freeze of 15 to 30 seconds the first time a page was drawn on a graphics card.</p>
+  <p class="go"><a href="https://github.com/Azazel-Labs/Ruin/blob/main/docs/engines.md">Ruin in your engine</a></p>
+</section>
+
+<section class="feature" id="text">
+  <h2><b>0.213 to 0.215:</b> text</h2>
+  <figure><div class="clip"><video src="media/loot.mp4" poster="media/loot.jpg" width="1280" height="720" muted loop playsinline preload="none" aria-label="Dropped loot in a game. The names over the items slide apart so none covers another"></video></div>
+    <figcaption>Names over loot that never cover each other.</figcaption></figure>
+  <p>Columns, balanced headlines, hyphens, and labels trimmed to their capitals so that a button's padding is what you typed.
+    0.186 brought most of that at once, across ten parts of CSS.</p>
+</section>
+
+<section class="feature" id="math">
+  <h2><b>0.215:</b> math</h2>
+  <figure><div class="clip"><video src="media/notebook.mp4" poster="media/notebook.jpg" width="1280" height="818" muted loop playsinline preload="none" aria-label="A notebook of formulas. A curve changes as a slider moves"></video></div>
+    <figcaption>The notebook sample. The formulas are the web's own markup for math.</figcaption></figure>
+  <p>Put a <code>&lt;math&gt;</code> element anywhere in a page. The notebook takes LaTeX as you type, works it out, and plots
+    it with sliders.</p>
+</section>
+
+<section class="feature" id="emoji">
+  <h2><b>0.217:</b> color emoji</h2>
+  <figure><div class="clip"><img src="media/emoji.png" width="1825" height="768" loading="lazy" alt="Sixteen emoji: faces, animals, food, waving hands in three skin tones, an astronaut, a family and two flags"></div>
+    <figcaption>Drawn by 0.217 with the emoji font that comes with Windows.</figcaption></figure>
+  <p>Skin tones, flags and whole families, each one picture, from the fonts the system has.</p>
+</section>
+
+<section class="feature" id="first">
+  <h2><b>0.217:</b> a faster first start</h2>
+  <p>The first time a program runs, its shaders have to be compiled. On one test PC the window stayed blank for 11 to 15 seconds. Now the CPU draws the page at once, until the GPU is ready.</p>
+</section>
+
+<section class="feature" id="cost">
+  <h2>Performance</h2>
+  <p>0.185 draws some pages up to 21% faster on the GPU. On the CPU, 0.185 to 0.217 are slower than 0.184: switching the theme or
+    resizing a page of 1,500 cards takes about two to four times as long. 0.219 is faster again.</p>
+  <p class="go"><a href="https://azazel-labs.github.io/Ruin/history/">The performance history</a></p>
+</section>
+
+<section class="feature" id="also">
+  <h2>Also in these versions</h2>
+  <ul class="short">
+    <li><h3>One crate</h3><p>0.185: add <code>ruin</code> and choose the features you want. It's on crates.io.</p></li>
+    <li><h3>Any language</h3><p>0.191: <code>&lt;script&gt;</code> blocks in whatever language your app runs.</p></li>
+    <li><h3>Your own layouts</h3><p>0.197: write one in Rust or C, or use the ring for an ability wheel.</p></li>
+    <li><h3>A smooth map</h3><p>0.196: zooming the world map went from hundreds of late frames to a few dozen.</p></li>
+    <li><h3>Rewind a hitch</h3><p>0.210: the inspector keeps the last 240 frames. Step back to the bad one.</p></li>
+    <li><h3>An overlay for players' PCs</h3><p>0.211: frame times in your own game, shipped or not.</p></li>
+    <li><h3>Select with a finger</h3><p>0.216: press and hold, then drag the handles.</p></li>
+  </ul>
+</section>
+</main>
+
+<section class="care" id="next">
+  <div class="wrap">
+    <h2>Next</h2>
+    <p><a href="../0.218/">0.218</a>: small devices and iPhone apps. Before this:
+      <a href="../0.150-0.184/">0.150 to 0.184</a>.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p class="go" style="font-size:17px;color:var(--ink)"><a href="https://github.com/Azazel-Labs/Ruin/blob/main/CHANGELOG.md">Full changelog</a>
+      <a href="https://azazel-labs.github.io/Ruin/playground/">Try Ruin in your browser</a>
+      <a href="https://github.com/Azazel-Labs/Ruin">Ruin on GitHub</a></p>
+    <p>Recorded with the versions they show, unless a caption says otherwise.</p>
+  </div>
+</footer>
+
+<script>
+// Clips play while they're on the screen, and each has a button to stop it. With reduced motion they wait for the button.
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const seen = new IntersectionObserver(list => {
+  for (const { target: v, isIntersecting } of list) {
+    v.near = isIntersecting;
+    if (isIntersecting && !v.held) v.play().catch(() => {}); else v.pause();
+  }
+}, { rootMargin: '80px' });
+for (const v of document.querySelectorAll('.clip video')) {
+  const clip = v.parentElement, b = document.createElement('button');
+  b.type = 'button';
+  b.innerHTML = '<svg class="pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h4v12H3zM9 2h4v12H9z"/></svg><svg class="play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2l10 6-10 6z"/></svg>';
+  const show = () => { clip.classList.toggle('still', v.paused); b.setAttribute('aria-label', v.paused ? 'Play the clip' : 'Pause the clip'); };
+  const turn = () => { v.held = !v.paused; v.paused ? v.play().catch(() => {}) : v.pause(); };
+  b.onclick = turn; v.onclick = turn;
+  v.onplay = v.onpause = show;
+  v.held = calm;
+  clip.append(b); show(); seen.observe(v);
+}
+</script>
+</body>
+</html>

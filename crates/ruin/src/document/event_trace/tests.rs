@@ -35,6 +35,7 @@ fn snapshot(trace: &EventTrace) -> TraceSnapshot {
 #[test]
 fn tracing_survives_updates_without_changing_application_logging() {
     let mut page = page();
+    page.set_event_log(false);
     key(&mut page, User::FIRST);
     let trace = page.trace_events();
     assert!(snapshot(&trace).records.is_empty());
@@ -137,6 +138,7 @@ fn users_removed_targets_and_large_payloads_keep_safe_snapshots() {
 #[test]
 fn animation_notifications_survive_updates_and_do_not_enable_app_events() {
     let mut page = Document::from_html("animations.html", "<body><div id=a></div></body>");
+    page.set_event_log(false);
     let trace = page.trace_events();
     page.set_stylesheet(
         "anim.css",
@@ -204,6 +206,7 @@ fn animation_observers_and_application_log_have_independent_join_times() {
         "joining.html",
         "<style>@keyframes fade {from {opacity:0} to {opacity:1}} #a {animation:fade 2s linear 2s infinite}</style><div id=a></div>",
     );
+    page.set_event_log(false);
     page.update(viewport());
     let early = page.trace_events();
     page.set_time(3.0);

@@ -2,6 +2,7 @@
 
 mod feed;
 mod names;
+mod share;
 #[cfg(test)]
 mod tests;
 
@@ -12,6 +13,7 @@ use ruin::{
 };
 
 pub(crate) use feed::{Event, Feed};
+pub(crate) use share::{Left, forget};
 
 use crate::inspect::{Elsewhere, Inspector};
 use crate::page::Place;
@@ -22,7 +24,8 @@ pub struct PageInput {
     /// The mouse, its wheel and touches.
     pub pointer: bool,
     /// Keys. A page always gets them while the player types in one of its fields. For a HUD over a game played with
-    /// the keyboard turn it off, or Tab and the arrow keys move the focus among the page's buttons.
+    /// the keyboard turn it off, or Tab and the arrow keys move the focus among the page's buttons. Those with an
+    /// `accesskey` hear their key either way.
     pub keyboard: bool,
 }
 
@@ -123,6 +126,11 @@ impl Page<'_> {
         Pointer::touch(id, at.x, at.y).at_time(self.now)
     }
 
+    /// Whether its elements with an `accesskey` hear their keys.
+    fn hears_keys(&self) -> bool {
+        !self.typed_elsewhere && self.takes != PageInput::NONE
+    }
+
     fn takes_keys(&self) -> bool {
         !self.typed_elsewhere && (self.takes.keyboard || typing(self.doc))
     }
@@ -194,7 +202,7 @@ impl Router {
         (doc, place, inspector): (&mut Document, Place, &mut Inspector),
         (mut takes, elsewhere): (PageInput, Elsewhere),
         now: f64,
-        events: &[Event],
+        (events, left): (&[Event], &mut Left),
         held: impl Fn(MouseButton) -> bool,
     ) {
         self.pointer_taken = false;
@@ -205,14 +213,36 @@ impl Router {
             doc,
             place,
             takes,
-            typed_elsewhere: elsewhere.keyboard,
+            typed_elsewhere: elsewhere.keyboard || left.typed_elsewhere,
             now,
             inspector,
         };
         if !takes.pointer {
             self.drop_pointers(page);
         }
-        for &event in events {
+        for (i, &event) in events.iter().enumerate() {
+            // What a page over this one took. What this one has pressed is its own.
+            if left.is_taken(i) {
+                match event {
+                    Event::Move(at) if self.press != Some(Owner::Page) => {
+                        self.mouse = Some(at);
+                        self.leave(page);
+                        continue;
+                    }
+                    Event::Down(..) if self.press == Some(Owner::Page) => {}
+                    Event::Down(..) | Event::Wheel { .. } | Event::Touch(TouchPhase::Started, ..) => continue,
+                    Event::Key {
+                        key, mods, down: true, ..
+                    } => {
+                        self.mods = names::modifiers(self.mods, key, mods, true);
+                        continue;
+                    }
+                    Event::Char(_) => continue,
+                    _ => {}
+                }
+            }
+            let before = (self.pointer_taken, self.keys_taken);
+            (self.pointer_taken, self.keys_taken) = (false, false);
             match event {
                 Event::Move(at) if page.takes_pointer() => self.move_mouse(page, at),
                 Event::Down(button, at) if page.takes_pointer() => self.press(page, button, at),
@@ -234,6 +264,12 @@ impl Router {
                     page.inspector.blur(page.doc);
                 }
             }
+            let moved = matches!(event, Event::Move(_)) && self.over();
+            if self.pointer_taken || self.keys_taken || moved {
+                left.take(i);
+            }
+            self.pointer_taken |= before.0;
+            self.keys_taken |= before.1;
         }
         // macroquad lets go of the mouse's buttons when it leaves the window, and says so nowhere else.
         if !self.buttons.is_empty() {
@@ -480,6 +516,8 @@ impl Router {
                 self.keyboard(page, false);
             }
             took = page.send(event).taken;
+        } else if !took && down && page.hears_keys() {
+            took = page.doc.access_key(User::FIRST, event).taken;
         }
         self.taken.retain(|k| *k != key);
         if down && (took || had) {

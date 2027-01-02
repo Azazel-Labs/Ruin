@@ -23,19 +23,19 @@ fn floats_update_as_fresh_frames() {
     let rect = |d: &Document, n| d.current().unwrap().layout.box_of(n).unwrap().rect;
     let (f, beside, after, span) = (id(&doc, "f"), id(&doc, "beside"), id(&doc, "after"), id(&doc, "s"));
     assert_eq!(rect(&doc, beside).x, 50.0);
-    step(&mut doc, |d| assert!(d.set_class(f, "wide", true)));
+    step(&mut doc, |d| assert!(d.set_class(f, "wide", true).changed()));
     assert_eq!(rect(&doc, beside).x, 120.0);
-    step(&mut doc, |d| assert!(d.set_class(after, "cl", true)));
+    step(&mut doc, |d| assert!(d.set_class(after, "cl", true).changed()));
     assert!(rect(&doc, after).y >= 40.0);
-    step(&mut doc, |d| assert!(d.set_class(after, "cl", false)));
-    step(&mut doc, |d| assert!(d.set_class(span, "f", true)));
+    step(&mut doc, |d| assert!(d.set_class(after, "cl", false).changed()));
+    step(&mut doc, |d| assert!(d.set_class(span, "f", true).changed()));
     assert_eq!(rect(&doc, span).w, 50.0);
     let text = doc.tree().children(beside).next().unwrap();
     step(&mut doc, |d| _ = d.set_text(text, "beside the float, at more length"));
-    step(&mut doc, |d| assert!(d.set_class(span, "f", false)));
-    step(&mut doc, |d| assert!(d.set_class(f, "f", false)));
+    step(&mut doc, |d| assert!(d.set_class(span, "f", false).changed()));
+    step(&mut doc, |d| assert!(d.set_class(f, "f", false).changed()));
     assert_eq!(rect(&doc, beside).x, 0.0);
-    step(&mut doc, |d| assert!(d.set_class(f, "f", true)));
+    step(&mut doc, |d| assert!(d.set_class(f, "f", true).changed()));
     assert_eq!(rect(&doc, beside).x, 120.0);
 }
 
@@ -89,11 +89,11 @@ fn text_wraps_around_floats() {
     };
     check(&doc, 80.0, 0.0);
     assert!(lines(&doc)[0].0 >= 80.0 && lines(&doc).last().unwrap().0 < 1.0);
-    step(&mut doc, |d| assert!(d.set_class(f, "wide", true)));
+    step(&mut doc, |d| assert!(d.set_class(f, "wide", true).changed()));
     check(&doc, 140.0, 0.0);
-    step(&mut doc, |d| assert!(d.set_class(f, "right", true)));
+    step(&mut doc, |d| assert!(d.set_class(f, "right", true).changed()));
     check(&doc, 0.0, 140.0);
-    step(&mut doc, |d| assert!(d.set_class(p, "center", true)));
+    step(&mut doc, |d| assert!(d.set_class(p, "center", true).changed()));
     check(&doc, 0.0, 140.0);
     // Centered in the room beside the float.
     let first = lines(&doc)[0];
@@ -103,9 +103,9 @@ fn text_wraps_around_floats() {
         _ = d.set_text(text, "Other words now, set beside the float where it leaves room, and set past it below at the full width once the lines reach its bottom edge.")
     });
     check(&doc, 0.0, 140.0);
-    step(&mut doc, |d| assert!(d.set_class(f, "gone", true)));
+    step(&mut doc, |d| assert!(d.set_class(f, "gone", true).changed()));
     assert!(lines(&doc).iter().all(|l| l.0 >= 0.0 && l.1 <= 300.01));
-    step(&mut doc, |d| assert!(d.set_class(f, "gone", false)));
+    step(&mut doc, |d| assert!(d.set_class(f, "gone", false).changed()));
     check(&doc, 0.0, 140.0);
 }
 
@@ -144,13 +144,13 @@ fn positioned_boxes_update_as_fresh_frames() {
     let text = doc.tree().children(pin).next().unwrap();
     step(&mut doc, |d| _ = d.set_text(text, "pinned down"));
     step(&mut doc, |d| _ = d.scroll_to(list, (0.0, 30.0)));
-    step(&mut doc, |d| assert!(d.set_class(up, "z", true)));
-    step(&mut doc, |d| assert!(d.set_class(up, "under", true)));
-    step(&mut doc, |d| assert!(d.set_class(list, "turned", true)));
-    step(&mut doc, |d| assert!(d.set_class(list, "turned", false)));
-    step(&mut doc, |d| assert!(d.set_class(cb, "static", true)));
-    step(&mut doc, |d| assert!(d.set_class(abs, "static", true)));
-    step(&mut doc, |d| assert!(d.set_class(cb, "static", false)));
+    step(&mut doc, |d| assert!(d.set_class(up, "z", true).changed()));
+    step(&mut doc, |d| assert!(d.set_class(up, "under", true).changed()));
+    step(&mut doc, |d| assert!(d.set_class(list, "turned", true).changed()));
+    step(&mut doc, |d| assert!(d.set_class(list, "turned", false).changed()));
+    step(&mut doc, |d| assert!(d.set_class(cb, "static", true).changed()));
+    step(&mut doc, |d| assert!(d.set_class(abs, "static", true).changed()));
+    step(&mut doc, |d| assert!(d.set_class(cb, "static", false).changed()));
 }
 
 /// Floats among text, in inline elements too, stay beside their line as the text, the floats and what holds them
@@ -178,17 +178,17 @@ fn floats_in_text_change_as_a_fresh_frame() {
     step(&mut doc, |d| {
         _ = d.set_text(text, "many more words than there were before ")
     });
-    step(&mut doc, |d| assert!(d.set_class(p, "narrow", true)));
+    step(&mut doc, |d| assert!(d.set_class(p, "narrow", true).changed()));
     step(&mut doc, |d| _ = d.set_text(text, "few "));
-    step(&mut doc, |d| assert!(d.set_class(f, "wide", true)));
-    step(&mut doc, |d| assert!(d.set_class(p, "narrow", false)));
-    step(&mut doc, |d| assert!(d.set_class(f, "right", true)));
-    step(&mut doc, |d| assert!(d.set_class(g, "flat", true)));
-    step(&mut doc, |d| assert!(d.set_class(g, "flat", false)));
-    step(&mut doc, |d| assert!(d.set_class(f, "gone", true)));
-    step(&mut doc, |d| assert!(d.set_class(f, "gone", false)));
-    step(&mut doc, |d| assert!(d.set_class(inner, "big", true)));
-    step(&mut doc, |d| assert!(d.set_class(s, "big", true)));
+    step(&mut doc, |d| assert!(d.set_class(f, "wide", true).changed()));
+    step(&mut doc, |d| assert!(d.set_class(p, "narrow", false).changed()));
+    step(&mut doc, |d| assert!(d.set_class(f, "right", true).changed()));
+    step(&mut doc, |d| assert!(d.set_class(g, "flat", true).changed()));
+    step(&mut doc, |d| assert!(d.set_class(g, "flat", false).changed()));
+    step(&mut doc, |d| assert!(d.set_class(f, "gone", true).changed()));
+    step(&mut doc, |d| assert!(d.set_class(f, "gone", false).changed()));
+    step(&mut doc, |d| assert!(d.set_class(inner, "big", true).changed()));
+    step(&mut doc, |d| assert!(d.set_class(s, "big", true).changed()));
     step(&mut doc, |d| _ = d.set_text(text, ""));
 }
 
@@ -204,15 +204,15 @@ fn spaces_and_breaks_change_as_a_fresh_frame() {
     doc.update(viewport());
     let [p, b, q] = ["p", "b", "q"].map(|id| doc.element_by_id(id).unwrap());
     let [words, last] = [b, q].map(|n| doc.tree().children(n).next().unwrap());
-    step(&mut doc, |d| assert!(d.set_class(b, "one", true)));
+    step(&mut doc, |d| assert!(d.set_class(b, "one", true).changed()));
     step(&mut doc, |d| _ = d.set_text(words, "words that go and go "));
-    step(&mut doc, |d| assert!(d.set_class(p, "one", true)));
-    step(&mut doc, |d| assert!(d.set_class(b, "keep", true)));
-    step(&mut doc, |d| assert!(d.set_class(b, "one", false)));
-    step(&mut doc, |d| assert!(d.set_class(p, "one", false)));
+    step(&mut doc, |d| assert!(d.set_class(p, "one", true).changed()));
+    step(&mut doc, |d| assert!(d.set_class(b, "keep", true).changed()));
+    step(&mut doc, |d| assert!(d.set_class(b, "one", false).changed()));
+    step(&mut doc, |d| assert!(d.set_class(p, "one", false).changed()));
     step(&mut doc, |d| _ = d.set_text(words, "words   \n   go \t on   \n"));
-    step(&mut doc, |d| assert!(d.set_class(p, "each", true)));
-    step(&mut doc, |d| assert!(d.set_class(p, "cut", true)));
+    step(&mut doc, |d| assert!(d.set_class(p, "each", true).changed()));
+    step(&mut doc, |d| assert!(d.set_class(p, "cut", true).changed()));
     for text in ["one\n", "one\n\n", "\n", "one", "one\n "] {
         step(&mut doc, |d| _ = d.set_text(last, text));
     }
@@ -285,11 +285,11 @@ fn letter_spacing_spaces_characters() {
     }
     let id = |d: &Document, s| d.element_by_id(s).unwrap();
     let (a, b) = (id(&doc, "a"), id(&doc, "b"));
-    step(&mut doc, |d| assert!(d.set_class(a, "tight", true)));
+    step(&mut doc, |d| assert!(d.set_class(a, "tight", true).changed()));
     spaced(&plain, &texts(&doc)[0], -1.0);
-    step(&mut doc, |d| assert!(d.set_class(b, "wide", false)));
+    step(&mut doc, |d| assert!(d.set_class(b, "wide", false).changed()));
     assert_eq!(texts(&doc)[1], plain);
-    step(&mut doc, |d| assert!(d.set_class(b, "wide", true)));
+    step(&mut doc, |d| assert!(d.set_class(b, "wide", true).changed()));
     let hello = doc.tree().children(b).next().unwrap();
     step(&mut doc, |d| _ = d.set_text(hello, "Hello"));
     spaced(&plain, &texts(&doc)[1], 2.0);
@@ -306,8 +306,9 @@ fn text_transform_changes_case() {
         .up { text-transform: uppercase }
         .cap { text-transform: capitalize }
         .low b { text-transform: lowercase }
+        svg { display: block }
     </style></head><body>
-        <p id="t" class="cap">hello <b id="b">wor</b>ld and more</p>
+        <p id="t" class="cap">hello <b id="b">wor</b>ld and&nbsp;more</p>
         <p id="u">quiet</p>
         <svg viewBox="0 0 100 20" width="100" height="20">
             <text id="s" x="0" y="15" class="up">abc</text><text id="r" x="50" y="15">ABC</text>
@@ -321,21 +322,21 @@ fn text_transform_changes_case() {
         layout.texts.iter().map(|t| t.content.text.to_string()).collect()
     };
     // A word goes on through the `b`: "world" has one capital.
-    assert_eq!(texts(&doc), ["Hello World And More", "quiet"]);
+    assert_eq!(texts(&doc), ["Hello World And\u{a0}More", "quiet"]);
     let id = |d: &Document, s| d.element_by_id(s).unwrap();
     let (t, u, b) = (id(&doc, "t"), id(&doc, "u"), id(&doc, "b"));
-    step(&mut doc, |d| assert!(d.set_class(t, "low", true)));
-    assert_eq!(texts(&doc)[0], "Hello world And More");
-    step(&mut doc, |d| assert!(d.set_class(t, "cap", false)));
-    step(&mut doc, |d| assert!(d.set_class(u, "up", true)));
-    assert_eq!(texts(&doc), ["hello world and more", "QUIET"]);
+    step(&mut doc, |d| assert!(d.set_class(t, "low", true).changed()));
+    assert_eq!(texts(&doc)[0], "Hello world And\u{a0}More");
+    step(&mut doc, |d| assert!(d.set_class(t, "cap", false).changed()));
+    step(&mut doc, |d| assert!(d.set_class(u, "up", true).changed()));
+    assert_eq!(texts(&doc), ["hello world and\u{a0}more", "QUIET"]);
     // New text in a transformed element is read again, not copied as it's written.
     let quiet = doc.tree().children(u).next().unwrap();
     step(&mut doc, |d| _ = d.set_text(quiet, "loud now"));
     assert_eq!(texts(&doc)[1], "LOUD NOW");
     let wor = doc.tree().children(b).next().unwrap();
     step(&mut doc, |d| _ = d.set_text(wor, "WOR"));
-    assert_eq!(texts(&doc)[0], "hello world and more");
+    assert_eq!(texts(&doc)[0], "hello world and\u{a0}more");
     // The svg's two texts draw the same glyphs: "abc" in upper case is "ABC".
     let list = &doc.current().unwrap().display_list;
     let glyphs: Vec<Vec<u32>> = list
@@ -349,6 +350,47 @@ fn text_transform_changes_case() {
     let n = glyphs.len();
     assert!(n >= 2);
     assert_eq!(glyphs[n - 2], glyphs[n - 1]);
+}
+
+#[test]
+fn text_transform_follows_the_nearest_language() {
+    let html = r#"<html><head><style>
+        .up { text-transform: uppercase }
+        .cap { text-transform: capitalize }
+        .low { text-transform: lowercase }
+        svg { display: block }
+    </style></head><body>
+        <p lang="NL-nl" class="cap">ijsland Ijssel ijs ij i j bij</p>
+        <p lang="tr" class="cap">iyi <b>izmir</b> iki</p>
+        <p id="line" lang="AZ-Latn" class="up" style="font-language-override: 'ENG'">iı <b lang="en">i</b></p>
+        <p lang="tr" class="low">İ I&#x307; I ı&#x307; <b lang="tr-Cyrl">I</b></p>
+        <svg viewBox="0 0 100 20" width="100" height="20">
+            <text x="0" y="15" class="up" lang="tr">i</text><text x="50" y="15">İ</text>
+        </svg>
+    </body></html>"#;
+    let mut doc = Document::from_html("case-lang.html", html);
+    doc.update(viewport());
+    let frame = doc.current().unwrap();
+    assert!(frame.diagnostics.is_empty(), "{:?}", frame.diagnostics);
+    let texts: Vec<_> = frame.layout.texts.iter().map(|t| t.content.text.as_ref()).collect();
+    assert_eq!(
+        texts,
+        [
+            "IJsland IJssel IJs IJ I J Bij",
+            "İyi İzmir İki",
+            "İI I",
+            "i i ı ı\u{307} i"
+        ]
+    );
+    let list = &frame.display_list;
+    let mut ids = list.cmds.iter().rev().filter_map(|cmd| match cmd {
+        Cmd::Glyphs { glyphs, .. } => Some(list.run(*glyphs)[0].glyph),
+        _ => None,
+    });
+    assert_eq!(ids.next().unwrap(), ids.next().unwrap());
+    let line = doc.element_by_id("line").unwrap();
+    step(&mut doc, |d| _ = d.set_attr(line, "lang", Some("en")));
+    assert_eq!(doc.current().unwrap().layout.texts[2].content.text.as_ref(), "II I");
 }
 
 /// Svg text doesn't draw decoration lines, so declaring one there is a warning.
@@ -375,23 +417,26 @@ fn set_class_spells_the_attribute() {
         Some(e.attr(name)?.value.to_string())
     };
     let (p, q) = (doc.element_by_id("p").unwrap(), doc.element_by_id("q").unwrap());
-    step(&mut doc, |doc| assert!(doc.set_class(p, "on", true)));
+    step(&mut doc, |doc| assert!(doc.set_class(p, "on", true).changed()));
     assert_eq!(class(&doc, "p").as_deref(), Some("on"));
-    step(&mut doc, |doc| assert!(doc.set_class(q, "on", true)));
+    step(&mut doc, |doc| assert!(doc.set_class(q, "on", true).changed()));
     assert_eq!(class(&doc, "q").as_deref(), Some("x on"));
     step(&mut doc, |doc| {
-        assert!(doc.set_class(q, "a-class-long-enough-to-leave-the-inline-bytes", true))
+        assert!(
+            doc.set_class(q, "a-class-long-enough-to-leave-the-inline-bytes", true)
+                .changed()
+        )
     });
     assert_eq!(
         class(&doc, "q").as_deref(),
         Some("x on a-class-long-enough-to-leave-the-inline-bytes")
     );
-    step(&mut doc, |doc| assert!(doc.set_class(q, "x", false)));
+    step(&mut doc, |doc| assert!(doc.set_class(q, "x", false).changed()));
     assert_eq!(
         class(&doc, "q").as_deref(),
         Some("on a-class-long-enough-to-leave-the-inline-bytes")
     );
-    step(&mut doc, |doc| assert!(doc.set_class(p, "on", false)));
+    step(&mut doc, |doc| assert!(doc.set_class(p, "on", false).changed()));
     assert_eq!(class(&doc, "p").as_deref(), Some(""));
 }
 
@@ -436,7 +481,7 @@ fn updates_match_a_fresh_frame() {
     assert!(matches!(d, Damage::Paint(ref r) if r.len() == 2), "{d:?}");
     step(&mut doc, |d| d.set_hovered(User::FIRST, None));
     // A class tested from an ancestor recolors the text inside: only its glyph runs.
-    let d = step(&mut doc, |d| assert!(d.set_class(a, "dark", true)));
+    let d = step(&mut doc, |d| assert!(d.set_class(a, "dark", true).changed()));
     assert!(matches!(d, Damage::Paint(_)), "{d:?}");
     // A box that grows repaints its background and border, in place; nothing else moved. (Before it, the
     // first card, then the title's group, opened by a transform.)
@@ -493,17 +538,17 @@ fn translates_move_boxes_without_restyling() {
     let (a, spun) = (doc.element_by_id("a").unwrap(), doc.element_by_id("spun").unwrap());
     assert_eq!(doc.hit_test(10.0, 10.0), Some(a));
     // A box without a transform gains one: it's drawn again, through it, and spliced in.
-    let d = step(&mut doc, |d| assert!(d.set_translate(a, Some((100.0, 0.0)))));
+    let d = step(&mut doc, |d| assert!(d.set_translate(a, Some((100.0, 0.0))).changed()));
     assert!(matches!(d, Damage::Splice(_)), "{d:?}");
     assert_eq!(doc.translate(a), Some((100.0, 0.0)));
     assert_ne!(doc.hit_test(10.0, 10.0), Some(a));
     assert_eq!(doc.hit_test(110.0, 10.0), Some(a));
     // Moving it again rewrites its transform in place, and the same offset moves nothing.
     for x in [140.0, 20.0, 200.5] {
-        let d = step(&mut doc, |d| assert!(d.set_translate(a, Some((x, 5.0)))));
+        let d = step(&mut doc, |d| assert!(d.set_translate(a, Some((x, 5.0))).changed()));
         assert!(matches!(d, Damage::Paint(_)), "{x}: {d:?}");
     }
-    assert!(!doc.set_translate(a, Some((200.5, 5.0))));
+    assert!(!doc.set_translate(a, Some((200.5, 5.0))).changed());
     assert_eq!(doc.update(viewport()), Damage::None);
     assert_eq!(doc.hit_test(210.0, 30.0), Some(a));
     // The translate comes before the box's own transform: the spun box is moved, not its turn.
@@ -513,10 +558,10 @@ fn translates_move_boxes_without_restyling() {
     assert_eq!(doc.hit_test(30.0, 95.0), Some(spun));
     // A text node can't be moved, and taking the translate away draws the box where its style has it.
     let text = doc.tree().children(doc.element_by_id("p").unwrap()).next().unwrap();
-    assert!(!doc.set_translate(text, Some((1.0, 1.0))));
-    step(&mut doc, |d| assert!(d.set_translate(a, None)));
+    assert!(!doc.set_translate(text, Some((1.0, 1.0))).changed());
+    step(&mut doc, |d| assert!(d.set_translate(a, None).changed()));
     assert_eq!(doc.hit_test(10.0, 10.0), Some(a));
-    assert!(!doc.set_translate(a, None));
+    assert!(!doc.set_translate(a, None).changed());
 
     // Percentages are of the box's own size, as a style's would be: 50% of 60px wide, 100% of 30px tall,
     // plus pixels. A box moved by both hits where its style's translate would put it.
@@ -524,13 +569,13 @@ fn translates_move_boxes_without_restyling() {
         x: 10.0,
         ..Translate::percent(50.0, 100.0)
     };
-    step(&mut doc, |d| assert!(d.set_offset(a, Some(by))));
+    step(&mut doc, |d| assert!(d.set_offset(a, Some(by)).changed()));
     assert_eq!(doc.offset(a), Some(by));
     assert_eq!(doc.translate(a), Some((10.0, 0.0)), "the pixels alone");
     assert_ne!(doc.hit_test(5.0, 5.0), Some(a));
     assert_eq!(doc.hit_test(45.0, 35.0), Some(a));
     let d = step(&mut doc, |d| {
-        assert!(d.set_offset(a, Some(Translate::percent(100.0, 0.0))))
+        assert!(d.set_offset(a, Some(Translate::percent(100.0, 0.0))).changed())
     });
     assert!(matches!(d, Damage::Paint(_)), "{d:?}");
     assert_eq!(doc.hit_test(65.0, 5.0), Some(a));
@@ -582,19 +627,19 @@ fn right_to_left_mirrors_rows_and_lines() {
     assert_eq!((x(&doc, "a"), x(&doc, "b")), (0.0, 50.0));
     assert!(!aligned_right(&doc));
     assert_eq!(flex_text_x(&doc), 0.0);
-    step(&mut doc, |d| assert!(d.set_attr(f, "dir", Some("rtl"))));
+    step(&mut doc, |d| assert!(d.set_attr(f, "dir", Some("rtl")).changed()));
     assert!(flex_text_x(&doc) > 150.0, "{}", flex_text_x(&doc));
-    step(&mut doc, |d| assert!(d.set_attr(f, "dir", None)));
+    step(&mut doc, |d| assert!(d.set_attr(f, "dir", None).changed()));
     assert_eq!(flex_text_x(&doc), 0.0);
     let row = doc.element_by_id("row").unwrap();
-    step(&mut doc, |d| assert!(d.set_attr(row, "dir", Some("rtl"))));
+    step(&mut doc, |d| assert!(d.set_attr(row, "dir", Some("rtl")).changed()));
     assert_eq!((x(&doc, "a"), x(&doc, "b")), (160.0, 110.0));
     let t = doc.element_by_id("t").unwrap();
-    step(&mut doc, |d| assert!(d.set_attr(t, "dir", Some("rtl"))));
+    step(&mut doc, |d| assert!(d.set_attr(t, "dir", Some("rtl")).changed()));
     assert!(aligned_right(&doc));
-    step(&mut doc, |d| assert!(d.set_attr(row, "dir", None)));
+    step(&mut doc, |d| assert!(d.set_attr(row, "dir", None).changed()));
     assert_eq!((x(&doc, "a"), x(&doc, "b")), (0.0, 50.0));
-    step(&mut doc, |d| assert!(d.set_attr(t, "dir", Some("ltr"))));
+    step(&mut doc, |d| assert!(d.set_attr(t, "dir", Some("ltr")).changed()));
     assert!(!aligned_right(&doc));
 }
 
@@ -618,11 +663,13 @@ fn safe_alignment_keeps_overflow_at_the_start() {
     };
     assert_eq!(x(&doc), -50.0);
     let row = doc.element_by_id("row").unwrap();
-    step(&mut doc, |d| assert!(d.set_attr(row, "class", Some("safe"))));
+    step(&mut doc, |d| assert!(d.set_attr(row, "class", Some("safe")).changed()));
     assert_eq!(x(&doc), 0.0);
-    step(&mut doc, |d| assert!(d.set_attr(row, "class", Some("unsafe"))));
+    step(&mut doc, |d| {
+        assert!(d.set_attr(row, "class", Some("unsafe")).changed())
+    });
     assert_eq!(x(&doc), -50.0);
-    step(&mut doc, |d| assert!(d.set_attr(row, "class", Some("safe"))));
+    step(&mut doc, |d| assert!(d.set_attr(row, "class", Some("safe")).changed()));
     assert_eq!(x(&doc), 0.0);
 }
 
@@ -661,19 +708,19 @@ fn grid_areas_place_items() {
     assert_eq!(rect(&doc, "m"), (100.0, 20.0, 200.0, 50.0));
     assert_eq!(rect(&doc, "f"), (100.0, 20.0, 200.0, 50.0));
     let (g, m) = (doc.element_by_id("g").unwrap(), doc.element_by_id("m").unwrap());
-    step(&mut doc, |d| assert!(d.set_class(m, "top", true)));
+    step(&mut doc, |d| assert!(d.set_class(m, "top", true).changed()));
     assert_eq!(rect(&doc, "m"), (0.0, 0.0, 300.0, 20.0));
-    step(&mut doc, |d| assert!(d.set_class(m, "top", false)));
-    step(&mut doc, |d| assert!(d.set_class(g, "flip", true)));
+    step(&mut doc, |d| assert!(d.set_class(m, "top", false).changed()));
+    step(&mut doc, |d| assert!(d.set_class(g, "flip", true).changed()));
     assert_eq!(rect(&doc, "h"), (0.0, 0.0, 100.0, 20.0));
     assert_eq!(rect(&doc, "s"), (100.0, 0.0, 200.0, 20.0));
     assert_eq!(rect(&doc, "m"), (0.0, 20.0, 300.0, 50.0));
-    step(&mut doc, |d| assert!(d.set_class(g, "flip", false)));
+    step(&mut doc, |d| assert!(d.set_class(g, "flip", false).changed()));
     assert_eq!(rect(&doc, "m"), (100.0, 20.0, 200.0, 50.0));
 }
 
-/// `set_text` on an element sets its first text child's text, as the C API's does; on an element with no text,
-/// nothing changes.
+/// `set_text` on an element sets its first text child's text, as the C API's does; an element with nothing in it gets
+/// the text, and one that holds only other elements keeps them as they are.
 #[test]
 fn set_text_on_an_element_sets_its_text() {
     let mut doc = Document::from_html(
@@ -682,10 +729,17 @@ fn set_text_on_an_element_sets_its_text() {
     );
     doc.update(viewport());
     let h1 = doc.element_by_id("t").unwrap();
-    assert!(doc.set_text(h1, "New title"));
-    assert!(!doc.set_text(h1, "New title"), "the same text again changes nothing");
+    assert!(doc.set_text(h1, "New title").changed());
+    assert!(
+        !doc.set_text(h1, "New title").changed(),
+        "the same text again changes nothing"
+    );
     let empty = doc.element_by_id("e").unwrap();
-    assert!(!doc.set_text(empty, "x"));
+    assert!(doc.set_text(empty, "x").changed());
+    assert_eq!(doc.tree().children(empty).count(), 1);
+    let body = doc.tree().node(h1).parent().unwrap();
+    assert!(!doc.set_text(body, "x").changed());
+    assert_eq!(doc.tree().children(body).count(), 2);
     doc.update(viewport());
     let text = doc.tree().children(h1).next().unwrap();
     assert!(matches!(&doc.tree().get(text).unwrap().kind, NodeKind::Text(t) if &**t == "New title"));
@@ -709,6 +763,30 @@ fn order_changes_lay_out_as_fresh_frames() {
     assert_eq!((x(&doc, a), x(&doc, b)), (20.0, 0.0));
     step(&mut doc, |d| _ = d.set_class(b, "first", false));
     assert_eq!((x(&doc, a), x(&doc, b)), (0.0, 20.0));
+}
+
+/// CSS Grid's grid-order-property-painting tests, also picking the item on top after a live change.
+#[test]
+fn order_changes_which_grid_item_covers_the_other() {
+    let html = r#"<style>
+        body { margin: 0 } #grid { display: grid; width: 30px }
+        #grid > div { grid-area: 1 / 1; height: 30px; background: red }
+        #grid > #a { background: green } .front { order: 1 } .back { order: -1 }
+    </style><div id="grid"><div id="a"></div><div id="b"></div></div>"#;
+    let mut doc = Document::from_html("order.html", html);
+    doc.update(viewport());
+    let [a, b] = ["a", "b"].map(|id| doc.element_by_id(id).unwrap());
+    assert_eq!(doc.hit_test(10.0, 10.0), Some(b));
+    for (node, class, on, top) in [
+        (a, "front", true, a),
+        (b, "front", true, b),
+        (b, "front", false, a),
+        (a, "front", false, b),
+        (b, "back", true, a),
+    ] {
+        step(&mut doc, |d| _ = d.set_class(node, class, on));
+        assert_eq!(doc.hit_test(10.0, 10.0), Some(top));
+    }
 }
 
 #[test]
@@ -766,4 +844,34 @@ fn text_after_an_inline_block_moves_when_its_text_changes() {
     step(&mut doc, |d| {
         _ = d.set_text(text, "a far wider inline block than before")
     });
+}
+
+#[test]
+fn a_line_breaks_beside_an_inline_box_whatever_is_next_to_it() {
+    let tall = |inner: &str| {
+        let html = format!(
+            "<style>body {{ margin: 0; font-size: 16px; line-height: 20px }} div {{ width: 0 }}
+             i {{ display: inline-block; width: 30px; height: 10px }}</style><body><div id=d>{inner}</div>"
+        );
+        let mut doc = Document::from_html("beside.html", &html);
+        doc.update(viewport());
+        let div = doc.element_by_id("d").unwrap();
+        (doc.element_rect(div).unwrap().h / 20.0).round()
+    };
+    for next in [":", ".", ")", "\"", "\u{a0}", "\u{3002}"] {
+        assert_eq!(tall(&format!("<i></i>{next}")), 2.0, "after {next:?}");
+        assert_eq!(tall(&format!("<i></i><b>{next}</b>")), 2.0, "after {next:?} of its own");
+        assert_eq!(
+            tall(&format!("<b style='white-space: nowrap'><i></i>{next}</b>")),
+            1.0,
+            "after {next:?} kept on it"
+        );
+    }
+    for last in ["(", "\"", "\u{a0}"] {
+        assert_eq!(tall(&format!("{last}<i></i>")), 2.0, "before {last:?}");
+    }
+    // But what's there to join two things joins them.
+    for joined in ["\u{202f}", "\u{2060}", "\u{200d}"] {
+        assert_eq!(tall(&format!("<i></i>{joined}<i></i>")), 1.0, "{joined:?}");
+    }
 }

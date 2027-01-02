@@ -56,20 +56,20 @@
   }
   .set:hover { background: var(--card-up) }
   input[type="range"] { width: 240px; height: 56px; padding: 0 16px }
-  ruin-track { height: 10px; border-radius: 5px; background: oklch(100% 0 0 / 0.2) }
-  ruin-fill { background: var(--glow) }
-  ruin-thumb { width: 32px; height: 32px; margin: 0 -16px; border: 4px solid white; background: var(--glow) }
+  ::-ruin-slider-track { height: 10px; border-radius: 5px; background: oklch(100% 0 0 / 0.2) }
+  ::-ruin-slider-fill { background: var(--glow) }
+  ::-ruin-slider-thumb { width: 32px; height: 32px; margin: 0 -16px; border: 4px solid white; background: var(--glow) }
   input[type="checkbox"] {
     width: 76px; height: 40px; margin: 0; border-radius: 20px; border: 2px solid oklch(100% 0 0 / 0.3);
     justify-content: flex-start; background: oklch(100% 0 0 / 0.1);
     transition: background-color 160ms;
-    > ruin-check {
+    &::checkmark {
       visibility: visible; width: 28px; height: 28px; margin: 0 4px; border: none; border-radius: 14px;
       background: white; transform: none;
       transition: translate 160ms;
     }
   }
-  input[type="checkbox"]:checked { background: var(--glow); > ruin-check { translate: 36px 0 } }
+  input[type="checkbox"]:checked { background: var(--glow); &::checkmark { translate: 36px 0 } }
 
   /* The lights follow the switch, with no code. */
   body:has(#lights:not(:checked)) { background: oklch(13% 0.02 268) }

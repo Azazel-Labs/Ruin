@@ -18,6 +18,7 @@
 //! instead.
 
 pub mod curve;
+mod cut;
 mod stroke;
 
 #[cfg(test)]
@@ -26,6 +27,10 @@ mod tests;
 use crate::paint::cpu::{Xf, edge_coverage};
 use crate::paint::vector::{self, FillRule, LineCap, LineJoin, Path, PathStyle, Point, Seg, Transform};
 use curve::*;
+#[cfg(test)]
+pub(crate) use cut::CUT;
+pub use cut::Cut;
+use ruin_css::sort::Sort as _;
 
 /// A program's stops: two floats each, as the GPU renderer's stops buffer holds them. Integers (offsets, counts,
 /// flags) are whole floats, exact below 2^24.
@@ -66,6 +71,9 @@ const CUBIC_TOLERANCE_PX: f32 = 0.02;
 /// nothing ([`flat`]): no pixel's coverage reaches it, well under a level of 8-bit color.
 const FLAT_PX: f32 = 1.0 / 1024.0;
 
+/// The shortest line, in device pixels, a dash starts or ends with ([`dashed`]).
+const SHORTEST_PX: f32 = 1.0 / 64.0;
+
 // The header's stops (paths.wgsl reads them by these indices).
 /// Mode word and the program's length.
 const H_MODE: usize = 0;
@@ -103,6 +111,12 @@ pub const ENTRY_END_CAP: u32 = 4;
 pub const ENTRY_MITER: u32 = 8;
 /// A stroke's dot: a subpath of no length, capped round or square.
 pub const ENTRY_DOT: u32 = 9;
+/// A stroke's piece that joins the next one less than half the stroke's width from a flat end, which its round end
+/// there would stand out past: a copy of its points, with the points of its neighbors before and after as any
+/// piece's, and then the subpath's start and the point it comes from, and the subpath's end and the point before it.
+/// Each two are the same where the end isn't near; a piece that is the first, or the last, starts or ends there. A
+/// curve's is one more.
+pub const ENTRY_NEAR_END: u32 = 10;
 
 // A tile's second float: its entry count, whether it counts along a ray toward -x, and its winding number ahead.
 const TILE_LEFT: u32 = 1024;
@@ -276,13 +290,13 @@ impl PathProgram {
             // Bands between the levels the boxes start and end at, each across the spans the boxes there cover.
             levels.clear();
             levels.extend(boxes.iter().flat_map(|b| [b[1], b[3]]));
-            levels.sort_by(f32::total_cmp);
+            levels.order_by(f32::total_cmp);
             levels.dedup();
             for w in levels.windows(2) {
                 let (y0, y1) = (w[0], w[1]);
                 spans.clear();
                 spans.extend(boxes.iter().filter(|b| b[1] <= y0 && b[3] >= y1).map(|b| [b[0], b[2]]));
-                spans.sort_by(|p, q| p[0].total_cmp(&q[0]));
+                spans.order_by(|p, q| p[0].total_cmp(&q[0]));
                 let mut run: Option<[f32; 2]> = None;
                 for &s in &spans {
                     run = match run {
@@ -563,14 +577,27 @@ pub fn even_scale(t: &Transform) -> Option<f32> {
 }
 
 /// `path`'s dashes, open lines (and closed ones where the first and last meet), in its own coordinates: flattened
-/// through `t` as a mask's stroke is, so it's dashed where the mask's is.
+/// through `t` as a mask's stroke is, so it's dashed where the mask's is. A dash that ends right after one of the
+/// curve's points, or starts right before one, leaves that point out: rounding alone would say which way the flat end
+/// of so short a line faces.
 fn dashed(path: &Path, t: &Transform, d: &vector::Dash) -> Path {
     let (mut lines, mut dashes) = (vector::Polylines::default(), vector::Polylines::default());
     vector::flatten(path, t, &vector::IDENTITY, &mut lines);
     vector::dash(&lines, d, &mut dashes);
     let mut segs = Vec::new();
+    let least = SHORTEST_PX / max_scale(t);
+    let mut points = Vec::new();
     for (line, closed) in dashes.iter() {
-        let Some((&first, rest)) = line.split_first() else {
+        points.clear();
+        points.extend_from_slice(line);
+        let short = |p: Point, q: Point| (p[0] - q[0]).hypot(p[1] - q[1]) < least;
+        while !closed && points.len() > 2 && short(points[0], points[1]) {
+            points.remove(1);
+        }
+        while !closed && points.len() > 2 && short(points[points.len() - 2], points[points.len() - 1]) {
+            points.remove(points.len() - 2);
+        }
+        let Some((&first, rest)) = points.split_first() else {
             continue;
         };
         segs.push(Seg::Move(first));
@@ -596,11 +623,35 @@ pub fn from_edges(xf: &Xf) -> bool {
 /// covered from its edges instead, which needs no room at any size.
 pub const MOST_MASK_TEXELS: f32 = 1024.0 * 1024.0;
 
-/// Whether `path`, drawn inside `xf`, is covered from its edges: where [`path_from_edges`] says so, or where it's
-/// [`Path::live`], made again for every frame, whose mask would be rasterized for one frame alone. A big thin stroke
-/// is too ([`sparse`]).
-pub fn covers(path: &Path, xf: &Xf, bounds: [f32; 4]) -> bool {
-    path.is_live() || path_from_edges(xf, bounds)
+/// The longest a path's bounds may be for a mask, which is cut off past [`MAX_PATH_MASK`] texels: that, less room for
+/// a stroke around them ([`too_long`]).
+///
+/// [`MAX_PATH_MASK`]: crate::paint::cpu::MAX_PATH_MASK
+const LONGEST_MASK: f32 = crate::paint::cpu::MAX_PATH_MASK as f32 - 128.0;
+
+/// Whether a mask of what's in `bounds`, and `around` them at each side, would be cut off.
+pub(crate) fn too_long(bounds: [f32; 4], around: f32) -> bool {
+    let long = (bounds[2] - bounds[0]).max(bounds[3] - bounds[1]);
+    long + 2.0 * (around - 64.0).max(0.0) > LONGEST_MASK
+}
+
+/// How far `style`, drawn through `t`, reaches past its path's bounds at most: a stroke's corners and square ends.
+fn reach(style: &PathStyle, t: &Transform) -> f32 {
+    let PathStyle::Stroke(s) = style else {
+        return 0.0;
+    };
+    let corner = match s.join {
+        LineJoin::Miter => s.miter_limit.max(std::f32::consts::SQRT_2),
+        _ => std::f32::consts::SQRT_2,
+    };
+    0.5 * s.width * max_scale(t) * corner
+}
+
+/// Whether `path`, drawn through `t` as `style` says inside `xf`, is covered from its edges: where [`path_from_edges`]
+/// says so, where its stroke would be cut off in a mask, or where it's [`Path::live`], made again for every frame, whose
+/// mask would be rasterized for one frame alone. A big thin stroke is too ([`sparse`]).
+pub fn covers(path: &Path, t: &Transform, style: &PathStyle, xf: &Xf, bounds: [f32; 4]) -> bool {
+    path.is_live() || path_from_edges(xf, bounds) || too_long(bounds, reach(style, t))
 }
 
 /// The fewest texels a mask of a stroke that's nearly all empty has for the stroke to be covered from its edges
@@ -621,11 +672,14 @@ pub fn sparse(path: &Path, t: &Transform, style: &PathStyle, bounds: [f32; 4]) -
         return false;
     };
     let texels = (bounds[2] - bounds[0]) * (bounds[3] - bounds[1]);
+    if texels < SPARSE_TEXELS {
+        return false;
+    }
     let width = (stroke.width * max_scale(t)).max(1.0);
     // The longest its lines may be to cover no more than that; each step of a curve is at most as long as the lines
     // between its points.
     let mut left = texels * SPARSE_INK / width;
-    if texels < SPARSE_TEXELS || !left.is_finite() {
+    if !left.is_finite() {
         return false;
     }
     let (mut start, mut at) = ([0.0; 2], [0.0; 2]);
@@ -658,10 +712,11 @@ pub fn sparse(path: &Path, t: &Transform, style: &PathStyle, bounds: [f32; 4]) -
 }
 
 /// Whether a path drawn inside `xf` is covered from its edges: where [`from_edges`] says so, or where its mask
-/// would be bigger than [`MOST_MASK_TEXELS`]. `bounds` is where it is in the command's coordinates, as
-/// [`bounds_through`] has it, which a mask's texels are.
+/// would be bigger than [`MOST_MASK_TEXELS`], or longer than a mask can be. `bounds` is where it is in the command's
+/// coordinates, as [`bounds_through`] has it, which a mask's texels are.
 pub fn path_from_edges(xf: &Xf, bounds: [f32; 4]) -> bool {
-    from_edges(xf) || (bounds[2] - bounds[0]) * (bounds[3] - bounds[1]) > MOST_MASK_TEXELS
+    let (w, h) = (bounds[2] - bounds[0], bounds[3] - bounds[1]);
+    from_edges(xf) || w * h > MOST_MASK_TEXELS || too_long(bounds, 0.0)
 }
 
 /// How much `t` scales lengths at most (its largest singular value).
@@ -686,35 +741,55 @@ pub fn min_scale(t: &Transform) -> f32 {
 
 /// The bounds of the path's points (its curves' control points too), in its own units.
 pub fn path_bounds(path: &Path) -> Option<[f32; 4]> {
-    let mut b = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
-    let mut add = |p: &Point| b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])];
+    let mut b = Around::NOTHING;
     for s in path.segs() {
-        match s {
-            Seg::Move(p) | Seg::Line(p) => add(p),
-            Seg::Quad(c, p) => {
-                add(c);
-                add(p);
-            }
-            Seg::Cubic(c1, c2, p) => {
-                add(c1);
-                add(c2);
-                add(p);
-            }
-            Seg::Close => {}
+        // Curves first, in a branch of their own: most of a path's segments are.
+        if let Seg::Cubic(c1, c2, p) = s {
+            b = b.add(c1).add(c2).add(p);
+            continue;
         }
+        b = match s {
+            Seg::Move(p) | Seg::Line(p) => b.add(p),
+            Seg::Quad(c, p) => b.add(c).add(p),
+            Seg::Cubic(..) | Seg::Close => b,
+        };
     }
-    (b[0] <= b[2] && b[1] <= b[3]).then_some(b)
+    let [x0, y0, x1, y1] = b.bounds();
+    (x0 <= x1 && y0 <= y1).then_some([x0, y0, x1, y1])
 }
 
 /// The bounds of the path's points through `t`, in the command's coordinates: where [`unit_of`] measures it.
 pub fn bounds_through(path: &Path, t: &Transform) -> Option<[f32; 4]> {
     let [x0, y0, x1, y1] = path_bounds(path)?;
-    let mut b = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+    let mut b = Around::NOTHING;
     for p in [[x0, y0], [x1, y0], [x0, y1], [x1, y1]] {
-        let p = vector::apply(t, p);
-        b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])];
+        b = b.add(&vector::apply(t, p));
     }
-    Some(b)
+    Some(b.bounds())
+}
+
+/// The bounds of some points: the least of their x and y, and of those negated. An animation asks for its paths' every
+/// frame, and a point is one comparison of four numbers, which doesn't look for a NaN as `f32::min` does: a coordinate
+/// that is one is left out by it too.
+#[derive(Clone, Copy)]
+struct Around([f32; 4]);
+
+impl Around {
+    const NOTHING: Around = Around([f32::INFINITY; 4]);
+
+    #[inline(always)]
+    fn add(self, &[x, y]: &Point) -> Around {
+        let (point, mut least) = ([x, y, -x, -y], self.0);
+        for (least, v) in least.iter_mut().zip(point) {
+            *least = if v < *least { v } else { *least };
+        }
+        Around(least)
+    }
+
+    fn bounds(self) -> [f32; 4] {
+        let [x0, y0, x1, y1] = self.0;
+        [x0, y0, -x1, -y1]
+    }
 }
 
 /// A subpath's points as a program stores them: its start, then a line's end or a curve's control and end for
@@ -826,12 +901,24 @@ pub(crate) struct Layout {
 /// from its edges (a tile would list too many): it's drawn from a mask then. A dashed stroke is its dashes'
 /// solid stroke: the path flattened as a mask's is, then cut as [`vector::dash`] cuts it.
 pub fn program(path: &Path, t: &Transform, style: &PathStyle, unit: f32) -> Option<PathProgram> {
+    Some(cut(path, t, style, unit)?.through(t))
+}
+
+/// [`program`], for any transform to draw it through: a fill's is alike for each, and a dashed stroke's is for those that
+/// scale it as `t` does.
+pub(crate) fn cut(path: &Path, t: &Transform, style: &PathStyle, unit: f32) -> Option<Cut> {
+    const EMPTY: Cut = Cut {
+        stops: Vec::new(),
+        grid: [0.0; 4],
+    };
+    #[cfg(test)]
+    CUT.set(CUT.get() + 1);
     if !(unit.is_finite() && unit > 0.0) {
         return None;
     }
-    let Some(to_path) = vector::invert(t) else {
-        return Some(PathProgram::EMPTY);
-    };
+    if vector::invert(t).is_none() {
+        return Some(EMPTY);
+    }
     let layout = match style {
         PathStyle::Fill(rule) => fill_layout(path, *rule, unit),
         PathStyle::Stroke(s) => match &s.dash {
@@ -847,7 +934,7 @@ pub fn program(path: &Path, t: &Transform, style: &PathStyle, unit: f32) -> Opti
         },
     };
     if layout.pieces.is_empty() {
-        return Some(PathProgram::EMPTY);
+        return Some(EMPTY);
     }
     let mut bounds = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
     for p in &layout.pieces {
@@ -872,19 +959,8 @@ pub fn program(path: &Path, t: &Transform, style: &PathStyle, unit: f32) -> Opti
     }
     let mut side = (TILE_PX * unit).max(w.max(h) / MAX_GRID);
     loop {
-        if let Some(stops) = lay_out(&layout, grid, side, margin, to_path) {
-            let c = |x: f32, y: f32| vector::apply(t, [x, y]);
-            let corners = [
-                c(grid[0], grid[1]),
-                c(grid[2], grid[1]),
-                c(grid[0], grid[3]),
-                c(grid[2], grid[3]),
-            ];
-            let mut b = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
-            for p in corners {
-                b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])];
-            }
-            return Some(PathProgram { stops, bounds: b });
+        if let Some(stops) = lay_out(&layout, grid, side, margin) {
+            return Some(Cut { stops, grid });
         }
         side *= 0.5;
         if side < MIN_TILE_PX * unit || w.max(h) / side > MAX_FINE_GRID {
@@ -995,7 +1071,7 @@ fn edge_piece(at: usize, a: Point, c: Point, b: Point, quad: bool) -> Piece {
 }
 
 /// The program for `layout` over `grid` in tiles `side` across, or `None` when a tile lists too many.
-fn lay_out(layout: &Layout, grid: [f32; 4], side: f32, margin: f32, to_path: Transform) -> Option<Stops> {
+fn lay_out(layout: &Layout, grid: [f32; 4], side: f32, margin: f32) -> Option<Stops> {
     let cols = (((grid[2] - grid[0]) / side).ceil() as usize).max(1);
     let rows = (((grid[3] - grid[1]) / side).ceil() as usize).max(1);
     let fill = layout.mode & 3 != MODE_STROKE;
@@ -1069,15 +1145,15 @@ fn lay_out(layout: &Layout, grid: [f32; 4], side: f32, margin: f32, to_path: Tra
         return None;
     }
     let mut stops = Vec::with_capacity(len);
-    let m = to_path;
     stops.extend([
         [layout.mode as f32, len as f32],
         [cols as f32, rows as f32],
         [grid[0], grid[1]],
         [1.0 / side, 1.0 / side],
-        [m[0], m[1]],
-        [m[2], m[3]],
-        [m[4], m[5]],
+        // The transform's, which `Cut::through` puts in.
+        [0.0; 2],
+        [0.0; 2],
+        [0.0; 2],
         layout.stroke,
         [tiles_at as f32, entries_at as f32],
     ]);
@@ -1325,7 +1401,7 @@ pub fn coverage(prog: &[[f32; 2]], l: Point, j: [f32; 4]) -> f32 {
     if mode == MODE_STROKE {
         return stroke::coverage(prog, &f, count, entry);
     }
-    let left = word / TILE_LEFT % 2 == 1;
+    let ray = Ray::when(word / TILE_LEFT % 2 == 1);
     let mut w = (word / TILE_BACKDROP) as i32 - BACKDROP_BIAS;
     // The nearest edges that bound the fill if the winding number is 0 or 1 (the pixel on their left), or 0 or -1.
     let (mut pos, mut neg) = (Nearest::NONE, Nearest::NONE);
@@ -1339,8 +1415,8 @@ pub fn coverage(prog: &[[f32; 2]], l: Point, j: [f32; 4]) -> f32 {
             true => (prog[at + 1], prog[at + 2]),
             false => (a, prog[at + 1]),
         };
-        let (dir, right) = edge_crossing(p, a, c, b, quad);
-        w += winding(dir, right, left);
+        let (dir, right) = edge_crossing(p, a, quad.then_some(c), b);
+        w += winding((dir, right), ray);
         if e & ENTRY_WINDING != 0 {
             continue;
         }

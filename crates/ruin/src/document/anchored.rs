@@ -5,7 +5,7 @@
 
 use crate::document::Document;
 use crate::dom::NodeId;
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 use crate::layout::{Anchored, LayoutResult, Rect};
 use crate::paint::Media;
 use crate::style::anchor::PositionVisibility as V;
@@ -110,7 +110,7 @@ fn beside(b: Rect, anchor: Rect, at: Rect) -> (f32, f32) {
 pub(crate) fn follow(
     movers: &Movers,
     scroll: (f32, f32),
-    placed: &FastMap<NodeId, Rect>,
+    placed: &SlimMap<NodeId, Rect>,
     layout: &LayoutResult,
     media: &mut Media,
     nodes: &mut Vec<NodeId>,

@@ -591,7 +591,8 @@ fn lottie_effects_match_the_cpu_reference() {
         } else {
             std::fs::read_to_string(dir.join(format!("{c}.json"))).unwrap()
         };
-        let warnings = doc.set_animation(&format!("{c}.json"), &json).unwrap();
+        doc.set_animation(&format!("{c}.json"), &json).unwrap();
+        let warnings = doc.animation_warnings(&format!("{c}.json"));
         // The stroke's brush is said to be drawn hard.
         assert_eq!(warnings.len(), usize::from(c == "effect-stroke"), "{c}: {warnings:?}");
     }
@@ -700,7 +701,8 @@ fn lottie_text_matches_the_cpu_reference() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conform/lottie/cases");
     for c in cases {
         let json = std::fs::read_to_string(dir.join(format!("{c}.json"))).unwrap();
-        let warnings = doc.set_animation(&format!("{c}.json"), &json).unwrap();
+        doc.set_animation(&format!("{c}.json"), &json).unwrap();
+        let warnings = doc.animation_warnings(&format!("{c}.json"));
         assert!(warnings.is_empty(), "{c}: {warnings:?}");
     }
     let viewport = Viewport {
@@ -874,7 +876,8 @@ fn lottie_merge_paths_match_the_cpu_reference() {
     );
     let html = r#"<html><body style="margin: 0; background: white"><lottie src="merge.json" width="100" height="100" loop></lottie></body></html>"#;
     let mut doc = Document::from_html("merge.html", html);
-    let warnings = doc.set_animation("merge.json", &json).unwrap();
+    doc.set_animation("merge.json", &json).unwrap();
+    let warnings = doc.animation_warnings("merge.json");
     assert!(warnings.is_empty(), "{warnings:?}");
     let viewport = Viewport {
         width: 110.0,
@@ -962,7 +965,8 @@ fn lottie_effects_patch_their_parameters_in_place() {
     let html = format!("<html><body style='margin:0;background:white'>{tags}</body></html>");
     let mut doc = Document::from_html("patched-effects.html", &html);
     for (c, json) in &cases {
-        let warnings = doc.set_animation(&format!("{c}.json"), json).unwrap();
+        doc.set_animation(&format!("{c}.json"), json).unwrap();
+        let warnings = doc.animation_warnings(&format!("{c}.json"));
         assert!(warnings.is_empty(), "{c}: {warnings:?}");
     }
     let viewport = Viewport {
@@ -1047,5 +1051,43 @@ fn animated_clip_paths_match_the_cpu_reference() {
         let frame = doc.current().unwrap().clone();
         let cpu = doc.render(&frame, 1.0);
         check(&format!("clip-animation-{step}"), &cpu, &gpu_image, 1.0);
+    }
+}
+
+/// More keyframes than a byte counts, each with its own color, are all there on the GPU.
+#[test]
+fn three_hundred_keyframes_all_draw() {
+    let Some(mut gpu) = gpu() else { return };
+    let keyframes: String = (0..=300)
+        .map(|k| {
+            format!(
+                "{}% {{ background-color: rgb({}, {}, 60) }} ",
+                k as f32 / 3.0,
+                k * 7 % 256,
+                k * 5 / 6
+            )
+        })
+        .collect();
+    let html = format!(
+        "<style>body {{ margin: 0; background: white }} div {{ width: 40px; height: 30px; \
+         animation: many 1s linear infinite alternate }} @keyframes many {{ {keyframes} }}</style><div></div>"
+    );
+    let vp = Viewport {
+        width: 60.0,
+        height: 40.0,
+        auto_height: false,
+    };
+    let mut doc = Document::from_html("many-keyframes.html", &html);
+    doc.update(vp);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let list = doc.current().unwrap().display_list.clone();
+    gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    for time in [0.0, 0.04, 0.3, 0.6, 0.855, 0.99, 1.05] {
+        doc.set_time(time);
+        assert_eq!(doc.update(vp), Damage::None);
+        let frame = doc.current().unwrap().clone();
+        gpu.renderer.set_time(time);
+        let drawn = gpu.renderer.capture(&gpu.device, &gpu.queue, (60, 40));
+        check(&format!("many-keyframes-{time}"), &doc.render(&frame, 1.0), &drawn, 1.0);
     }
 }

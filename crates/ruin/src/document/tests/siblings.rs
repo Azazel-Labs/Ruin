@@ -2,7 +2,7 @@ use super::*;
 
 const HTML: &str = r#"<head><style>
 .item {width:30px;height:20px;color:blue;background:white}
-.on + .item {width:70px} [ready] ~ .item {height:30px}
+.on + .item {width:70px} [data-ready] ~ .item {height:30px}
 #lead:hover + .item::before {content:'hover';color:red}
 #lead:checked ~ .item span {color:red}
 #lead + .item ~ .item > span {font-size:22px}
@@ -26,7 +26,7 @@ fn sibling_mutations_and_splices_match_fresh_frames() {
                 d.set_class(a, "on", true);
             }
             2 => {
-                d.set_attr(a, "ready", Some(""));
+                d.set_attr(a, "data-ready", Some(""));
             }
             3 => {
                 d.set_state(a, ElementState::HOVER, true);
@@ -62,7 +62,7 @@ fn sibling_mutations_and_splices_match_fresh_frames() {
                 d.set_attr(a, "id", Some("lead"));
             }
             14 => {
-                d.set_attr(a, "ready", None);
+                d.set_attr(a, "data-ready", None);
             }
             15 => {
                 d.set_class(a, "on", false);

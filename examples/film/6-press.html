@@ -41,7 +41,7 @@
   .bam { position: absolute; left: 552px; top: 372px; font-size: 68px; font-weight: 900; font-style: normal; color: var(--paper); -webkit-text-stroke: 10px var(--ink); paint-order: stroke; z-index: 30; animation: bam .9s linear 3.55s both; }
   @keyframes bam { 0% { transform: scale(0) rotate(30deg); opacity: 1; } 14% { transform: scale(1.25) rotate(8deg); } 24%, 80% { transform: scale(1) rotate(10deg); opacity: 1; } 100% { transform: scale(1) rotate(10deg); opacity: 0; } }
 
-  /* The same four things, drawn one over the other. */
+  /* The same four things, drawn one over the other: the red a pixel in, so that it does not show around the border over it. */
   .made { position: absolute; left: 223px; top: 314px; width: 300px; height: 116px; }
   .made i { position: absolute; inset: 0; box-sizing: border-box; border-radius: 32px; font-style: normal; animation: lay .5s var(--boing) var(--at) both; }
   @keyframes lay { from { transform: translate(300px, 60px) scale(0); } }
@@ -69,7 +69,7 @@
     <div class="ride"><div class="squash"><div class="b play" style="--blink: -.4s"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Play</div></div></div>
       <svg class="sweat" viewBox="0 0 16 22"><path d="M8 1 C12 8 15 11 15 15 C15 19 12 21 8 21 C4 21 1 19 1 15 C1 11 4 8 8 1 Z" fill="#8fd0ff" stroke="#141414" stroke-width="2"/></svg>
       <div class="flateyes"><i class="eye" style="left: 28px"></i><i class="eye" style="left: 60px"></i></div></div>
-    <div class="made"><i style="left: 10px; top: 10px; right: -10px; bottom: -10px; background: #141414; --at: 6.85s"></i><i style="background: #ff4f2b; --at: 8.65s"></i><i style="border: 6px solid #141414; --at: 10.45s"></i><i class="w" style="--at: 12.25s">Play</i></div>
+    <div class="made"><i style="left: 10px; top: 10px; right: -10px; bottom: -10px; background: #141414; --at: 6.85s"></i><i style="inset: 1px; border-radius: 31px; background: #ff4f2b; --at: 8.65s"></i><i style="border: 6px solid #141414; --at: 10.45s"></i><i class="w" style="--at: 12.25s">Play</i></div>
     <div class="press"><div class="rod"></div><div class="head">PAINT</div></div>
     <div class="frame"></div>
     <div class="bam">SPLAT!</div>
@@ -81,8 +81,8 @@
     </div></div>
     <div class="printer"><b>4 commands</b></div>
     </div>
-    <div class="note" style="left: auto; right: 44px; --at: .49s; transform-origin: 100% 0; rotate: 2deg"><b><i>4</i> Paint</b><p>Ruin draws from the list, not the tree</p></div>
-    <div class="say" style="--at: .7s; --for: 2.3s"><span>Up close, a button is not one thing.</span></div>
+    <div class="note on" style="--s: 4; left: auto; right: 44px; --at: .49s; transform-origin: 100% 0; rotate: 2deg"><b><i>4</i> Paint</b><p>Ruin draws from the list, not the tree</p></div>
+    <div class="say" style="--at: 0.7s; --for: 2.83s"><span>Up close, a button is not one thing.</span></div>
     <div class="say" style="--at: 4.2s; --for: 1.9s"><span>It is four simple shapes.</span></div>
     <div class="say" style="--at: 6.7s; --for: 1.4s"><span>A shadow.</span></div>
     <div class="say" style="--at: 8.5s; --for: 1.4s"><span>A rectangle.</span></div>

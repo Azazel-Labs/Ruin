@@ -14,6 +14,7 @@ using NUnit.Framework;
 using Ruin;
 using Ruin.Unity;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.TestTools;
@@ -27,13 +28,12 @@ public sealed unsafe class PainterTests
     // Transitions and animations stand still at this time, the same for both renderers.
     const double Clock = 0.25;
 
-    // The rule Ruin's own renderer is held to (crates/ruin/tests/gpu/common): a difference up to this is rounding, and
-    // this many pixels in a million may differ by more, where an edge lands on the other side of a pixel's middle.
-    const int Rounding = 3;
-    const long PastRoundingPerMillion = 1000;
-
     // Frames drawn before the first check, so images and fonts that load on the first are in.
     const int Settle = 3;
+
+    // The page of blend modes may have this many pixels in a thousand off, where any other may have one: color-dodge and
+    // saturation make many steps of one in near blacks (MAX_OFF_BLEND in crates/ruin/tests/gpu/common).
+    const ulong OffBlendPerThousand = 3;
 
     static readonly string Examples = Path.GetFullPath(Path.Combine(Application.dataPath, "..", ".."));
 
@@ -134,7 +134,7 @@ public sealed unsafe class PainterTests
         fixed (byte* b = bytes, n = name)
         {
             RuinException.Check(
-                RuinNative.ruin_document_load_image(doc.Raw, n, (nuint)(name.Length - 1), b, (nuint)bytes.Length),
+                RuinNative.ruin_document_load_image(doc.Raw, Utf8.View(n, name), b, (nuint)bytes.Length),
                 "ruin_document_load_image");
         }
     }
@@ -151,7 +151,10 @@ public sealed unsafe class PainterTests
             {
                 Load(doc, "pic", File.ReadAllBytes(Path.Combine(Fixtures, file)));
                 Frame(doc);
-                Compare(doc, file, "picture", failures);
+                // A graphics card blends the colors of BC1 to BC5 blocks with a little more precision than eight bits, or a
+                // little less; the limit is that of Ruin's own test of them. BC7 says what every bit comes to.
+                bool blended = file.StartsWith("bc") && file != "bc7.dds";
+                Compare(doc, file, "picture", failures, blended ? 20ul : 1ul);
                 // The first is as small as an icon, so it shares a texture.
                 Assert.AreEqual(file != "rgba.dds", painter.Pictures > 0, file);
                 yield return null;
@@ -225,14 +228,15 @@ public sealed unsafe class PainterTests
             using (var doc = Document.FromHtml(PicturePage))
             using (var cpu = Document.FromHtml(PicturePage))
             {
-                Assert.IsTrue(textures.Set("pic", texture, page, page));
+                Assert.IsTrue(textures.Set("pic", texture,
+                    page ? RuinAlpha.Transparent : RuinAlpha.Opaque, page ? RuinFirstRow.Top : RuinFirstRow.Bottom));
                 textures.Update(doc);
                 Frame(doc);
                 byte[] name = Utf8.Bytes("pic");
                 fixed (byte* p = same, n = name)
                 {
                     RuinException.Check(RuinNative.ruin_document_set_image_texture_as(cpu.Raw,
-                        new RuinStr { ptr = n, len = 3 }, side, side, 1, (uint)mips, 0, p, (nuint)same.Length),
+                        Utf8.View(n, name), side, side, 1, (uint)mips, 0, p, (nuint)same.Length),
                         "ruin_document_set_image_texture_as");
                 }
                 cpu.SetTime(Clock);
@@ -242,6 +246,77 @@ public sealed unsafe class PainterTests
             }
         }
     }
+
+    // 3D views, whose edges the two smooth each their own way: every pipeline, a camera that moves, and shapes that change.
+    [UnityTest]
+    [Timeout(20 * 60 * 1000)]
+    public IEnumerator ViewsInThreeDimensionsAreDrawnTheSame([Values(1u, 4u)] uint samples)
+    {
+        const string page = @"<body style='margin:0;background:#9cc4e4;font-family:inter'><div id='stage'
+            style='position:absolute;left:20px;top:20px;width:700px;height:500px;border-radius:24px'></div></body>";
+        const ulong offPerThousand = 30;
+        var failures = new List<string>();
+        var points = new[] { new RuinVec3(-3, 0, 3), new RuinVec3(3, 0, 3), new RuinVec3(3, 0, 6), new RuinVec3(-3, 0, 6) };
+        using (var doc = Document.FromHtml(page))
+        using (var mesh = new Mesh3D(points, new uint[] { 0, 1, 2, 0, 2, 3 }))
+        {
+            var view = new View3D(doc, doc.Element("stage"), Eye(0));
+            view.SetSamples(samples);
+            using (Model3D house = view.Record(House))
+            {
+                Shapes(view, doc, house, mesh, 1);
+                Frame(doc);
+                Compare(doc, "a 3D view", $"first-{samples}", failures, offPerThousand);
+                Assert.IsTrue(painter.DrawsViews, "the GPU draws it");
+                yield return null;
+                view.SetCamera(Eye(0.6f));
+                Frame(doc);
+                Compare(doc, "a 3D view", $"moved-{samples}", failures, offPerThousand);
+                yield return null;
+                Shapes(view, doc, house, mesh, 0.4f);
+                Frame(doc);
+                Compare(doc, "a 3D view", $"faded-{samples}", failures, offPerThousand);
+                yield return null;
+                doc.Element("stage").SetAttribute("style", "width:300px;height:400px");
+                Frame(doc);
+                Compare(doc, "a 3D view", $"resized-{samples}", failures, offPerThousand);
+            }
+        }
+        Assert.IsEmpty(failures, string.Join("\n", failures));
+    }
+
+    static RuinCamera Eye(float turn) =>
+        View3D.LookAt(new RuinVec3(Mathf.Sin(turn) * 14, 8, Mathf.Cos(turn) * 14), default);
+
+    static void House(Drawing3D d)
+    {
+        d.Fill(0xffb8d4e4);
+        d.Block(new RuinVec3(0, 0.9f, 0), new RuinVec3(3, 1.8f, 2.2f));
+        d.Style(new RuinStyle3d
+        {
+            fill_on = 1, fill = 0xff3c55b4, stroke_on = 1, stroke = 0xff202830, width = RuinLength3d.Px(1.5f),
+        });
+        d.Block(new RuinVec3(0, 2.4f, 0), new RuinVec3(3.5f, 1.2f, 2.6f), 1);
+        d.Fill(0xff50b070);
+        d.Sphere(new RuinVec3(2.6f, 1.6f, 0.4f), RuinLength3d.World(0.9f));
+        d.Capsule(new RuinVec3(2.6f, 0, 0.4f), new RuinVec3(2.6f, 1.2f, 0.4f), RuinLength3d.World(0.2f));
+    }
+
+    static void Shapes(View3D view, Document doc, Model3D house, Mesh3D mesh, float opacity) => view.Draw(d =>
+    {
+        d.Fill(0xff308050);
+        d.Block(new RuinVec3(0, -0.5f, 0), new RuinVec3(14, 1, 14));
+        d.Model(house, RuinTransform3d.At(new RuinVec3(-3, 0, 0), 30), opacity);
+        d.Model(house, RuinTransform3d.At(new RuinVec3(2, 0, -3), 110));
+        d.Fill(0xb0d09030);
+        d.Mesh(mesh);
+        // Fainter where the houses hide it.
+        RuinException.Check(RuinNative.ruin_view3d_hidden_lines(doc.Raw, 0.3f), "ruin_view3d_hidden_lines");
+        d.Stroke(0xff2030ff, RuinLength3d.Px(3));
+        d.Segment(new RuinVec3(-6, 1, -5), new RuinVec3(6, 1, 4));
+        // Inside a house, where it isn't dashed.
+        d.Segment(new RuinVec3(-4.2f, 0.9f, 0), new RuinVec3(-1.8f, 0.9f, 0));
+    });
 
     // A layer more keeps what the others hold: the text and the first shape, drawn before.
     [UnityTest]
@@ -302,7 +377,7 @@ public sealed unsafe class PainterTests
     static void OpenInspector(Document doc)
     {
         RuinException.Check(RuinNative.ruin_document_enable_inspector(doc.Raw, true), "ruin_document_enable_inspector");
-        RuinException.Check(RuinNative.ruin_document_open_inspector(doc.Raw, true), "ruin_document_open_inspector");
+        RuinException.Check(RuinNative.ruin_document_show_inspector(doc.Raw, true), "ruin_document_show_inspector");
     }
 
     void CompareInspector(Document doc, string phase, List<string> failures)
@@ -338,14 +413,15 @@ public sealed unsafe class PainterTests
     static void TurnOn(Document doc, string id)
     {
         byte* on = stackalloc byte[] { (byte)'o', (byte)'n' };
-        RuinException.Check(RuinNative.ruin_document_set_class(doc.Raw, doc.Element(id), on, 2, true),
+        var name = new RuinStr { ptr = on, len = 2 };
+        RuinException.Check(RuinNative.ruin_document_set_class(doc.Raw, doc.Element(id), name, true),
             "ruin_document_set_class");
     }
 
     // On and off the button, whose colors move.
     void Hover(Document doc, int frame)
     {
-        RuinRect play = doc.ElementRect(doc.Element("play"));
+        RuinRect play = doc.Element("play").Rect;
         doc.PointerMove(play.x + 5, frame % 2 == 0 ? play.y + 5 : Height - 5);
         doc.SetTime(Clock + frame * 0.02);
         doc.Update(Width, Height, 1);
@@ -358,49 +434,32 @@ public sealed unsafe class PainterTests
         Assert.IsTrue(painter.Draw(doc));
     }
 
-    void Compare(Document doc, string page, string phase, List<string> failures) =>
-        Compare(doc.Raw, page, phase, failures);
+    void Compare(Document doc, string page, string phase, List<string> failures, ulong offPerThousand = 1) =>
+        Compare(doc.Raw, page, phase, failures, offPerThousand);
 
-    void Compare(RuinDocument* doc, string page, string phase, List<string> failures)
+    void Compare(RuinDocument* doc, string page, string phase, List<string> failures,
+        ulong offPerThousand = 1)
     {
-        byte[] cpu = Document.RenderCpu(doc, out uint width, out uint height);
         RenderTexture texture = painter.Texture;
-        if (texture.width != width || texture.height != height)
-        {
-            failures.Add($"{phase}: the CPU's frame is {width}x{height}, the GPU's {texture.width}x{texture.height}");
-            return;
-        }
+        uint width = (uint)texture.width, height = (uint)texture.height;
         var request = AsyncGPUReadback.Request(texture);
         request.WaitForCompletion();
         Assert.IsFalse(request.hasError, "the readback failed");
         NativeArray<byte> gpu = request.GetData<byte>();
-        int worst = 0;
-        long past = 0;
-        bool drawn = false, wanted = false;
-        for (int i = 0; i < cpu.Length; i += 4)
-        {
-            int alpha = cpu[i + 3];
-            int pixel = Math.Abs(alpha - gpu[i + 3]);
-            for (int k = 0; k < 3; k++)
-            {
-                // The CPU's frame has straight alpha: premultiplied here, for the comparison and the picture.
-                cpu[i + k] = (byte)((cpu[i + k] * alpha + 127) / 255);
-                pixel = Math.Max(pixel, Math.Abs(cpu[i + k] - gpu[i + k]));
-            }
-            worst = Math.Max(worst, pixel);
-            past += pixel > Rounding ? 1 : 0;
-            drawn |= gpu[i + 3] > 0;
-            wanted |= alpha > 0;
-        }
-        long total = (long)width * height;
-        string line = $"{page} ({phase}): max difference {worst}, {past} of {total} pixels past {Rounding}"
+        RuinComparison compared = Drawing.Compare(doc, (byte*)gpu.GetUnsafeReadOnlyPtr(), width, height);
+        ulong may = page == "blend.html" ? OffBlendPerThousand : offPerThousand;
+        bool same = compared.matches != 0
+            || (may > 1 && compared.off * 1000 <= (ulong)width * height * may);
+        string line = $"{page} ({phase}): max difference {compared.worst}, {compared.off} of {(long)width * height} pixels off"
+            + (same ? "" : $", the most at {compared.x}, {compared.y}")
             + (painter.Skipped > 0 ? $", {painter.Skipped} items not drawn" : "");
         Debug.Log("ruin painter: " + line);
         // A page with a canvas of the game's own isn't drawn whole by either.
-        if (painter.Skipped == 0 && (drawn != wanted || past * 1000000 > total * PastRoundingPerMillion))
+        if (painter.Skipped == 0 && !same)
         {
+            byte[] cpu = Document.RenderCpu(doc, out uint cpuWidth, out uint cpuHeight);
             string stem = Path.Combine(Pictures, $"{Path.GetFileNameWithoutExtension(page)}-{phase}");
-            Save(stem + "-cpu.png", cpu, width, height);
+            Save(stem + "-cpu.png", cpu, cpuWidth, cpuHeight);
             Save(stem + "-gpu.png", gpu.ToArray(), width, height);
             failures.Add($"{line}: {stem}-gpu.png");
         }

@@ -60,6 +60,7 @@ impl Builder<'_> {
     /// Draws an svg `text`: each run of its glyphs as a glyph run when it's filled with a color in a drawing that's
     /// only moved and scaled, and otherwise (a gradient, a stroke, a turned or skewed drawing) as their outlines,
     /// painted like a shape.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn svg_text(
         &mut self,
         root: NodeId,
@@ -68,6 +69,7 @@ impl Builder<'_> {
         opacity: f32,
         basis: [f32; 2],
         via: Option<&Through>,
+        depth: u32,
     ) {
         let Some(bbox) = self.svg_text_layout(node, basis) else {
             return;
@@ -96,7 +98,7 @@ impl Builder<'_> {
             }
             let (color, mut svg) = paint_through(style, via);
             let skew = if slanted { ITALIC_SKEW } else { 0.0 };
-            if simple && svg.stroke == SvgFill::None {
+            if simple && svg.stroke == SvgFill::None && !matches!(svg.fill, SvgFill::Url { .. }) {
                 let alpha = svg.fill_opacity * opacity;
                 match self.svg_brush(&svg.fill, color, alpha, root, Some(bbox), &t, basis) {
                     Some(Brush::Solid(c)) => {
@@ -163,6 +165,7 @@ impl Builder<'_> {
                 opacity,
                 basis,
                 Default::default(),
+                depth,
             );
         }
         self.svg_text = s;
@@ -302,11 +305,7 @@ impl Builder<'_> {
                 anchor: style.svg.text_anchor,
             });
         }
-        let choice = self.engine.choose(
-            &style.font_family,
-            style.font_weight,
-            style.font_style == FontStyle::Italic,
-        );
+        let choice = self.engine.choose_for(style);
         let index = s.styles.len() as u32;
         s.styles.push((node, choice.synthetic_italic));
         let tspan = self.atoms.get("tspan");
@@ -322,6 +321,7 @@ impl Builder<'_> {
                         .rev()
                         .take_while(|c| !c.is_whitespace())
                         .any(char::is_alphanumeric);
+                    let mut case = style.text_transform.for_text(style);
                     for c in text.chars() {
                         if c.is_whitespace() {
                             in_word = false;
@@ -330,7 +330,7 @@ impl Builder<'_> {
                                 *space = true;
                             }
                         } else {
-                            style.text_transform.push(c, &mut in_word, &mut s.text);
+                            case(c, &mut in_word, &mut s.text);
                             *space = false;
                         }
                     }
@@ -343,13 +343,14 @@ impl Builder<'_> {
                     match s.runs.last_mut() {
                         Some(r) if in_segment && r.style == index && r.range.end == a => r.range.end = b,
                         _ => s.runs.push(TextRun {
-                            features: crate::layout::font_features(style),
+                            features: crate::layout::font_features(style, self.engine, choice.font),
                             line_height: None,
                             range: a..b,
                             font: choice.font,
                             size: style.font_size,
                             style: index,
                             letter_spacing: style.letter_spacing,
+                            language: style.shaping_language(),
                             inline_box: None,
                             vertical_align: crate::text::VerticalAlign::default(),
                             edges: [0.0; 2],

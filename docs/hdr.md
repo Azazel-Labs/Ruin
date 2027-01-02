@@ -2,7 +2,8 @@
 
 How Ruin draws colors brighter than white, what works, what nobody has tried yet, and what comes next. It's milestone
 G23 of [design.md](design.md#optional-hdr-and-emissive-bloom), and a prototype: the parts below work and are tested,
-but nothing here has run on an HDR display or a real GPU.
+on a real GPU too, but nobody has looked at it on an HDR display. **It's parked on the branch `dev/hdr-glow` until someone
+can:** the glow and the tone curve have to be tuned by eye.
 
 To see it: `ruin render examples/glow.html --hdr -o glow.png`, against the same without `--hdr`, or
 `ruin view examples/glow.html --hdr`, which prints what it found the display to show. **That window is the thing to try
@@ -42,7 +43,7 @@ four times its light is yellow. Say what else to draw with `dynamic-range`, as t
 | An SDR display, and wants the glow | `Renderer::hdr(device, HdrOutput::PAGE_FORMAT, Blend::Srgb)` and an `HdrOutput` |
 | An HDR display | The same, with `HdrOutput::set_display` saying what the display takes and its headroom |
 | A page in a browser | The same, with a `Rgba16Float` canvas in wgpu's `ExtendedSrgb` where the browser's own `dynamic-range` is high (`crates/ruin-web` does this) |
-| C or C# | `ruin_core_keep_light`, `ruin_core_lights` in a texture, the HDR shaders (`ruin_shader_wgsl_hdr`, or the HLSL with `RUIN_HDR` defined as 1), and `ruin_document_set_high_dynamic_range`. The bloom is the engine's own |
+| C or C# | `ruin_core_set_keeps_light`, `ruin_core_lights` in a texture, the HDR shaders (`ruin_shader_wgsl_hdr`, or the HLSL with `RUIN_HDR` defined as 1), and `ruin_document_set_high_dynamic_range`. The bloom is the engine's own |
 | An engine that blooms and tone maps its scene | `Renderer::hdr(device, format, Blend::Linear)` into the scene's float target, and no `HdrOutput` |
 
 `MediaScreen::high_dynamic_range` answers `dynamic-range: high`. The app sets it, but for one of Ruin's windows.
@@ -75,7 +76,7 @@ four times its light is yellow. Say what else to draw with `dynamic-range`, as t
 
 ## What it costs a page that doesn't use it
 
-Nothing that can be measured here. Each of the 74 other examples was drawn by main's `ruin` and this one: the images are
+Nothing that could be measured. When this was written, each of the 74 other examples was drawn by main's `ruin` and this one: the images are
 the same to the byte on the CPU and on the GPU, and so are the passes, draws, instances and fragments, but in
 `combat-text.html`, whose numbers are random and differ from run to run. A
 display list's border has one pointer more in it, within the size a command had. CPU and GPU time weren't measured:
@@ -83,7 +84,7 @@ that takes CI's bench.
 
 ## What's tested
 
-On the CPU standing in for a GPU (lavapipe), in `crates/ruin/tests/gpu/hdr.rs`, reading back floats: an ordinary page
+On an NVIDIA RTX 2080 Ti and on the CPU standing in for a GPU (lavapipe), in `crates/ruin/tests/gpu/hdr.rs`, reading back floats: an ordinary page
 is the same through the HDR renderer; every kind of drawing, blend mode and effect keeps its light, and so does an
 engine's float texture and a picture, at any mip level; a frame patched, spliced or moved by the clock is what a fresh
 one is; light blooms only where it shows; and each encoding (sRGB, extended sRGB, scRGB, PQ) puts white and what's past it where it should be. The window
@@ -105,9 +106,9 @@ The rest of the GPU suite passes there too.
 - **An HDR display.** Whether the window gets one at all: it takes an scRGB surface (`Rgba16Float`, linear) when the
   system says there's room past white. Whether white matches the desktop's white beside it, whether the glow should be weaker than
   1 / headroom, and whether the ease toward the display's peak looks right. The numbers are tested; the look isn't.
-- **A real GPU.** The time of the bloom at 4K, the time an HDR renderer takes to compile its shader (it has no
+- **Times on a real GPU.** The bloom's at 4K, the time an HDR renderer takes to compile its shader (it has no
   precompiled one), and that the ordinary shader's time hasn't moved.
-- **Windows' and macOS' own numbers.** `Surface::display_hdr_info` in wgpu 31 has no answer on this machine. On macOS it
+- **Windows' and macOS' own numbers.** `Surface::display_hdr_info` in wgpu 31 had no answer on the Linux machine this was written on. On macOS it
   answers on the main thread alone, so the headroom is read as the window opens and not followed after.
 
 ## What doesn't work yet

@@ -15,13 +15,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
+use encoding_rs::Encoding;
+use ruin::document::data_address;
 use ruin::dom::json;
 use ruin::paint::cpu::{Image, Renderer};
 use ruin::style::Origin;
 use ruin::style::values::Color;
 use ruin::{Document, FaceInfo, Severity};
 
-use crate::VIEWPORT;
+use crate::{VIEWPORT, encoding};
 
 /// The commit of web-platform-tests that `wpt/passing.txt` is for.
 const REVISION: &str = include_str!("../wpt/revision.txt");
@@ -38,7 +40,7 @@ const NEAR: u32 = 5;
 /// What the HTML standard gives every page that Ruin leaves out on purpose (its images are blocks until told), and the
 /// fonts below: a user's style sheet, over Ruin's defaults and under the page's own.
 const BROWSER_CSS: &str = "html { font-family: serif } img, svg, canvas { display: inline } \
-     center, details, dialog, dir, fieldset, hgroup, legend, listing, menu, plaintext, search, summary, xmp { display: block }";
+     center, details, dialog, dir, hgroup, legend, listing, menu, plaintext, search, summary, xmp { display: block }";
 
 /// Families the built-in font stands for, added as faces of [`whole_font`].
 const FAMILIES: [&str; 5] = ["serif", "sans-serif", "system-ui", "arial", "helvetica"];
@@ -59,9 +61,10 @@ fn table(font: &[u8], tag: &[u8; 4]) -> Option<(usize, usize)> {
     Some((record, at as usize))
 }
 
-/// `font` with every glyph as wide as any other, five eighths of an em (10 pixels at 16), and none moved for the one
-/// beside it: tests put columns of `monospace` text against boxes sized in `ch`. A mark that takes no room still
-/// takes none.
+/// `font` with every glyph as wide as any other, nine sixteenths of an em (9 pixels at 16, about as wide as
+/// Consolas), and none moved for the one beside it: tests put columns of `monospace` text against boxes sized in `ch`,
+/// and lines of it in a window it has to fit. Its letters are nine tenths as big, so that they fit too: what a test
+/// clips at some `ch` would cut a wider one. A mark that takes no room still takes none.
 fn monospaced(font: &[u8]) -> Vec<u8> {
     let mut font = font.to_vec();
     let at = |tag| table(&font, tag);
@@ -70,7 +73,9 @@ fn monospaced(font: &[u8]) -> Vec<u8> {
     };
     // Kerning, under a name nothing reads.
     let kerning = at(b"GPOS");
-    let wide = u16_at(&font, head.1 + 18) / 8 * 5;
+    let em = u16_at(&font, head.1 + 18) / 144 * 160;
+    font[head.1 + 18..head.1 + 20].copy_from_slice(&em.to_be_bytes());
+    let wide = em / 16 * 9;
     for i in 0..usize::from(u16_at(&font, hhea.1 + 34)) {
         let advance = hmtx.1 + i * 4;
         if u16_at(&font, advance) != 0 {
@@ -83,9 +88,11 @@ fn monospaced(font: &[u8]) -> Vec<u8> {
     font
 }
 
-/// `font` with lines of whole pixels at the usual sizes: 1em over the baseline and a quarter under it. A browser rounds
-/// a font's ascent and descent; Ruin doesn't, so in a font whose lines are 19.36 pixels a test's box can be antialiased
-/// where its reference's isn't, over the same place.
+/// `font` with lines of whole pixels at the usual sizes: 15/16em over the baseline and a quarter of an em under it, about
+/// where Inter's own are, so that no letter reaches out of its line. Older references have margins written for a font whose
+/// lines go 4 pixels under the baseline at 16, as this and Times do. A browser rounds a font's ascent and descent;
+/// Ruin doesn't, so in a font whose lines are 19.36 pixels a test's box can be antialiased where its reference's isn't,
+/// over the same place.
 fn whole_font(font: &[u8]) -> Vec<u8> {
     let mut font = font.to_vec();
     let table = |f: &[u8], tag: &[u8; 4]| Some(table(f, tag)?.1);
@@ -96,19 +103,39 @@ fn whole_font(font: &[u8]) -> Vec<u8> {
     let em = u16_at(&font, head + 18) as i16;
     let mut put = |at: usize, v: i16| font[at..at + 2].copy_from_slice(&v.to_be_bytes());
     for (at, v) in [
-        (hhea + 4, em),
+        (hhea + 4, em / 16 * 15),
         (hhea + 6, -em / 4),
         (hhea + 8, 0),
-        (os2 + 68, em),
+        (os2 + 68, em / 16 * 15),
         (os2 + 70, -em / 4),
         (os2 + 72, 0),
     ] {
         put(at, v);
     }
     // The Windows ones count down as well as up from the baseline.
-    put(os2 + 74, em);
+    put(os2 + 74, em / 16 * 15);
     put(os2 + 76, em / 4);
+    whole_advances(&mut font);
     font
+}
+
+/// Makes every glyph of `font` a whole number of sixteenths of an em wide, whatever its weight and the glyph beside it.
+fn whole_advances(font: &mut [u8]) {
+    let at = |tag| table(font, tag);
+    let (Some(head), Some(hhea), Some(hmtx)) = (at(b"head"), at(b"hhea"), at(b"hmtx")) else {
+        return;
+    };
+    let varied = [at(b"GPOS"), at(b"HVAR")];
+    let sixteenth = u16_at(font, head.1 + 18) / 16;
+    for i in 0..usize::from(u16_at(font, hhea.1 + 34)) {
+        let advance = hmtx.1 + i * 4;
+        let wide = (u16_at(font, advance) + sixteenth / 2) / sixteenth * sixteenth;
+        font[advance..advance + 2].copy_from_slice(&wide.to_be_bytes());
+    }
+    // Under names nothing reads.
+    for (record, _) in varied.into_iter().flatten() {
+        font[record + 3] = b'_';
+    }
 }
 
 /// The fonts every page is drawn with.
@@ -130,6 +157,9 @@ impl Fonts {
     }
 
     fn add_to(&self, doc: &mut Document) {
+        // A page that asks for a font that isn't there has the same as one that asks for none, as in a browser.
+        let engine = doc.engine_mut();
+        engine.stand_in_for_builtin(self.upright.clone(), self.italic.clone());
         doc.add_font("Ahem", self.ahem.clone(), FaceInfo::default());
         for (font, italic) in [(&self.upright, false), (&self.italic, true)] {
             let info = FaceInfo {
@@ -240,7 +270,7 @@ fn attr(tag: &str, name: &str) -> Option<String> {
     None
 }
 
-/// The tags of `html` named `name`, comments left out.
+/// The tags of `html` named `name`, but for those in comments and in a style sheet's text.
 fn tags<'a>(html: &'a str, name: &'a str) -> impl Iterator<Item = &'a str> {
     let mut rest = html;
     std::iter::from_fn(move || {
@@ -251,12 +281,16 @@ fn tags<'a>(html: &'a str, name: &'a str) -> impl Iterator<Item = &'a str> {
                 rest = comment.split_once("-->").map_or("", |(_, r)| r);
                 continue;
             }
-            let end = rest.find('>').unwrap_or(rest.len());
+            let end = tag_end(rest).unwrap_or(rest.len());
             let tag = &rest[..end];
+            let after = &rest[end..];
+            rest = match tag.get(..5).is_some_and(|n| n.eq_ignore_ascii_case("style")) {
+                true => after.find("</").map_or("", |e| &after[e..]),
+                false => after,
+            };
             let is = tag.get(..name.len()).is_some_and(|n| n.eq_ignore_ascii_case(name))
                 && !tag[name.len()..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '-');
             if is {
-                rest = &rest[end..];
                 return Some(tag);
             }
         }
@@ -284,6 +318,34 @@ fn resolve(base: &str, href: &str) -> Option<String> {
         }
     }
     Some(parts.join("/"))
+}
+
+/// The file that a `data:` address is itself, or why it can't be read; none for other addresses.
+fn in_address(href: &str) -> Option<Result<Vec<u8>, String>> {
+    data_address(href.trim())
+}
+
+/// An address with each `%` and two hexadecimal digits as the byte they stand for, as the name of a file has it.
+fn percent_decoded(href: &str) -> String {
+    let mut out = Vec::with_capacity(href.len());
+    let mut rest = href.as_bytes();
+    while let [first, after @ ..] = rest {
+        let digits = after.get(..2).and_then(|d| str::from_utf8(d).ok());
+        match digits
+            .and_then(|d| u8::from_str_radix(d, 16).ok())
+            .filter(|_| *first == b'%')
+        {
+            Some(byte) => {
+                out.push(byte);
+                rest = &after[2..];
+            }
+            None => {
+                out.push(*first);
+                rest = after;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Reads `maxDifference=0-2;totalPixels=0-300`, or `0-2;0-300`: the upper ends.
@@ -322,19 +384,8 @@ fn needs(html: &str) -> Option<&'static str> {
     }
 }
 
-fn read(root: &Path, path: &str) -> Result<String, String> {
-    let bytes = std::fs::read(root.join(path)).map_err(|e| format!("{path}: {e}"))?;
-    let utf16 = |of: fn([u8; 2]) -> u16| {
-        let units: Vec<u16> = bytes[2..].as_chunks().0.iter().map(|&c| of(c)).collect();
-        String::from_utf16_lossy(&units)
-    };
-    Ok(match bytes {
-        _ if bytes.starts_with(&[0xff, 0xfe]) => utf16(u16::from_le_bytes),
-        _ if bytes.starts_with(&[0xfe, 0xff]) => utf16(u16::from_be_bytes),
-        _ => String::from_utf8_lossy(&bytes)
-            .trim_start_matches('\u{feff}')
-            .to_string(),
-    })
+fn read(root: &Path, path: &str) -> Result<(String, &'static Encoding), String> {
+    encoding::page(&root.join(path)).map_err(|e| format!("{path}: {e}"))
 }
 
 fn is_xhtml(path: &str) -> bool {
@@ -342,12 +393,14 @@ fn is_xhtml(path: &str) -> bool {
 }
 
 /// An XHTML page as the HTML that means the same: no XML declaration or CDATA marks, and an end tag for each element
-/// closed in its own start tag. Ruin reads HTML alone.
+/// closed in its own start tag. A `<style>` has the text XML reads in it, and `xml:lang` is HTML's `lang`. Ruin reads HTML
+/// alone.
 fn html_of_xhtml(xml: &str) -> String {
     const VOID: [&str; 14] = [
         "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr",
     ];
-    let mut text = xml.replace("<![CDATA[", "").replace("]]>", "");
+    // HTML knows an SVG's elements by their names alone.
+    let mut text = xml.replace("<svg:", "<").replace("</svg:", "</");
     while let Some(at) = text.find("<?") {
         let end = text[at..].find("?>").map_or(text.len(), |e| at + e + 2);
         text.replace_range(at..end, "");
@@ -363,38 +416,146 @@ fn html_of_xhtml(xml: &str) -> String {
             rest = &rest[end..];
             continue;
         }
-        // The tag's end, past any `>` in a quoted value.
-        let mut quote = None;
-        let end = rest.char_indices().find_map(|(i, c)| {
-            match (quote, c) {
-                (Some(q), c) if q == c => quote = None,
-                (None, '"' | '\'') => quote = Some(c),
-                (None, '>') => return Some(i),
-                _ => {}
-            }
-            None
-        });
-        let Some(end) = end else { break };
+        if let Some(marked) = rest.strip_prefix("<![CDATA[") {
+            let (data, after) = marked.split_once("]]>").unwrap_or((marked, ""));
+            out.push_str(data);
+            rest = after;
+            continue;
+        }
+        let Some(end) = tag_end(rest) else { break };
         let tag = &rest[1..end];
         let name: &str = tag
             .split(|c: char| c.is_whitespace() || c == '/')
             .next()
             .unwrap_or_default();
+        let own = attr(tag, "xml:lang").map(|_| tag.replace(" lang=", " data-lang=").replace("xml:lang", "lang"));
+        let tag = own.as_deref().unwrap_or(tag);
         match tag.strip_suffix('/') {
             Some(open) if !name.is_empty() && !VOID.contains(&name.to_ascii_lowercase().as_str()) => {
                 let _ = write!(out, "<{open}></{name}>");
             }
-            _ => out.push_str(&rest[..=end]),
+            _ => {
+                let _ = write!(out, "<{tag}>");
+            }
         }
         rest = &rest[end + 1..];
+        if name == "style" && !tag.ends_with('/') {
+            let end = rest.find("</style").unwrap_or(rest.len());
+            out.push_str(&text_of_xml(&rest[..end]));
+            rest = &rest[end..];
+        }
+        // HTML's parser drops a line break these start with, and XML's doesn't.
+        if matches!(name, "pre" | "listing" | "textarea") && rest.starts_with(['\r', '\n']) {
+            out.push('\n');
+        }
     }
     out.push_str(rest);
     out
 }
 
-/// `html` with the `<body>` tag that HTML lets a page leave out, where a browser starts the body: before the first thing
-/// a head can't hold. Ruin has no body for a page that doesn't write one, which is known, and would fail every such
-/// test whatever it's about.
+/// Where the tag that `html` starts with ends, past any `>` in a quoted value.
+fn tag_end(html: &str) -> Option<usize> {
+    let mut quote = None;
+    let end = html.char_indices().find_map(|(i, c)| {
+        match (quote, c) {
+            (Some(q), c) if q == c => quote = None,
+            (None, '"' | '\'') => quote = Some(c),
+            (None, '>') => return Some(i),
+            _ => {}
+        }
+        None
+    });
+    // A quote that's never closed is a letter like any other.
+    end.or_else(|| html.find('>'))
+}
+
+/// The text of an XML element that holds nothing else: without its comments, its entities read, and its CDATA as it is.
+fn text_of_xml(xml: &str) -> String {
+    let mut out = String::with_capacity(xml.len());
+    let mut rest = xml;
+    while let Some(at) = rest.find(['<', '&']) {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        if let Some(marked) = rest.strip_prefix("<![CDATA[") {
+            let (data, after) = marked.split_once("]]>").unwrap_or((marked, ""));
+            out.push_str(data);
+            rest = after;
+        } else if let Some(comment) = rest.strip_prefix("<!--") {
+            rest = comment.split_once("-->").map_or("", |(_, r)| r);
+        } else {
+            let entity = rest[1..].split_once(';').filter(|_| rest.starts_with('&'));
+            let c = entity.and_then(|(name, _)| match name {
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                "amp" => Some('&'),
+                "quot" => Some('"'),
+                "apos" => Some('\''),
+                _ => char::from_u32(match name.strip_prefix('#')?.strip_prefix('x') {
+                    Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+                    None => name[1..].parse().ok()?,
+                }),
+            });
+            match (c, entity) {
+                (Some(c), Some((_, after))) => {
+                    out.push(c);
+                    rest = after;
+                }
+                _ => {
+                    out.push_str(&rest[..1]);
+                    rest = &rest[1..];
+                }
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// `html` with the `<html>`, `<head>` and `<body>` tags that HTML lets a page leave out, where a browser starts them:
+/// after the doctype, and before the first thing a head can't hold. Ruin has no root, head or body for a page that
+/// doesn't write one, which is known, and would fail every such test whatever it's about.
+fn with_root_and_body(html: &str) -> String {
+    let html = with_root(&with_body(html));
+    if tags(&html, "head").next().is_some() {
+        return html;
+    }
+    // Where a tag is in it, from after its `<`.
+    let at = |name| {
+        tags(&html, name)
+            .next()
+            .map(|t| t.as_ptr() as usize - html.as_ptr() as usize)
+    };
+    let (Some(root), Some(body)) = (at("html"), at("body")) else {
+        return html;
+    };
+    let head = root + tag_end(&html[root..]).map_or(html.len() - root, |e| e + 1);
+    if head >= body {
+        return html;
+    }
+    let (start, after) = (&html[..head], &html[body - 1..]);
+    format!("{start}<head>{}</head>{after}", &html[head..body - 1])
+}
+
+/// `html` with the `<html>` tag alone (see [`with_root_and_body`]).
+fn with_root(html: &str) -> String {
+    if tags(html, "html").next().is_some() {
+        return html.to_string();
+    }
+    let mut at = 0;
+    loop {
+        let next = html[at..].trim_start();
+        let start = html.len() - next.len();
+        let mark = match next {
+            _ if next.starts_with("<!--") => "-->",
+            _ if next.starts_with("<!") || next.starts_with("<?") => ">",
+            _ => break,
+        };
+        at = next.find(mark).map_or(html.len(), |e| start + e + mark.len());
+    }
+    format!("{}<html>{}", &html[..at], &html[at..])
+}
+
+/// `html` with the `<body>` tag alone (see [`with_root_and_body`]).
 fn with_body(html: &str) -> String {
     const HEAD: [&str; 9] = [
         "html", "head", "title", "meta", "link", "style", "base", "script", "noscript",
@@ -424,7 +585,7 @@ fn with_body(html: &str) -> String {
                     html[at + e..].find('>').map_or(html.len(), |g| at + e + g + 1)
                 })
             }
-            n if HEAD.contains(&n) => after(">"),
+            n if HEAD.contains(&n) => tag_end(next).map_or(html.len(), |e| at + e + 1),
             _ => break,
         };
     }
@@ -480,7 +641,7 @@ fn load(root: &Path, take: impl Fn(&str) -> bool) -> (Vec<Test>, BTreeMap<&'stat
         if !take(&path) {
             continue;
         }
-        let Ok(html) = read(root, &path) else { continue };
+        let Ok((html, _)) = read(root, &path) else { continue };
         let references = references(&path, &html);
         let mut leave = |why| *left.entry(why).or_default() += 1;
         if references.is_empty() {
@@ -506,7 +667,7 @@ fn load(root: &Path, take: impl Fn(&str) -> bool) -> (Vec<Test>, BTreeMap<&'stat
         let why = needs(&html).or_else(|| {
             references
                 .iter()
-                .find_map(|r| read(root, &r.path).ok().and_then(|h| needs(&h)))
+                .find_map(|r| read(root, &r.path).ok().and_then(|(h, _)| needs(&h)))
         });
         if let Some(why) = why {
             leave(why);
@@ -526,31 +687,42 @@ fn load(root: &Path, take: impl Fn(&str) -> bool) -> (Vec<Test>, BTreeMap<&'stat
     (tests, left)
 }
 
-/// Draws a page as a browser's window of 800 by 600 shows it, and says what Ruin said of it.
-fn draw(root: &Path, path: &str, fonts: &Fonts) -> Result<(Image, Vec<String>), String> {
-    let mut html = read(root, path)?;
+/// A page as a browser's window of 800 by 600 shows it.
+struct Drawn {
+    image: Image,
+    /// What Ruin said of it.
+    said: Vec<String>,
+    /// Its boxes and what draws them, when they were asked for.
+    how: String,
+}
+
+/// Draws a page, and tells `how` if asked.
+fn draw(root: &Path, path: &str, fonts: &Fonts, how: bool) -> Result<Drawn, String> {
+    let (mut html, encoding) = read(root, path)?;
     if is_xhtml(path) {
         html = html_of_xhtml(&html);
     }
-    // Every page has Ahem already, so a page asking for the sheet that names it has no need of Ruin's `@import`.
-    while let Some(at) = html.find("@import").filter(|&at| {
-        let rule = html[at..].split(';').next().unwrap_or_default();
-        rule.contains("fonts/ahem.css")
-    }) {
-        let end = html[at..].find(';').map_or(html.len(), |e| at + e + 1);
-        html.replace_range(at..end, "");
-    }
-    let mut doc = Document::from_html(path, &with_body(&html));
+    let mut doc = Document::from_html(path, &with_root_and_body(&html));
     let file = |src: &str| -> Result<Vec<u8>, String> {
-        let at = resolve(path, src).ok_or("not in the tests")?;
+        if let Some(bytes) = in_address(src) {
+            return bytes;
+        }
+        let at = resolve(path, &percent_decoded(src)).ok_or("not in the tests")?;
         std::fs::read(root.join(at)).map_err(|e| e.to_string())
     };
     doc.load_links_with(|href| {
+        if let Some(bytes) = in_address(href) {
+            return Ok((href.to_string(), encoding.decode(&bytes?).0.into_owned()));
+        }
+        // Every page has Ahem already.
         let css = match href.ends_with("fonts/ahem.css") {
-            true => Vec::new(),
-            false => file(href)?,
+            true => String::new(),
+            false => {
+                let at = resolve(path, href).ok_or("not in the tests")?;
+                encoding::sheet(&root.join(at), encoding::of_link(&html, href, encoding))?
+            }
         };
-        Ok((href.to_string(), String::from_utf8_lossy(&css).into_owned()))
+        Ok((href.to_string(), css))
     });
     doc.set_stylesheet_with_origin("browser", BROWSER_CSS, Origin::User);
     doc.load_images_with(file);
@@ -570,8 +742,20 @@ fn draw(root: &Path, path: &str, fonts: &Fonts) -> Result<(Image, Vec<String>), 
     let mut renderer = Renderer::new();
     renderer.set_backdrop(Color::WHITE);
     renderer.set_view((VIEWPORT.width as u32, VIEWPORT.height as u32), (0.0, 0.0));
-    let image = renderer.render(&frame.display_list, doc.engine_mut(), None).clone();
-    Ok((image, diagnostics))
+    let list = crate::ahem::whole(&frame.display_list, doc.engine_mut());
+    let image = renderer.render(&list, doc.engine_mut(), None).clone();
+    let mut told = String::new();
+    if how {
+        told = doc.dump(&frame);
+        for cmd in &list.cmds {
+            let _ = write!(told, "\n{cmd:?}");
+        }
+    }
+    Ok(Drawn {
+        image,
+        said: diagnostics,
+        how: told,
+    })
 }
 
 /// How many pixels of two pictures differ, and by how much at most.
@@ -599,21 +783,22 @@ struct Save {
 
 /// Runs one test: it must look like one of its `match`es, if it has any, and like none of its `mismatch`es.
 fn run_test(root: &Path, test: &Test, fonts: &Fonts, save: Option<&Save>) -> Result<Run, String> {
-    let (image, diagnostics) = draw(root, &test.path, fonts)?;
+    let drawn = draw(root, &test.path, fonts, save.is_some())?;
+    let image = drawn.image;
     let mut run = Run {
         outcome: Outcome::Pass,
         pixels: 0,
         difference: 0,
         reference: String::new(),
         note: String::new(),
-        diagnostics,
+        diagnostics: drawn.said,
         reference_diagnostics: Vec::new(),
     };
-    let mut best: Option<(bool, usize, u32, String, Image)> = None;
+    let mut best: Option<(bool, usize, u32, String, Drawn)> = None;
     for r in &test.references {
-        let (other, said) = draw(root, &r.path, fonts)?;
-        run.reference_diagnostics.extend(said);
-        let (pixels, difference) = differ(&image, &other);
+        let mut other = draw(root, &r.path, fonts, save.is_some())?;
+        run.reference_diagnostics.append(&mut other.said);
+        let (pixels, difference) = differ(&image, &other.image);
         let limit = (test.fuzzy.iter())
             .find(|(p, _)| p.as_ref() == Some(&r.path))
             .or_else(|| test.fuzzy.iter().find(|(p, _)| p.is_none()))
@@ -647,7 +832,10 @@ fn run_test(root: &Path, test: &Test, fonts: &Fonts, save: Option<&Save>) -> Res
             let name = test.path.replace('/', "__");
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
             crate::lottie::write_png(&dir.join(format!("{name}.test.png")), &image)?;
-            crate::lottie::write_png(&dir.join(format!("{name}.ref.png")), &other)?;
+            crate::lottie::write_png(&dir.join(format!("{name}.ref.png")), &other.image)?;
+            for (page, how) in [("test", &drawn.how), ("ref", &other.how)] {
+                std::fs::write(dir.join(format!("{name}.{page}.txt")), how).map_err(|e| e.to_string())?;
+            }
         }
     }
     Ok(run)
@@ -842,8 +1030,8 @@ impl Args {
 /// of every test writes `standard.json` there too, the counts that `ruin-conform --standard` puts in the site's report.
 ///
 /// `--filter` runs the tests with a text in their path, and `--list` those a file lists, one a line. `--images` keeps
-/// pictures of the tests that fail and of their references, or of every test with one of those two. `--summary` appends
-/// the table, in Markdown, to a file. `--bless` writes what passes to `wpt/passing.txt`; without it, the run fails when
+/// pictures of the tests that fail and of their references, or of every test with one of those two, each beside a text of
+/// its boxes and what draws them. `--summary` appends the table, in Markdown, to a file. `--bless` writes what passes to `wpt/passing.txt`; without it, the run fails when
 /// a test listed there doesn't pass.
 pub fn main(args: impl Iterator<Item = String>) -> ExitCode {
     match run(args) {
@@ -1012,12 +1200,12 @@ mod tests {
     }
 
     #[test]
-    fn the_tests_font_has_lines_of_whole_pixels() {
+    fn the_tests_font_goes_a_quarter_under_its_line() {
         let mut doc = Document::from_html("t", "<div id=a>x</div><div id=b style='font-size: 20px'>x</div>");
         doc.set_stylesheet_with_origin("browser", BROWSER_CSS, Origin::User);
         Fonts::load().unwrap().add_to(&mut doc);
         let frame = doc.frame(VIEWPORT);
-        for (id, height) in [("a", 20.0), ("b", 25.0)] {
+        for (id, height) in [("a", 19.0), ("b", 23.75)] {
             let node = doc.element_by_id(id).unwrap();
             assert_eq!(frame.layout.box_of(node).unwrap().rect.h, height);
         }
@@ -1033,7 +1221,7 @@ mod tests {
         let frame = doc.frame(VIEWPORT);
         for id in ["a", "b"] {
             let node = doc.element_by_id(id).unwrap();
-            assert_eq!(frame.layout.box_of(node).unwrap().rect.w, 70.0, "{id}");
+            assert_eq!(frame.layout.box_of(node).unwrap().rect.w, 63.0, "{id}");
         }
     }
 
@@ -1057,6 +1245,33 @@ mod tests {
             html_of_xhtml(xml),
             "<style>a > b {}</style><div title=\"a>b\"></div><br/><p>x</p>"
         );
+        assert_eq!(
+            html_of_xhtml("<svg:svg xmlns:svg=\"s\"><svg:rect x=\"0\"/></svg:svg>"),
+            "<svg xmlns:svg=\"s\"><rect x=\"0\"></rect></svg>"
+        );
+        // The text of a sheet is an XML element's, and an HTML comment's marks in a CDATA section are the sheet's own.
+        assert_eq!(
+            html_of_xhtml("<style>a &gt; b { content: '&#x212a;&#65;&no' } <!-- c {} --></style>"),
+            "<style>a > b { content: '\u{212a}A&no' } </style>"
+        );
+        let hidden = html_of_xhtml("<style><![CDATA[<!-- a {} -->\n<!--]]></style><body><p>x</p></body>");
+        assert_eq!(hidden, "<style><!-- a {} -->\n<!--</style><body><p>x</p></body>");
+        assert_eq!(with_body(&hidden), hidden);
+        assert_eq!(
+            html_of_xhtml("<p lang=\"a\" xml:lang=\"b\">"),
+            "<p data-lang=\"a\" lang=\"b\">"
+        );
+        assert_eq!(
+            html_of_xhtml("<pre>\nx</pre><pre>x</pre>"),
+            "<pre>\n\nx</pre><pre>x</pre>"
+        );
+    }
+
+    #[test]
+    fn a_files_address_is_decoded() {
+        assert_eq!(percent_decoded("%27a%20b%.png%4"), "'a b%.png%4");
+        assert_eq!(in_address("data:text/css,p%7B%7D#x"), Some(Ok(b"p{}".to_vec())));
+        assert_eq!(in_address("a.css"), None);
     }
 
     #[test]
@@ -1067,7 +1282,26 @@ mod tests {
             "<!DOCTYPE html>\n<!-- a > b --><title>t</title><style>p > b {}</style >\n<body><p>x</p>"
         );
         assert_eq!(with_body("<head></head>x"), "<head></head><body>x");
+        let page = "<link title='w > max' rel=x><meta content=\"it's a > b\">";
+        assert_eq!(with_body(&format!("{page}<p>x")), format!("{page}<body><p>x"));
         assert_eq!(with_body("<BODY class=a>x"), "<BODY class=a>x");
+        assert_eq!(with_body("<meta content='a > b'>x"), "<meta content='a > b'><body>x");
+        // And its root and head, after the doctype and what's said before it.
+        for (page, full) in [
+            (
+                "<!DOCTYPE html>\n<!-- a > b --> <p>x",
+                "<!DOCTYPE html>\n<!-- a > b --><html><head> </head><body><p>x",
+            ),
+            ("<title>t</title>x", "<html><head><title>t</title></head><body>x"),
+            (
+                "<!doctype html><HTML lang=en><body>x",
+                "<!doctype html><HTML lang=en><head></head><body>x",
+            ),
+            ("<html><head></head><body>x", "<html><head></head><body>x"),
+            ("", "<html><head></head><body>"),
+        ] {
+            assert_eq!(with_root_and_body(page), full);
+        }
     }
 
     #[test]

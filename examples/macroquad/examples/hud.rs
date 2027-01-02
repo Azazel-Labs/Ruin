@@ -105,7 +105,7 @@ fn show_hits(ui: &mut RuinPage, gem: &Gem) {
     let health = 100 - gem.hits % 11 * 10;
     let times = if gem.hits == 1 { "time" } else { "times" };
     ui.set_text("count", &format!("Hit {} {times}", gem.hits));
-    ui.set_attr("health", "style", Some(&format!("width: {health}%")));
+    ui.set_style("health", "width", Some(&format!("{health}%")));
 }
 
 fn show_name(ui: &mut RuinPage) {

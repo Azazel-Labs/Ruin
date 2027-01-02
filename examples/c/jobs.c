@@ -1,6 +1,8 @@
 /* C99 scheduler bridge: join native worker threads, then compare against serial Ruin output.
    An engine should dispatch these tasks onto its existing pool rather than create threads per batch. */
 #include "ruin.h"
+/* The checks below do the work too, so they stay in a release build. */
+#undef NDEBUG
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -81,8 +83,13 @@ static void release_host(void *data) {
     Host *host = (Host *)data;
     lock(&host->mutex); host->released = true; unlock(&host->mutex);
 }
+/* A scheduler that does nothing. Ruin panics over it, on purpose here: see main. */
+static RuinStatus refuse(void *data, size_t count, RuinJobTask task, void *context) {
+    (void)data; (void)count; (void)task; (void)context;
+    return RUIN_ERROR_STATE;
+}
 static void collect(RuinDocument *doc, RuinNode *nodes, size_t count) {
-    RuinNode grid = ruin_document_element(doc, "grid", RUIN_NUL);
+    RuinNode grid = ruin_document_element(doc, RUIN_STR("grid"));
     RuinNode node = ruin_document_first_child(doc, grid);
     size_t i;
     for (i = 0; i < count; ++i) {
@@ -107,21 +114,21 @@ int main(void) {
     used = (size_t)snprintf(html, capacity, "%s", head);
     for (i = 0; i < count; ++i) used += (size_t)snprintf(html + used, capacity - used, "<span>%zu.00</span>", i);
     assert(used + 8 < capacity); memcpy(html + used, "</main>", sizeof("</main>"));
-    doc = ruin_document_from_html(html, RUIN_NUL);
-    expected = ruin_document_from_html(html, RUIN_NUL);
+    doc = ruin_document_from_html(ruin_str(html));
+    expected = ruin_document_from_html(ruin_str(html));
     assert(doc && expected);
     jobs = ruin_jobs_new(4, dispatch, release_host, &host); serial = ruin_jobs_serial();
     assert(jobs && serial && ruin_jobs_threads(jobs) == 4);
-    assert(ruin_document_set_jobs(doc, jobs) == RUIN_OK);
-    assert(ruin_document_set_jobs(expected, serial) == RUIN_OK);
+    assert(ruin_document_set_jobs(doc, jobs));
+    assert(ruin_document_set_jobs(expected, serial));
     ruin_jobs_free(jobs); ruin_jobs_free(serial); /* Documents retain their pools. */
     collect(doc, nodes, count); collect(expected, reference, count);
     for (round = 0; round < 5; ++round) {
         RuinImage a, b;
         if (round) for (i = 0; i < count; ++i) {
             char value[32]; snprintf(value, sizeof(value), "%zu.%d", i, round);
-            assert(ruin_document_set_text(doc, nodes[i], value, RUIN_NUL) == RUIN_OK);
-            assert(ruin_document_set_text(expected, reference[i], value, RUIN_NUL) == RUIN_OK);
+            assert(ruin_document_set_text(doc, nodes[i], ruin_str(value)));
+            assert(ruin_document_set_text(expected, reference[i], ruin_str(value)));
         }
         assert(ruin_document_update(doc, 800, 600, 1) != RUIN_DAMAGE_ERROR);
         assert(ruin_document_update(expected, 800, 600, 1) != RUIN_DAMAGE_ERROR);
@@ -132,13 +139,25 @@ int main(void) {
         ruin_image_free(&a); ruin_image_free(&b);
     }
     assert(host.batches > 0 && host.tasks >= 4 && !host.released);
-    reload = ruin_document_from_html(html, RUIN_NUL); assert(reload);
+    reload = ruin_document_from_html(ruin_str(html)); assert(reload);
     assert(ruin_document_keep_state_from(reload, doc) == RUIN_OK);
     ruin_document_free(doc); assert(!host.released);
     assert(ruin_document_jobs_threads(reload) == 4);
-    assert(ruin_document_set_jobs(reload, NULL) == RUIN_OK); assert(host.released);
-    ruin_document_free(reload); ruin_document_free(expected);
+    assert(ruin_document_set_jobs(reload, NULL)); assert(host.released);
+    /* A panic in Ruin fails the call it happened in and that document, not the program: this is how a new platform shows
+       that unwinding works there. The message it prints is meant to be. */
+    fputs("One panic follows, on purpose:\n", stderr);
+    jobs = ruin_jobs_new(4, refuse, NULL, NULL);
+    assert(jobs && ruin_document_set_jobs(expected, jobs));
+    ruin_jobs_free(jobs);
+    for (i = 0; i < count; ++i) assert(ruin_document_set_text(expected, reference[i], RUIN_STR("7.7")));
+    assert(ruin_document_update(expected, 800, 600, 1) == RUIN_DAMAGE_ERROR);
+    assert(strstr(ruin_last_error().ptr, "Ruin panicked") != NULL);
+    assert(ruin_document_update(expected, 800, 600, 1) == RUIN_DAMAGE_ERROR);
+    ruin_document_free(expected);
+    assert(ruin_document_update(reload, 800, 600, 1) != RUIN_DAMAGE_ERROR); /* The other one goes on. */
+    ruin_document_free(reload);
     lock_free(&host.mutex); free(html); free(nodes); free(reference);
-    puts("C job scheduler: joined workers, serial pixel parity and shared lifetime PASS");
+    puts("C job scheduler: joined workers, serial pixel parity, shared lifetime and a caught panic PASS");
     return 0;
 }

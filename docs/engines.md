@@ -16,15 +16,17 @@ Ruin's C API (`ruin.h`) splits the work like this:
 - **The engine owns:** every GPU object. Each frame it copies the writes Ruin lists into its buffers and
   textures, then draws the passes with Ruin's paint shader, in its own render passes, between its own.
 
-The Lumina host includes the demo's scene, input, the density query and a self-test against Ruin's CPU renderer.
-Its backend uploads Ruin's buffers, manages targets and replays paint, effect and host-canvas draws.
-Its shader is Ruin's own paint math, from the C API, with 80 lines of Slang that bind it. Until 0.71 it was
-a 900-line hand port of the WGSL.
+Lumina's backend, [`RuinBackend.h`](../examples/lumina/Source/RuinBackend.h), uploads Ruin's buffers, manages targets and
+replays paint, effect and host-canvas draws. The `RuinDemo` program around it has the demo's scene, input, the density
+query and a self-test against Ruin's CPU renderer. [`World`](../examples/lumina/README.md#a-page-in-a-world) uses the same
+backend for a page that stands in a 3D scene ([world.md](world.md)).
+Its shader is Ruin's own paint math, from the C API, with 80 lines of Slang that bind it.
 
 ### From C# and Unity
 
 The same API is there for C#: `cargo run -p ruin-capi-gen` writes P/Invoke bindings of everything in `ruin.h`,
-`crates/ruin-capi/bindings/csharp/Ruin.g.cs`, beside the header, and CI tests them against the library. See
+`crates/ruin-capi/bindings/csharp/Ruin.g.cs`, beside the header, and a type for an element of a page, and CI tests them against
+the library. See
 [csharp.md](csharp.md), and [examples/unity](../examples/unity/README.md) for a Unity component that shows a page.
 There's [Lua](lua.md) too, [Python](python.md) for apps, and [a JSON description](other-languages.md) to make a wrapper for any other language from.
 
@@ -42,8 +44,8 @@ There's [Lua](lua.md) too, [Python](python.md) for apps, and [a JSON description
    `ruin_core_texture_drops` names once the GPU is done with them, then make one for each of `ruin_core_texture_writes`, of
    its size and format, and fill it with its pixels. Keep them by their ids. A write with a `key` is one of the engine's own
    textures ([below](#engine-textures-as-images)). When the GPU reads BC1 to BC7, say so with
-   `ruin_core_set_blocks`, and DDS and KTX2 files of them stay compressed there, an eighth or a quarter of the size. BC6H is
-   the kind with no colors below 0.
+   `ruin_core_set_reads_blocks`, and DDS and KTX2 files of them stay compressed there, an eighth or a quarter of the size.
+   BC6H is the kind with no colors below 0.
 2. **Copy.** Copy the buffer writes, the atlas writes (each into its `layer`) and the image writes, then call
    `ruin_core_clear_writes`.
    With frames in flight, the GPU may still be reading last frame's records, so stage the bytes and copy them on
@@ -64,6 +66,29 @@ panel. The shader indexes records by
 instance index, so the engine's instance index has to include `firstInstance`: `SV_VulkanInstanceID` in Slang,
 `instance_index` in WGSL, `[[instance_id]]` plus base instance in Metal. D3D12's `SV_InstanceID` doesn't
 include it, so pass `first` in a root constant there.
+
+### Checking what you draw
+
+Ruin's CPU renderer is the reference: draw a page with yours, read the pixels back, and compare them with
+`ruin_document_render_cpu`'s of the same frame.
+
+```c
+RuinImage cpu;
+ruin_document_render_cpu(doc, &cpu);
+RuinComparison c;
+ruin_image_compare(&cpu, pixels, len, width, height, RUIN_PIXELS_RGBA_PREMULTIPLIED, &c);
+ruin_image_free(&cpu);
+if (!c.matches) printf("%llu pixels are off, the worst at %u, %u\n", (unsigned long long)c.off, c.x, c.y);
+```
+
+Pixels are compared as they reach the screen, over black and over white. A difference of up to 3 in 255 is rounding, and one
+pixel in a thousand may differ by more, as edges fall a little differently on each GPU. Ruin's own renderer is held to that,
+and so are the ones for Unreal, Unity, Godot and Lumina. A frame that's blank where the CPU drew something never passes.
+In C# it's `Drawing.Compare`.
+
+From Rust, `ruin::test::Drawing` does the same and saves pictures of both and of the difference, and `ruin::test::PAGES` has pages to
+try: every kind of thing Ruin draws, filters, backdrops, a page changed step by step, which finds a patch gone wrong, and one
+whose atlas grows. Godot's and Unreal's self-tests walk them.
 
 ### When the GPU is lost
 
@@ -92,7 +117,7 @@ through a function it declares and leaves undefined:
 | `ruin_layer(p, source)`, `ruin_mask_layer(p)` | texel `p` of the selected layer and per-draw mask textures; uniform bindings ignore `source` |
 | `ruin_linear_blend()` | nothing: a constant that says whether the target blends in linear light. HLSL has it already, false unless `RUIN_LINEAR_BLEND` is defined as 1; WGSL bindings define it |
 
-A core that keeps [colors past white](hdr.md) (`ruin_core_keep_light`) has one accessor more, `ruin_light(i)`: color `i`
+A core that keeps [colors past white](hdr.md) (`ruin_core_set_keeps_light`) has one accessor more, `ruin_light(i)`: color `i`
 of `ruin_core_lights`, which the reference bindings read from a texture 256 wide at `RUIN_BINDING_LIGHTS`. The HLSL
 declares it, and calls it, when `RUIN_HDR` is defined as 1. For WGSL, `ruin_shader_wgsl_hdr()` and
 `ruin_fx_shader_wgsl_hdr()` are whole shaders. The target and the layer textures are then float ones.
@@ -107,6 +132,12 @@ smaller fragment functions beside it, `ruin_plain_fragment` (fills, text and gra
 a pipeline of each with the same vertex function and bindings, and draw a pass item's instances as the runs
 `ruin_core_runs(core, first, end, &count)` cuts them into, each with the function its `shading` names. The Unity package's
 [`RuinPainter.cs`](../examples/unity/Packages/com.azazel-labs.ruin/Runtime/RuinPainter.cs) draws this way.
+
+On a Windows PC without a graphics driver, Direct3D's only adapter is WARP ("Microsoft Basic Render Driver"), the CPU
+standing in for a GPU, whose shader compiler crashes on the paint shader and takes your program with it. Ruin's C API never
+sees your device, so it can't tell you: look for `DXGI_ADAPTER_FLAG_SOFTWARE` in the adapter's `DXGI_ADAPTER_DESC1`, and
+draw with `ruin_document_render_cpu` there. The WARP in Microsoft's NuGet package `Microsoft.Direct3D.WARP`, from 1.0.23,
+compiles it: an engine that ships that one, and loads it by its full path before Direct3D starts, can draw on it.
 
 For optional mixed-image batching, resolve `ruin_core_image_sources` into a backend-owned table indexed by
 global instance index, use `ruin_core_pass_items_batched`, and write the selected image slot to the reserved
@@ -127,42 +158,28 @@ uses the image atlas. Annotate the layer accessor's non-uniform access too. Only
 ranges merge; masks, host callbacks, effects, backdrop copies and pass boundaries preserve their positions.
 Preparing a late pass's selector does not permit drawing that pass early.
 All three pass-item getters share scratch storage; copy an outer list before reading a nested backdrop's list.
-ABI 8 changes the layer accessor to take `source`; rebuild headers, shared shader math and backend wrappers
-together. Uniform backends ignore the new argument. GPU records, the paint root and sampling math are unchanged.
-ABI 9 additionally encodes independent border-color sides in existing track-header bits. Rebuild
-with the matching generated header and shared shader; record strides and the paint root remain unchanged.
-ABI 10 also uses radius-binding reserved words for independent corner-track references. Follow
-linked binding indices; skipped slots are not additional draws. Rebuild the C library and shader together.
-ABI 11 adds transform records seen in perspective (`t[3]` is 2, see `RuinXform`): they hold a
-projective inverse, the vertex stage outputs homogeneous positions for their instances (`w` may be other than 1;
-keep the hardware's near clipping, and don't cull back faces), and the fragment stage takes each pixel back
-through the inverse. Strides are unchanged. A backend that ports part of the shader must port this too, or
-draw the pages it shows without 3D transforms in perspective.
-The current ABI 12 bakes fill gradients' colors into ramps after their stops (`RUIN_GRADIENT_RAMP` in
-`aux1[0]`). Upload the stops buffer as the core writes it; buffer sizes and bindings are unchanged.
-ABI 16 adds `RUIN_LAYER_TRITONE`, a layer composite through a tritone (Lottie's tritone effect) whose cold
-record follows its matrix's; port it with the rest of the composite, as the C example does.
-ABI 17 replaces `RuinTextInput`'s `kind` (and the `RUIN_FIELD_*` numbers) with `hints`, a `RuinInputHints`:
-the field's keyboard mode, Enter key, capitalizing and correcting. The render contract is unchanged.
-ABI 19 adds `RUIN_EVENT_SCENE`, a pointer event on a node of a 3D view's scene, with `scene_node` and
-`scene_event` at the end of `RuinEvent` (now 88 bytes), and gives `ruin_scene_set_property` a `layer` in place of
-its `overrides` flag. The render contract is unchanged.
-ABI 20 adds `RUIN_OUTCOME_BLOCKED` and `RUIN_EVENT_NAV_BLOCKED` for an arrow with nowhere to go, the UI cues
-(`ruin_document_set_cues`, `ruin_document_take_cue`) and `ruin_document_restart_animations`; and
-`RUIN_EVENT_CUSTOM`, an event a host or page raises with `ruin_document_emit`, with `name` and `name_len` at the end
-of `RuinEvent` (now 104 bytes) and its detail in `text`, and `ruin_document_define_element`, which defines an
-element from a template and a style sheet. The render contract is unchanged.
-ABI 22 makes the mask atlas a texture array that grows a layer at a time, so a page is never short of room for its
-shapes and text: `ruin_core_atlas_layers`, `RuinAtlasWrite.layer`, `RuinAtlasStats.layers` and `max_layers`, and
-`ruin_atlas(p)` reads layer `p.y >> 12` (`RUIN_ATLAS_LAYER_ROWS` is 4096). A backend that kept a plain texture must bind
-an array, even while it has one layer.
-ABI 24 gives every picture bigger than an icon a texture of its own, freed when nothing draws it. A backend makes and frees them
-(`ruin_core_texture_writes`, `ruin_core_texture_drops`), and binds `RuinPassItem.texture`, now a `uint32_t` id rather than the
-engine's key, beside the image atlas (`RUIN_GROUP_PICTURE`) for a `RUIN_ITEM_IMAGE`; `ruin_image` reads it when `source` isn't 0. `RuinImageSource` and
-`RuinTextureSource` have the id too. `ruin_core_set_image_budget` replaces `ruin_core_set_image_atlas_budget`.
-ABI 25 adds `RUIN_BINDING_PICTURE_SAMPLER` beside the picture, a linear, clamping sampler that the shader of `ruin_shader_wgsl`
-reads it with, and `ruin_picture(p, source)`, which WGSL bindings of your own define. With `ruin_paint_bindings.hlsl`, define
-`RUIN_PICTURE` and bind the sampler at `s1, space2` for the same, or do neither and nothing changes.
+
+A shader or a backend of your own has these to follow, too. `ruin.h` has each in full:
+
+- **Bindings are linked.** Track headers carry the four border-color sides apart, and radius bindings lead to the tracks of
+  single corners. Follow the linked indices: a skipped slot isn't another draw.
+- **Transforms seen in perspective** (`t[3]` is 2, see `RuinXform`) hold a projective inverse. The vertex stage outputs
+  homogeneous positions for their instances (`w` may be other than 1: keep the hardware's near clipping, and don't cull back
+  faces), and the fragment stage takes each pixel back through the inverse. A backend that ports part of the shader must
+  port this too, or draw the pages it shows without 3D transforms in perspective.
+- **Fill gradients' colors** are baked into ramps after their stops (`RUIN_GRADIENT_RAMP` in `aux1[0]`). Upload the stops
+  buffer as the core writes it.
+- **`RUIN_LAYER_TRITONE`** is a layer composite through a tritone (a Lottie effect), whose cold record follows its matrix's.
+- **The mask atlas is a texture array,** even while it has one layer: `ruin_atlas(p)` reads layer `p.y >> 12`
+  (`RUIN_ATLAS_LAYER_ROWS` is 4096).
+- **A picture bigger than an icon has a texture of its own.** `RuinPassItem.texture` is its id, to bind beside the image atlas
+  (`RUIN_GROUP_PICTURE`) for a `RUIN_ITEM_IMAGE`; `ruin_image` reads it when `source` isn't 0. `RUIN_BINDING_PICTURE_SAMPLER`
+  beside it is a linear, clamping sampler, which the shader of `ruin_shader_wgsl` reads it with. With
+  `ruin_paint_bindings.hlsl`, define `RUIN_PICTURE` and bind the sampler at `s1, space2` for the same, or do neither.
+
+When `RUIN_ABI_VERSION` changes, rebuild the header, the shaders, the C library and your backend together: the changelog's
+`Breaking:` lines say what changed.
+
 Lumina retains immutable selector allocations across invocations. It compares the complete resolved table,
 including its length, and allocates a replacement when instance placement, target allocation or resolved slots change. Old
 allocations retire after queued readers finish; borrowed texture slots must obey the same lifetime contract.
@@ -176,7 +193,12 @@ The C API hands over both parts:
   starting point. Lumina's bindings ([RuinPaint.slang](../examples/lumina/Source/RuinPaint.slang)) fetch
   records through device addresses and a bindless heap instead, in about 80 lines.
 - `ruin_shader_wgsl()` is the WGSL whole, with wgpu's bindings, and `ruin_shader_wgsl_core()` is its math alone.
+- `ruin_world_shader_hlsl()` is what the math has more to draw a page straight into a 3D scene, with `ruin_world_record`
+  for its uniform and `ruin_core_world_runs` for the shader that draws each run ([world.md](world.md)).
 - `ruin_fx_shader_*` are the same four for the effect shader.
+- `ruin_view3d_shader_wgsl()` and `ruin_view3d_shader_hlsl()` draw 3D views, whole, for an engine that draws them itself
+  (`ruin_core_set_draws_3d`). One that doesn't gets each view's picture among the texture writes, drawn on the CPU and
+  sent again whenever its camera moves. [`examples/backend3d`](../examples/backend3d/README.md) draws them, in 400 lines.
 
 The vertex math gives clip space with +y up, as Direct3D, Metal and wgpu take it. Vulkan's has +y down, so
 negate y in the entry point (the reference bindings do when `RUIN_CLIP_Y_DOWN` is defined), or flip the
@@ -194,6 +216,7 @@ viewport.
 | Interaction | Pointer, wheel, key, gamepad, IME, focus domains, control state, event and animation logs, hit tests and scrolling |
 | Immediate mode | `RuinIm` and scoped `RuinUi` callbacks: text, buttons, checkboxes, radio/toggle, sliders, text/search fields, numeric/vector/color fields, lists, tables, logs, menus, trees, layouts and markup islands |
 | Rendering | Incremental core uploads and passes, CPU images, shaders and host canvases, including rounded-layer compositing |
+| Accessibility | The tree a screen reader reads, what changed in it, live regions' announcements, and the reader's actions ([Screen readers](#screen-readers)), or lines for [a voice of the game's own](#a-voice-of-the-games-own) |
 | Effects | Register custom C/C++ callbacks with typed CSS inputs; emit antialiased shapes with gradients, dashes and glow; register built-in lightning |
 
 Both front ends share one document, CSS, input and renderer. No Dear ImGui dependency is needed. Rust's typed
@@ -209,18 +232,17 @@ the body's children. `ruin_document_set_theme` installs the shared component the
 ```c
 static void controls(RuinUi *ui, void *data) {
     bool *enabled = (bool *)data;
-    RuinStr label = { "Enabled", RUIN_NUL };
-    ruin_ui_checkbox(ui, label, enabled);
+    ruin_ui_checkbox(ui, RUIN_STR("Enabled"), enabled);
 }
 
-/* Once: im = ruin_im_new(doc, ruin_document_element(doc, "tools", RUIN_NUL)); */
+/* Once: im = ruin_im_new(doc, ruin_document_element(doc, RUIN_STR("tools"))); */
 /* Each frame: send input first, build, then update the document and render core. */
 ruin_im_frame(im, doc, controls, &enabled);
 ruin_document_update(doc, width, height, scale);
 ruin_core_update(core, doc);
 ```
 
-Container functions (`ruin_ui_panel`, `window`, `row`, `grid`, `menu`, `split_h`, etc.) invoke nested callbacks
+Container functions (`ruin_ui_panel`, `window`, `modal`, `row`, `grid`, `menu`, `split_h`, etc.) invoke nested callbacks
 synchronously. A builder is valid only in the callback receiving it. Inside callbacks use `ruin_ui_*`;
 do not re-enter document/context/core functions on the borrowed page, retain the builder, throw an exception,
 or longjmp across Rust. Values and strings are borrowed only for each call. Text fields take `RuinString`,
@@ -263,8 +285,17 @@ lists. `ruin_document_parent`, `first_child`, `next_sibling` and `tag` walk it. 
 handle: it stays its node's while the node is in the page, and a removed node's handle fails with
 `RUIN_ERROR_RANGE`, even after its slot is reused.
 
-Turn on the event log (`ruin_document_set_event_log`) to read what input did once a frame, with
-`ruin_document_event_count` and `ruin_document_event`, instead of acting on each `RuinResponse`;
+The page keeps what input did, to read once a frame with `ruin_document_event_count` and `ruin_document_event` instead of
+acting on each `RuinResponse`:
+
+```c
+for (size_t i = 0; i < ruin_document_event_count(doc); i++) {
+    RuinEvent e;
+    if (!ruin_document_event(doc, i, &e, sizeof e)) continue; /* its size, as a later release may add to it */
+    if (e.kind == RUIN_EVENT_ACTIVATED && ruin_str_is(e.id, "buy")) buy(e.mods & RUIN_MOD_SHIFT ? 10 : 1);
+}
+```
+
 `ruin_document_animation_event` gives where keyframe animations got to. For typing, `ruin_document_text_input`
 says which field is being edited, where its caret is and what keyboard it wants (for a system keyboard or an
 input method's candidate window; `ruin_document_input_hints` gives any player's, and docs/guide.md maps the
@@ -286,7 +317,7 @@ other nanoseconds. They all run on the thread that calls `ruin_document_update`;
 host times itself. It's always built in and off until turned on.
 
 To see why, capture a frame: `ruin_document_capture_next_frame` has the next update record what it touched, and
-`ruin_document_save_frame_capture(doc, path, len)` after it writes the frame to a `.ruincap` file, by value (its
+`ruin_document_save_frame_capture(doc, path)` after it writes the frame to a `.ruincap` file, by value (its
 list, the elements it draws for, what the update did and why, every draw in order). `ruin capture frame.ruincap`
 prints what it cost and the findings, and replays it draw by draw; see [inspection](inspector.md#why-a-frame-cost-what-it-did).
 
@@ -340,12 +371,12 @@ their pixels with the CPU renderer. CSS filters use the paint pipeline; they are
 [Unreal's Rust adapter](../examples/unreal/README.md#custom-effects) also draws registered effects through the
 shared generated shader. Its sample registers an `Effect` implementation for each page, with typed CSS/host
 inputs. Draw records and placements are copied into the render-thread frame; the render graph keeps effects in
-painter order with paint, layer composition and backdrop capture. Host canvas callbacks and engine image
-registration are still separate unfinished paths.
+painter order with paint, layer composition and backdrop capture. The game draws `<canvas>` elements there too
+([Native canvas drawing](../examples/unreal/README.md#native-canvas-drawing)).
 
 ### Custom layouts
 
-An element styled `display: layout(name)` has its children placed by a layout the host defines:
+An element styled `display: -ruin-layout(name)` has its children placed by a layout the host defines:
 `ruin_document_define_layout` takes the layout's parameters (read from the element's `--name-<param>`), its
 item parameters (read from each child's), and a callback. The callback gets the items and the room the box has
 (its content size where that's known, NaN where the callback's answer sets it), measures items with
@@ -378,6 +409,86 @@ to a page that replaces this one with `ruin_document_keep_state_from`. [`example
 lever, clicks a button and reads a gauge, and is tested in CI.
 
 In Unreal, `URuinControlComponent` does all of it from an actor's meshes: [Controls the game draws](../examples/unreal/README.md#controls-the-game-draws).
+
+### A page's shapes
+
+`ruin_document_shapes` lists what the page drew in its last update as shapes: each letter, box, border and vector path, with its
+element, its place and its color at that moment of a transition. `ruin_document_shape_outline` has the curves around one. An
+engine makes meshes, particles or splines of them that follow the page ([the guide](guide.md#a-pages-shapes) says what's in
+them):
+
+```c
+size_t count;
+const RuinShape *shapes = ruin_document_shapes(doc, &count);
+for (size_t i = 0; i < count; i++) {
+    // Shapes with the same key have the same outline: make a letter's mesh once, and move it each frame.
+    Mesh *mesh = find_mesh(shapes[i].key);
+    RuinShapeOutline outline;
+    if (!mesh && ruin_document_shape_outline(doc, i, &outline) == RUIN_OK)
+        mesh = make_mesh(shapes[i].key, &outline);
+    draw_mesh(mesh, shapes[i].to_target, shapes[i].color);
+}
+```
+
+`ruin_shape_outline_solid` gives such an outline thickness: the corners and triangles of a front, a back and the sides between
+them, with the front's edge sloped by as much as you say so that it catches the light. It takes up to a few milliseconds for
+a hundred curves and longer for more, and needs no document, so copy the outline and call it on a thread that no frame waits
+for. An outline with far more in it than a letter or an icon, such as a line that crosses itself thousands of times,
+has no triangles.
+
+### Screen readers
+
+A page drawn into a texture says nothing to a screen reader. Hand it the page's accessibility tree through your engine, or
+speak it with a voice of your own. While a reader is on:
+
+1. After each `ruin_document_update`, call `ruin_document_access_update` with the user. Its `RuinAccessUpdate` says how
+   many nodes changed and went, and how many announcements there are. The first call has every node; when nothing changed
+   the tree isn't built again.
+2. `ruin_document_access_changed` gives the nodes that are new or differ, as indexes into `ruin_document_access_nodes`, and
+   `ruin_document_access_removed` those that went. Each `RuinAccessNode` has its `role` (`RUIN_ROLE_*`), name, description,
+   value, states, range, language, the box it's drawn in and the actions it takes. A node keeps its id while it lives, so your
+   engine's object for it stays the same one. Move the boxes to where you draw the page. `ruin_document_access_controls` says
+   which nodes change which others (`aria-controls`, and a select's open list).
+3. `ruin_document_access_announcements` is what live regions say (`aria-live`, `role="status"`...). Pass each on to the
+   platform's announcement, unless the platform follows live regions by itself.
+4. What the reader asks for goes to `ruin_document_access_action`: a click, the focus, a slider's step, a field's value.
+   The page's events have it as they do a user's own.
+5. Call `ruin_document_access_stop` when the reader is off.
+
+What the engines have to hand it to:
+
+| | |
+|---|---|
+| Unity 6.3 | An [`AccessibilityHierarchy`](https://docs.unity.com/en-us/engine/6000.3/manual/accessibility/module-intro) with an `AccessibilityNode` for each node worth a stop, while `AssistiveSupport` says a reader is on: Narrator, VoiceOver and TalkBack. `invoked`, `incremented` and `decremented` are actions. [The sample](../examples/unity/README.md#screen-readers) does it, from C# |
+| Godot 4.5 | [`AccessibilityServer`](https://docs.godotengine.org/en/latest/classes/class_accessibilityserver.html) (`DisplayServer.accessibility_*` before 4.7), with elements under the `Control`'s own. [The sample](../examples/godot/README.md#screen-readers) does it, from Rust |
+| Unreal | An `FSlateAccessibleWidget` for each node worth a stop, each of a Slate widget that draws nothing ([experimental](https://dev.epicgames.com/documentation/en-us/unreal-engine/supporting-screen-readers-in-unreal-engine): NVDA and JAWS on Windows, VoiceOver on iOS). [The plugin](../examples/unreal/README.md#screen-readers) does it, from C++ |
+| Bevy | An entity with an `AccessibilityNode` for each node, under the page's. [`bevy_ruin`](../examples/bevy/README.md#screen-readers) does it, with the older AccessKit that Bevy has |
+| Rust hosts | `AccessTree::to_accesskit` with an AccessKit adapter for the window |
+
+Unity's readers step from node to node, with no structure between, so the sample's
+[`PageReader.cs`](../examples/unity/Packages/com.azazel-labs.ruin/Runtime/PageReader.cs) gives them less than the whole tree: a
+line of text once, whatever is bold in it, and a group only when it has a name. For an engine whose readers work that way too,
+it's the one to start from. The Unreal and macroquad samples don't hand it on yet.
+
+### A voice of the game's own
+
+No screen reader reads a game on a console, some engines don't hand a page to one, and many who could use one have none on.
+A narrator says what a screen reader would, as lines of text. What speaks them is yours: the engine's speech, the console's,
+or a service's.
+
+1. Make one with `ruin_narrator_new`, for each player who listens.
+2. After each `ruin_document_update`, call `ruin_narrator_update` with the document and the user. It gives the lines there are
+   to say since the last call, most often none: what the focus came to ("Sound, group, Music, slider, 70"), what the player
+   changed ("75", "checked"), the letters they typed, and what the page announces (`aria-live`, `role="alert"`).
+3. Say each `RuinSpoken`'s `text`. One whose `interrupts` is true cuts off what's being said, as the player has moved on; the
+   others wait for it to end. Its `language` is the page's `lang` there, to pick a voice by.
+4. Give the player two buttons, if you have them free: `ruin_narrator_read_focus` says again where they are, and
+   `ruin_narrator_read_page` reads the whole page. `ruin_narrator_set_follows_pointer` says what the mouse or a finger is on too.
+5. In another language, give it that language's words for its own, such as "button" and "checked", with
+   `ruin_narrator_set_word`. `ruin_narrator_words` lists them.
+
+A password's letters are never said. In Rust it's `ruin::Narrator`, and in C# [`Narrator`](csharp.md#a-voice-for-the-page).
+Let the player turn it on before anything has to be read, such as with a button that a voice names at the first start.
 
 ### Engine textures as images
 
@@ -414,28 +525,50 @@ The engine plugins do all of it, given a name and a texture:
 | Godot | `set_image_texture(src, texture)`: any `Texture2D`, a `ViewportTexture` among them |
 | Bevy | `RuinPage::set_image(src, handle)`: a `Handle<Image>`, a camera's target among them |
 
-## Gaps the Lumina port found
+## What the player set in their system
 
-The [Bindless Advantage review](design.md#bindless-advantage) records which device-address and texture-heap
-advantages the Lumina adapter already uses: immutable draw-root reuse, mixed-image/unmasked-composite batching
-and retained primary texture selectors. Indirect packets and sparse selector updates remain proposals. Functional
-upload/draw counters and image comparisons are separate from measured shader performance.
+Someone whom moving things make ill says so once, in their system, and expects every program to hear of it. A page hears
+as it would in a browser: `@media (prefers-reduced-motion: reduce)`, `@media (prefers-contrast: more)`, the text size in
+`env(preferred-text-scale)`, and the system's accent color as `AccentColor`. Call `ruin_document_follow_user_settings(doc)`
+before each update, or `Document::follow_user_settings` with the feature `settings`. It asks the system once a second, for
+all your pages together, and leaves nothing running when they're gone. The integrations here do it by themselves:
 
-Each gap is what got in the way, and what Ruin does about it. The plan is G3 in [design.md](design.md).
+| Engine | To turn it off |
+|---|---|
+| Unreal | `SetFollowUserSettings(false)` on the view |
+| Unity | `followUserSettings` on the `RuinOverlay` or `RuinPanel` |
+| Godot | `follow_user_settings` on the `RuinView` |
+| Bevy | `follow_user_settings` on the `RuinPage` |
 
-| Gap | What happened | Fix |
-|---|---|---|
-| The shader is WGSL only | Lumina compiles Slang to SPIR-V. The paint shader (900 lines) was ported by hand, and a hand port drifts. | Done in 0.71.0 ([The shader](#the-shader)). The math is translated to HLSL by naga, and an engine writes only its bindings. The Lumina self-test renders through it. |
-| The contract is written in wgpu's words | "Bind group 0 at dynamic offset", "vertex buffer 1": a pointer/bindless engine has to translate each one. | Done in 0.71.0. The header states what each accessor reads first, then gives the wgpu binding as one way to satisfy it. |
-| Clip-space y | The WGSL negates y for wgpu. Vulkan's clip space has +y down, so the Slang port must not. | Done in 0.71.0. The header says so, and the HLSL bindings take `RUIN_CLIP_Y_DOWN`. |
-| The root is always cleared | The contract clears the root to the canvas color. An engine overlaying UI on its frame has to load instead, and the canvas color then can't be drawn at all. | Done in 0.72.0 (S4): see-through by default. The root is loaded, or cleared to a backdrop of the host's own, and a canvas color, when there is one, is pass 0's first instance, drawn over what's there. |
-| A pass with only a canvas | A backend that opens a target at its first draw never clears a pass whose only item is the host's canvas. The canvas showed last frame's pixels. | Done. The header says to open each target at its start, and since 0.72.1 the C example draws two canvases, a flat one in its own target and a rounded one in a layer. |
-| Layer formats | The root is the engine's format (BGRA8 in Lumina). Layers are RGBA8, and the host draws its canvas into whichever one Ruin hands it, so it needs a pipeline for each format. | Done in 0.71.1. `RuinHostPlace::target` says which target the canvas is drawn in, 0 for the backend's own, so the host picks its pipeline by it. |
-| Effects | Lumina had no bindings or pipeline for `RUIN_ITEM_EFFECT`, even after HLSL became available. | Implemented: shared effect math with Lumina bindings, correct instance ranges, per-effect uniforms/scissors, and paint-state restoration. Custom C/C++ registration and a layered GPU/CPU test exercise it. |
-| Screen density | Ruin's OS density code (EDID and display APIs) is in Rust in `ruin::window`. A C host has to write its own (Lumina: `GetDeviceCaps`). | Done in 0.71.1 for Windows. `ruin_screen_density_for_window(HWND)` runs the same code, now in `ruin::screen`. Other systems give unknown for now. |
-| Keys and wheels | The host maps its key codes to UI Events names and guesses a wheel notch's pixels. | Done in 0.71.1. `ruin_key_name_glfw`, `ruin_key_name_sdl` and `ruin_key_name_win32`, and `ruin_document_wheel_lines` (`RUIN_WHEEL_LINE`, 40 CSS px a line). |
-| GLFW inside the engine | Lumina links GLFW statically inside its runtime DLL. A host calling GLFW directly gets a second, uninitialized copy. | Nothing for Ruin to fix, but a reason the density helper takes a native window handle, not a GLFW one. |
-| Building | The engine needs a Rust toolchain to build `ruin_capi.dll`. | Fine for now. Prebuilt libraries could come later. |
+| System | Less motion | More contrast | Text size | Accent color | Light or dark |
+|---|---|---|---|---|---|
+| Windows | yes | no | yes | yes | yes |
+| macOS | yes | yes | no | yes | no |
+| Linux, with a settings portal | yes | yes | GNOME | yes | yes |
+| Phones, consoles and the rest | no | no | no | no | no |
+
+- **Light or dark** reaches only a page with [the native style](guide.md#the-native-style), as a page whose dark look
+  nobody tried would come up in half of one. Tell any other with `ruin_document_set_media_preferences`.
+- **A game's own settings win.** What you set with `ruin_document_set_media_preferences`, `ruin_document_set_env_variables`
+  or `ruin_document_set_system_accent` to something else than the system says stays. A game whose menu has a switch for each
+  of these can turn following off and set them all itself. A console's player has only the game's settings, so offer less
+  motion there yourself.
+- Nothing moves less by itself: the page's CSS says what to do about it.
+
+## What's easy to miss
+
+- **Open each target at its start,** not at its first draw. A pass whose only item is the host's canvas never draws, and
+  would show the last frame's pixels.
+- **A canvas may go into a layer,** which is RGBA8 when your root may not be. `RuinHostPlace::target` says which target
+  it's drawn in, 0 for your own, so pick the pipeline by it.
+- **Keys and wheels:** `ruin_key_name_glfw`, `ruin_key_name_sdl` and `ruin_key_name_win32` name keys as Ruin takes them,
+  `ruin_key_code_glfw`, `ruin_key_code_sdl` and `ruin_key_code_win32` say where they are, for Ctrl+C on a layout whose letters
+  aren't Latin, and `ruin_document_wheel_lines` takes a wheel's notches.
+- **A stick's y is down positive.** Unity, Unreal, Bevy and XInput have it up: send `-y` to `ruin_document_pad_axis`.
+- **An event's node is the deepest one there,** such as the icon in a button. Its `id` is the nearest one around it, so
+  `buy` for all of `<button id=buy><img ...> Buy</button>`; `ruin_document_closest_id` gives any other node's.
+- **The screen's density:** `ruin_screen_density_for_window` measures it from a native window handle on Windows. Elsewhere it
+  gives unknown.
 
 ## Development inspector
 
@@ -465,17 +598,13 @@ resource lifetimes. The overlay has independent fonts, atlas, damage and input s
 owner's display list or CPU image. Its bounds use the same viewport and pixel scale; an engine that applies an
 additional whole-page translation must account for that in its overlay placement and input mapping.
 
+When a page is loaded again, `ruin_document_keep_state_from` moves the inspector to the new document: it stays open, with
+what was picked and folded, and the overlay is still the same document.
+
 For shipping, omit the `inspector` Cargo feature. The capability query returns false and enabling fails with
 `RUIN_ERROR_STATE`; no reflector or inspector widgets are linked. Cargo features are additive, so check that
 another dependency does not enable `reflector`. Lumina additionally compiles out its sample adapter when built
 with environment variable `RUIN_INSPECTOR=0`. See its [README](../examples/lumina/README.md).
 
-The [Godot extension](../examples/godot/README.md#development-inspector) uses the same inspector panel and
-input router from Rust. Its `inspector` feature is on by default in the sample; `--no-default-features` removes
-the adapter, shortcut and reflector dependency. It renders the overlay into its own RenderingDevice or CPU
-texture, at the view's scale.
-
-The [Unreal sample](../examples/unreal/README.md#development-inspector) uses that same panel and input router,
-with a separate render target drawn over the page in Slate. The shortcut works while the view has keyboard
-focus. Non-Shipping builds include it; Unreal Shipping builds omit the Cargo feature and native overlay code.
-The two flavors use separate Rust library directories, including when `FERREAL_SKIP_CARGO=1`.
+[In a game engine](inspector.md#in-a-game-engine) says how it opens in the Bevy, Godot, macroquad, Unity and Unreal
+integrations, and which builds have it.

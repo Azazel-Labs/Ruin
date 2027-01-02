@@ -389,9 +389,9 @@ fn gradients_take_color_and_alpha_stops() {
 fn frames_loop_or_hold() {
     let a = anim("");
     assert_eq!(a.duration(), 1.0);
-    assert!((a.frame_at(0.25, true) - 2.5).abs() < 1e-5);
-    assert!((a.frame_at(1.25, true) - 2.5).abs() < 1e-4);
-    assert!(a.frame_at(3.0, false) < 10.0 && a.frame_at(3.0, false) > 9.99);
+    assert!((a.frame_at(0.25, Repeat::Loop) - 2.5).abs() < 1e-5);
+    assert!((a.frame_at(1.25, Repeat::Loop) - 2.5).abs() < 1e-4);
+    assert!(a.frame_at(3.0, Repeat::Once) < 10.0 && a.frame_at(3.0, Repeat::Once) > 9.99);
     assert!(Animation::parse("{}").is_err());
     assert!(Animation::parse("[").is_err());
 }

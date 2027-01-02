@@ -4,12 +4,10 @@
 #![cfg_attr(abi, values(RuinDragPhase = RUIN_DRAG_ENTER RUIN_DRAG_OVER RUIN_DRAG_LEAVE RUIN_DRAG_DROP))]
 #![cfg_attr(abi, values(RuinDragKind = RUIN_DRAG_FILE RUIN_DRAG_TEXT RUIN_DRAG_URL RUIN_DRAG_OTHER))]
 
-use std::ffi::c_char;
-
 use ruin::{DragData, DragItem, DragKind, Input};
 
 use crate::document::{FAILED, RuinDocument, RuinResponse};
-use crate::ffi::{Fail, keep, utf8, with};
+use crate::ffi::{Fail, RuinStr, keep, utf8, with};
 
 /// The system's drag came over the target (see [`ruin_document_drag`]).
 pub const RUIN_DRAG_ENTER: u32 = 0;
@@ -29,9 +27,8 @@ pub const RUIN_DRAG_URL: u32 = 2;
 /// A dragged item of the page's own (an element dragged on it), of the kind its `mime` names.
 pub const RUIN_DRAG_OTHER: u32 = 3;
 
-/// One thing a drag carries, its strings each as a pointer and a length in bytes. Given to Ruin, a string
-/// needn't end with a NUL byte (or its length is [`RUIN_NUL`](crate::ffi::RUIN_NUL) when it does), and one
-/// that's absent is null with length 0. From Ruin, each ends with a NUL byte that isn't counted.
+/// One thing a drag carries, with its strings. One that's absent is empty. From Ruin, each ends with a NUL byte
+/// that isn't counted.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct RuinDragItem {
@@ -39,17 +36,13 @@ pub struct RuinDragItem {
     #[cfg_attr(abi, values(RuinDragKind))]
     pub kind: u32,
     /// Its MIME type (`image/png`): for a file given only a path, guessed from its extension when empty.
-    pub mime: *const c_char,
-    pub mime_len: usize,
+    pub mime: RuinStr,
     /// A file's name.
-    pub name: *const c_char,
-    pub name_len: usize,
+    pub name: RuinStr,
     /// A file's path, where the host has one: its name is the path's last part when `name` is empty.
-    pub path: *const c_char,
-    pub path_len: usize,
+    pub path: RuinStr,
     /// The text, the link, or what an element dragged on the page carries (its `drag-value`).
-    pub value: *const c_char,
-    pub value_len: usize,
+    pub value: RuinStr,
 }
 
 impl RuinDragItem {
@@ -57,15 +50,15 @@ impl RuinDragItem {
     ///
     /// # Safety
     ///
-    /// Its strings point to as many readable bytes as their lengths say.
+    /// Its strings are readable.
     unsafe fn read(&self) -> Result<DragItem, Fail> {
         // SAFETY: the caller promises the strings readable.
         let (mime, name, path, value) = unsafe {
             (
-                utf8(self.mime, self.mime_len, "mime")?,
-                utf8(self.name, self.name_len, "name")?,
-                utf8(self.path, self.path_len, "path")?,
-                utf8(self.value, self.value_len, "value")?,
+                utf8(self.mime, "mime")?,
+                utf8(self.name, "name")?,
+                utf8(self.path, "path")?,
+                utf8(self.value, "value")?,
             )
         };
         let mut item = match self.kind {
@@ -191,14 +184,10 @@ pub unsafe extern "C" fn ruin_document_dropped_item(
                     DragKind::Url => RUIN_DRAG_URL,
                     _ => RUIN_DRAG_OTHER,
                 },
-                mime: mime.ptr,
-                mime_len: mime.len,
-                name: name.ptr,
-                name_len: name.len,
-                path: path.ptr,
-                path_len: path.len,
-                value: value.ptr,
-                value_len: value.len,
+                mime,
+                name,
+                path,
+                value,
             };
             Ok(true)
         })

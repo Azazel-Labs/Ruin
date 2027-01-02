@@ -1,0 +1,262 @@
+//! Whole projects upgraded with the shipped rules or a fixed set of example renames.
+
+use super::*;
+use std::path::PathBuf;
+
+// Exercise each kind of edit even in releases without a rename of that kind.
+const RENAMES: &str = "## 0.900.0
+css property -ruin-bend is -ruin-host-bend
+css part ruin-check of checkbox is checkmark
+css state drop is -ruin-drop
+css state dragging is -ruin-drag
+css display layout is -ruin-layout
+about page property perspective: see
+with linked-addresses
+with c-answers
+";
+
+/// A project in a folder of its own, gone at the end.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(name: &str, files: &[(&str, &str)]) -> Folder {
+        let root = std::env::temp_dir().join(format!("ruin-upgrade-{}-{name}", std::process::id()));
+        _ = std::fs::remove_dir_all(&root);
+        let folder = Folder(root);
+        for (file, text) in files {
+            let path = folder.0.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        folder
+    }
+
+    fn read(&self, file: &str) -> String {
+        std::fs::read_to_string(self.0.join(file)).unwrap()
+    }
+
+    /// What an upgrade says, and how many changes it has.
+    fn upgrade(&self, writes: bool) -> (String, usize) {
+        self.upgrade_with(RULES, writes)
+    }
+
+    fn upgrade_with(&self, text: &'static str, writes: bool) -> (String, usize) {
+        let project = Project::read(&self.0);
+        let rules = rules::rules(text, project.version).unwrap();
+        let edits = look(&project, &rules, [0, 900, 0]);
+        let mut out = String::new();
+        let count = report(&project, &edits, &rules, &mut out);
+        if writes {
+            assert_eq!(write(&edits), Vec::<String>::new());
+        }
+        (out, count)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+const PAGE: &str = "<link rel=\"stylesheet\" href=\"ui/main.css\">\r\n<style>:root { -ruin-bend: 40deg }</style>\r\n\
+                    <input type=\"checkbox\" class=\"tick\" style=\"color: red\">\r\n";
+const SHEET: &str = "/* .tick > ruin-check */\n.tick   >  ruin-check { background: url(ui/dot.png) }\n\
+                     body { perspective: 600px }\n.slot:drop { display: layout(arc) }\n";
+
+#[test]
+fn brace_bindings_upgrade_pages_and_embedded_markup_once() {
+    let page = r#"<!-- {{note}} --><style>.x { color: red }</style><script>let s = "{{raw}}";</script>
+<div data-for="p in players" data-key="p.id" data-if="p.hp < 5">
+<div data-class-low="p.low" data-style-width="p.width"><img data-attr-src="p.icon">{{p.name}}</div>
+<button data-on-activated="pick(p)" data-item="mine">Pick</button></div>
+<input data-value=name><input type=checkbox data-checked="ok"><p data-t="welcome">Hi</p>"#;
+    let expected = r#"<!-- {{note}} --><style>.x { color: red }</style><script>let s = "{{raw}}";</script>
+{for p in players key p.id}{if p.hp &lt; 5}<div>
+<div class:low="{p.low}" style:width="{p.width}"><img src="{p.icon}">{p.name}</div>
+<button on:activated="{pick(p)}" data-item="mine">Pick</button></div>{/if}{/for}
+<input value="{name}"><input type=checkbox checked="{ok}"><p>{t('welcome')}</p>"#;
+    let rust = r#"let s = "<p title=\"Hi {{name}}\" data-if=\"ok\">{{name}}</p>";"#;
+    let folder = Folder::new("bindings", &[("a.html", page), ("app.rs", rust)]);
+    assert!(folder.upgrade(false).1 > 0);
+    assert_eq!(folder.read("a.html"), page);
+    folder.upgrade(true);
+    assert_eq!(folder.read("a.html"), expected);
+    assert_eq!(
+        folder.read("app.rs"),
+        r#"let s = "{if ok}<p title=\"Hi {name}\">{name}</p>{/if}";"#
+    );
+    assert_eq!(folder.upgrade(true).1, 0);
+}
+
+#[test]
+fn a_bound_pages_own_braces_stay_text() {
+    let page = r#"<p>{{gold}}</p><script>if (a) { b(); }</script>
+<div data-options='{"speed": 3, "deep": {"loop": true}}' title="of {0}" onclick="{ go(); }">x</div>
+<pre>fn main() { run(); }</pre><p>Hello {0}, {{gold}} and { alone</p>"#;
+    let expected = r#"<p>{gold}</p><script>if (a) { b(); }</script>
+<div data-options='{"{"}"speed": 3, "deep": {"{"}"loop": true{"}"}{"}"}' title="of {'{'}0{'}'}" onclick="{ go(); }">x</div>
+<pre>fn main() {'{'} run(); {'}'}</pre><p>Hello {'{'}0{'}'}, {gold} and {'{'} alone</p>"#;
+    // One that could be a binding is the person's to say, and a page without old bindings is as it should be already.
+    let unsure = "<p>{{gold}} {name}</p>";
+    let upgraded = r#"<p>{gold}</p><div data-options="{options}">{if gold > 3}{'{'}{/if}</div>"#;
+    let files = [("a.html", page), ("b.html", unsure), ("c.html", upgraded)];
+    let folder = Folder::new("own-braces", &files);
+    let (report, _) = folder.upgrade(true);
+    assert_eq!(folder.read("a.html"), expected);
+    assert_eq!(folder.read("b.html"), "<p>{gold} {name}</p>");
+    assert!(report.contains("`{name}` was text"), "{report}");
+    assert_eq!(folder.read("c.html"), upgraded);
+    assert_eq!(folder.upgrade(true).1, 0);
+
+    // What's left shows as it did, once it's bound.
+    let mut doc = ruin::document::Document::from_html("a.html", &folder.read("a.html"));
+    let mut binds = ruin::bind::Bindings::new();
+    let model = ruin::bind::Model::new(&binds);
+    let gold = binds.var(25);
+    model.value("gold", &gold);
+    let root = doc.tree().root();
+    assert_eq!(model.bind(&mut binds, &mut doc, root).errors, vec![]);
+    let of = |tag: &str| {
+        let is = |&n: &ruin::dom::NodeId| doc.tree().element(n).is_some_and(|e| doc.atoms().name(e.tag) == tag);
+        doc.tree().descendants(root).filter(is).last().unwrap()
+    };
+    assert_eq!(
+        doc.attr(of("div"), "data-options"),
+        Some(r#"{"speed": 3, "deep": {"loop": true}}"#)
+    );
+    assert_eq!(doc.attr(of("div"), "title"), Some("of {0}"));
+    assert_eq!(doc.text_content(of("pre")), "fn main() { run(); }");
+    assert_eq!(doc.text_content(of("p")), "Hello {0}, 25 and { alone");
+}
+
+#[test]
+fn incomplete_loops_and_colliding_attributes_need_review() {
+    let page = r#"<input value="text" data-value="name"><div data-for="i in items" data-key="i.id">"#;
+    let folder = Folder::new("manual", &[("a.html", page)]);
+    let (report, count) = folder.upgrade(true);
+    assert_eq!(count, 0);
+    assert!(
+        report.contains("complete element") && report.contains("Combine data-value"),
+        "{report}"
+    );
+    assert_eq!(folder.read("a.html"), page);
+}
+
+#[test]
+fn a_project() {
+    let folder = Folder::new(
+        "project",
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"game\"\n\n[dependencies]\nruin = \"0.220\" # UI\n",
+            ),
+            ("page.html", PAGE),
+            ("ui/main.css", SHEET),
+            ("ui/dot.png", "\u{feff}not read"),
+            (
+                "src/main.rs",
+                "const CSS: &str = \"a:dragging { color: red }\"; // a:dragging {}\n",
+            ),
+            (
+                "src/c.c",
+                "void f(void) { if (ruin_document_set_text(d, n, t) != RUIN_OK) fail(); }\n",
+            ),
+            ("target/page.html", "<p style=\"-ruin-bend: 1deg\">"),
+            ("vendor/ruin/Cargo.toml", "[package]\nname = \"ruin\"\n"),
+            ("vendor/ruin/src/a.css", "ruin-check { width: 1px }"),
+            (
+                "vendor/ruin.h",
+                "// ruin.h: Ruin's C API.\n#define RUIN_VALUE_STRING 2\n",
+            ),
+        ],
+    );
+    let (said, count) = folder.upgrade_with(RENAMES, false);
+    assert_eq!(count, 8, "{said}");
+    assert_eq!(
+        (folder.read("page.html"), folder.read("ui/main.css")),
+        (PAGE.into(), SHEET.into())
+    );
+    for line in [
+        "Cargo.toml:5\n  - ruin = \"0.220\" # UI\n  + ruin = \"0.900\" # UI\n",
+        "ui/main.css:2\n  - .tick   >  ruin-check { background: url(ui/dot.png) }\n  + .tick::checkmark { background: url(dot.png) }\n",
+        "    ui/main.css:3\n",
+        "\n    vendor/ruin\n    vendor/ruin.h\n",
+        "8 changes in 5 files, and 1 place left for you. ",
+    ] {
+        assert!(said.contains(line), "{line}\nin\n{said}");
+    }
+
+    folder.upgrade_with(RENAMES, true);
+    assert_eq!(folder.read("page.html"), PAGE.replace("-ruin-bend", "-ruin-host-bend"));
+    assert_eq!(
+        folder.read("ui/main.css"),
+        "/* .tick > ruin-check */\n.tick::checkmark { background: url(dot.png) }\nbody { perspective: 600px }\n\
+         .slot:-ruin-drop { display: -ruin-layout(arc) }\n"
+    );
+    assert_eq!(
+        folder.read("src/main.rs"),
+        "const CSS: &str = \"a:-ruin-drag { color: red }\"; // a:dragging {}\n"
+    );
+    assert!(folder.read("src/c.c").contains(" == RUIN_CHANGE_FAILED)"));
+    assert!(folder.read("vendor/ruin/src/a.css").contains("ruin-check"));
+    // Once is enough.
+    assert_eq!(folder.upgrade_with(RENAMES, true).1, 0);
+}
+
+#[test]
+fn a_file_that_changed_meanwhile_is_left_alone() {
+    let folder = Folder::new("meanwhile", &[("a.css", "a:drop {}"), ("b.css", "b:drop {}")]);
+    let project = Project::read(&folder.0);
+    let rules = rules::rules(RENAMES, None).unwrap();
+    let edits = look(&project, &rules, [0, 900, 0]);
+    std::fs::write(folder.0.join("a.css"), "a:drop { color: red }").unwrap();
+    assert_eq!(write(&edits), ["a.css: it changed while this ran"]);
+    assert_eq!(
+        (folder.read("a.css"), folder.read("b.css")),
+        ("a:drop { color: red }".into(), "b:-ruin-drop {}".into())
+    );
+}
+
+/// The names in the rules are those that Ruin reads now.
+#[test]
+fn the_new_names_are_read() {
+    for r in rules::rules(RULES, None).unwrap() {
+        let css = match r.kind {
+            Kind::Property => format!("p {{ {}: auto }}", r.new),
+            Kind::Part => format!("input::{} {{ color: red }}", r.new),
+            Kind::State => format!("p:{} {{ color: red }}", r.new),
+            Kind::Display => format!("p {{ display: {}(x) }}", r.new),
+            _ => continue,
+        };
+        let doc = ruin::Document::from_html("p.html", &format!("<style>{css}</style><p>x</p>"));
+        let wrong: Vec<_> = doc.diagnostics().into_iter().map(|d| d.message).collect();
+        assert_eq!(wrong, Vec::<String>::new(), "{css}");
+    }
+}
+
+#[test]
+fn a_check_points_here() {
+    let page = "<style>\n.a:drop { color: red }\ninput > ruin-check { width: 9px }\n</style>\n<input type=checkbox>";
+    let doc = ruin::Document::from_html("p.html", page);
+    let said = doc.render_diagnostics(&old_names::with_rules(&doc, RENAMES));
+    assert!(
+        said.contains("p.html:2:4: warning[old-name]: `drop` is an old name: it's `-ruin-drop` now"),
+        "{said}"
+    );
+    assert!(
+        said.contains(
+            "p.html:3:1: warning[old-name]: `input > ruin-check` is an old name: it's `input::checkmark` now"
+        ),
+        "{said}"
+    );
+    assert!(said.contains("`ruin upgrade` changes"), "{said}");
+    let new = page
+        .replace(":drop", ":-ruin-drop")
+        .replace(" > ruin-check", "::checkmark");
+    assert_eq!(
+        old_names::with_rules(&ruin::Document::from_html("p.html", &new), RENAMES),
+        []
+    );
+}

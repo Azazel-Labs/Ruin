@@ -4,7 +4,9 @@
 
 use accesskit as ak;
 
-use super::{AccessAction, AccessNode, AccessStates, AccessTree, Live, Role, Toggled};
+mod text;
+
+use super::{AccessAction, AccessNode, AccessStates, AccessTree, Live, Role, TablePlace, Toggled};
 use crate::document::{Document, KeyOutcome, User};
 use crate::dom::NodeId;
 
@@ -29,10 +31,7 @@ impl AccessTree {
         info.toolkit_name = Some("Ruin".into());
         info.toolkit_version = Some(env!("CARGO_PKG_VERSION").into());
         ak::TreeUpdate {
-            nodes: self
-                .iter()
-                .map(|n| (accesskit_id(n.node), self.kit_node(n, transform)))
-                .collect(),
+            nodes: self.iter().flat_map(|n| self.kit_nodes(n, transform)).collect(),
             tree: Some(info),
             tree_id: ak::TreeId::ROOT,
             focus: self.kit_focus(),
@@ -51,7 +50,7 @@ impl AccessTree {
         let nodes = std::iter::once(root)
             .chain(changes.changed.iter().copied().filter(|&n| n != root))
             .filter_map(|n| self.get(n))
-            .map(|n| (accesskit_id(n.node), self.kit_node(n, transform)));
+            .flat_map(|n| self.kit_nodes(n, transform));
         ak::TreeUpdate {
             nodes: nodes.collect(),
             tree: None,
@@ -68,6 +67,12 @@ impl AccessTree {
         )
     }
 
+    /// `n`'s node, and one for each run of its text, which AccessKit has readers read a field by.
+    fn kit_nodes(&self, n: &AccessNode, transform: ak::Affine) -> impl Iterator<Item = (ak::NodeId, ak::Node)> {
+        let runs = n.text.iter().flat_map(|t| text::runs(n.node, t));
+        std::iter::once((accesskit_id(n.node), self.kit_node(n, transform))).chain(runs)
+    }
+
     fn kit_node(&self, n: &AccessNode, transform: ak::Affine) -> ak::Node {
         let mut k = ak::Node::new(kit_role(n.role));
         // Only nodes in the tree are named: a stale id makes some adapters drop the whole update.
@@ -78,6 +83,9 @@ impl AccessTree {
                 .collect()
         };
         k.set_children(ids(&n.children));
+        if let Some(t) = &n.text {
+            text::describe(&mut k, n.node, t);
+        }
         if n.parent.is_none() {
             k.set_transform(transform);
         }
@@ -150,9 +158,13 @@ impl AccessTree {
         }
         if let Some(l) = n.live {
             k.set_live(match l {
+                Live::Off => ak::Live::Off,
                 Live::Polite => ak::Live::Polite,
                 Live::Assertive => ak::Live::Assertive,
             });
+        }
+        if self.is_atomic(n) {
+            k.set_live_atomic();
         }
         if let Some(b) = n.bounds {
             let (x, y, w, h) = (b.x as f64, b.y as f64, b.w as f64, b.h as f64);
@@ -167,10 +179,14 @@ impl AccessTree {
             (super::Actions::SCROLL_INTO_VIEW, ak::Action::ScrollIntoView),
             (super::Actions::EXPAND, ak::Action::Expand),
             (super::Actions::COLLAPSE, ak::Action::Collapse),
+            (super::Actions::SELECT, ak::Action::SetTextSelection),
         ] {
             if n.actions.contains(has) {
                 k.add_action(action);
             }
+        }
+        if let Some(l) = &n.language {
+            k.set_language(l.as_ref());
         }
         if let Some(d) = &n.role_description {
             k.set_role_description(d.as_str());
@@ -193,6 +209,30 @@ impl AccessTree {
             k.set_position_in_set(at as usize);
             k.set_size_of_set(of as usize);
         }
+        match n.table {
+            // AccessKit counts from 0.
+            Some(TablePlace::Table { rows, columns }) => {
+                if let Some(r) = rows {
+                    k.set_row_count(r as usize);
+                }
+                if let Some(c) = columns {
+                    k.set_column_count(c as usize);
+                }
+            }
+            Some(TablePlace::Row { row }) => k.set_row_index(row.saturating_sub(1) as usize),
+            Some(TablePlace::Cell {
+                row,
+                column,
+                rows,
+                columns,
+            }) => {
+                k.set_row_index(row.saturating_sub(1) as usize);
+                k.set_column_index(column.saturating_sub(1) as usize);
+                k.set_row_span(rows as usize);
+                k.set_column_span(columns as usize);
+            }
+            None => {}
+        }
         if !n.controls.is_empty() {
             k.set_controls(ids(&n.controls));
         }
@@ -211,6 +251,14 @@ impl Document {
         let Some(node) = from_accesskit_id(request.target_node).filter(|&n| self.tree.get(n).is_some()) else {
             return KeyOutcome::Ignored;
         };
+        if let (ak::Action::SetTextSelection, Some(ak::ActionData::SetTextSelection(to))) =
+            (request.action, &request.data)
+        {
+            let to = self.access_text(node, user).and_then(|t| text::place(node, &t, to));
+            return to.map_or(KeyOutcome::Ignored, |to| {
+                self.access_action(user, node, AccessAction::Select(to))
+            });
+        }
         let number;
         let action = match (request.action, &request.data) {
             (ak::Action::Focus, _) => AccessAction::Focus,
@@ -343,83 +391,4 @@ pub fn kit_role(role: Role) -> ak::Role {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::layout::Viewport;
-
-    fn doc(html: &str) -> Document {
-        let mut d = Document::from_html("t.html", html);
-        d.update(Viewport {
-            width: 400.0,
-            height: 300.0,
-            auto_height: false,
-        });
-        d
-    }
-
-    #[test]
-    fn the_tree_becomes_accesskit_nodes() {
-        let d = doc(r#"<title>Settings</title><body><h2>Sound</h2>
-            <label for="v">Volume</label><input type="range" id="v" min="0" max="10" value="4">
-            <input type="checkbox" id="m" aria-label="Mute" checked><button>Save</button></body>"#);
-        let tree = d.access_tree(User::FIRST);
-        let update = tree.to_accesskit(ak::Affine::scale(2.0));
-        assert_eq!(update.tree.as_ref().unwrap().root, accesskit_id(tree.root().node));
-        assert_eq!(update.nodes.len(), tree.len());
-        let node = |role: ak::Role| update.nodes.iter().map(|(_, n)| n).find(|n| n.role() == role).unwrap();
-        assert_eq!(node(ak::Role::Document).label(), Some("Settings"));
-        assert_eq!(node(ak::Role::Document).transform(), Some(&ak::Affine::scale(2.0)));
-        assert_eq!(node(ak::Role::Heading).level(), Some(2));
-        let slider = node(ak::Role::Slider);
-        assert_eq!(
-            (slider.label(), slider.numeric_value(), slider.max_numeric_value()),
-            (Some("Volume"), Some(4.0), Some(10.0))
-        );
-        assert!(slider.supports_action(ak::Action::Increment));
-        assert_eq!(node(ak::Role::CheckBox).toggled(), Some(ak::Toggled::True));
-        let button = node(ak::Role::Button);
-        assert!(button.supports_action(ak::Action::Click) && button.bounds().is_some());
-        // Every child named is a node in the update.
-        let ids: Vec<_> = update.nodes.iter().map(|(id, _)| *id).collect();
-        assert!(
-            update
-                .nodes
-                .iter()
-                .all(|(_, n)| n.children().iter().all(|c| ids.contains(c)))
-        );
-    }
-
-    #[test]
-    fn changes_and_actions_go_both_ways() {
-        let mut d = doc(r#"<body><input type="checkbox" id="m" aria-label="Mute"><button>Save</button></body>"#);
-        let before = d.access_tree(User::FIRST);
-        let m = d.element_by_id("m").unwrap();
-        let click = ak::ActionRequest {
-            action: ak::Action::Click,
-            target_tree: ak::TreeId::ROOT,
-            target_node: accesskit_id(m),
-            data: None,
-        };
-        assert_ne!(d.accesskit_action(User::FIRST, &click), KeyOutcome::Ignored);
-        d.update(Viewport {
-            width: 400.0,
-            height: 300.0,
-            auto_height: false,
-        });
-        let after = d.access_tree(User::FIRST);
-        let update = after.accesskit_changes(&before, ak::Affine::IDENTITY);
-        assert!(update.tree.is_none());
-        let (_, n) = update
-            .nodes
-            .iter()
-            .find(|(id, _)| *id == accesskit_id(m))
-            .expect("the checkbox changed");
-        assert_eq!(n.toggled(), Some(ak::Toggled::True));
-        // A node that's gone is ignored, not a panic.
-        let gone = ak::ActionRequest {
-            target_node: ak::NodeId(u64::MAX),
-            ..click
-        };
-        assert_eq!(d.accesskit_action(User::FIRST, &gone), KeyOutcome::Ignored);
-    }
-}
+mod tests;

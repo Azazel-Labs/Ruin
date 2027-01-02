@@ -1,19 +1,9 @@
 //! The one list of what Ruin's samples and engine integrations build with: which tools, at which version, from where.
-//! `cargo xtask sdks` checks and installs from it, on a developer's machine and in the nightly. A new sample gets a
-//! [`Platform`] here, and what it needs that nothing else did gets a [`Tool`].
+//! `cargo xtask sdks` checks and installs from it, on a developer's machine and in the nightly. A new sample gets
+//! a `Platform` in `platforms.rs`, and what it needs that nothing else did gets a [`Tool`] here.
 //!
 //! `cargo xtask sdks --newer` says what has a newer version than the list. After raising one, change its files' sizes
 //! and checksums with it: they're from the vendor's own page or package index, or from GitHub's list of a release.
-
-/// A sample or integration, and the tools it takes.
-pub(crate) struct Platform {
-    pub(crate) name: &'static str,
-    pub(crate) what: &'static str,
-    /// The names of the [`Tool`]s it's built with.
-    pub(crate) needs: &'static [&'static [&'static str]],
-    /// Those it can do without, such as an emulator, which are large: installed when named, or with `--extras`.
-    pub(crate) extras: &'static [&'static str],
-}
 
 pub(crate) struct Tool {
     pub(crate) name: &'static str,
@@ -147,113 +137,7 @@ const fn target(name: &'static str, title: &'static str) -> Tool {
     }
 }
 
-const ANDROID: &[&str] = &[
-    "java",
-    "android-tools",
-    "android-platform-tools",
-    "android-build-tools",
-    "android-platform",
-    "android-ndk",
-];
-const SMALL_CHIPS: &[&str] = &["rust-src", "llvm-tools"];
-const NONE: &[&str] = &[];
-
-const fn platform(
-    name: &'static str,
-    what: &'static str,
-    needs: &'static [&'static [&'static str]],
-    extras: &'static [&'static str],
-) -> Platform {
-    Platform {
-        name,
-        what,
-        needs,
-        extras,
-    }
-}
-
-pub(crate) const PLATFORMS: &[Platform] = &[
-    platform(
-        "web",
-        "The playground, in a browser",
-        &[&["wasm32-unknown-unknown", "wasm-bindgen", "node", "chrome"]],
-        NONE,
-    ),
-    platform(
-        "android",
-        "Android phones and tablets",
-        &[ANDROID, &["aarch64-linux-android"]],
-        &["x86_64-linux-android", "android-emulator", "android-phone-image"],
-    ),
-    platform(
-        "wear",
-        "Wear OS watches",
-        &[ANDROID, &["armv7-linux-androideabi"]],
-        &["x86_64-linux-android", "android-emulator", "android-watch-image"],
-    ),
-    platform(
-        "car",
-        "Android Automotive, the Android built into cars",
-        &[ANDROID, &["x86_64-linux-android"]],
-        &["android-emulator", "android-car-image"],
-    ),
-    platform(
-        "ios",
-        "iPhone and iPad",
-        &[&["xcode", "aarch64-apple-ios", "aarch64-apple-ios-sim"]],
-        NONE,
-    ),
-    platform(
-        "apple-watch",
-        "Apple Watch",
-        &[&["xcode", "aarch64-apple-watchos", "aarch64-apple-watchos-sim"]],
-        NONE,
-    ),
-    platform("unreal", "Unreal Engine", &[&["unreal", "ferreal"]], NONE),
-    platform("unity", "Unity", &[&["unity"]], NONE),
-    platform("godot", "Godot, with GDScript and C#", &[&["godot", "dotnet"]], NONE),
-    platform("bevy", "Bevy", &[&["rust"]], NONE),
-    platform(
-        "macroquad",
-        "macroquad, also in a browser",
-        &[&["rust", "wasm32-unknown-unknown"]],
-        NONE,
-    ),
-    platform("csharp", "The C# bindings", &[&["dotnet"]], NONE),
-    platform("playdate", "Playdate", &[SMALL_CHIPS, &["playdate-sdk"]], NONE),
-    platform("gba", "Game Boy Advance", &[SMALL_CHIPS, &["rust-for-gba"]], &["mgba"]),
-    platform(
-        "esp32",
-        "ESP32-C3",
-        &[&["riscv32imc-unknown-none-elf", "llvm-tools", "espflash"]],
-        &["wokwi-cli"],
-    ),
-    platform(
-        "epaper",
-        "Electronic paper, on an ESP32-C3",
-        &[&["riscv32imc-unknown-none-elf", "llvm-tools", "espflash"]],
-        &["wokwi-cli"],
-    ),
-    platform(
-        "papers3",
-        "The M5Stack PaperS3, on an ESP32-S3",
-        &[&["rust", "rust-for-esp32-s3", "espflash"]],
-        &["wokwi-cli"],
-    ),
-    platform(
-        "pebble",
-        "Pebble Time 2",
-        &[SMALL_CHIPS, &["clang", "uv", "pebble-tool", "pebble-sdk"]],
-        NONE,
-    ),
-    platform(
-        "installer",
-        "Linux with no desktop",
-        &[&["linux-screen"]],
-        &["linux-vm"],
-    ),
-    platform("terminal", "A terminal", &[&["rust"]], &["linux-terminals"]),
-];
+const PPSSPP: &str = if cfg!(windows) { "PPSSPPWindows64" } else { "PPSSPPSDL" };
 
 pub(crate) const TOOLS: &[Tool] = &[
     Tool {
@@ -269,11 +153,24 @@ pub(crate) const TOOLS: &[Tool] = &[
     target("aarch64-linux-android", "Rust for Android phones"),
     target("armv7-linux-androideabi", "Rust for 32-bit Android, as on many watches"),
     target("x86_64-linux-android", "Rust for the Android emulator on a PC"),
+    target("aarch64-unknown-linux-ohos", "Rust for HarmonyOS phones"),
+    target("x86_64-unknown-linux-ohos", "Rust for the HarmonyOS emulator on a PC"),
     target("aarch64-apple-ios", "Rust for iPhone"),
     target("aarch64-apple-ios-sim", "Rust for the iPhone simulator"),
+    target("aarch64-apple-tvos-sim", "Rust for the Apple TV simulator"),
     target("aarch64-apple-watchos", "Rust for Apple Watch"),
     target("aarch64-apple-watchos-sim", "Rust for the Apple Watch simulator"),
     target("riscv32imc-unknown-none-elf", "Rust for the ESP32-C3"),
+    target(
+        "riscv32imafc-unknown-none-elf",
+        "Rust for the Analogue Pocket's openfpgaOS",
+    ),
+    target("thumbv6m-none-eabi", "Rust for the Raspberry Pi Pico"),
+    target(
+        "thumbv7em-none-eabihf",
+        "Rust for the Flipper Zero and NumWorks calculators",
+    ),
+    target("armv7-unknown-linux-gnueabihf", "Rust for e-readers"),
     Tool {
         name: "rust-src",
         title: "The source of Rust's library, to build it for small chips",
@@ -290,8 +187,24 @@ pub(crate) const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "rust-for-gba",
-        title: "The Rust that agb, the Game Boy Advance library, builds with",
+        title: "The Rust that the samples for the Game Boy Advance, the Nintendo DS and the 3DS build with",
         version: Version::Is("1.100.0"),
+        how: How::Rust(RustPart::Toolchain),
+        disk: 1000,
+        ..TOOL
+    },
+    Tool {
+        name: "rust-for-vita",
+        title: "The Rust that the PS Vita's sample builds with",
+        version: Version::In("examples/vita/game/rust-toolchain.toml", "\nchannel = \""),
+        how: How::Rust(RustPart::Toolchain),
+        disk: 1000,
+        ..TOOL
+    },
+    Tool {
+        name: "rust-for-psp",
+        title: "The Rust that the PSP's standard library is written against",
+        version: Version::In("examples/psp/game/rust-toolchain.toml", "\nchannel = \""),
         how: How::Rust(RustPart::Toolchain),
         disk: 1000,
         ..TOOL
@@ -335,14 +248,14 @@ pub(crate) const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "node",
-        title: "Node.js, for the web checks",
+        title: "Node.js, for the web checks, the Pico's emulator, the glasses and NumWorks' app builder",
         version: Version::Is("22"),
         by_hand: &[("", "Install version 22 or later: https://nodejs.org/en/download")],
         ..TOOL
     },
     Tool {
         name: "chrome",
-        title: "Chrome, for the web checks",
+        title: "Chrome, for the web checks and the glasses'",
         by_hand: &[(
             "",
             "Install it from https://www.google.com/chrome/, or set CHROME to a Chromium you have",
@@ -531,13 +444,23 @@ pub(crate) const TOOLS: &[Tool] = &[
         ..TOOL
     },
     Tool {
+        name: "android-tv-image",
+        title: "A Google TV with Android 16, for the emulator",
+        how: How::Android(&[
+            (X64, "system-images;android-36;google-tv;x86_64", 1_010_386_331),
+            (ARM64, "system-images;android-36;google-tv;arm64-v8a", 995_232_986),
+        ]),
+        disk: 8400,
+        ..TOOL
+    },
+    Tool {
         name: "xcode",
         title: "Xcode",
         version: Version::Is("26"),
         by_hand: &[(
             MAC,
-            "Install it from the App Store, which wants an Apple account, open it once to read its license, and add iOS \
-             and watchOS in Settings > Components",
+            "Install it from the App Store, which wants an Apple account, open it once to read its license, and add iOS, \
+             tvOS and watchOS in Settings > Components",
         )],
         elsewhere: "Apple has its SDKs for a Mac only",
         ..TOOL
@@ -557,13 +480,6 @@ pub(crate) const TOOLS: &[Tool] = &[
                  Unreal Engine > Library. Its options have the folder, and platforms to leave out",
             ),
         ],
-        ..TOOL
-    },
-    Tool {
-        name: "ferreal",
-        title: "Ferreal, in a folder beside Ruin's, for the Unreal plugin",
-        how: How::Own(&[WINDOWS, MAC, LINUX], 5_000_000),
-        disk: 20,
         ..TOOL
     },
     Tool {
@@ -725,6 +641,272 @@ pub(crate) const TOOLS: &[Tool] = &[
         ..TOOL
     },
     Tool {
+        name: "melonds",
+        title: "melonDS, the Nintendo DS emulator, built from its source",
+        version: Version::In("examples/nds/melonds.sh", "\nversion="),
+        how: How::Own(&[MAC, LINUX], 40_000_000),
+        by_hand: &[(
+            WINDOWS,
+            "With CMake and WinLibs' gcc, run examples/nds/melonds.sh in Git's Bash, and set MELONDS to where it is",
+        )],
+        disk: 200,
+        found_by: FoundBy::Folder("MELONDS"),
+        newest: Newest::LeadsTo("https://github.com/melonDS-emu/melonDS/releases/latest"),
+        ..TOOL
+    },
+    Tool {
+        name: "openfpga-sdk",
+        title: "openfpgaOS's SDK, with its emulator of the Analogue Pocket",
+        version: Version::Is("1.0.0"),
+        // The next ones run the Pocket's memory faster than its pins are known to stand. GitHub has no checksum of a tag's
+        // archive: this is what it was when the sample was made.
+        how: How::Archive {
+            from: "https://github.com/openfpgaOS/openfpgaSDK/archive/refs/tags/",
+            files: &[file(
+                LINUX,
+                "",
+                11_828_046,
+                "sdk-v{v}.tar.gz",
+                "d4877fbb58b0e5dcf3423e9ac63474dd2d5e6f159d3271db98d0192fa8593038",
+            )],
+            program: "runtime/MANIFEST",
+        },
+        elsewhere: "Its emulator runs on Linux, and in WSL",
+        disk: 40,
+        found_by: FoundBy::Folder("OPENFPGA_SDK"),
+        newest: Newest::LeadsTo("https://github.com/openfpgaOS/openfpgaSDK/releases/latest"),
+        ..TOOL
+    },
+    Tool {
+        name: "riscv64-unknown-elf-gcc",
+        title: "The C compiler for the Analogue Pocket's openfpgaOS",
+        by_hand: &[(
+            LINUX,
+            "sudo apt-get install gcc-riscv64-unknown-elf, or your system's name for it",
+        )],
+        elsewhere: "On Windows, WSL has it: see examples/pocket/README.md",
+        ..TOOL
+    },
+    Tool {
+        name: "devkitarm",
+        title: "devkitPro's tools and libraries for the Nintendo 3DS",
+        by_hand: &[(
+            "",
+            "Install its group 3ds-dev as its page says (https://devkitpro.org/wiki/Getting_Started), and clang",
+        )],
+        found_by: FoundBy::Folder("DEVKITPRO"),
+        ..TOOL
+    },
+    Tool {
+        name: "azahar",
+        title: "Azahar, the Nintendo 3DS emulator",
+        version: Version::Is("2127.1.1"),
+        how: How::Archive {
+            from: "https://github.com/azahar-emu/azahar/releases/download/{v}/azahar",
+            files: &[
+                file(
+                    WINDOWS,
+                    "",
+                    53_744_422,
+                    "-windows-msvc-{v}.zip",
+                    "8112649fa70d582d3df3659991b369b50278c37782cd2881d52cc462fbad22d1",
+                ),
+                file(
+                    LINUX,
+                    X64,
+                    135_600_632,
+                    ".AppImage",
+                    "0338235f2391744ec4ce11b624e5d4b1ff59b344175f91d5e7d7c2c65fd59641",
+                ),
+            ],
+            program: "azahar",
+        },
+        by_hand: &[(MAC, "Get it from https://azahar-emu.org")],
+        elsewhere: "Azahar has no build for ARM computers with Linux",
+        disk: 180,
+        found_by: FoundBy::Program("AZAHAR"),
+        newest: Newest::LeadsTo("https://github.com/azahar-emu/azahar/releases/latest"),
+        ..TOOL
+    },
+    Tool {
+        name: "vitasdk",
+        title: "VitaSDK, the tools and libraries for the PS Vita",
+        by_hand: &[(
+            "",
+            "Install it as its page says (https://vitasdk.org), with its library sdl2",
+        )],
+        found_by: FoundBy::Folder("VITASDK"),
+        ..TOOL
+    },
+    Tool {
+        name: "cargo-vita",
+        title: "cargo-vita, which packs a program for the PS Vita",
+        version: Version::Is("0.2.2"),
+        how: How::Archive {
+            from: "https://github.com/vita-rust/cargo-vita/releases/download/v{v}/cargo-vita-v{v}-",
+            files: &[
+                file(
+                    WINDOWS,
+                    "",
+                    1_377_142,
+                    "x86_64-pc-windows-msvc.zip",
+                    "5cf5c79e6fcfb48d0fa6b9a9fc779c2355970ce017e30d0caef996a3f30084d7",
+                ),
+                file(
+                    MAC,
+                    ARM64,
+                    1_563_227,
+                    "aarch64-apple-darwin.tar.gz",
+                    "337d098adfabeda268dc0794c6472b7dafc401d2652b0bebfec2e6b27edc2bb8",
+                ),
+                file(
+                    MAC,
+                    X64,
+                    1_648_182,
+                    "x86_64-apple-darwin.tar.gz",
+                    "aa9e636f72dd4c9651fa219f6dba1b5c2bd17e9a7b89feebd12cf1a2dfb4c310",
+                ),
+                file(
+                    LINUX,
+                    X64,
+                    1_580_315,
+                    "x86_64-unknown-linux-musl.tar.gz",
+                    "74d2489bd2a24a876993a7e475fa48c056b6ac600d1c69a474fe91c77214929c",
+                ),
+                file(
+                    LINUX,
+                    ARM64,
+                    1_460_203,
+                    "aarch64-unknown-linux-musl.tar.gz",
+                    "e80919bf0146c4c3781fe73c75023b441f36bf5975a71bad67bd90a701319400",
+                ),
+            ],
+            program: "cargo-vita",
+        },
+        disk: 5,
+        found_by: FoundBy::Path,
+        newest: Newest::LeadsTo("https://github.com/vita-rust/cargo-vita/releases/latest"),
+        ..TOOL
+    },
+    Tool {
+        name: "vita3k",
+        title: "Vita3K, the PS Vita emulator",
+        version: Version::Is("4789"),
+        how: How::Archive {
+            from: "https://github.com/Vita3K/Vita3K-builds/releases/download/{v}/Vita3K-",
+            files: &[
+                file(
+                    LINUX,
+                    X64,
+                    91_239_846,
+                    "x86_64.AppImage",
+                    "e03422f1d0de02fd768b770a26ab511aa8b46aa0bb5a20716a20625faa33eb9b",
+                ),
+                file(
+                    LINUX,
+                    ARM64,
+                    91_687_143,
+                    "aarch64.AppImage",
+                    "111af38713199ffa5ad4f4e7bf881868d153803c8ae46cba45b1c273b885d247",
+                ),
+            ],
+            program: "Vita3K",
+        },
+        by_hand: &[("", "Get it from https://vita3k.org")],
+        disk: 100,
+        found_by: FoundBy::Program("VITA3K"),
+        newest: Newest::LeadsTo("https://github.com/Vita3K/Vita3K-builds/releases/latest"),
+        ..TOOL
+    },
+    Tool {
+        name: "cargo-psp",
+        title: "cargo-psp, which packs a program for the PSP",
+        // The same release as the library in examples/psp/game/Cargo.toml.
+        version: Version::Is("1.1.2"),
+        how: How::Archive {
+            from: "https://github.com/AndrewAltimit/rust-psp/releases/download/v{v}/rust-psp-tools-",
+            files: &[
+                file(
+                    WINDOWS,
+                    "",
+                    1_916_058,
+                    "windows-x86_64.zip",
+                    "64fb3bf8e783d85773d28b064c2aa39f540d7810f415c3e2a494c6420564f84d",
+                ),
+                file(
+                    MAC,
+                    ARM64,
+                    2_224_368,
+                    "macos-aarch64.tar.gz",
+                    "f658fc89613fc140dd16f17a9e2c596e7bdd3c397f31a63934daebc72f381694",
+                ),
+                file(
+                    MAC,
+                    X64,
+                    2_305_901,
+                    "macos-x86_64.tar.gz",
+                    "f2b82dc8cc21e8ed1f30a1afb68902dc3290ff1551fa35a90271051a024b0e1d",
+                ),
+                file(
+                    LINUX,
+                    X64,
+                    2_723_451,
+                    "linux-x86_64.tar.gz",
+                    "eca5fe5f7c0a26e6d23c6a55296ab5aaaed20a27fe661aa36bcdfbdbaa0fd805",
+                ),
+                file(
+                    LINUX,
+                    ARM64,
+                    2_641_844,
+                    "linux-aarch64.tar.gz",
+                    "ce870316f466d4b1a8cb39999ba3f83d8a8c891f880e6a797829742c9a199ef7",
+                ),
+            ],
+            program: "cargo-psp",
+        },
+        disk: 10,
+        found_by: FoundBy::Path,
+        newest: Newest::LeadsTo("https://github.com/AndrewAltimit/rust-psp/releases/latest"),
+        ..TOOL
+    },
+    Tool {
+        name: "ppsspp",
+        title: "PPSSPP, the PSP emulator",
+        version: Version::Is("2.0.2"),
+        how: How::Archive {
+            from: "https://github.com/hrydgard/ppsspp/releases/download/v{v}/PPSSPP-v{v}-",
+            files: &[
+                file(
+                    WINDOWS,
+                    "",
+                    20_742_586,
+                    "Windows-x64.zip",
+                    "2daea2ef643667d199978168d4a45d15dea50a37d0136a6f5283a68855250b0c",
+                ),
+                file(
+                    LINUX,
+                    X64,
+                    61_331_557,
+                    "anylinux-x86_64.AppImage",
+                    "39c8fbfa9f36794d92f674213e02c5c5ba3a3accab1cb72c6c7c1eb4f2887298",
+                ),
+                file(
+                    LINUX,
+                    ARM64,
+                    61_043_070,
+                    "anylinux-aarch64.AppImage",
+                    "c16bf0c39663395a30b84847a1e0dd001c0ca4241f436afb96fcd2828ab47202",
+                ),
+            ],
+            program: PPSSPP,
+        },
+        by_hand: &[(MAC, "Get it from https://www.ppsspp.org/download")],
+        disk: 80,
+        found_by: FoundBy::Program("PPSSPP"),
+        newest: Newest::LeadsTo("https://github.com/hrydgard/ppsspp/releases/latest"),
+        ..TOOL
+    },
+    Tool {
         name: "espflash",
         title: "espflash, which puts a program on the board",
         version: Version::Is("4.7.0"),
@@ -772,6 +954,186 @@ pub(crate) const TOOLS: &[Tool] = &[
         disk: 20,
         found_by: FoundBy::Path,
         newest: Newest::LeadsTo("https://github.com/esp-rs/espflash/releases/latest"),
+        ..TOOL
+    },
+    Tool {
+        name: "picotool",
+        title: "picotool, which puts a program on the Pico",
+        version: Version::Is("2.3.1"),
+        how: How::Archive {
+            from: "https://github.com/raspberrypi/pico-sdk-tools/releases/download/v{v}-0/picotool-{v}-",
+            files: &[
+                file(
+                    WINDOWS,
+                    "",
+                    1_733_188,
+                    "x64-win.zip",
+                    "68730be0813f8f35be2cca147cf7f1572662d5dcf0f5ba468e02a6dd9e85db2b",
+                ),
+                file(
+                    MAC,
+                    "",
+                    1_894_547,
+                    "mac.zip",
+                    "7bb3cea5d9f1b000fc758cf4b54774fda5c16a9899d342ef6b0c30138988793b",
+                ),
+                file(
+                    LINUX,
+                    X64,
+                    1_027_494,
+                    "x86_64-lin.tar.gz",
+                    "878a1a1e7d8336b8be60300c7218f366d9790c0d3a211b181d6d172e80b1248e",
+                ),
+                file(
+                    LINUX,
+                    ARM64,
+                    970_927,
+                    "aarch64-lin.tar.gz",
+                    "8cce5579c92e77c0439f34d4f49d37b1dc7d1e7c455233398f2e7b49599f67aa",
+                ),
+            ],
+            program: "picotool",
+        },
+        disk: 10,
+        found_by: FoundBy::Path,
+        newest: Newest::LeadsTo("https://github.com/raspberrypi/picotool/releases/latest"),
+        ..TOOL
+    },
+    Tool {
+        name: "calculator-assembler",
+        title: "The assembler for the TI-89's chip",
+        by_hand: &[(
+            LINUX,
+            "sudo apt-get install binutils-m68k-linux-gnu, or your system's name for it",
+        )],
+        elsewhere: "On Windows, WSL has it: see examples/calculator/README.md",
+        ..TOOL
+    },
+    Tool {
+        name: "mame",
+        title: "MAME, which emulates the calculator",
+        by_hand: &[(LINUX, "sudo apt-get install mame, or your system's name for it")],
+        elsewhere: "The check runs on Linux, and in WSL",
+        ..TOOL
+    },
+    Tool {
+        name: "arm-gcc",
+        title: "Arm's gcc, for the C half of the NumWorks app",
+        by_hand: &[(
+            LINUX,
+            "sudo apt-get install gcc-arm-none-eabi, or your system's name for it",
+        )],
+        elsewhere: "On Windows, WSL has it: see examples/numworks/README.md",
+        ..TOOL
+    },
+    Tool {
+        name: "epsilon-simulator",
+        title: "NumWorks' simulator of its calculators, built from its source",
+        by_hand: &[(
+            LINUX,
+            "Run examples/numworks/simulator/get.sh, which says what it takes",
+        )],
+        elsewhere: "The check runs on Linux, and in WSL",
+        ..TOOL
+    },
+    Tool {
+        name: "esp-qemu-riscv32",
+        title: "Espressif's QEMU, which emulates the ESP32-C3",
+        version: Version::Is("9.2.2"),
+        how: How::Archive {
+            from: "https://github.com/espressif/qemu/releases/download/esp-develop-9.2.2-20261109/qemu-riscv32-softmmu-esp_develop_{v}_20261109-",
+            files: &[
+                file(
+                    LINUX,
+                    X64,
+                    17_544_120,
+                    "x86_64-linux-gnu.tar.xz",
+                    "afa59465495295b8aa4f804768983fa30b0bbf33d0f68a047f9caa436b9164c0",
+                ),
+                file(
+                    LINUX,
+                    ARM64,
+                    16_997_164,
+                    "aarch64-linux-gnu.tar.xz",
+                    "4038e03d6e312b2372106516855a2c72eda02b49f6480917c55e56e04d958781",
+                ),
+                file(
+                    WINDOWS,
+                    "",
+                    39_817_984,
+                    "x86_64-w64-mingw32.tar.xz",
+                    "2ad104a99f4db4ec16faf016910562738522b0b63d9ab485358e8f6f95604708",
+                ),
+                file(
+                    MAC,
+                    X64,
+                    4_538_100,
+                    "x86_64-apple-darwin.tar.xz",
+                    "9c5b23881f68b74138a40e687e3d1acb31f7907e5ff9b2f2ee28e5e3f963ef9e",
+                ),
+                file(
+                    MAC,
+                    ARM64,
+                    4_268_712,
+                    "aarch64-apple-darwin.tar.xz",
+                    "18b6b9dc75463abce3a2f4c41feb93cc3c400938ced7d60e2cd7634622e250d7",
+                ),
+            ],
+            program: "bin/qemu-system-riscv32",
+        },
+        disk: 250,
+        found_by: FoundBy::Program("QEMU_RISCV32"),
+        newest: Newest::LeadsTo("https://github.com/espressif/qemu/releases/latest"),
+        ..TOOL
+    },
+    Tool {
+        name: "esp-qemu-xtensa",
+        title: "Espressif's QEMU, which emulates the ESP32-S3",
+        version: Version::Is("9.2.2"),
+        how: How::Archive {
+            from: "https://github.com/espressif/qemu/releases/download/esp-develop-9.2.2-20261109/qemu-xtensa-softmmu-esp_develop_{v}_20261109-",
+            files: &[
+                file(
+                    LINUX,
+                    X64,
+                    16_006_136,
+                    "x86_64-linux-gnu.tar.xz",
+                    "fbc3bffa9fa71192847969a627a584aabe2e86d85bed4902a096ff06c2b8a815",
+                ),
+                file(
+                    LINUX,
+                    ARM64,
+                    15_487_260,
+                    "aarch64-linux-gnu.tar.xz",
+                    "dad4a8f44b5649b1f110963d479a77edb0ad2484cde79403e3a19c50efdd5281",
+                ),
+                file(
+                    WINDOWS,
+                    "",
+                    36_362_200,
+                    "x86_64-w64-mingw32.tar.xz",
+                    "1ffa852b5f80ac6d51cdfac463658323c27a22b94c0d7e74b58065b00b2bf25f",
+                ),
+                file(
+                    MAC,
+                    X64,
+                    4_484_836,
+                    "x86_64-apple-darwin.tar.xz",
+                    "f0d0e055fb4e190cc2c652f0591f74ea00e543acd7b88cde7e34d24f51f87d11",
+                ),
+                file(
+                    MAC,
+                    ARM64,
+                    4_309_512,
+                    "aarch64-apple-darwin.tar.xz",
+                    "35d0b68908c90697f997543e0c604d4462b46abff7c4bcb07ba513dcc300c792",
+                ),
+            ],
+            program: "bin/qemu-system-xtensa",
+        },
+        disk: 250,
+        found_by: FoundBy::Program("QEMU_XTENSA"),
+        newest: Newest::LeadsTo("https://github.com/espressif/qemu/releases/latest"),
         ..TOOL
     },
     Tool {
@@ -825,6 +1187,68 @@ pub(crate) const TOOLS: &[Tool] = &[
         ..TOOL
     },
     Tool {
+        name: "openharmony-sdk",
+        title: "OpenHarmony's SDK, which makes apps for HarmonyOS",
+        version: Version::Is("26.0.0.38"),
+        how: How::Own(&[WINDOWS, LINUX], 3_384_355_680),
+        elsewhere: "OpenHarmony's SDK for a Mac hasn't been tried",
+        disk: 3400,
+        found_by: FoundBy::Folder("OHOS_NDK_HOME"),
+        ..TOOL
+    },
+    Tool {
+        name: "openharmony-ability",
+        title: "openharmony-ability, which gives a Rust library its window",
+        // Its crate and its pages must match.
+        version: Version::Exactly("examples/harmony/Cargo.toml", "\nopenharmony-ability = \"="),
+        how: How::Own(&[WINDOWS, MAC, LINUX], 1_172_297),
+        disk: 5,
+        ..TOOL
+    },
+    Tool {
+        name: "oniro-emulator",
+        title: "Oniro's emulator of OpenHarmony",
+        version: Version::Is("7.0.7"),
+        how: How::Archive {
+            from: "https://github.com/eclipse-oniro4openharmony/device_board_oniro/releases/download/v{v}/",
+            files: &[
+                file(WINDOWS, "", 966_031_088, "oniro_emulator.zip", ONIRO),
+                file(MAC, "", 966_031_088, "oniro_emulator.zip", ONIRO),
+                file(LINUX, "", 966_031_088, "oniro_emulator.zip", ONIRO),
+            ],
+            program: if cfg!(windows) { "run" } else { "run.sh" },
+        },
+        disk: 6000,
+        newest: Newest::LeadsTo("https://github.com/eclipse-oniro4openharmony/device_board_oniro/releases/latest"),
+        ..TOOL
+    },
+    Tool {
+        name: "qemu",
+        title: "QEMU, which runs that emulator",
+        by_hand: &[
+            (
+                WINDOWS,
+                "Install it as its page says (https://www.qemu.org/download/), and add it to the PATH",
+            ),
+            (MAC, "brew install qemu"),
+            (
+                LINUX,
+                "sudo apt-get install qemu-system-x86, or your system's name for it",
+            ),
+        ],
+        ..TOOL
+    },
+    Tool {
+        name: "flipper-emulator",
+        title: "FlipperEmu, the Flipper Zero emulator, built from its source",
+        by_hand: &[
+            (LINUX, "Run examples/flipper/emulator/get.sh, which says what it takes"),
+            (MAC, "Run examples/flipper/emulator/get.sh, which says what it takes"),
+        ],
+        elsewhere: "It runs on Linux and macOS, so run examples/flipper/emulator/get.sh in WSL",
+        ..TOOL
+    },
+    Tool {
         name: "clang",
         title: "clang, for the Pebble's chip",
         by_hand: &[
@@ -870,14 +1294,45 @@ pub(crate) const TOOLS: &[Tool] = &[
         ..TOOL
     },
     Tool {
+        name: "linux-usb",
+        title: "The headers of Linux's list of devices",
+        by_hand: &[(LINUX, "sudo apt-get install libudev-dev, or your system's name for it")],
+        elsewhere: "Only Linux needs it",
+        ..TOOL
+    },
+    Tool {
+        name: "linux-buttons",
+        title: "The headers of the library that finds gamepads on Linux",
+        by_hand: &[(LINUX, "sudo apt-get install libudev-dev, or your system's name for it")],
+        elsewhere: "Only a handheld runs it with no desktop. Here it opens a window, and needs only Rust",
+        ..TOOL
+    },
+    Tool {
         name: "linux-vm",
-        title: "A virtual machine to try the installer in",
+        title: "A virtual machine to try the installer and the handhelds' launcher in",
         by_hand: &[(
             LINUX,
             "sudo apt-get install qemu-system-x86 qemu-utils ovmf cloud-image-utils python3-pil, or your system's names \
              for them",
         )],
         elsewhere: "The machine runs on Linux",
+        ..TOOL
+    },
+    Tool {
+        name: "linux-phone-vm",
+        title: "A virtual phone to try the sample on",
+        by_hand: &[(
+            LINUX,
+            "sudo apt-get install qemu-system-x86 qemu-utils ovmf xz-utils python3-pil docker.io, or your system's names \
+             for them",
+        )],
+        elsewhere: "The phone runs on Linux",
+        ..TOOL
+    },
+    Tool {
+        name: "docker",
+        title: "Docker, to build for an e-reader's older system, and to emulate a reMarkable on Linux",
+        by_hand: &[("", "Install it: https://docs.docker.com/get-started/get-docker")],
         ..TOOL
     },
     Tool {
@@ -892,6 +1347,8 @@ pub(crate) const TOOLS: &[Tool] = &[
         ..TOOL
     },
 ];
+
+const ONIRO: &str = "35ffe1c830e4e6bbdf9908a5c61c4a9df074b9c71da200b7c912ba7ced903b56";
 
 const GODOT: &str = if cfg!(target_os = "macos") {
     "Godot_mono.app/Contents/MacOS/Godot"

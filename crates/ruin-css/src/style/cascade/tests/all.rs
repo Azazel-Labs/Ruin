@@ -15,15 +15,22 @@ fn all_expands_each_supported_longhand_once_and_rejects_ordinary_values() {
     assert!(!names.contains(&"all"));
     for property in props::PROPERTIES
         .iter()
-        .filter(|p| p.status == Status::Supported && p.name != "direction")
+        .filter(|p| p.status == Status::Supported && !matches!(p.name, "direction" | "unicode-bidi"))
     {
         for decl in props::parse(property.name, &tokenize("initial")).unwrap() {
             // A flow-relative longhand is reset through the physical sides it writes.
             let name = decl.longhand_name();
             let logical = matches!(decl, Decl::Logical(..))
-                || ["inline-", "block-", "border-start-", "border-end-"]
-                    .iter()
-                    .any(|part| name.contains(part))
+                || [
+                    "inline-",
+                    "block-",
+                    "border-start-",
+                    "border-end-",
+                    "corner-start-",
+                    "corner-end-",
+                ]
+                .iter()
+                .any(|part| name.contains(part))
                 || name.ends_with("-inline")
                 || name.ends_with("-block");
             assert!(

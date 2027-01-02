@@ -1,9 +1,10 @@
 //! Registered custom properties in the cascade: initial values where nothing sets them, no inheritance for
 //! those that don't inherit, and declared values computed against their syntax (invalid ones reported).
 
-use super::rollback::{Scope, ScopedDecl};
+use super::rollback::ScopedDecl;
 use super::*;
 use crate::style::property::{Invalid, Registration, Registry, Sample};
+use crate::style::told;
 
 /// What registered properties leave for the end of an element's cascade: values with relative lengths (computed
 /// once its font size and line height are), and its values before samples, if it has any.
@@ -44,18 +45,13 @@ fn fallback(r: &Registration, parent: &ComputedStyle) -> Option<Arc<str>> {
 }
 
 /// Reports `r`'s declared value `text` that doesn't compute against its syntax.
-fn report<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, Scope)>>(
-    r: &Registration,
-    text: Option<&str>,
-    matched: &impl Fn() -> I,
-    ctx: &mut Ctx<'_>,
-) {
-    let declared = matched()
-        .filter(|(_, d, _, _)| matches!(&d.decl, Decl::Custom(n, _) if *n == r.name))
-        .last();
-    let Some((src, d, _, _)) = declared else { return };
+fn report(r: &Registration, text: Option<&str>, matched: &[Declared<'_>], ctx: &mut Ctx<'_>) {
+    let declared = matched
+        .iter()
+        .rfind(|(_, d, _, _)| matches!(&d.decl, Decl::Custom(n, _) if *n == r.name));
+    let Some(&(src, d, _, _)) = declared else { return };
     let to = if r.inherits { "inherited" } else { "initial" };
-    let message = match text {
+    let message = match text.map(told::bare) {
         Some(text) => format!(
             "`{}: {text}` doesn't match its registered syntax `{}`; it computes to its {to} value",
             r.name, r.syntax
@@ -75,12 +71,12 @@ fn report<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, Scope)>>(
 
 /// Fixes up an element's custom properties `custom` (inherited, then its declarations `declared` applied) for
 /// the registered ones in `registry`.
-pub(crate) fn fix<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, Scope)>>(
+pub(crate) fn fix(
     custom: &mut Vec<(Arc<str>, Arc<str>)>,
     parent: &ComputedStyle,
     registry: &Registry,
     declared: &[ScopedDecl],
-    matched: &impl Fn() -> I,
+    matched: &[Declared<'_>],
     ctx: &mut Ctx<'_>,
     late: &mut Late,
 ) {
@@ -91,18 +87,24 @@ pub(crate) fn fix<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, Scope
             .find(|d| matches!(&d.decl, Decl::Custom(n, _) | Decl::CustomWide(n, _) if *n == r.name));
         match decl.map(|d| &d.decl) {
             Some(Decl::Custom(_, written)) => {
-                let text = if contains_var(written) {
+                let text = if crate::style::function::calls(written) {
+                    // Worked out already, unless it's invalid.
+                    let found = custom.iter().rev().find(|(n, _)| *n == r.name);
+                    found.map(|(_, v)| v.to_string())
+                } else if contains_var(written) {
                     substitute_in(written, custom, 0)
                 } else {
                     Some(written.to_string())
                 };
-                // A registered value is computed on the element, so `sibling-index()` in it is the element's.
+                // A registered value is computed on the element, so `sibling-index()` and `random()` in it
+                // are the element's.
+                ctx.siblings.start(&r.name);
                 let text = text.map(|t| ctx.siblings.replace(&t).unwrap_or(t));
                 let value = match text.as_deref().map(|t| r.syntax.compute(t, None)) {
-                    Some(Ok(v)) => Some(Arc::from(v.to_css())),
+                    Some(Ok(v)) => Some(Arc::from(told::kept(text.as_deref().unwrap_or_default(), v.to_css()))),
                     Some(Err(Invalid::Dependent)) => {
                         // Written as is for now: the element's own declarations read it the same.
-                        let text: Arc<str> = Arc::from(text.expect("a substituted value"));
+                        let text: Arc<str> = Arc::from(told::settled(text.expect("a substituted value")));
                         late.relative.push((r.clone(), text.clone()));
                         Some(text)
                     }
@@ -136,7 +138,10 @@ pub(crate) fn inherits(registry: &Registry, name: &str, keyword: props::CssWide)
                 || r.inherits
                     && matches!(
                         keyword,
-                        props::CssWide::Unset | props::CssWide::Revert | props::CssWide::RevertLayer
+                        props::CssWide::Unset
+                            | props::CssWide::Revert
+                            | props::CssWide::RevertLayer
+                            | props::CssWide::RevertRule
                     )
         }
         None => props::inherits(name, keyword),
@@ -169,13 +174,13 @@ pub(crate) fn sample(
 
 /// Finishes the element's registered properties once its other values are computed: relative lengths in
 /// pixels, and what it had before samples kept.
-pub(crate) fn finish<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, Scope)>>(
+pub(crate) fn finish(
     style: &mut ComputedStyle,
     parent: &ComputedStyle,
     late: Late,
     root: Root,
     viewport: (f32, f32),
-    matched: &impl Fn() -> I,
+    matched: &[Declared<'_>],
     work: &mut Work<'_, '_, '_>,
 ) {
     let Late { relative, base } = late;
@@ -197,7 +202,7 @@ pub(crate) fn finish<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, Sc
                     if r.syntax.compute(text, Some(&elsewhere)).ok().as_ref() != Some(&v) {
                         work.ctx.viewport_dependent = true;
                     }
-                    Some(Arc::from(v.to_css()))
+                    Some(Arc::from(told::kept(text, v.to_css())))
                 }
                 Err(_) => {
                     report(r, Some(text), matched, work.ctx);

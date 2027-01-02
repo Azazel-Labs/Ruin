@@ -16,9 +16,10 @@ after; the repository never holds the copies. Each crate needs a readme for its 
 in ruin's, the repository's README, are pointed at the repository at the release's tag. ruin also carries llms.txt, the
 index for coding agents that use it, its links pointed at the same tag.
 """
-import argparse, os, re, shutil, subprocess, sys, tarfile, tempfile, urllib.error, urllib.request
+import argparse, os, re, shutil, subprocess, sys, tarfile, tempfile, urllib.error
 
 import llms
+from fetch import fetch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIT = r'"((?:[^"\\]|\\.)*)"'
@@ -46,10 +47,9 @@ def version():
 def published(pkg, ver):
     """Whether crates.io has `pkg` at `ver`."""
     url = f"https://crates.io/api/v1/crates/{pkg}/{ver}"
-    req = urllib.request.Request(url, headers={"User-Agent": "ruin-publish (https://github.com/Azazel-Labs/Ruin)"})
     try:
-        with urllib.request.urlopen(req, timeout=30):
-            return True
+        fetch(url, "ruin-publish (https://github.com/Azazel-Labs/Ruin)")
+        return True
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return False

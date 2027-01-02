@@ -1,19 +1,22 @@
-//! Lists and records for markup: what `data-for="item in items"` copies its element for, and what `{{item.name}}`
+//! Lists and records for markup: what `{for item in items}` copies its element for, and what `{item.name}`
 //! reads. A list is given whole, as a table: the fields' names once, then each row's values in the fields' order.
 //! Giving the same table again changes nothing, and only what differs is written to the page, so a host can hand its
 //! list over whenever it may have changed. One value of a long list can be set on its own.
 //!
 //! As with `ruin_model_set`, name everything before `ruin_model_bind`, an empty list too, then flush after changes.
 
+use ruin::Change;
 use std::collections::hash_map::Entry;
 
-use crate::ffi::{Fail, RUIN_ERROR_STATE, RuinStatus, RuinStr, keep, put, utf8, with, with_status};
-use crate::model::{RuinModel, RuinModelValue, model_name};
+use crate::ffi::{
+    Fail, RUIN_ERROR_STATE, RuinChange, RuinStatus, RuinStr, keep, put, utf8, with, with_change, with_status,
+};
+use crate::model::{RuinModel, RuinModelValue, field_name, model_name};
 use ruin::bind::{Data, Record, Value};
 
 /// Names a list, or replaces the one that has the name: `row_count` records of `field_count` fields. `fields` is the
 /// fields' names, and `values` has `row_count * field_count` values, a row at a time. With no fields, it's a list of
-/// plain values, one for each row, which markup reads as `{{item}}`. Everything is copied. Rows no longer there are
+/// plain values, one for each row, which markup reads as `{item}`. Everything is copied. Rows no longer there are
 /// taken off the page at its end, and new ones added.
 /// # Safety
 /// `model` is null or live and exclusively used on its owning thread. `fields` and `values` are readable for their
@@ -27,10 +30,10 @@ pub unsafe extern "C" fn ruin_model_set_list(
     field_count: usize,
     values: *const RuinModelValue,
     row_count: usize,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller provides an exclusive handle and arrays readable for their counts.
     unsafe {
-        with_status(model, |m| {
+        with_change(model, |m| {
             let name = model_name(name)?;
             let fields = names(fields, field_count)?;
             let count = row_count
@@ -43,8 +46,9 @@ pub unsafe extern "C" fn ruin_model_set_list(
                     rows.push(Data::from(v.read()?));
                 }
             } else {
-                for row in values.chunks_exact(fields.len()) {
-                    rows.push(record(&fields, row)?);
+                let list = list_number(m, name);
+                for (i, row) in values.chunks_exact(fields.len()).enumerate() {
+                    rows.push(record(&fields, row, tag(list, i))?);
                 }
             }
             give(m, name, Data::List(rows))
@@ -62,16 +66,16 @@ pub unsafe extern "C" fn ruin_model_set_list_value(
     row: usize,
     field: RuinStr,
     value: RuinModelValue,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller provides an exclusive handle and readable input views.
     unsafe {
-        with_status(model, |m| {
-            let field = utf8(field.ptr, field.len, "field name")?;
+        with_change(model, |m| {
+            let field = utf8(field, "field name")?;
             let value = Data::from(value.read()?);
             let list = list(m, name)?;
             let same = list.with(|d| cell(d, row, field).map(|old| *old == value))?;
             if same {
-                return Ok(());
+                return Ok(Change::Unchanged);
             }
             list.update(|d| {
                 let Data::List(rows) = d else { return };
@@ -81,7 +85,7 @@ pub unsafe extern "C" fn ruin_model_set_list_value(
                     rows[row].set(field, value);
                 }
             });
-            Ok(())
+            Ok(Change::Changed)
         })
     }
 }
@@ -104,7 +108,7 @@ pub unsafe extern "C" fn ruin_model_get_list_value(
             if out.is_null() {
                 return Err(Fail::null("model value output"));
             }
-            let field = utf8(field.ptr, field.len, "field name")?;
+            let field = utf8(field, "field name")?;
             let value = list(m, name)?.with(|d| cell(d, row, field).map(Record::value))?;
             let text = match &value {
                 Value::Str(s) => keep(&mut m.out, s),
@@ -133,7 +137,8 @@ pub unsafe extern "C" fn ruin_model_list_len(model: *mut RuinModel, name: RuinSt
 }
 
 /// Names a record, or replaces the one that has the name: a value for each of `field_count` fields, which markup reads
-/// as `{{hero.name}}`. Everything is copied.
+/// as `{hero.name}`. Everything is copied. With no fields there's nothing, such as an enemy when none is near: its fields show
+/// nothing, and `{if enemy}` is false.
 /// # Safety
 /// As `ruin_model_set_list`: `fields` and `values` are both readable for `field_count`.
 #[unsafe(no_mangle)]
@@ -144,21 +149,24 @@ pub unsafe extern "C" fn ruin_model_set_record(
     fields: *const RuinStr,
     values: *const RuinModelValue,
     field_count: usize,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller provides an exclusive handle and arrays readable for their count.
     unsafe {
-        with_status(model, |m| {
+        with_change(model, |m| {
             let name = model_name(name)?;
             let fields = names(fields, field_count)?;
             let values = slice(values, field_count, "record values")?;
-            let record = record(&fields, values)?;
+            if fields.is_empty() {
+                return give(m, name, Data::Null);
+            }
+            let record = record(&fields, values, tag(list_number(m, name), 0))?;
             give(m, name, record)
         })
     }
 }
 
 /// Names `data`, or gives it to the name that has data of its kind.
-fn give(m: &mut RuinModel, name: &str, data: Data) -> Result<(), Fail> {
+fn give(m: &mut RuinModel, name: &str, data: Data) -> Result<Change, Fail> {
     if m.values.contains_key(name) {
         return Err(Fail::new(
             RUIN_ERROR_STATE,
@@ -167,14 +175,15 @@ fn give(m: &mut RuinModel, name: &str, data: Data) -> Result<(), Fail> {
     }
     match m.data.entry(name.to_owned()) {
         Entry::Occupied(e) => {
-            let same = e
-                .get()
-                .with(|old| std::mem::discriminant(old) == std::mem::discriminant(&data));
+            let list = |d: &Data| matches!(d, Data::List(_));
+            let same = e.get().with(|old| list(old) == list(&data));
             if !same {
                 let message = format!("`{name}` is a list or a record, and keeps its kind");
                 return Err(Fail::new(RUIN_ERROR_STATE, message));
             }
+            let changed = e.get().with(|old| *old != data);
             e.get().set(data);
+            Ok(Change::when(changed))
         }
         Entry::Vacant(e) => {
             if m.bound {
@@ -183,9 +192,9 @@ fn give(m: &mut RuinModel, name: &str, data: Data) -> Result<(), Fail> {
             let var = m.binds.var(data);
             m.model.data(name, &var);
             e.insert(var);
+            Ok(Change::Changed)
         }
     }
-    Ok(())
 }
 
 /// The list named `name`.
@@ -195,7 +204,7 @@ fn give(m: &mut RuinModel, name: &str, data: Data) -> Result<(), Fail> {
 /// `name` is readable for its length.
 unsafe fn list(m: &RuinModel, name: RuinStr) -> Result<ruin::bind::Var<Data>, Fail> {
     // SAFETY: passed on from the caller.
-    let name = unsafe { utf8(name.ptr, name.len, "model name") }?;
+    let name = unsafe { utf8(name, "model name") }?;
     m.data
         .get(name)
         .filter(|v| v.with(|d| matches!(d, Data::List(_))))
@@ -224,13 +233,37 @@ fn cell<'a>(list: &'a Data, row: usize, field: &str) -> Result<&'a Data, Fail> {
 /// # Safety
 ///
 /// The strings in `values` are readable for their lengths.
-unsafe fn record(fields: &[&str], values: &[RuinModelValue]) -> Result<Data, Fail> {
-    let mut out = Vec::with_capacity(fields.len());
+unsafe fn record(fields: &[&str], values: &[RuinModelValue], tag: f64) -> Result<Data, Fail> {
+    let mut out = Vec::with_capacity(fields.len() + 1);
     for (f, v) in fields.iter().zip(values) {
         // SAFETY: passed on from the caller.
         out.push(((*f).to_owned(), Data::from(unsafe { v.read() }?)));
     }
+    out.push((TAG.to_owned(), Data::Num(tag)));
     Ok(Data::Map(out))
+}
+
+/// The field that says which list a record is of, and which row it is, for a handler that's given the whole record.
+/// Neither markup nor a host can name it.
+const TAG: &str = "#";
+const ROWS: f64 = 4_294_967_296.0;
+
+fn tag(list: usize, row: usize) -> f64 {
+    list as f64 * ROWS + row as f64
+}
+
+fn list_number(m: &RuinModel, name: &str) -> usize {
+    let mut lists = m.lists.borrow_mut();
+    lists.iter().position(|l| l == name).unwrap_or_else(|| {
+        lists.push(name.to_owned());
+        lists.len() - 1
+    })
+}
+
+/// The list a record is of, and its row there.
+pub(crate) fn tagged<'a>(record: &Data, lists: &'a [String]) -> Option<(&'a str, f64)> {
+    let Data::Num(tag) = record.get(TAG)? else { return None };
+    Some((lists.get((tag / ROWS) as usize)?, tag % ROWS))
 }
 
 /// The fields' names: each one markup can read, and given once.
@@ -243,7 +276,7 @@ unsafe fn names<'a>(fields: *const RuinStr, count: usize) -> Result<Vec<&'a str>
     // SAFETY: passed on from the caller.
     for f in unsafe { slice(fields, count, "field names") }? {
         // SAFETY: passed on from the caller.
-        let f = unsafe { model_name(*f) }?;
+        let f = unsafe { field_name(*f) }?;
         if out.contains(&f) {
             return Err(Fail::range(format!("field `{f}` is named twice")));
         }

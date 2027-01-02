@@ -1,6 +1,7 @@
 //! Tables: matrices and lines of formulas in rows and columns, centered on the axis.
 
 use super::*;
+use ruin_css::sort::Sort as _;
 
 /// A cell, its content laid out: the box itself is made once its columns and rows are.
 struct Cell {
@@ -210,7 +211,7 @@ fn starts(sizes: impl Iterator<Item = f32>) -> Vec<f32> {
 fn tracks(count: usize, cells: &[Cell]) -> Vec<f32> {
     let mut out = vec![0.0f32; count];
     let mut widest_last: Vec<&Cell> = cells.iter().collect();
-    widest_last.sort_by_key(|c| c.columns);
+    widest_last.order_by_key(|c| c.columns);
     for c in widest_last {
         let covered = &mut out[c.column..c.column + c.columns];
         let short = c.width() - covered.iter().sum::<f32>();

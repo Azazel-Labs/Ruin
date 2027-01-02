@@ -4,17 +4,19 @@
 //! text, a hover, a wheel. Those take the core's incremental paths (patch, splice, time), whose damage each line
 //! names.
 
-use godot::classes::image::Format;
-use godot::classes::{Control, IControl, Image, ProjectSettings};
+use godot::classes::{Control, IControl, ProjectSettings};
 use godot::prelude::*;
 
+use ruin::test::Drawing;
 use ruin::{Input, Pointer, User, WHEEL_LINE};
 
 use crate::gpu::Gpu;
 use crate::page::Page;
 
+mod pages;
 mod pictures;
 mod still;
+mod views;
 
 /// The phases of a page's check: its first frame, then the changes, in order (see [`RuinSelftest::change`]).
 const PHASES: [&str; 5] = ["first frame", "class", "text", "hover", "wheel"];
@@ -24,12 +26,6 @@ const SIZE: (u32, u32) = (800, 600);
 
 /// The clock every frame is drawn at: transitions and animations stand still there, the same for both renderers.
 const TIME: f64 = 0.25;
-
-/// A channel may differ by this much (rounding in the blends and the coverage math)...
-const MAX_DIFFERENCE: u32 = 3;
-
-/// ...and this many pixels in a million may differ by more than 2.
-const PAST_TWO_PER_MILLION: u64 = 1000;
 
 /// Frames drawn before a check, so images and fonts that load on the first are in.
 const SETTLE: u32 = 3;
@@ -65,11 +61,7 @@ impl IControl for RuinSelftest {
             checks: 0,
             failures: Vec::new(),
             done: false,
-            save_all: godot::classes::Os::singleton()
-                .get_cmdline_user_args()
-                .as_slice()
-                .iter()
-                .any(|a| *a == "--ruin-save"),
+            save_all: save_all(),
             base,
         }
     }
@@ -150,10 +142,11 @@ impl RuinSelftest {
         match PHASES[phase] {
             "class" => doc
                 .element_by_id("toggle")
-                .is_some_and(|n| doc.set_class(n, "on", true)),
-            "text" => doc
-                .element_by_id("change")
-                .is_some_and(|n| doc.set_text(n, "Changed: text that is longer than it was, 12345")),
+                .is_some_and(|n| doc.set_class(n, "on", true).changed()),
+            "text" => doc.element_by_id("change").is_some_and(|n| {
+                doc.set_text(n, "Changed: text that is longer than it was, 12345")
+                    .changed()
+            }),
             "hover" => {
                 // Over `#toggle` when there's one, else somewhere on the page.
                 let at = doc.element_by_id("toggle").and_then(|n| doc.element_rect(n));
@@ -190,38 +183,23 @@ impl RuinSelftest {
         let Some((w, h, ours)) = gpu.read_root() else {
             return self.fail(&name, "no root target");
         };
-        let (cw, ch) = (cpu.width, cpu.height);
-        let total = u64::from(w) * u64::from(h);
-        let sized = (w, h) == (cw, ch);
-        let Compared {
-            worst,
-            off,
-            drawn,
-            same,
-            want,
-        } = compare(&cpu, (w, h), &ours);
+        let drawing = Drawing::premultiplied(w, h, &ours);
+        let compared = drawing.compare(&cpu);
+        // Closer than the rule asks: Godot draws with Ruin's own shader, and no page here has a pixel off.
+        let same = compared.matches() && compared.off == 0;
         let mut line = format!(
-            "ruin selftest: {name} ({phase}, {damage}): max difference {worst}, {off} of {total} pixels past 2, {drawn} drawn: {}",
+            "ruin selftest: {name} ({phase}, {damage}): {compared}: {}",
             if same { "match" } else { "DIFFER" }
         );
         if layers > 1 {
             line += &format!(" (an atlas of {layers} layers)");
-        }
-        if !sized {
-            line += &format!(" (the CPU frame is {cw}x{ch}, the GPU's {w}x{h})");
         }
         if skipped > 0 {
             line += &format!(" ({skipped} canvases left to the host, not drawn)");
         }
         godot_print!("{line}");
         if !same || self.save_all {
-            let stem = format!(
-                "{}-{}",
-                name.trim_end_matches(".html"),
-                phase.replace(", ", "-").replace(' ', "-")
-            );
-            save(&format!("user://ruin-selftest/{stem}-gpu.png"), w, h, &ours);
-            save(&format!("user://ruin-selftest/{stem}-cpu.png"), w, h, &want);
+            save(&drawing, &cpu, &format!("{}-{phase}", name.trim_end_matches(".html")));
         }
         if !same {
             self.failures.push(format!("{name} ({phase})"));
@@ -247,12 +225,32 @@ impl RuinSelftest {
             self.failures.push(why);
         }
         self.checks += 1;
+        let pages = pages::check();
+        godot_print!(
+            "ruin selftest: the pages every renderer is compared on are drawn as the CPU draws them: {}",
+            if pages.is_empty() { "yes" } else { "NO" }
+        );
+        for why in pages {
+            godot_print!("ruin selftest: {why}");
+            self.failures.push(why);
+        }
+        self.checks += 1;
         let pictures = pictures::check(&mut self.to_gd().upcast());
         godot_print!(
             "ruin selftest: pictures are drawn from textures of their own and of the game's: {}",
             if pictures.is_empty() { "yes" } else { "NO" }
         );
         for why in pictures {
+            godot_print!("ruin selftest: {why}");
+            self.failures.push(why);
+        }
+        self.checks += 1;
+        let views = views::check();
+        godot_print!(
+            "ruin selftest: 3D views are drawn on the GPU as the CPU draws them: {}",
+            if views.is_empty() { "yes" } else { "NO" }
+        );
+        for why in views {
             godot_print!("ruin selftest: {why}");
             self.failures.push(why);
         }
@@ -278,61 +276,18 @@ impl RuinSelftest {
     }
 }
 
-/// A frame of the GPU's beside the CPU's.
-struct Compared {
-    /// The biggest difference in a channel, and the pixels where one is past 2.
-    worst: u32,
-    off: u64,
-    /// The pixels the GPU drew something in.
-    drawn: u64,
-    same: bool,
-    /// The CPU's pixels as the GPU's should be, premultiplied.
-    want: Vec<u8>,
+/// Whether Godot's command line asks for every frame's images.
+fn save_all() -> bool {
+    let args = godot::classes::Os::singleton().get_cmdline_user_args();
+    args.as_slice().iter().any(|a| *a == "--ruin-save")
 }
 
-/// Compares the GPU's `size` premultiplied pixels `ours` with the CPU's.
-fn compare(cpu: &ruin::Image, size: (u32, u32), ours: &[u8]) -> Compared {
-    let ((w, h), (cw, ch)) = (size, (cpu.width, cpu.height));
-    let mut want = vec![0u8; ours.len()];
-    let (mut worst, mut off) = (0u32, 0u64);
-    for y in 0..h.min(ch) as usize {
-        for x in 0..w.min(cw) as usize {
-            let r = &cpu.pixels[(y * cw as usize + x) * 4..][..4];
-            let at = (y * w as usize + x) * 4;
-            let mut pixel = 0u32;
-            for k in 0..4 {
-                let v = if k < 3 {
-                    (u32::from(r[k]) * u32::from(r[3]) + 127) / 255
-                } else {
-                    u32::from(r[3])
-                };
-                want[at + k] = v as u8;
-                pixel = pixel.max(v.abs_diff(u32::from(ours[at + k])));
-            }
-            worst = worst.max(pixel);
-            off += u64::from(pixel > 2);
-        }
-    }
-    let total = u64::from(w) * u64::from(h);
-    // A frame both renderers left empty would match too: the GPU's must show something.
-    let drawn = ours.as_chunks::<4>().0.iter().filter(|p| p[3] > 0).count() as u64;
-    let same =
-        (w, h) == (cw, ch) && drawn > 0 && worst <= MAX_DIFFERENCE && off * 1_000_000 <= total * PAST_TWO_PER_MILLION;
-    Compared {
-        worst,
-        off,
-        drawn,
-        same,
-        want,
-    }
-}
-
-/// Saves premultiplied RGBA8 pixels as a PNG, for a look at a difference.
-fn save(path: &str, w: u32, h: u32, pixels: &[u8]) {
-    let dir = path.rsplit_once('/').map_or("user://", |(d, _)| d);
-    godot::classes::DirAccess::make_dir_recursive_absolute(dir);
-    let data = PackedByteArray::from(pixels);
-    if let Some(img) = Image::create_from_data(w as i32, h as i32, false, Format::RGBA8, &data) {
-        img.save_png(path);
+/// Saves the GPU's frame, the CPU's and how they differ in `user://ruin-selftest`, for a look.
+fn save(drawing: &Drawing<'_>, cpu: &ruin::Image, name: &str) {
+    let dir = ProjectSettings::singleton()
+        .globalize_path("user://ruin-selftest")
+        .to_string();
+    if let Err(e) = drawing.save(cpu, &dir, &name.replace(", ", "-")) {
+        godot_print!("ruin selftest: can't save pictures in {dir}: {e}");
     }
 }

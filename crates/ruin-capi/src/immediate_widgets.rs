@@ -1,10 +1,10 @@
 //! Immediate-mode widgets: the same components and behavior as `ruin::im`.
 //! All string arguments are borrowed UTF-8 views; `RUIN_NUL` reads a NUL-terminated string.
 
-use crate::ffi::{Fail, RuinStr, handle, utf8};
+use crate::ffi::{Fail, RuinStr, finite, handle, second, slice, string};
 use crate::immediate::{RuinUi, RuinUiResponse, with_ui};
 use crate::strings::RuinString;
-use ruin::im::DragSpec;
+use ruin::im::{DragSpec, Selected};
 
 /// Numeric field sensitivity, bounds (infinity means unbounded), and decimal places (0 to 9).
 #[repr(C)]
@@ -49,36 +49,9 @@ pub extern "C" fn ruin_ui_drag_defaults() -> RuinDragSpec {
     }
 }
 
-pub(crate) fn finite(value: f32) -> Result<(), Fail> {
-    if value.is_finite() {
-        Ok(())
-    } else {
-        Err(Fail::range("a UI number must be finite"))
-    }
-}
-
-pub(crate) unsafe fn string<'a>(value: RuinStr) -> Result<&'a str, Fail> {
-    // SAFETY: callers promise readable string arguments for the duration of the call.
-    unsafe { utf8(value.ptr, value.len, "UI text") }
-}
-
 pub(crate) unsafe fn value<'a, T>(value: *mut T) -> Result<&'a mut T, Fail> {
     // SAFETY: callers promise a properly aligned, exclusively writable value, or null.
     unsafe { value.as_mut() }.ok_or_else(|| Fail::null("value"))
-}
-
-pub(crate) unsafe fn slice<'a, T>(items: *const T, count: usize) -> Result<&'a [T], Fail> {
-    if count == 0 {
-        return Ok(&[]);
-    }
-    if items.is_null() {
-        return Err(Fail::null("items"));
-    }
-    if count > isize::MAX as usize / size_of::<T>().max(1) {
-        return Err(Fail::range("too many items"));
-    }
-    // SAFETY: the caller promises count initialized, aligned items; byte size was checked above.
-    Ok(unsafe { std::slice::from_raw_parts(items, count) })
 }
 
 pub(crate) unsafe fn strings<'a>(items: *const RuinStr, count: usize) -> Result<Vec<&'a str>, Fail> {
@@ -574,32 +547,43 @@ pub unsafe extern "C" fn ruin_ui_tabs(
     }
 }
 
+/// Whether an option, a tool or a row is the one chosen.
+pub type RuinSelected = u32;
+/// It isn't.
+pub const RUIN_SELECTED_NO: RuinSelected = 0;
+/// It is, and looks it.
+pub const RUIN_SELECTED_YES: RuinSelected = 1;
+
+pub(crate) fn chosen(selected: RuinSelected) -> Result<Selected, Fail> {
+    Ok(Selected::when(second(selected, "RuinSelected")?))
+}
+
 /// An option inside a custom combo.
 ///
 /// # Safety
 /// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 /// pointers are aligned and exclusively writable for the call. No pointers are retained.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_ui_option(ui: *mut RuinUi, label: RuinStr, selected: bool) -> RuinUiResponse {
+pub unsafe extern "C" fn ruin_ui_option(ui: *mut RuinUi, label: RuinStr, selected: RuinSelected) -> RuinUiResponse {
     // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
     unsafe {
         with_ui(ui, RuinUiResponse::default(), |ui, _error| {
-            Ok(ui.option(string(label)?, selected).into())
+            Ok(ui.option(string(label)?, chosen(selected)?).into())
         })
     }
 }
 
-/// A toolbar button.
+/// A toolbar button, `selected` while what it turns on is on.
 ///
 /// # Safety
 /// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 /// pointers are aligned and exclusively writable for the call. No pointers are retained.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_ui_tool(ui: *mut RuinUi, label: RuinStr, on: bool) -> RuinUiResponse {
+pub unsafe extern "C" fn ruin_ui_tool(ui: *mut RuinUi, label: RuinStr, selected: RuinSelected) -> RuinUiResponse {
     // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
     unsafe {
         with_ui(ui, RuinUiResponse::default(), |ui, _error| {
-            Ok(ui.tool(string(label)?, on).into())
+            Ok(ui.tool(string(label)?, chosen(selected)?).into())
         })
     }
 }

@@ -1,9 +1,16 @@
 //! Parsing a declaration's value into declarations, shorthands expanded.
 
+use super::Alignment::{Align, Justify};
 use super::*;
 
-/// Parses `name: value` into longhand declarations. The name is lowercase; the value has no `var()` (see
-/// [`Decl::Pending`]).
+/// The corners' shapes' longhands, clockwise from the top left.
+pub(crate) const SHAPED_CORNERS: [&str; 4] = [
+    "corner-top-left-shape",
+    "corner-top-right-shape",
+    "corner-bottom-right-shape",
+    "corner-bottom-left-shape",
+];
+
 /// [`parse`] for an svg presentation attribute, where a length can be a bare number of user units (`font-size="12"`).
 pub fn parse_presentation(name: &str, toks: &[Token<'_>]) -> Result<Vec<Decl>, DeclError> {
     if name == "font-size"
@@ -12,6 +19,15 @@ pub fn parse_presentation(name: &str, toks: &[Token<'_>]) -> Result<Vec<Decl>, D
         && v >= 0.0
     {
         return Ok(vec![Decl::FontSize(FontSizeValue::Length(Length::Px(v)))]);
+    }
+    // Only bare coordinates are user units. Numbers in a calc() keep their CSS meaning.
+    if name == "transform-origin" {
+        let mut i = Input::new(toks);
+        if let Some((x, y)) = crate::style::position::svg_origin(&mut i)
+            && i.at_end()
+        {
+            return Ok(vec![Decl::TransformOrigin(x, y)]);
+        }
     }
     // A geometry attribute's bare number is user units too (`r="4"`).
     if let Some(g) = Geometry::from_name(name)
@@ -24,6 +40,8 @@ pub fn parse_presentation(name: &str, toks: &[Token<'_>]) -> Result<Vec<Decl>, D
     parse(name, toks)
 }
 
+/// Parses `name: value` into longhand declarations. The name is lowercase; the value has no `var()` (see
+/// [`Decl::Pending`]).
 pub fn parse(name: &str, toks: &[Token<'_>]) -> Result<Vec<Decl>, DeclError> {
     let mut out = Vec::new();
     parse_onto(name, toks, &mut out)?;
@@ -32,6 +50,11 @@ pub fn parse(name: &str, toks: &[Token<'_>]) -> Result<Vec<Decl>, DeclError> {
 
 /// [`parse`], appending to `out`, which an error leaves as it was.
 pub fn parse_onto(name: &str, toks: &[Token<'_>], out: &mut Vec<Decl>) -> Result<(), DeclError> {
+    let name = identity::canonical(name);
+    if let Some(d) = overlay::parse(name, toks) {
+        out.push(d);
+        return Ok(());
+    }
     let spec = lookup(name)?;
     if let Some(keyword) = CssWide::parse(toks) {
         wide::expand(spec.name, keyword, out);
@@ -72,7 +95,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
     if color_adjust::parse(name, i, out)? {
         return Ok(());
     }
-    if timeline::parse(name, i, out)? {
+    if timeline::parse(name, i, out)? || trigger::parse(name, i, out)? {
         return Ok(());
     }
     match name {
@@ -85,15 +108,16 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             };
             push(
                 out,
-                Decl::Navigation(side, crate::style::navigation::parse(i).ok_or(None)?),
+                Decl::Navigation(side, crate::style::navigation::parse(i).ok_or(None)?.map(Box::new)),
             );
         }
-        "display" => match lists::layout(i)? {
-            Some(name) => push(out, Decl::DisplayLayout(name)),
-            None => push(out, Decl::Display(lists::display(i)?)),
+        "display" => match (lists::layout(i)?, clamp::legacy_box(i)) {
+            (Some(name), _) => push(out, Decl::DisplayLayout(name)),
+            (_, Some(d)) => push(out, d),
+            _ => push(out, Decl::Display(lists::display(i)?)),
         },
         "list-style" => lists::shorthand(i, out)?,
-        "list-style-image" => push(out, Decl::ListStyleImage(take_image(i)?.ok_or(None)?)),
+        "list-style-image" => push(out, Decl::ListStyleImage(take_image(i)?.ok_or(None)?.map(Box::new))),
         "list-style-type" => push(out, Decl::ListStyleType(lists::kind(i)?)),
         "list-style-position" => push(
             out,
@@ -111,42 +135,48 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             let z = if i.eat_ident("auto") {
                 None
             } else {
-                let n = i.number().filter(|v| v.fract() == 0.0).ok_or(None)?;
-                Some(n.clamp(i32::MIN as f32, i32::MAX as f32) as i32)
+                Some(i.integer().ok_or(None)?)
             };
             push(out, Decl::ZIndex(z));
         }
         "order" => {
-            let n = i.number().filter(|v| v.fract() == 0.0).ok_or(None)?;
-            push(out, Decl::Order(n.clamp(i32::MIN as f32, i32::MAX as f32) as i32));
+            push(out, Decl::Order(i.integer().ok_or(None)?));
         }
         "inset" => four(i, Input::length_auto)?
             .into_iter()
             .enumerate()
             .for_each(|(s, v)| out.push(Decl::Inset(s, v))),
         "top" | "right" | "bottom" | "left" => push(out, Decl::Inset(side(name), i.length_auto().ok_or(None)?)),
-        "width" => push(out, Decl::Width(i.size(false).ok_or(None)?)),
-        "height" => push(out, Decl::Height(i.size(false).ok_or(None)?)),
+        "width" => push(out, Decl::Width(i.preferred_size().ok_or(None)?)),
+        "height" => push(out, Decl::Height(i.preferred_size().ok_or(None)?)),
         "min-width" => push(out, Decl::MinWidth(i.size(false).ok_or(None)?)),
         "min-height" => push(out, Decl::MinHeight(i.size(false).ok_or(None)?)),
         "max-width" => push(out, Decl::MaxWidth(i.size(true).ok_or(None)?)),
         "max-height" => push(out, Decl::MaxHeight(i.size(true).ok_or(None)?)),
         "aspect-ratio" => {
-            let v = if i.eat_ident("auto") {
-                None
-            } else {
-                let a = i.number().ok_or(None)?;
-                let b = if i.eat(Tok::Delim('/')) {
-                    i.number().ok_or(None)?
-                } else {
-                    1.0
-                };
-                if a <= 0.0 || b <= 0.0 {
-                    return Err(None);
+            let mut auto = i.eat_ident("auto");
+            let ratio = match i.number() {
+                Some(a) => {
+                    let b = if i.eat(Tok::Delim('/')) {
+                        i.number().ok_or(None)?
+                    } else {
+                        1.0
+                    };
+                    if a < 0.0 || b < 0.0 {
+                        return Err(None);
+                    }
+                    auto = auto || i.eat_ident("auto");
+                    // One with a side of 0 is no ratio, as `auto` is.
+                    Some(a / b).filter(|r| *r > 0.0 && r.is_finite())
                 }
-                Some(a / b)
+                None if auto => None,
+                None => return Err(None),
             };
-            push(out, Decl::AspectRatio(v));
+            let decl = match ratio {
+                Some(ratio) if auto => Decl::AutoAspectRatio(ratio),
+                _ => Decl::AspectRatio(ratio),
+            };
+            push(out, decl);
         }
         "box-sizing" => push(
             out,
@@ -217,12 +247,15 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             }
             push(out, Decl::Contain(v));
         }
-        "container-type" => push(out, Decl::ContainerType(crate::style::container::kind(i)?)),
+        "container-type" => {
+            let (kind, scroll) = crate::style::container::kind(i)?;
+            push(out, Decl::ContainerType(kind, scroll));
+        }
         "container-name" => push(out, Decl::ContainerName(crate::style::container::names(i)?)),
         "container" => {
             let v = crate::style::container::shorthand(i)?;
             push(out, Decl::ContainerName(v.names));
-            push(out, Decl::ContainerType(v.kind));
+            push(out, Decl::ContainerType(v.kind, v.scroll));
         }
         "overflow" | "overflow-x" | "overflow-y" => {
             let x = overflow(i)?;
@@ -254,7 +287,18 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "padding-top" | "padding-right" | "padding-bottom" | "padding-left" => {
             push(out, Decl::Padding(side(&name[8..]), non_negative(i).ok_or(None)?))
         }
-        "scroll-snap-type" | "scroll-snap-align" | "scroll-snap-stop" | "scroll-behavior" => snap::parse(name, i, out)?,
+        "content-visibility"
+        | "contain-intrinsic-size"
+        | "contain-intrinsic-width"
+        | "contain-intrinsic-height"
+        | "overflow-anchor" => skipping::parse(name, i, out)?,
+        "scroll-snap-type"
+        | "scroll-snap-align"
+        | "scroll-snap-stop"
+        | "scroll-behavior"
+        | "scroll-marker-group"
+        | "scroll-target-group"
+        | "scroll-initial-target" => snap::parse(name, i, out)?,
         "scroll-padding"
         | "scroll-padding-top"
         | "scroll-padding-right"
@@ -268,20 +312,14 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "gap" => {
             let row = multicol::gap(i).ok_or(None)?;
             let col = if i.at_end() { row } else { multicol::gap(i).ok_or(None)? };
-            push(out, Decl::RowGap(row.unwrap_or(Length::Px(0.0))));
+            push(out, Decl::RowGap(row));
             push(out, Decl::ColumnGap(col));
         }
-        // `normal` is no gap between rows: only columns of text have one (`1em`).
-        "row-gap" => push(
-            out,
-            Decl::RowGap(multicol::gap(i).ok_or(None)?.unwrap_or(Length::Px(0.0))),
-        ),
+        "row-gap" => push(out, Decl::RowGap(multicol::gap(i).ok_or(None)?)),
         "column-gap" => push(out, Decl::ColumnGap(multicol::gap(i).ok_or(None)?)),
-        "columns" | "column-count" | "column-width" | "column-fill" | "column-span" | "column-rule"
-        | "column-rule-width" | "column-rule-style" | "column-rule-color" | "break-before" | "break-after"
-        | "break-inside" | "page-break-before" | "page-break-after" | "page-break-inside" | "orphans" | "widows" => {
-            multicol::parse(name, i, out)?
-        }
+        "columns" | "column-count" | "column-width" | "column-fill" | "column-span" | "break-before"
+        | "break-after" | "break-inside" | "page-break-before" | "page-break-after" | "page-break-inside"
+        | "orphans" | "widows" => multicol::parse(name, i, out)?,
         "flex" => {
             let (g, s, b) = if i.eat_ident("none") {
                 (0.0, 0.0, Size::Auto)
@@ -320,45 +358,42 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             }
         }
         "flex-line-count" => {
-            let n = i.number().filter(|v| *v >= 1.0 && v.fract() == 0.0).ok_or(None)?;
-            push(out, Decl::FlexLineCount(n.min(f32::from(u16::MAX)) as u16));
+            let n = i.integer().filter(|v| *v >= 1).ok_or(None)?;
+            push(out, Decl::FlexLineCount(n.min(i32::from(u16::MAX)) as u16));
         }
         "flex-grow" => push(out, Decl::FlexGrow(i.number().filter(|v| *v >= 0.0).ok_or(None)?)),
         "flex-shrink" => push(out, Decl::FlexShrink(i.number().filter(|v| *v >= 0.0).ok_or(None)?)),
         "flex-basis" => push(out, Decl::FlexBasis(flex_basis(i).ok_or(None)?)),
-        "justify-content" => push(out, Decl::JustifyContent(content_align(i)?)),
-        "align-content" => push(out, Decl::AlignContent(content_align(i)?)),
-        "align-items" => push(out, Decl::AlignItems(item_align(i)?)),
-        "align-self" => push(
-            out,
-            Decl::AlignSelf(if i.eat_ident("auto") { None } else { self_align(i)? }),
-        ),
-        "justify-items" => push(out, Decl::JustifyItems(item_align(i)?)),
-        "justify-self" => push(
-            out,
-            Decl::JustifySelf(if i.eat_ident("auto") { None } else { self_align(i)? }),
-        ),
+        "justify-content" => push(out, Decl::JustifyContent(content_align(i, Justify)?)),
+        "align-content" => push(out, Decl::AlignContent(content_align(i, Align)?)),
+        "align-items" => push(out, Decl::AlignItems(item_align(i, Align)?)),
+        "align-self" => push(out, Decl::AlignSelf(self_align(i, Align)?)),
+        "justify-items" => push(out, Decl::JustifyItems(item_align(i, Justify)?)),
+        "justify-self" => push(out, Decl::JustifySelf(self_align(i, Justify)?)),
         "place-content" => {
-            let a = content_align(i)?;
-            let j = if i.at_end() { a } else { content_align(i)? };
+            let start = i.clone();
+            let a = content_align(i, Align)?;
+            let j = if !i.at_end() {
+                content_align(i, Justify)?
+            } else {
+                // One value is for both, but a baseline is `start` along the lines.
+                content_align(&mut start.clone(), Justify).unwrap_or(Some(Aligned {
+                    keyword: ContentAlign::Start,
+                    safety: AlignSafety::Default,
+                }))
+            };
             push(out, Decl::AlignContent(a));
             push(out, Decl::JustifyContent(j));
         }
         "place-items" => {
-            let a = item_align(i)?;
-            let j = if i.at_end() { a } else { item_align(i)? };
+            let a = item_align(i, Align)?;
+            let j = if i.at_end() { a } else { item_align(i, Justify)? };
             push(out, Decl::AlignItems(a));
             push(out, Decl::JustifyItems(j));
         }
         "place-self" => {
-            let a = if i.eat_ident("auto") { None } else { self_align(i)? };
-            let j = if i.at_end() {
-                a
-            } else if i.eat_ident("auto") {
-                None
-            } else {
-                self_align(i)?
-            };
+            let a = self_align(i, Align)?;
+            let j = if i.at_end() { a } else { self_align(i, Justify)? };
             push(out, Decl::AlignSelf(a));
             push(out, Decl::JustifySelf(j));
         }
@@ -372,6 +407,11 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             push(out, Decl::GridTemplateRows(t.rows.into()));
             push(out, Decl::GridTemplateColumns(t.columns.into()));
             push(out, Decl::GridTemplateAreas(t.areas));
+        }
+        "grid" => {
+            for d in grid_parts(i).ok_or(None)? {
+                push(out, d);
+            }
         }
         "grid-area" => {
             let mut lines = vec![grid_line(i).ok_or(None)?];
@@ -409,23 +449,20 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "grid-column-end" => push(out, Decl::GridColumnEnd(grid_line(i).ok_or(None)?)),
         "grid-row-start" => push(out, Decl::GridRowStart(grid_line(i).ok_or(None)?)),
         "grid-row-end" => push(out, Decl::GridRowEnd(grid_line(i).ok_or(None)?)),
+        "fit-tolerance" => push(out, Decl::FitTolerance(multicol::tolerance(i).ok_or(None)?)),
         "grid-auto-flow" => {
-            let col = match i.ident().map(lowercase).as_deref() {
-                Some("row") => false,
-                Some("column") => true,
-                Some("dense") => false,
-                _ => return Err(None),
+            // The axis and `dense`, in either order, or one of them.
+            let first = i.eat_ident("dense");
+            let axis = if i.eat_ident("column") {
+                Some(true)
+            } else {
+                i.eat_ident("row").then_some(false)
             };
-            let dense = i.eat_ident("dense");
-            push(
-                out,
-                Decl::GridAutoFlow(match (col, dense) {
-                    (false, false) => GridAutoFlow::Row,
-                    (true, false) => GridAutoFlow::Column,
-                    (false, true) => GridAutoFlow::RowDense,
-                    (true, true) => GridAutoFlow::ColumnDense,
-                }),
-            );
+            if !first && axis.is_none() {
+                return Err(None);
+            }
+            let dense = first || i.eat_ident("dense");
+            push(out, Decl::GridAutoFlow(auto_flow(axis == Some(true), dense)));
         }
         "background-color" => push(out, Decl::BackgroundColor(i.color().ok_or(None)?)),
         "background" | "background-image" => backgrounds::shorthand(name, i, out)?,
@@ -545,6 +582,34 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 .enumerate()
                 .for_each(|(c, l)| out.push(Decl::BorderRadius(c, l)));
         }
+        "border-collapse" | "border-spacing" | "caption-side" | "empty-cells" | "table-layout" => {
+            tables::parse(name, i, out)?
+        }
+        "corner-shape" => {
+            let shapes = four(i, CornerShape::parse)?;
+            for (c, s) in shapes.into_iter().enumerate() {
+                out.push(Decl::CornerShape(c, s));
+            }
+        }
+        "corner-top-shape" | "corner-right-shape" | "corner-bottom-shape" | "corner-left-shape" => {
+            let [a, b] = match name {
+                "corner-top-shape" => [0, 1],
+                "corner-right-shape" => [1, 2],
+                "corner-bottom-shape" => [3, 2],
+                _ => [0, 3],
+            };
+            let first = CornerShape::parse(i).ok_or(None)?;
+            let second = if i.at_end() {
+                first
+            } else {
+                CornerShape::parse(i).ok_or(None)?
+            };
+            out.extend([Decl::CornerShape(a, first), Decl::CornerShape(b, second)]);
+        }
+        _ if SHAPED_CORNERS.contains(&name) => {
+            let c = SHAPED_CORNERS.iter().position(|n| *n == name).unwrap_or(0);
+            push(out, Decl::CornerShape(c, CornerShape::parse(i).ok_or(None)?));
+        }
         _ if name.starts_with("border-") && name.ends_with("-radius") => {
             let corner = match &name[7..name.len() - 7] {
                 "top-left" => 0,
@@ -576,24 +641,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "filter" => push(out, Decl::Filter(filters(i).ok_or(None)?)),
         "backdrop-filter" => push(out, Decl::BackdropFilter(filters(i).ok_or(None)?)),
         "text-shadow" => push(out, Decl::TextShadow(text_shadows(i).ok_or(None)?)),
-        "opacity" => {
-            let v = match i.peek() {
-                _ if i.at_math() => match crate::style::calc::number_or_percentage(i).ok_or(None)? {
-                    (true, p) => p / 100.0,
-                    (false, v) => v,
-                },
-                Some(Tok::Number(v)) => {
-                    i.next();
-                    v
-                }
-                Some(Tok::Percentage(p)) => {
-                    i.next();
-                    p / 100.0
-                }
-                _ => return Err(None),
-            };
-            push(out, Decl::Opacity(v.clamp(0.0, 1.0)));
-        }
+        "opacity" => push(out, Decl::Opacity(opacity_value(i).ok_or(None)?)),
         "anchor-name" => {
             let names = if i.eat_ident("none") {
                 Arc::from([])
@@ -646,6 +694,11 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             out,
             Decl::Isolation(kw!("auto" => Isolation::Auto, "isolate" => Isolation::Isolate)),
         ),
+        "view-transition-name" => push(out, Decl::ViewTransitionName(crate::style::view_transition::name(i)?)),
+        "view-transition-class" => push(
+            out,
+            Decl::ViewTransitionClass(crate::style::view_transition::classes(i)?),
+        ),
         "mix-blend-mode" => {
             let mode = i.ident().map(lowercase);
             match mode.as_deref() {
@@ -670,6 +723,21 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             push(out, Decl::Effect(v));
         }
         "appearance" => push(out, Decl::Appearance(appearance::parse(i)?)),
+        "-ruin-host-bend" | "-ruin-bend" => {
+            let v = if i.eat_ident("auto") {
+                None
+            } else {
+                // The way and the angle in either order, as in `rotate`.
+                let way = crate::style::Bend::named(i);
+                let angle = i.angle().ok_or(None)?;
+                let bend = way.or_else(|| crate::style::Bend::named(i)).ok_or(None)?(angle);
+                if angle.abs() > bend.most() {
+                    return Err(None);
+                }
+                Some(bend)
+            };
+            push(out, Decl::HostBend(v));
+        }
         "color" => push(out, Decl::Color(i.color().ok_or(None)?)),
         "-webkit-text-stroke-color" => push(out, Decl::TextStrokeColor(i.color().ok_or(None)?)),
         "-webkit-text-stroke-width" => push(out, Decl::TextStrokeWidth(text_stroke_width(i).ok_or(None)?)),
@@ -749,33 +817,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "rotate" => push(out, Decl::Rotate(individual::rotate(i).ok_or(None)?)),
         "scale" => push(out, Decl::Scale(individual::scale(i).ok_or(None)?)),
         "transform-origin" | "perspective-origin" => {
-            let axis = |i: &mut Input<'_, '_>| -> Option<(Length, Option<bool>)> {
-                // The keyword's axis: `Some(true)` for x only, `Some(false)` for y only.
-                let kw = |v: f32, x: Option<bool>| Some((Length::Percent(v), x));
-                if let Some(l) = i.length() {
-                    return Some((l, None));
-                }
-                match lowercase(i.ident()?).as_str() {
-                    "left" => kw(0.0, Some(true)),
-                    "right" => kw(100.0, Some(true)),
-                    "top" => kw(0.0, Some(false)),
-                    "bottom" => kw(100.0, Some(false)),
-                    "center" => kw(50.0, None),
-                    _ => None,
-                }
-            };
-            let (a, ax) = axis(i).ok_or(None)?;
-            let (b, bx) = if i.at_end() {
-                (Length::Percent(50.0), None)
-            } else {
-                axis(i).ok_or(None)?
-            };
-            // `top left` names y first.
-            let (x, y) = if ax == Some(false) || bx == Some(true) {
-                (b, a)
-            } else {
-                (a, b)
-            };
+            let (x, y) = crate::style::position::origin(i).ok_or(None)?;
             push(
                 out,
                 match name {
@@ -784,6 +826,11 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 },
             );
         }
+        "-ruin-box-rendering" => push(
+            out,
+            Decl::BoxRendering(kw!("auto" => BoxRendering::Auto, "crisp-edges" => BoxRendering::CrispEdges)),
+        ),
+        "-ruin-spatial" => push(out, Decl::Spatial(kw!("none" => false, "page" => true))),
         "perspective" => {
             let v = if i.eat_ident("none") {
                 None
@@ -831,9 +878,9 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             push(
                 out,
                 if name == "fill" {
-                    Decl::Fill(paint)
+                    Decl::Fill(Box::new(paint))
                 } else {
-                    Decl::Stroke(paint)
+                    Decl::Stroke(Box::new(paint))
                 },
             );
         }
@@ -862,7 +909,11 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             out,
             Decl::ClipRule(kw!("nonzero" => FillRule::NonZero, "evenodd" => FillRule::EvenOdd)),
         ),
+        "shape-outside" | "shape-margin" | "shape-image-threshold" => {
+            push(out, Decl::FloatShape(shapes::parse(name, i)?))
+        }
         "clip-path" => push(out, Decl::ClipPath(clip_path(i).ok_or(None)?)),
+        "clip" => push(out, Decl::Clip(shapes::clip(i).ok_or(None)?)),
         "mask" | "mask-image" | "mask-type" | "mask-position" | "mask-size" | "mask-repeat" | "mask-origin"
         | "mask-clip" | "mask-mode" | "mask-composite" => mask::parse(name, i, out)?,
         // A bare number is user units, as SVG allows.
@@ -984,20 +1035,21 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             let mut families: Vec<Arc<str>> = Vec::new();
             while !i.at_end() {
                 let mut part = i.until_comma();
-                let name = match part.peek() {
+                // Quoted, an empty name is one too.
+                let (name, quoted) = match part.peek() {
                     Some(Tok::Str(s)) => {
                         part.next();
-                        unescape(s)
+                        (unescape(s), true)
                     }
                     _ => {
                         let mut words = Vec::new();
                         while let Some(w) = part.ident() {
                             words.push(crate::style::token::name_value(w));
                         }
-                        words.join(" ")
+                        (words.join(" "), false)
                     }
                 };
-                if name.is_empty() || !part.at_end() {
+                if name.is_empty() && !quoted || !part.at_end() {
                     return Err(None);
                 }
                 families.push(name.into());
@@ -1027,37 +1079,43 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             };
             push(out, Decl::FontWeight(v));
         }
-        "font-style" => push(
-            out,
-            Decl::FontStyle(
-                kw!("normal" => FontStyle::Normal, "italic" => FontStyle::Italic, "oblique" => FontStyle::Italic),
-            ),
-        ),
+        "font-style" => {
+            let style = match kw!("normal" => FontStyle::Normal, "italic" => FontStyle::Italic,
+                "oblique" => FontStyle::Oblique(FontStyle::OBLIQUE))
+            {
+                FontStyle::Oblique(_) => FontStyle::Oblique(font_details::oblique(i).ok_or(None)?),
+                style => style,
+            };
+            push(out, Decl::FontStyle(style));
+        }
         "font" => {
-            // Style and weight in either order, or `normal`s, then the size, line height and family. What
+            // Style, weight, caps and width in any order, or `normal`s, then the size, line height and family. What
             // isn't given is reset, as CSS has it.
-            let (mut style, mut weight, mut caps) = (None, None, None);
+            let (mut style, mut weight, mut caps, mut width) = (None, None, None, None);
             for _ in 0..4 {
                 match i.peek() {
                     Some(Tok::Ident(v)) => {
                         match lowercase(v).as_str() {
                             "normal" => {}
-                            "italic" | "oblique" if style.is_none() => style = Some(FontStyle::Italic),
+                            "italic" if style.is_none() => style = Some(FontStyle::Italic),
+                            "oblique" if style.is_none() => {
+                                i.next();
+                                style = Some(FontStyle::Oblique(font_details::oblique(i).ok_or(None)?));
+                                continue;
+                            }
                             "bold" if weight.is_none() => weight = Some(FontWeightValue::Absolute(700)),
                             "bolder" if weight.is_none() => weight = Some(FontWeightValue::Bolder),
                             "lighter" if weight.is_none() => weight = Some(FontWeightValue::Lighter),
                             "small-caps" if caps.is_none() => caps = Some(FontVariantCaps::SMALL),
-                            "ultra-condensed" | "extra-condensed" | "condensed" | "semi-condensed"
-                            | "semi-expanded" | "expanded" | "extra-expanded" | "ultra-expanded" => {
-                                return Err(Some(DeclError::UnsupportedValue {
-                                    reason: "Ruin doesn't stretch fonts; name a condensed or expanded family instead",
-                                }));
-                            }
                             "caption" | "icon" | "menu" | "message-box" | "small-caption" | "status-bar" => {
                                 return Err(Some(DeclError::UnsupportedValue {
                                     reason: "system fonts aren't read; give a size and a family",
                                 }));
                             }
+                            word if width.is_none() => match font_details::width_keyword(word) {
+                                Some(w) => width = Some(w),
+                                None => break,
+                            },
                             _ => break,
                         }
                         i.next();
@@ -1084,6 +1142,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 return Err(None);
             }
             parse_into("font-family", i, out)?;
+            font_details::reset(width.unwrap_or(100.0), out);
             font_features::reset(caps.unwrap_or_default(), out);
         }
         "line-height" => {
@@ -1096,6 +1155,8 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             };
             push(out, Decl::LineHeight(v));
         }
+        // The user agent's, for a `th`.
+        "text-align" if i.eat_ident("-ruin-heading") => push(out, Decl::TextAlignHeading),
         "text-align" => push(
             out,
             Decl::TextAlign(
@@ -1107,27 +1168,9 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             "justify" => TextAlign::Justify),
             ),
         ),
-        "direction" => push(
-            out,
-            Decl::Direction(kw!("ltr" => TextDirection::Ltr, "rtl" => TextDirection::Rtl)),
-        ),
-        "writing-mode" => push(
-            out,
-            Decl::WritingMode(kw!("horizontal-tb" => WritingMode::HorizontalTb,
-            "vertical-rl" => WritingMode::VerticalRl, "vertical-lr" => WritingMode::VerticalLr,
-            "sideways-rl" => WritingMode::SidewaysRl, "sideways-lr" => WritingMode::SidewaysLr)),
-        ),
-        "text-orientation" => push(
-            out,
-            Decl::TextOrientation(
-                kw!("mixed" => TextOrientation::Mixed, "upright" => TextOrientation::Upright,
-            "sideways" => TextOrientation::Sideways, "sideways-right" => TextOrientation::Sideways),
-            ),
-        ),
-        "text-combine-upright" => push(
-            out,
-            Decl::TextCombine(kw!("none" => TextCombine::None, "all" => TextCombine::All)),
-        ),
+        "direction" | "unicode-bidi" | "writing-mode" | "text-orientation" | "text-combine-upright" => {
+            push(out, writing::parse(name, i).ok_or(None)?)
+        }
         "letter-spacing" => {
             let v = if i.eat_ident("normal") {
                 Length::ZERO
@@ -1166,62 +1209,13 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             push(out, Decl::Quotes(value));
         }
         "content" => {
-            let content = if i.eat_ident("normal") {
-                Content::Normal
-            } else if i.eat_ident("none") {
-                Content::None
-            } else {
-                let mut parts = Vec::new();
-                while let Some(t) = i.peek() {
-                    match t {
-                        Tok::Str(s) => {
-                            i.pos += 1;
-                            parts.push(ContentPart::Text(unescape(s).into()));
-                        }
-                        Tok::Function(f) if crate::style::token::name_eq(f, "attr") => {
-                            i.pos += 1;
-                            let mut args = i.args().ok_or(None)?;
-                            let name = args.ident().ok_or(None)?;
-                            if !args.at_end() {
-                                return Err(None);
-                            }
-                            parts.push(ContentPart::Attr(lowercase(name).as_str().into()));
-                        }
-                        Tok::Ident(q) => {
-                            use crate::style::quotes::Quote;
-                            let q = match lowercase(q).as_str() {
-                                "open-quote" => Quote::Open,
-                                "close-quote" => Quote::Close,
-                                "no-open-quote" => Quote::NoOpen,
-                                "no-close-quote" => Quote::NoClose,
-                                _ => return Err(None),
-                            };
-                            i.pos += 1;
-                            parts.push(ContentPart::Quote(q));
-                        }
-                        Tok::Function(f)
-                            if crate::style::token::name_eq(f, "counter")
-                                || crate::style::token::name_eq(f, "counters") =>
-                        {
-                            i.pos += 1;
-                            let mut args = i.args().ok_or(None)?;
-                            parts.push(ContentPart::Counter(counters::reference(
-                                &mut args,
-                                crate::style::token::name_eq(f, "counters"),
-                            )?));
-                        }
-                        _ => return Err(None),
-                    }
-                }
-                if parts.is_empty() {
-                    return Err(None);
-                }
-                Content::Parts(parts.into())
-            };
-            push(out, Decl::Content(content));
+            push(out, Decl::Content(content::parse(i)?));
         }
         "vertical-align" => {
-            let d = if matches!(i.peek(), Some(Tok::Ident(_))) {
+            let source = baseline_source(i);
+            let d = if source.is_some() && i.at_end() {
+                Decl::VerticalAlign(VerticalAlign::Baseline)
+            } else if matches!(i.peek(), Some(Tok::Ident(_))) {
                 Decl::VerticalAlign(kw!("baseline" => VerticalAlign::Baseline, "sub" => VerticalAlign::Sub,
                     "super" => VerticalAlign::Super, "text-top" => VerticalAlign::TextTop,
                     "text-bottom" => VerticalAlign::TextBottom, "middle" => VerticalAlign::Middle,
@@ -1230,8 +1224,17 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 Decl::VerticalAlignLength(i.length().ok_or(None)?)
             };
             push(out, d);
+            if let Some(source) = source.or_else(|| baseline_source(i)) {
+                push(out, Decl::BaselineSource(source));
+            }
         }
+        "baseline-source" => push(
+            out,
+            Decl::BaselineSource(kw!("auto" => BaselineSource::Auto, "first" => BaselineSource::First,
+                "last" => BaselineSource::Last)),
+        ),
         "font-feature-settings"
+        | "font-language-override"
         | "font-kerning"
         | "font-variant"
         | "font-variant-numeric"
@@ -1337,14 +1340,8 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             };
             push(out, Decl::TextFit(TextFit { mode, lines, limit }));
         }
-        "line-clamp" | "-webkit-line-clamp" => {
-            let clamp = if i.eat_ident("none") {
-                None
-            } else {
-                let n = i.number().filter(|v| v.fract() == 0.0 && *v >= 1.0).ok_or(None)?;
-                Some(n.min(f32::from(u16::MAX)) as u16)
-            };
-            push(out, Decl::LineClamp(clamp));
+        "line-clamp" | "-webkit-line-clamp" | "max-lines" | "block-ellipsis" | "continue" | "-webkit-box-orient" => {
+            clamp::parse(name, i, out)?;
         }
         "text-overflow" => {
             if matches!(i.peek(), Some(Tok::Str(_))) {
@@ -1380,8 +1377,8 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         ),
         "word-break" => push(
             out,
-            Decl::WordBreak(kw!("normal" => WordBreak::Normal, "keep-all" => WordBreak::Normal,
-            "break-all" => WordBreak::BreakAll, "break-word" => WordBreak::BreakWord)),
+            Decl::WordBreak(kw!("normal" => WordBreak::Normal, "keep-all" => WordBreak::KeepAll,
+            "break-all" => WordBreak::BreakAll, "break-word" => WordBreak::BreakWord, "manual" => WordBreak::Manual)),
         ),
         "object-fit" | "object-position" | "image-rendering" | "image-orientation" => image::parse(name, i, out)?,
         "image-tint" => push(
@@ -1394,7 +1391,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "visibility" => push(
             out,
             Decl::Visibility(
-                kw!("visible" => Visibility::Visible, "hidden" => Visibility::Hidden, "collapse" => Visibility::Hidden),
+                kw!("visible" => Visibility::Visible, "hidden" => Visibility::Hidden, "collapse" => Visibility::Collapse),
             ),
         ),
         "cursor" => push(out, Decl::Cursor(lowercase(i.ident().ok_or(None)?).to_string().into())),
@@ -1406,7 +1403,39 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             out,
             Decl::UserSelect(kw!("auto" => None, "none" => Some(UserSelect::None), "text" => Some(UserSelect::Text))),
         ),
+        "window-drag" => push(
+            out,
+            Decl::WindowDrag(kw!("none" => WindowDrag::None, "move" => WindowDrag::Move)),
+        ),
+        "app-region" | "-webkit-app-region" => push(
+            out,
+            Decl::WindowDrag(
+                kw!("none" => WindowDrag::None, "no-drag" => WindowDrag::None, "drag" => WindowDrag::Move),
+            ),
+        ),
         "touch-action" => push(out, Decl::TouchAction(touch_action(i)?)),
+        "will-change" => push(out, Decl::WillChange(will_change(i)?)),
+        "field-sizing" => push(out, Decl::FieldSizing(kw!("fixed" => false, "content" => true))),
+        "scrollbar-gutter" => {
+            let v = if i.eat_ident("auto") {
+                ScrollbarGutter::Auto
+            } else {
+                let both = i.eat_ident("both-edges");
+                if !i.eat_ident("stable") {
+                    return Err(None);
+                }
+                if both || i.eat_ident("both-edges") {
+                    ScrollbarGutter::StableBothEdges
+                } else {
+                    ScrollbarGutter::Stable
+                }
+            };
+            push(out, Decl::ScrollbarGutter(v));
+        }
+        "-ruin-spatial-navigation-contain" => push(
+            out,
+            Decl::SpatialNavigationContain(kw!("auto" => false, "contain" => true)),
+        ),
         "scrollbar-width" => push(
             out,
             Decl::ScrollbarWidth(
@@ -1431,9 +1460,11 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             } else {
                 Some((i.color().ok_or(None)?, i.color().ok_or(None)?))
             };
-            push(out, Decl::ScrollbarColor(colors))
+            push(out, Decl::ScrollbarColor(colors.map(Box::new)))
         }
-        _ => return Err(None),
+        _ if font_details::parse(name, i, out)? => {}
+        // Gap decorations, or nothing that's parsed here.
+        _ => rules::parse(name, i, out)?,
     }
     Ok(())
 }

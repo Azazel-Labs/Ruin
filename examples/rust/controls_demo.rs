@@ -237,7 +237,7 @@ impl Wheel {
             let to = i as f32 * WEDGE;
             let turn = turn + ((to - turn).rem_euclid(360.0) + 180.0).rem_euclid(360.0) - 180.0;
             doc.set_attr(node, "data-turn", Some(&turn.to_string()));
-            doc.set_attr(node, "style", Some(&format!("--turn: {turn}deg")));
+            let _ = doc.set_style(node, "--turn", Some(&format!("{turn}deg")));
         }
         let index = lit.map(|i| i.to_string());
         doc.set_attr(node, "data-lit", index.as_deref());

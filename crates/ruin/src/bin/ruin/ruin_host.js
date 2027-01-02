@@ -3,7 +3,7 @@
 // frame. The playground runs it in a dedicated worker it hands its canvases to, so style, layout, paint and the
 // GPU's submissions all happen off the page's thread; where a browser can't do that, or with ?main-thread, it runs
 // in the page itself. Either way it says the same things back: `loading` (how its start is getting on), `ready`,
-// `frames` (what was drawn, and how many files the page still waits for, for the status line), `reply` (what an
+// `access` (what changed for screen readers: see ruin_access.js), `frames` (what was drawn, and how many files the page still waits for, for the status line), `reply` (what an
 // input or an edit did), `kept` (what it downloaded, for a new worker to start from), `lost` (the browser took the GPU
 // device away: the page makes a new worker, and in the page itself Ruin loads afresh), `panic` and `error`.
 //
@@ -45,11 +45,57 @@ const TAKE_MS = 6;
 // The waits before a download that failed on the way is tried again, in milliseconds.
 const RETRY_MS = [500, 2000];
 
+// Ruin's files, by what they draw with: WebGPU, and WebGL 2 for a browser without it, which the most of them never
+// download. Either draws on the CPU as well.
+const FILES = { webgpu: "ruin_web", webgl2: "ruin_webgl", cpu: "ruin_web" };
+// The bytes of each file their WebAssembly is packed in too, .br and .gz, by name: scripts/web-pack.mjs, which packs them,
+// writes this. A server may pack those once more on the way, and then says how much it sends, not how much arrives.
+const PACKED = null;
+
+const scratch = () => typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(1, 1) : document.createElement("canvas");
+
+// Whether a canvas can be had for WebGPU: some browsers have `navigator.gpu` and nothing behind it.
+function givesWebGpu() {
+  try {
+    return !!navigator.gpu && !!scratch().getContext("webgpu");
+  } catch {
+    return false;
+  }
+}
+
+// Whether there's a GPU behind it, which takes a while to say.
+async function hasAdapter() {
+  try {
+    return !!(await navigator.gpu.requestAdapter());
+  } catch {
+    return false;
+  }
+}
+
+// Whether WebGL 2 draws with a graphics card, and compiles Ruin's shaders in seconds. Where the browser draws it in
+// software, Ruin's own drawing on the CPU is the quicker one. Browsers on Windows put it through Direct3D 11, whose
+// compiler keeps several cores busy with those shaders for minutes; nearly all of them have WebGPU.
+const CPU_IS_BETTER = /swiftshader|llvmpipe|softpipe|software|basic render|direct3d/i;
+function hasWebGl2() {
+  try {
+    const gl = scratch().getContext("webgl2", { failIfMajorPerformanceCaveat: true });
+    if (!gl) return false;
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    const card = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    // A page has only so many contexts.
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return !CPU_IS_BETTER.test(card);
+  } catch {
+    return false;
+  }
+}
+
 export class Host {
-  // `post(message)` is where what Ruin says goes: the page's handler, or the worker's `postMessage`. `wasm` and `code`
-  // are what a worker before `kept`; `replaced` is whether the page makes a new worker once this one lost the GPU.
+  // `post(message)` is where what Ruin says goes: the page's handler, or the worker's `postMessage`. `wasm`, `code` and
+  // `draws` are what a worker before `kept`; `replaced` is whether the page makes a new worker once this one lost the GPU.
+  // `draws` alone has Ruin draw with that ("webgpu", "webgl2" or "cpu") and not look for the best.
   // `hdr` keeps colors past white: `true` on a screen that shows them, `false` for them only to glow.
-  constructor(post, { wasm = null, code = null, replaced = false, hdr = undefined } = {}) {
+  constructor(post, { wasm = null, code = null, draws = null, replaced = false, hdr = undefined } = {}) {
     this.post = post;
     this.hdr = hdr;
     this.replaced = replaced;
@@ -63,6 +109,9 @@ export class Host {
     // network yet.
     this.wasm = wasm;
     this.code = code;
+    // What it draws with, by the file that's loaded, and what stops that file's download.
+    this.draws = draws;
+    this.downloading = null;
     // Whether Ruin has started once, whether it's starting, and the start that waits its turn, with its timer.
     this.began = false;
     this.starting = false;
@@ -191,8 +240,25 @@ export class Host {
     return (performance.now() - this.clockStart) / 1000;
   }
 
-  // Loads Ruin to draw into `gpu`, with WebGPU, or `cpu` on the CPU where there's no WebGPU, and its inspector
-  // into `overlay` or `overlayCpu` the same way. All are canvases in the page or offscreen canvases handed to the
+  // Finds what Ruin can draw with here. A browser that seems to have WebGPU is taken at its word, so that Ruin's download
+  // doesn't wait: if there's no GPU behind it after all, Ruin is loaded again, for WebGL 2.
+  choose() {
+    if (givesWebGpu()) {
+      this.draws = "webgpu";
+      hasAdapter().then((has) => {
+        if (has || this.draws !== "webgpu" || !hasWebGl2()) return;
+        this.draws = "webgl2";
+        this.wasm = this.code = null;
+        this.downloading?.abort();
+        if (this.canvases && !this.over) this.restart();
+      });
+    } else {
+      this.draws = hasWebGl2() ? "webgl2" : "cpu";
+    }
+  }
+
+  // Loads Ruin to draw into `gpu`, with WebGPU or WebGL 2, or `cpu` on the CPU where there's neither, and its inspector
+  // into `overlay` with WebGPU, else `overlayCpu`. All are canvases in the page or offscreen canvases handed to the
   // worker.
   async start(gpu, cpu, overlay, overlayCpu) {
     // A browser takes a 2D canvas's memory back from a tab put away, and gives it back cleared.
@@ -204,6 +270,7 @@ export class Host {
     // the start itself. That's quick, as the CPU draws until the browser has compiled Ruin's shaders for WebGPU. A
     // start after a panic is quiet: the last frame is still up.
     const generation = this.generation, first = !this.began;
+    if (!this.draws) this.choose();
     const loading = (message) => { if (first) this.post({ type: "loading", ...message }); };
     let m = null;
     this.starting = true;
@@ -213,6 +280,7 @@ export class Host {
         try {
           m = await this.download((loaded, total) => loading({ step: "download", loaded, total }));
         } catch (e) {
+          if (generation !== this.generation) return;
           if (!first || tries >= RETRY_MS.length) throw e;
           await new Promise((r) => setTimeout(r, RETRY_MS[tries]));
         }
@@ -223,6 +291,8 @@ export class Host {
       if (generation === this.generation) this.starting = false;
     }
     loading({ step: "start" });
+    // A canvas has one kind of context: the GPU gets none of this one, and the CPU draws.
+    if (this.draws === "cpu") gpu.getContext("2d");
     const offscreen = typeof OffscreenCanvas !== "undefined" && gpu instanceof OffscreenCanvas;
     const ruin = offscreen ? m.playground_offscreen(gpu, overlay, this.hdr) : m.playground(gpu, overlay, this.hdr);
     this.module = m;
@@ -247,6 +317,19 @@ export class Host {
   // Ruin's module, ready to make a Ruin with: each time a new one, as a panic stops a module for good. What's downloaded
   // is kept, so only the first needs the network.
   async download(progress) {
+    const draws = this.draws;
+    try {
+      return await this.load(FILES[draws], progress);
+    } catch (e) {
+      // A site may not have the file for WebGL 2.
+      if (draws !== "webgl2" || this.draws !== draws) throw e;
+      this.draws = "cpu";
+      this.wasm = this.code = null;
+      return this.load(FILES.cpu, progress);
+    }
+  }
+
+  async load(name, progress) {
     let m = null;
     if (this.code) {
       const url = URL.createObjectURL(new Blob([this.code], { type: "text/javascript" }));
@@ -254,15 +337,28 @@ export class Host {
       m = await import(url).catch(() => null);
       URL.revokeObjectURL(url);
     }
-    m ??= await import(new URL("./ruin_web.js" + (this.generation ? "?restart=" + this.generation : ""), site));
-    this.wasm ??= await compile(await fetchCounted(new URL("./ruin_web_bg.wasm", site), progress));
-    await m.default({ module_or_path: this.wasm });
+    m ??= await import(new URL(`./${name}.js` + (this.generation ? "?restart=" + this.generation : ""), site));
+    let wasm = this.wasm;
+    if (!wasm) {
+      this.downloading = new AbortController();
+      const { signal } = this.downloading, file = `./${name}_bg.wasm`;
+      wasm = await fetchWasm(file, PACKED, progress, signal).then(compile).catch((e) => {
+        if (!PACKED || signal.aborted) throw e;
+        console.warn("Ruin's packed download didn't work:", e);
+        return fetchWasm(file, null, progress, signal).then(compile);
+      });
+      // Another is wanted by now.
+      if (FILES[this.draws] !== name) throw new Error(`${name} isn't wanted any more`);
+      this.wasm = wasm;
+    }
+    await m.default({ module_or_path: wasm });
     if (!this.code) {
-      fetch(new URL("./ruin_web.js", site))
+      fetch(new URL(`./${name}.js`, site))
         .then((r) => r.ok ? r.text() : null)
         .then((code) => {
+          if (FILES[this.draws] !== name) return;
           this.code = code;
-          if (code && this.replaced) this.post({ type: "kept", wasm: this.wasm, code });
+          if (code && this.replaced) this.post({ type: "kept", wasm, code, draws: this.draws });
         })
         .catch(() => {});
     }
@@ -335,7 +431,7 @@ export class Host {
     }
     this.fallBackFor(message);
     const tag = message.slice(0, message.indexOf("\u001f") >>> 0);
-    const setting = tag === "size" || tag === "osk" || tag === "density" || tag === "scroll";
+    const setting = tag === "size" || tag === "osk" || tag === "density" || tag === "scroll" || tag === "access" || tag === "prefers";
     if (!this.ruin) {
       // A start tells Ruin the settings and the page first: what was meant for the page before is moot.
       if (setting) {
@@ -436,12 +532,14 @@ export class Host {
       this.takeFiles();
       r = JSON.parse(ruin.draw(this.clock()));
       this.fetchFiles();
+      const access = ruin.access_changes();
+      if (access) this.post({ type: "access", update: access });
     } catch (e) {
       this.failed(e, true);
       return;
     }
     if (this.handOver) this.handPicture(r);
-    else if (r.renderer !== "webgpu") {
+    else if (r.renderer === "wasm") {
       // One canvas, drawn over each time; resized only when the drawing's size changes, as resizing clears it. A
       // frame that changed nothing leaves it as it is.
       const canvas = this.canvases[1];
@@ -453,18 +551,17 @@ export class Host {
         const image = new ImageData(new Uint8ClampedArray(px.buffer, px.byteOffset, px.length), r.width, r.height);
         canvas.getContext("2d").putImageData(image, 0, 0);
       }
-      // The inspector, see-through around its panel, into its own canvas.
-      const i = r.inspector;
-      if (i) {
-        const overlay = this.canvases[3];
-        const resized = overlay.width !== i.width || overlay.height !== i.height;
-        if (overlay.width !== i.width) overlay.width = i.width;
-        if (overlay.height !== i.height) overlay.height = i.height;
-        const px = (i.changed || resized || this.repaint) && ruin.overlay_pixels();
-        if (px && i.width && i.height) {
-          const image = new ImageData(new Uint8ClampedArray(px.buffer, px.byteOffset, px.length), i.width, i.height);
-          overlay.getContext("2d").putImageData(image, 0, 0);
-        }
+    }
+    // The inspector, see-through around its panel, into its own canvas: only WebGPU draws into two.
+    if (!this.handOver && r.renderer !== "webgpu" && r.inspector) {
+      const i = r.inspector, overlay = this.canvases[3];
+      const resized = overlay.width !== i.width || overlay.height !== i.height;
+      if (overlay.width !== i.width) overlay.width = i.width;
+      if (overlay.height !== i.height) overlay.height = i.height;
+      const px = (i.changed || resized || this.repaint) && ruin.overlay_pixels();
+      if (px && i.width && i.height) {
+        const image = new ImageData(new Uint8ClampedArray(px.buffer, px.byteOffset, px.length), i.width, i.height);
+        overlay.getContext("2d").putImageData(image, 0, 0);
       }
     }
     this.repaint = false;
@@ -479,7 +576,7 @@ export class Host {
     const i = r.inspector;
     const shown = `${r.renderer} ${compiling} ${gpu} ${r.width}x${r.height}@${r.scale} of ${r.page_height} ${r.notes.join("\n")} files ${this.fetching.size} ` +
       (i ? `inspector ${i.width}x${i.height} ${i.error}` : "");
-    const acts = shown !== this.shown || r.unscrolled[0] || r.unscrolled[1] || r.diagnostics !== null || i?.opened;
+    const acts = shown !== this.shown || r.unscrolled[0] || r.unscrolled[1] || r.shift || r.diagnostics !== null || i?.opened;
     if (acts || now - this.lastPost >= STATUS_MS) {
       this.shown = shown;
       this.lastPost = now;
@@ -491,7 +588,7 @@ export class Host {
   // Hands over the frame drawn, `r`, if it differs from the last.
   handPicture(r) {
     const { width, height, scale } = r;
-    if (r.renderer === "webgpu") {
+    if (r.renderer !== "wasm") {
       // Its first frame waits for shaders: the CPU's last picture stays till then.
       if (!r.changed) return;
       const bitmap = this.canvases[0].transferToImageBitmap();
@@ -625,15 +722,35 @@ async function fetchFile(src) {
   }
 }
 
-// Fetches Ruin's WebAssembly for wasm-bindgen to compile as it streams in, telling `progress(loaded, total)` the
-// bytes read so far, a few times a second. `total` is 0 where the size isn't known: a compressed download's length
-// counts the bytes sent, not the ones read.
-async function fetchCounted(url, progress) {
-  const response = await fetch(url);
-  if (!response.ok || !response.body || typeof TransformStream === "undefined") return response;
-  const total = response.headers.get("content-encoding") ? 0 : Number(response.headers.get("content-length")) || 0;
+// What unpacks a stream packed as `format` ("brotli" or "gzip"), or null in a browser that can't.
+function unpacker(format) {
+  try {
+    return new DecompressionStream(format);
+  } catch {
+    return null;
+  }
+}
+
+// Fetches Ruin's WebAssembly for wasm-bindgen to compile as it streams in, telling `progress(loaded, total)` the bytes that
+// came so far, a few times a second. Where the site has it `packed`, it comes the smallest way this browser can unpack.
+async function fetchWasm(name, packed, progress, signal) {
+  const streams = typeof TransformStream !== "undefined";
+  const [end, unpack] = !packed || !streams ? ["", null]
+    : [[".br", unpacker("brotli")], [".gz", unpacker("gzip")]].find(([, by]) => by) ?? ["", null];
+  const response = await fetch(new URL(name + end, site), { signal });
+  if (!response.ok || !response.body || !streams) return response;
+  let body = counted(response, progress, packed?.[name.slice(2) + end]);
+  if (unpack) body = body.pipeThrough(unpack);
+  return new Response(body, { headers: { "Content-Type": "application/wasm" } });
+}
+
+// A response's body, telling `progress` as `fetchWasm` does. `total` is its `size` where that's known, or what the server
+// says, or 0: the length of a download that the server packed counts the bytes sent, not the ones read.
+function counted(response, progress, size) {
+  const said = response.headers.get("content-encoding") ? 0 : Number(response.headers.get("content-length")) || 0;
+  const total = size ?? said;
   let loaded = 0, told = 0;
-  const counted = response.body.pipeThrough(new TransformStream({
+  return response.body.pipeThrough(new TransformStream({
     transform(chunk, controller) {
       loaded += chunk.byteLength;
       const now = performance.now();
@@ -647,7 +764,6 @@ async function fetchCounted(url, progress) {
       progress(loaded, total);
     },
   }));
-  return new Response(counted, { headers: { "Content-Type": "application/wasm" } });
 }
 
 // Ruin's WebAssembly, compiled as it streams in, or once it's there where a server doesn't say what it is.
@@ -677,10 +793,10 @@ if (typeof WorkerGlobalScope !== "undefined" && globalThis instanceof WorkerGlob
     }
     if (typeof message !== "string") {
       site = message.site ?? site;
-      // Asked to draw on the CPU: as in a browser with no WebGPU.
-      if (message.noGpu) Object.defineProperty(navigator, "gpu", { value: undefined });
       const { wasm, code, handOver, hdr } = message;
-      host = new Host((m, transfer = []) => postMessage(m, transfer), { wasm, code, hdr, replaced: !handOver });
+      // Asked to draw on the CPU, or with one of the others.
+      const draws = message.noGpu ? "cpu" : message.draws;
+      host = new Host((m, transfer = []) => postMessage(m, transfer), { wasm, code, draws, hdr, replaced: !handOver });
       const canvases = handOver ? host.ownCanvases()
         : [message.gpu, message.cpu, message.overlay, message.overlayPixels];
       host.start(...canvases).catch((err) => postMessage({ type: "failed", message: String((err && err.message) || err) }));

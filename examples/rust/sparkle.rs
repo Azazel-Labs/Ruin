@@ -5,6 +5,7 @@
 //! the slot. Draw the same time again and you get the same stars. A page turns it on with `effect: sparkle`
 //! and sets `--sparkle-color`, `--sparkle-stars` and the rest.
 
+use ruin::fx::Polyline;
 use std::f32::consts::PI;
 
 use ruin::fx::effect::{Effect, Frame, Inputs, Param};
@@ -68,13 +69,13 @@ fn star(fx: &mut Fx, at: [f32; 2], size: f32, color: Color) {
     fx.polyline_widths(
         &[[x - size, y], [x, y], [x + size, y]],
         &[0.0, thick, 0.0],
-        false,
+        Polyline::Open,
         &glow,
     );
     fx.polyline_widths(
         &[[x, y - size], [x, y], [x, y + size]],
         &[0.0, thick, 0.0],
-        false,
+        Polyline::Open,
         &glow,
     );
     fx.disc(

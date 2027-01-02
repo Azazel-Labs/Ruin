@@ -51,7 +51,7 @@ impl CascadeReport {
         } else {
             props::inspect_longhand(&name.to_ascii_lowercase())?.to_owned()
         };
-        let selected: FastMap<_, _> = self
+        let selected: SlimMap<_, _> = self
             .declarations
             .iter()
             .enumerate()

@@ -6,8 +6,7 @@
 //! that long. Where neither the type nor a note says what a wrapper must know (which way a pointer goes, how many
 //! it points to, who frees what's returned), that's an error naming the note to add, not a guess.
 
-use std::collections::HashMap;
-use std::path::Path;
+use std::collections::{BTreeSet, HashMap};
 
 use syn::{
     BinOp, Expr, ExprLit, Fields, FnArg, GenericArgument, Item, ItemConst, ItemFn, ItemStruct, ItemType, Lit, Pat,
@@ -18,6 +17,7 @@ use crate::json::Json;
 use crate::notes::{Notes, group_match};
 use crate::{Module, docs, exported, integer, path_ident, plain, public, repr_c, size_assertion, tokens};
 
+mod element;
 mod layout;
 #[cfg(test)]
 mod tests;
@@ -30,24 +30,24 @@ const ABOUT_PARAMS: [&str; 7] = ["out", "inout", "optional", "required", "count"
 
 type Map = Vec<(&'static str, Json)>;
 
-/// The description of the crate whose sources are in `src`.
-pub fn description(src: &Path) -> Result<Json, String> {
-    describe(&crate::modules(src)?)
-}
-
 /// The description of an API that's `items`, in one module.
 #[cfg(test)]
 pub fn of_items(items: Vec<Item>) -> Result<Json, String> {
-    describe(&[Module {
-        name: "test".to_string(),
-        docs: Vec::new(),
-        attrs: Vec::new(),
-        feature: None,
-        items,
-    }])
+    description(
+        &[Module {
+            name: "test".to_string(),
+            docs: Vec::new(),
+            attrs: Vec::new(),
+            feature: None,
+            default_feature: None,
+            items,
+        }],
+        None,
+    )
 }
 
-fn describe(modules: &[Module]) -> Result<Json, String> {
+/// The description of what's in `modules`: those of a library built with the features `on`, where it's for one.
+pub(crate) fn description(modules: &[Module], on: Option<&BTreeSet<String>>) -> Result<Json, String> {
     let known = Known::collect(modules)?;
     // Every item that says too little, so that one run tells them all.
     let mut missing = Vec::new();
@@ -70,6 +70,9 @@ fn describe(modules: &[Module]) -> Result<Json, String> {
                 features.push(feature);
             }
         }
+        if let Some(f) = &m.default_feature {
+            module.push(("default_feature", f.as_str().into()));
+        }
         module.push(("items", Json::List(items)));
         written.push(Json::Map(module));
     }
@@ -80,13 +83,18 @@ fn describe(modules: &[Module]) -> Result<Json, String> {
         .consts
         .get("RUIN_ABI_VERSION")
         .map_or(Json::Null, |c| c.value.clone());
-    Ok(Json::Map(vec![
+    let mut all: Map = vec![
         ("format", FORMAT.into()),
         ("abi_version", version),
         ("library", "ruin_capi".into()),
         ("features", Json::List(features)),
-        ("modules", Json::List(written)),
-    ]))
+    ];
+    if let Some(on) = on {
+        let on = on.iter().map(|f| f.as_str().into()).collect();
+        all.push(("built_with", Json::List(on)));
+    }
+    all.push(("modules", Json::List(written)));
+    Ok(Json::Map(all))
 }
 
 /// A constant's type and value.
@@ -147,6 +155,8 @@ struct Known {
     groups: Vec<Group>,
     /// The structs whose size the sources assert.
     asserted: Vec<String>,
+    /// The functions of the modules that say none of theirs is an element's own.
+    elementless: BTreeSet<String>,
 }
 
 /// Where a pointer is, which says what's understood about it.
@@ -192,7 +202,15 @@ impl Known {
     }
 
     fn gather(&mut self, m: &Module) -> Result<(), String> {
-        let notes = Notes::read(&m.attrs, &["values", "flags"])?;
+        let notes = Notes::read(&m.attrs, &["values", "flags", "element"])?;
+        match notes.entries("element")[..] {
+            [] => {}
+            [("no", Some(_))] => self.elementless.extend(m.items.iter().filter_map(|i| match i {
+                Item::Fn(f) => Some(f.sig.ident.to_string()),
+                _ => None,
+            })),
+            _ => return Err("a whole module can only have element(no = \"why\")".to_string()),
+        }
         for (flags, note) in [(false, "values"), (true, "flags")] {
             for (name, pattern) in notes.pairs(note) {
                 self.groups.push(Group {
@@ -560,7 +578,11 @@ impl Known {
         if !public(&f.vis) || abi.as_deref() != Some("C") {
             return Err("is no_mangle but not pub extern \"C\"".to_string());
         }
-        let known = [&ABOUT_PARAMS[..], &["values", "returns", "fails", "free_before"]].concat();
+        let known = [
+            &ABOUT_PARAMS[..],
+            &["values", "returns", "fails", "free_before", "element"],
+        ]
+        .concat();
         let notes = Notes::read(&f.attrs, &known)?;
         let mut params = Vec::new();
         for arg in &f.sig.inputs {
@@ -583,6 +605,7 @@ impl Known {
         } else {
             Place::Param
         };
+        let element = element::member(&name, &params, &notes, self.elementless.contains(&name))?;
         let mut map: Map = vec![
             ("kind", "function".into()),
             ("name", name.into()),
@@ -594,6 +617,9 @@ impl Known {
                 .returns(ty, &params, &notes)
                 .map_err(|e| format!("its result {e}"))?;
             map.push(("returns", Json::Map(returns)));
+        }
+        if let Some(element) = element {
+            map.push(("element", element));
         }
         Ok(map)
     }
@@ -628,6 +654,8 @@ impl Known {
         if is == "RuinStr" {
             map.push(("is", "string".into()));
             map.push(("null", null("empty")));
+        } else if is == "RuinNode" && optional && !matches!(ty, Type::Ptr(_)) {
+            map.push(("null", "none".into()));
         } else if self.callbacks.contains(&is) {
             map.push(("is", "callback".into()));
             map.push(("null", null("refused")));

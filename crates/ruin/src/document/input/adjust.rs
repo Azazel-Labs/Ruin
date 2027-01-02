@@ -5,6 +5,7 @@
 //! look. A tap that lands on something that takes taps is never moved, so a neighbor nearer the edge can't
 //! steal it.
 
+use crate::Change;
 use crate::layout::Rect;
 
 use super::{Pointer, PointerKind};
@@ -44,8 +45,8 @@ impl Document {
     /// and click, and a slider's drag then go to it; scrolling, `touch-action` and gestures go by where the touch
     /// really is. A mouse and a pen are never adjusted. A host whose touches are already exact (a game's own
     /// targeting) turns it off.
-    pub fn set_touch_adjustment(&mut self, on: bool) {
-        self.input.touch_adjustment_off = !on;
+    pub fn set_touch_adjustment(&mut self, on: bool) -> Change {
+        Change::set(&mut self.input.touch_adjustment_off, !on)
     }
 
     /// Whether touch adjustment is on: see [`Document::set_touch_adjustment`].
@@ -128,7 +129,7 @@ impl Document {
 
     /// How far a touch reaches around its point, across and down: half its contact's size each way, or the
     /// default reach when the host didn't say (a size of 1 by 1, as browsers and [`Pointer::new`] leave it).
-    fn reach(&self, p: &Pointer) -> (f32, f32) {
+    pub(super) fn reach(&self, p: &Pointer) -> (f32, f32) {
         let default = match self.density.screen.source {
             DensitySource::Unknown => REACH_PX,
             _ => self.inches(REACH),
@@ -167,7 +168,7 @@ impl Document {
     /// Whether a tap means something to element `node` itself: it can take `user`'s focus (a button, a link with
     /// an `href`, a field, a select, anything with a `tabindex`), it's a `<label>` for a checkbox or radio
     /// button, an open select's option, or `draggable`. A drop zone doesn't: it takes drags, not taps.
-    fn takes_taps(&self, user: User, node: NodeId, t: &Tags) -> bool {
+    pub(super) fn takes_taps(&self, user: User, node: NodeId, t: &Tags) -> bool {
         let enabled = |n: NodeId| self.attr(n, "disabled").is_none();
         (self.tab_index(node, t).is_some() && self.may_focus(user, node))
             || self.label_target(node).is_some_and(enabled)

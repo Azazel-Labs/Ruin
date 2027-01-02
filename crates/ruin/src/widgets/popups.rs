@@ -2,8 +2,9 @@
 //! Escape or a choice, as immediate mode's are.
 
 use crate::bind::Var;
+use crate::components::combo::{self, Combo};
 use crate::components::menu::{self, Focus, Navigation};
-use crate::document::{Document, ElementState, Event, EventKind, FocusFrom, Key, NodeId, Rect, User};
+use crate::document::{Document, ElementState, Event, EventKind, FocusFrom, Key, Modifiers, NodeId, Rect, User};
 
 use crate::widgets::{Shared, Ui};
 
@@ -42,6 +43,22 @@ pub(crate) struct Popup {
     pub(crate) was: bool,
 }
 
+impl Popup {
+    /// Opens or closes it, its class with it: what's read of the page next finds it so.
+    fn show(&self, doc: &mut Document, open: bool) {
+        self.open.set(open);
+        match Combo::of(doc, self.area) {
+            Some(combo) => combo.show(doc, open),
+            None => {
+                doc.set_class(self.area, "open", open);
+            }
+        }
+    }
+}
+
+/// A keyboard activation handled before the widgets' own handlers: whose, of what, and what it's meant for instead.
+pub(crate) type Handled = (User, NodeId, Option<NodeId>);
+
 #[derive(Default)]
 pub(crate) struct Popups {
     pub(crate) navigation: Navigation,
@@ -50,10 +67,12 @@ pub(crate) struct Popups {
 
 impl Popups {
     /// Handle menu navigation and outside presses before the normal activation handlers.
-    /// Return keyboard activations already handled here, so headers do not toggle a second time.
+    /// Return keyboard activations already handled here, so headers do not toggle a second time, and the choices
+    /// Enter made in pickers' search boxes, to activate.
     #[track_caller]
-    pub(crate) fn before(&mut self, doc: &mut Document, events: &[Event]) -> Vec<(User, NodeId, Option<NodeId>)> {
+    pub(crate) fn before(&mut self, doc: &mut Document, events: &[Event]) -> (Vec<Handled>, Vec<(User, NodeId)>) {
         let mut activated = Vec::new();
+        let mut chosen = Vec::new();
         for e in events {
             match e.kind {
                 EventKind::Press { .. } | EventKind::ContextMenu { .. } => {
@@ -79,14 +98,16 @@ impl Popups {
                     let command = match &e.kind {
                         EventKind::Key { key, shift } => {
                             self.navigation.reset_search(e.user);
-                            menu::key(doc, node, *key, *shift)
+                            menu::key(doc, node, *key, Modifiers::NONE.with_shift(*shift))
+                                .or_else(|| combo::key(doc, e.user, node, *key, *shift))
                         }
                         EventKind::Text { text, time } => self.navigation.text(doc, e.user, node, text, *time),
                         _ => None,
                     };
                     if let Some(mut command) = command {
-                        // Only handle menus registered with this UI.
-                        let belongs = self.list.iter().any(|p| p.menu && contains(doc, p.area, e.node));
+                        // Only handle menus and pickers registered with this UI.
+                        let ours = |p: &Popup| p.menu || Combo::of(doc, p.area).is_some();
+                        let belongs = self.list.iter().any(|p| ours(p) && contains(doc, p.area, e.node));
                         if !belongs {
                             continue;
                         }
@@ -104,8 +125,7 @@ impl Popups {
                             }
                             for p in &self.list {
                                 if contains(doc, close, p.area) {
-                                    p.open.set(false);
-                                    doc.set_class(p.area, "open", false);
+                                    p.show(doc, false);
                                 }
                             }
                         }
@@ -120,16 +140,29 @@ impl Popups {
                                     }
                                 }
                             }
-                            p.open.set(true);
-                            doc.set_class(open, "open", true);
+                            p.show(doc, true);
                         }
                         self.navigation.defer(e.user, command.focus);
-                    } else if key == Some(Key::Enter) && node != e.node && menu::has_class(doc, node, "ru-mitem") {
+                    } else if key == Some(Key::Enter)
+                        && node != e.node
+                        && (menu::has_class(doc, node, "ru-mitem") || menu::has_class(doc, node, "ru-option"))
+                    {
                         activated.push((e.user, e.node, Some(node)));
+                    } else if key == Some(Key::Enter)
+                        && let Some(found) = combo::found(doc, node)
+                        && self.list.iter().any(|p| contains(doc, p.area, found))
+                    {
+                        // Enter in a picker's search box chooses the first option found.
+                        self.navigation.cancel(e.user);
+                        chosen.push((e.user, found));
                     } else if key == Some(Key::Escape) {
                         for p in &self.list {
                             if !p.menu && p.open.peek() {
                                 p.open.set(false);
+                                // The focus goes back from what's in it to what opened it.
+                                if contains(doc, p.area, node) {
+                                    self.navigation.defer(e.user, Focus::Restore(p.back.peek()));
+                                }
                             }
                         }
                     }
@@ -137,7 +170,7 @@ impl Popups {
                 _ => {}
             }
         }
-        activated
+        (activated, chosen)
     }
 
     /// After the handlers: closes every popup when a choice was made, opens a menu the pointer rests on, keeps
@@ -235,6 +268,11 @@ impl Popups {
                 placed.extend((p.place)(doc, &placed));
             }
         }
+    }
+
+    /// Whether a popup in `node` is open.
+    pub(crate) fn any_open_in(&self, doc: &Document, node: NodeId) -> bool {
+        self.list.iter().any(|p| p.open.peek() && contains(doc, node, p.area))
     }
 
     pub(crate) fn drop_scope(&mut self, s: u32) {

@@ -5,21 +5,82 @@ use super::*;
 use crate::fx::Instance;
 use crate::paint::vector::{Dash as PathDash, FillRule, LineCap, LineJoin, Path, PathStyle, Seg, Stroke};
 
-/// The images a list draws, each once, by where it is in memory.
+/// The images and paths that written commands draw, each once.
 #[derive(Default)]
-pub(crate) struct ImageTable {
+pub(crate) struct Tables {
     pub(crate) images: Vec<Arc<image::Image>>,
+    /// The paths, when commands name them by number (see [`Tables::with_paths`]).
+    pub(crate) paths: Option<Vec<Arc<Path>>>,
+    /// The images' and paths' numbers by where they are in memory: the lists above keep them there.
+    images_at: SlimMap<usize, u32>,
+    paths_at: SlimMap<usize, u32>,
+    /// The paths' numbers by [`Path::key`], as one made again for each frame is somewhere else each time.
+    paths_by_key: FastMap<u64, u32>,
 }
 
-impl ImageTable {
-    fn index(&mut self, image: &Arc<image::Image>) -> u32 {
-        match self.images.iter().position(|i| Arc::ptr_eq(i, image)) {
-            Some(k) => k as u32,
-            None => {
-                self.images.push(image.clone());
-                (self.images.len() - 1) as u32
-            }
+impl Tables {
+    /// Tables for commands of many lists: a path is in the table too, and commands name it by its number rather than
+    /// hold its segments.
+    pub(crate) fn with_paths() -> Tables {
+        Tables {
+            paths: Some(Vec::new()),
+            ..Tables::default()
         }
+    }
+
+    fn image(&mut self, image: &Arc<image::Image>) -> u32 {
+        *self.images_at.entry(Arc::as_ptr(image) as usize).or_insert_with(|| {
+            self.images.push(image.clone());
+            (self.images.len() - 1) as u32
+        })
+    }
+
+    /// Writes `p`, or its number.
+    fn path(&mut self, w: &mut Writer, p: &Arc<Path>) {
+        let Some(paths) = &mut self.paths else {
+            return path(w, p);
+        };
+        let place = Arc::as_ptr(p) as usize;
+        if let Some(&k) = self.paths_at.get(&place) {
+            return w.u32(k);
+        }
+        let k = match self.paths_by_key.get(&p.key()) {
+            Some(&k) if *paths[k as usize] == **p => k,
+            _ => {
+                paths.push(p.clone());
+                let k = (paths.len() - 1) as u32;
+                self.paths_at.insert(place, k);
+                self.paths_by_key.insert(p.key(), k);
+                k
+            }
+        };
+        w.u32(k);
+    }
+}
+
+/// What commands name by number, to read them with: [`Tables`], read back.
+#[derive(Clone, Copy)]
+pub(crate) struct Named<'a> {
+    pub(crate) images: &'a [Arc<image::Image>],
+    /// The paths, when the commands were written [`with_paths`](Tables::with_paths).
+    pub(crate) paths: Option<&'a [Arc<Path>]>,
+}
+
+impl Named<'_> {
+    fn image(&self, r: &mut Reader<'_>) -> Result<Arc<image::Image>, CaptureError> {
+        let k = r.u32()? as usize;
+        let image = self.images.get(k).cloned();
+        image.ok_or_else(|| r.error(format!("image {k} isn't in the capture")))
+    }
+
+    fn path(&self, r: &mut Reader<'_>, live: bool) -> Result<Arc<Path>, CaptureError> {
+        let Some(paths) = self.paths else {
+            let path = read_path(r)?;
+            return Ok(Arc::new(if live { path.live() } else { path }));
+        };
+        let k = r.u32()? as usize;
+        let path = paths.get(k).cloned();
+        path.ok_or_else(|| r.error(format!("path {k} isn't in the capture")))
     }
 }
 
@@ -32,7 +93,7 @@ fn rrect(w: &mut Writer, r: &RRect) {
     w.f32s(&r.radii);
 }
 
-fn color(w: &mut Writer, c: Color) {
+pub(crate) fn color(w: &mut Writer, c: Color) {
     w.f32s(&[c.r, c.g, c.b, c.a]);
 }
 
@@ -59,7 +120,7 @@ fn opt_tile(w: &mut Writer, t: &Option<Arc<Tile>>) {
     }
 }
 
-fn path(w: &mut Writer, p: &Path) {
+pub(crate) fn path(w: &mut Writer, p: &Path) {
     w.len(p.segs().len());
     for s in p.segs() {
         match *s {
@@ -210,7 +271,7 @@ fn instance(w: &mut Writer, i: &Instance) {
 }
 
 /// Writes a baked list (see [`bake`]): no tracks, no animated shadows, its effects replaying what they drew.
-pub(crate) fn write_list(w: &mut Writer, list: &DisplayList, images: &mut ImageTable, effects: &[EffectDraw]) {
+pub(crate) fn write_list(w: &mut Writer, list: &DisplayList, tables: &mut Tables, effects: &[EffectDraw]) {
     w.f32(list.size.0);
     w.f32(list.size.1);
     color(w, list.canvas);
@@ -220,11 +281,11 @@ pub(crate) fn write_list(w: &mut Writer, list: &DisplayList, images: &mut ImageT
         let drawn = effects
             .binary_search_by_key(&(i as u32), |e| e.cmd)
             .map_or(&[][..], |k| &effects[k].instances[..]);
-        write_cmd(w, cmd, list, images, drawn);
+        write_cmd(w, cmd, list, tables, drawn);
     }
 }
 
-fn write_cmd(w: &mut Writer, cmd: &Cmd, list: &DisplayList, images: &mut ImageTable, drawn: &[Instance]) {
+pub(crate) fn write_cmd(w: &mut Writer, cmd: &Cmd, list: &DisplayList, tables: &mut Tables, drawn: &[Instance]) {
     match cmd {
         Cmd::Fill { shape, paint: p, joins } => {
             w.u8(0);
@@ -278,7 +339,7 @@ fn write_cmd(w: &mut Writer, cmd: &Cmd, list: &DisplayList, images: &mut ImageTa
             w.f32(*sigma);
         }
         // Baked away; drawn as what it shows.
-        Cmd::AnimatedShadow(s) => write_cmd(w, &s.draw(s.value), list, images, drawn),
+        Cmd::AnimatedShadow(s) => write_cmd(w, &s.draw(s.value), list, tables, drawn),
         Cmd::SeamUnderlay(s) => {
             w.u8(4);
             rrect(w, &s.child);
@@ -323,7 +384,7 @@ fn write_cmd(w: &mut Writer, cmd: &Cmd, list: &DisplayList, images: &mut ImageTa
             w.f32s(&c.transform);
             w.len(c.parts.len());
             for part in c.parts.iter() {
-                path(w, &part.path);
+                tables.path(w, &part.path);
                 rule(w, part.rule);
                 w.u8(part.op as u8);
                 w.bool(part.inverted);
@@ -411,7 +472,7 @@ fn write_cmd(w: &mut Writer, cmd: &Cmd, list: &DisplayList, images: &mut ImageTa
         } => {
             // A live path is tagged apart, so a replay covers it from its edges as the frame did.
             w.u8(if p.is_live() { 28 } else { 23 });
-            path(w, p);
+            tables.path(w, p);
             w.f32s(transform);
             match style {
                 PathStyle::Fill(r) => {
@@ -459,7 +520,8 @@ fn write_cmd(w: &mut Writer, cmd: &Cmd, list: &DisplayList, images: &mut ImageTa
             joins,
         } => {
             w.u8(24);
-            w.u32(images.index(image));
+            let k = tables.image(image);
+            w.u32(k);
             for v in region {
                 w.u32(*v);
             }
@@ -510,7 +572,7 @@ fn read_rrect(r: &mut Reader<'_>) -> Result<RRect, CaptureError> {
     Ok(RRect::new(read_rect(r)?, r.f32s()?))
 }
 
-fn read_color(r: &mut Reader<'_>) -> Result<Color, CaptureError> {
+pub(crate) fn read_color(r: &mut Reader<'_>) -> Result<Color, CaptureError> {
     let [cr, g, b, a] = r.f32s()?;
     Ok(Color { r: cr, g, b, a })
 }
@@ -540,7 +602,7 @@ fn read_opt_tile(r: &mut Reader<'_>) -> Result<Option<Arc<Tile>>, CaptureError> 
     Ok(if r.bool()? { Some(Arc::new(read_tile(r)?)) } else { None })
 }
 
-fn read_path(r: &mut Reader<'_>) -> Result<Path, CaptureError> {
+pub(crate) fn read_path(r: &mut Reader<'_>) -> Result<Path, CaptureError> {
     let n = r.len(1)?;
     let mut segs = Vec::with_capacity(n);
     for _ in 0..n {
@@ -651,10 +713,10 @@ fn read_dash(r: &mut Reader<'_>) -> Result<Dash, CaptureError> {
     })
 }
 
-/// Reads a list [`write_list`] wrote, drawing the images in `images`.
+/// Reads a list [`write_list`] wrote, drawing the images and paths of `named`.
 pub(crate) fn read_list(
     r: &mut Reader<'_>,
-    images: &[Arc<image::Image>],
+    named: Named<'_>,
     effects: &mut Vec<EffectDraw>,
 ) -> Result<DisplayList, CaptureError> {
     let mut list = DisplayList {
@@ -666,17 +728,17 @@ pub(crate) fn read_list(
     let n = r.len(1)?;
     list.cmds.reserve(n);
     for i in 0..n {
-        let cmd = read_cmd(r, i as u32, &mut list.glyphs, images, effects)?;
+        let cmd = read_cmd(r, i as u32, &mut list.glyphs, named, effects)?;
         list.cmds.push(cmd);
     }
     Ok(list)
 }
 
-fn read_cmd(
+pub(crate) fn read_cmd(
     r: &mut Reader<'_>,
     at: u32,
     glyphs: &mut Vec<GlyphPos>,
-    images: &[Arc<image::Image>],
+    named: Named<'_>,
     effects: &mut Vec<EffectDraw>,
 ) -> Result<Cmd, CaptureError> {
     Ok(match r.u8()? {
@@ -755,7 +817,7 @@ fn read_cmd(
             let n = r.len(8)?;
             let mut parts = Vec::with_capacity(n);
             for _ in 0..n {
-                let path = Arc::new(read_path(r)?);
+                let path = named.path(r, false)?;
                 let rule = read_rule(r)?;
                 let op = match r.u8()? {
                     0 => ClipOp::Union,
@@ -836,8 +898,7 @@ fn read_cmd(
         21 => Cmd::PushProjection(r.f32s()?),
         22 => Cmd::PopProjection,
         tag @ (23 | 28) => {
-            let path = read_path(r)?;
-            let path = Arc::new(if tag == 28 { path.live() } else { path });
+            let path = named.path(r, tag == 28)?;
             let transform = r.f32s()?;
             let style = match r.u8()? {
                 0 => PathStyle::Fill(read_rule(r)?),
@@ -904,11 +965,7 @@ fn read_cmd(
             }
         }
         24 => {
-            let k = r.u32()? as usize;
-            let image = images
-                .get(k)
-                .cloned()
-                .ok_or_else(|| r.error(format!("image {k} isn't in the capture")))?;
+            let image = named.image(r)?;
             Cmd::Image {
                 image,
                 region: [r.u32()?, r.u32()?, r.u32()?, r.u32()?],

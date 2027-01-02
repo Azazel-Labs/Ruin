@@ -5,6 +5,9 @@
 
 use std::cell::Cell;
 use std::fmt;
+use std::ops::Deref;
+
+use crate::document::NodeId;
 
 use super::{Data, Translation, TranslationArg, Value};
 
@@ -13,10 +16,15 @@ use super::{Data, Translation, TranslationArg, Value};
 pub(crate) enum Expr {
     Lit(Value),
     /// A name, and the field read from it (`item.name`), if any.
-    Name(String, Option<String>),
+    Name(Name, Option<String>),
     Not(Box<Expr>),
     Neg(Box<Expr>),
     Bin(Op, Box<Expr>, Box<Expr>),
+    /// The right operand's spelling is available to tools without evaluating it.
+    Fallback(Box<Expr>, Box<Expr>, std::rc::Rc<str>),
+    /// Reading a field of a record passed as `primary ?? backup`. Select
+    /// the record first, even if its field is absent or explicitly null.
+    Choice(Vec<Choice>),
     If(Box<Expr>, Box<Expr>, Box<Expr>),
     Call(Func, Vec<Expr>),
     /// A function of the app's own, and a number no other call has.
@@ -30,6 +38,72 @@ pub(crate) enum Expr {
         attribute: Option<Box<Expr>>,
         args: Vec<(String, Expr)>,
     },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Choice {
+    /// The last record is unconditional. Earlier ones keep their default's spelling.
+    pub guard: Option<(Expr, std::rc::Rc<str>)>,
+    pub field: Expr,
+}
+
+/// A name as it's written, and where what it names is.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Name {
+    text: String,
+    /// The loop that declared this name, counted from the outside. Zero means the page.
+    pub level: usize,
+    /// The component call that gives its template no such input. The name isn't looked for anywhere else.
+    pub not_given: Option<NodeId>,
+    /// Set when the expression is bound, so that running it looks nothing up.
+    pub place: Cell<Place>,
+    /// Shared by copies of an explicit component binding until a control consumes it.
+    pub binding: Option<std::rc::Rc<Cell<bool>>>,
+    /// Preserve the template's spelling when `player.name` resolves to `hero.name`.
+    pub(super) input_path: Option<std::rc::Rc<str>>,
+    pub(super) required_field: Cell<bool>,
+}
+
+impl Name {
+    pub(super) fn local(text: impl Into<String>, level: usize) -> Self {
+        Self {
+            text: text.into(),
+            level,
+            not_given: None,
+            place: Cell::new(Place::Model(u32::MAX)),
+            binding: None,
+            input_path: None,
+            required_field: Cell::new(false),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Place {
+    /// In the model, at this place of its sources.
+    Model(u32),
+    /// A missing source here is a normal input to `??`.
+    Optional(u32),
+    /// The record of the list the expression is in.
+    Item(usize),
+    /// That record's index.
+    Index(usize),
+    /// An input the component wasn't given.
+    Nowhere,
+}
+
+impl Deref for Name {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.text
+    }
+}
+
+impl fmt::Display for Name {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,6 +153,34 @@ pub(crate) fn parse(src: &str, sites: &Cell<u32>) -> Result<Expr, ParseError> {
     Ok(e)
 }
 
+/// A text made of pieces, `x + 'px ' + y + 'px'`: the text around its values, one more than there are values, and
+/// those. Any other expression is one value with nothing around it.
+pub(crate) fn joined(e: &Expr) -> (Vec<String>, Vec<Expr>) {
+    fn is_text(e: &Expr) -> bool {
+        match e {
+            Expr::Lit(v) => matches!(v, Value::Str(_)),
+            Expr::Bin(Op::Add, a, b) => is_text(a) || is_text(b),
+            _ => false,
+        }
+    }
+    fn add(e: &Expr, around: &mut Vec<String>, values: &mut Vec<Expr>) {
+        match e {
+            Expr::Lit(v) => around.last_mut().expect("there's always one").push_str(&v.to_string()),
+            Expr::Bin(Op::Add, a, b) if is_text(e) => {
+                add(a, around, values);
+                add(b, around, values);
+            }
+            _ => {
+                values.push(e.clone());
+                around.push(String::new());
+            }
+        }
+    }
+    let (mut around, mut values) = (vec![String::new()], Vec::new());
+    add(e, &mut around, &mut values);
+    (around, values)
+}
+
 struct Parser<'a> {
     src: &'a str,
     pos: usize,
@@ -107,7 +209,13 @@ impl Parser<'_> {
     }
 
     fn ternary(&mut self) -> Result<Expr, ParseError> {
-        let cond = self.binary(0)?;
+        let mut cond = self.binary(0)?;
+        while self.eat("??") {
+            let start = self.pos;
+            let other = self.binary(0)?;
+            let text = self.src[start..self.pos].trim();
+            cond = Expr::Fallback(Box::new(cond), Box::new(other), text.into());
+        }
         if !self.eat("?") {
             return Ok(cond);
         }
@@ -193,13 +301,23 @@ impl Parser<'_> {
             self.pos += len;
             return Ok(Expr::Lit(Value::Num(n)));
         }
-        let name = self.name()?;
+        let name = if self.eat("$") {
+            if self.name()? != "event" {
+                return Err(self.error("use `$event` in a component listener".into()));
+            }
+            "$event".to_owned()
+        } else {
+            self.name()?
+        };
         match name.as_str() {
             "true" => return Ok(Expr::Lit(Value::Bool(true))),
             "false" => return Ok(Expr::Lit(Value::Bool(false))),
             _ => {}
         }
         if self.eat("(") {
+            if name == "$event" {
+                return Err(self.error("`$event` is a value".into()));
+            }
             if name == "t" || name == "t_attr" {
                 return self.translation(name == "t_attr");
             }
@@ -229,8 +347,16 @@ impl Parser<'_> {
             }
             return Ok(Expr::Call(func, args));
         }
-        let field = if self.eat(".") { Some(self.name()?) } else { None };
-        Ok(Expr::Name(name, field))
+        let mut field = if self.eat(".") { Some(self.name()?) } else { None };
+        // A field of a field, `entry.value.price`, is one name with its dots.
+        while let Some(f) = &mut field
+            && self.eat(".")
+        {
+            f.push('.');
+            f.push_str(&self.name()?);
+        }
+        // Nowhere, until the expression is bound.
+        Ok(Expr::Name(Name::local(name, 0), field))
     }
 
     fn translation(&mut self, has_attribute: bool) -> Result<Expr, ParseError> {
@@ -283,52 +409,109 @@ impl Parser<'_> {
     }
 }
 
-/// Calls `f` with each name (and its field) and each call of an app's function in `e`.
+/// Visit each expression, including the arguments of functions and translations.
 pub(crate) fn walk<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
+    walk_defaults(e, &mut |part, _, _| f(part));
+}
+
+/// Only a direct operand can be absent. In `price + tax ?? 0` the
+/// addition still requires both names. A chain guards each successive name.
+pub(super) fn walk_defaults<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr, Option<&'a str>, bool)) {
+    visit_read(e, None, true, f);
+}
+
+fn visit_read<'a>(
+    e: &'a Expr,
+    default: Option<&'a str>,
+    required_field: bool,
+    f: &mut dyn FnMut(&'a Expr, Option<&'a str>, bool),
+) {
+    f(e, default, required_field);
+    let mut visit = |e| walk_defaults(e, f);
     match e {
-        Expr::Lit(_) => {}
-        Expr::Name(..) => f(e),
-        Expr::Not(a) | Expr::Neg(a) => walk(a, f),
+        Expr::Lit(_) | Expr::Name(..) => {}
+        Expr::Not(a) | Expr::Neg(a) => visit(a),
+        Expr::Fallback(a, b, text) => {
+            visit_read(a, Some(text), false, f);
+            visit_read(b, default, required_field, f);
+        }
+        Expr::Choice(choices) => {
+            for choice in choices {
+                // The record is optional. Its field can still be required
+                // once this record is selected.
+                let fallback = if let Some((guard, text)) = &choice.guard {
+                    visit_read(guard, Some(text), false, f);
+                    Some(&**text)
+                } else {
+                    default
+                };
+                visit_read(&choice.field, fallback, required_field, f);
+            }
+        }
         Expr::Bin(_, a, b) => {
-            walk(a, f);
-            walk(b, f);
+            visit(a);
+            visit(b);
         }
         Expr::If(a, b, c) => {
-            walk(a, f);
-            walk(b, f);
-            walk(c, f);
+            visit(a);
+            visit(b);
+            visit(c);
         }
-        Expr::Call(_, args) => args.iter().for_each(|a| walk(a, f)),
-        Expr::App { args, .. } => {
-            f(e);
-            args.iter().for_each(|a| walk(a, f));
-        }
+        Expr::Call(_, args) | Expr::App { args, .. } => args.iter().for_each(visit),
         Expr::Translate { key, attribute, args } => {
-            walk(key, f);
+            visit(key);
             if let Some(attribute) = attribute {
-                walk(attribute, f);
+                visit(attribute);
             }
-            args.iter().for_each(|(_, a)| walk(a, f));
+            args.iter().for_each(|(_, a)| visit(a));
         }
     }
 }
 
 /// What an expression reads.
 pub(crate) trait Names {
-    /// The value of a name, or of a field of it.
-    fn value(&self, name: &str, field: Option<&str>) -> Value;
+    /// The value of a name, or of a field of it: `price`, or `value.price` for a field's field.
+    fn value(&self, name: &Name, field: Option<&str>) -> Option<Value>;
     /// The same with a list or a record whole, for a function's argument.
-    fn data(&self, name: &str, field: Option<&str>) -> Data;
-    /// What the app's function `name` answers, called from `site`.
-    fn call(&self, name: &str, site: u32, args: Vec<Data>) -> Value;
+    fn data(&self, name: &Name, field: Option<&str>) -> Data;
+    /// What the app's function `name` answers for `args`, which are what `from` says, called from `site`.
+    fn call(&self, name: &str, site: u32, args: Vec<Data>, from: &[Expr]) -> Value;
     fn translate(&self, request: Translation<'_>) -> String;
+}
+
+fn selected<'a>(choices: &'a [Choice], names: &dyn Names) -> &'a Expr {
+    &choices
+        .iter()
+        .find(|c| {
+            c.guard
+                .as_ref()
+                .is_none_or(|(record, _)| present(record, names).is_some())
+        })
+        .expect("the last record has no guard")
+        .field
 }
 
 /// What `e` gives a function it's an argument of: a name's list or record whole, else its value.
 pub(crate) fn argument(e: &Expr, names: &dyn Names) -> Data {
     match e {
         Expr::Name(n, f) => names.data(n, f.as_deref()),
+        Expr::Choice(choices) => argument(selected(choices, names), names),
+        Expr::Fallback(a, b, _) => match argument(a, names) {
+            Data::Null => argument(b, names),
+            given => given,
+        },
         e => eval(e, names).into(),
+    }
+}
+
+// Keep absence distinct from empty text until the fallback is chosen.
+// Reading the display value of a list or record never copies its contents.
+fn present(e: &Expr, names: &dyn Names) -> Option<Value> {
+    match e {
+        Expr::Name(n, f) => names.value(n, f.as_deref()),
+        Expr::Choice(choices) => present(selected(choices, names), names),
+        Expr::Fallback(a, b, _) => present(a, names).or_else(|| present(b, names)),
+        _ => Some(eval(e, names)),
     }
 }
 
@@ -337,10 +520,10 @@ pub(crate) fn eval(e: &Expr, names: &dyn Names) -> Value {
     let ev = |e: &Expr| eval(e, names);
     match e {
         Expr::Lit(v) => v.clone(),
-        Expr::Name(n, f) => names.value(n, f.as_deref()),
+        Expr::Name(..) | Expr::Fallback(..) | Expr::Choice(_) => present(e, names).unwrap_or_else(|| Value::from("")),
         Expr::App { name, site, args } => {
-            let args = args.iter().map(|a| argument(a, names)).collect();
-            names.call(name, *site, args)
+            let given = args.iter().map(|a| argument(a, names)).collect();
+            names.call(name, *site, given, args)
         }
         Expr::Not(a) => Value::Bool(!ev(a).truthy()),
         Expr::Neg(a) => Value::Num(-ev(a).num()),

@@ -154,3 +154,71 @@ fn a_scroll_driven_animation_over_another_gives_way_outside_its_range() {
         assert!((v - want).abs() < 1e-3, "scrolled {y}: {v}, not {want}");
     }
 }
+
+/// How opaque an element with these animations is at each of `times`, gone to in that order, as a fresh frame has it.
+fn opacities(animation: &str, times: &[f64]) -> Vec<f32> {
+    let html = format!(
+        "<html><head><style>div {{ height: 10px; background: #f00; opacity: 0.1; animation: {animation} }}
+        @keyframes low {{ from {{ opacity: 0.2 }} to {{ opacity: 0.6 }} }}
+        @keyframes high {{ from {{ opacity: 0.8 }} to {{ opacity: 1 }} }}
+        </style></head><body><div id=\"a\"></div></body></html>"
+    );
+    let mut doc = Document::from_html("overlap.html", &html);
+    assert_eq!(doc.diagnostics(), &[]);
+    doc.update(viewport());
+    let at = |&time: &f64| {
+        step(&mut doc, |d| d.set_time(time));
+        let node = doc.element_by_id("a").unwrap();
+        match doc.transitions().iter().find(|t| t.node == node).map(|t| t.at(time)) {
+            Some(AnimatedValue::Opacity(v)) => (v * 1000.0).round() / 1000.0,
+            None => 0.1,
+            v => panic!("{v:?}"),
+        }
+    };
+    times.iter().map(at).collect()
+}
+
+/// The clock can be set back, as a player's seek bar does: an animation that ended without a fill plays again.
+#[test]
+fn an_animation_that_ended_is_back_when_the_clock_is_set_back() {
+    let times = [0.0, 2.5, 4.0, 2.5, 1.0, 2.25, 9.0, 2.5];
+    assert_eq!(
+        opacities("low 1s linear 2s", &times),
+        [0.1, 0.4, 0.1, 0.4, 0.1, 0.3, 0.1, 0.4]
+    );
+    let times = [9.0, 5.5, 2.5, 5.5];
+    assert_eq!(
+        opacities("low 1s linear 2s, high 1s linear 5s", &times),
+        [0.1, 0.9, 0.4, 0.9]
+    );
+}
+
+/// One name listed twice is two animations, as in CSS.
+#[test]
+fn an_animation_listed_twice_plays_twice() {
+    let times = [0.0, 1.5, 2.5, 3.5, 4.5, 1.5];
+    let twice = "low 1s linear 1s, low 1s linear 3s";
+    assert_eq!(opacities(twice, &times), [0.1, 0.4, 0.1, 0.4, 0.1, 0.4]);
+}
+
+/// Each of them reports its own start and end, once.
+#[test]
+fn an_animation_listed_twice_reports_each_once() {
+    let html = "<style>div { animation: low 1s linear 1s, low 1s linear 3s }
+        @keyframes low { from { opacity: 0.2 } }</style><div id=\"a\"></div>";
+    let mut doc = Document::from_html("overlap.html", html);
+    doc.set_event_log(true);
+    doc.update(viewport());
+    let mut seen = Vec::new();
+    for i in 0..60 {
+        let time = f64::from(i) / 10.0 + 0.05;
+        doc.set_time(time);
+        // A restyle matches them up with the ones they were.
+        let a = doc.element_by_id("a").unwrap();
+        doc.set_attr(a, "class", Some(if i % 2 == 0 { "x" } else { "y" }));
+        doc.update(viewport());
+        seen.extend(doc.animation_events().iter().map(|e| (e.kind, time.floor())));
+    }
+    use crate::document::AnimationEventKind::{End, Start};
+    assert_eq!(seen, [(Start, 1.0), (End, 2.0), (Start, 3.0), (End, 4.0)]);
+}

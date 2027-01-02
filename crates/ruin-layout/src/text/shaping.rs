@@ -63,6 +63,19 @@ impl TextEngine {
         Arc::new(p)
     }
 
+    /// `p`, whose lines were laid out from `text` in the width of `params` but not fitted, trimmed or aligned, with that
+    /// done to them all as one paragraph.
+    pub(crate) fn fitted(&mut self, p: &Paragraph, text: &str, params: &ParagraphParams) -> Paragraph {
+        let mut p = p.clone();
+        p.id = paragraph_id();
+        let by = match (params.fit, params.width) {
+            (Some(fit), Some(width)) => fit_lines(&mut p, text, width, fit),
+            _ => [1.0; 2],
+        };
+        self.trim_paragraph(&mut p, params.metrics.trim.scaled(by));
+        align_paragraph(&p, text, params.width, params.align)
+    }
+
     /// [`TextEngine::measure`] with its lines set beside `bands`, past the cache.
     pub fn measure_around(
         &mut self,
@@ -124,7 +137,7 @@ impl TextEngine {
         let bits = (
             (width.map_or(u32::MAX, f32::to_bits) as u64
                 | (params.break_words as u64) << 32
-                | u64::from(params.max_lines.unwrap_or(0)) << 40
+                | u64::from(params.max_lines.map_or(0, |m| m.wrapping_add(1))) << 40
                 | u64::from(params.wrap) << 56
                 | (params.wrap_style as u64) << 57) as u128
                 | u128::from(fit) << 64,
@@ -191,6 +204,8 @@ impl TextEngine {
     /// [`TextEngine::unwrapped`]'s paragraph made afresh and kept out of the cache, for text that changes (a
     /// number counting, a clock): no key to hash, no entry to make and forget, laid out into `reuse` when
     /// nothing else holds it. `None` with no runs, or with right-to-left lines.
+    ///
+    /// A line that is one inline box is shared by the next ones alike: a page has a button or an icon in every row.
     pub fn unwrapped_fresh(
         &mut self,
         text: &str,
@@ -203,10 +218,28 @@ impl TextEngine {
         if runs.is_empty() {
             return None;
         }
+        let boxed = match runs {
+            [run] if run.inline_box.is_some() && run.range == (0..text.len()) => Some(run),
+            _ => None,
+        };
+        if let Some(run) = boxed
+            && let Some(at) = self
+                .boxed
+                .iter()
+                .rposition(|b| b.0 == *run && b.1 == metrics && b.2 == base_rtl)
+        {
+            return Some(self.boxed[at].3.clone());
+        }
         let mut p = reuse
             .filter(|p| Arc::strong_count(p) == 1 && Arc::weak_count(p) == 0)
             .unwrap_or_default();
         let laid = self.unwrapped_into(text, runs, metrics, base_rtl, Arc::get_mut(&mut p).expect("not shared"));
+        if let Some(run) = boxed.filter(|_| laid) {
+            if self.boxed.len() == BOXED {
+                self.boxed.remove(0);
+            }
+            self.boxed.push((run.clone(), metrics, base_rtl, p.clone()));
+        }
         laid.then_some(p)
     }
 
@@ -223,6 +256,16 @@ impl TextEngine {
         let metrics = metrics.into();
         if runs.is_empty() {
             return false;
+        }
+        // The usual label or number, as [`TextEngine::lay_out_into`] would begin with it.
+        if let [run] = runs
+            && metrics.trim.is_none()
+            && !run.spacing.ends_at_break
+            && is_ordinary(text, run, base_rtl)
+            && self.ascii_line(text, run, metrics, out)
+        {
+            out.clamped = false;
+            return true;
         }
         let params = ParagraphParams {
             width: None,
@@ -252,6 +295,7 @@ impl TextEngine {
             fallback,
             falls_back: self.falls_back(),
             own_way: &self.own_way,
+            chain_of: &self.chain_of,
         };
         (fonts, &mut self.workers[..n])
     }
@@ -397,6 +441,16 @@ impl TextEngine {
         self.marks.reserve(paragraphs.saturating_sub(self.free_entries.len()));
     }
 
+    /// Gives back what [`TextEngine::reserve`] made room for and a first layout didn't fill: texts that are the same
+    /// share a paragraph, as the labels of a page's buttons do.
+    pub(crate) fn fit(&mut self) {
+        let len = self.entries.len();
+        if self.entries.capacity() - len > len / 8 {
+            self.entries.shrink_to(len + len / 32);
+            self.marks.shrink_to(len + len / 32);
+        }
+    }
+
     /// Forgets the paragraphs not laid out (or measured) since the last call, unless their unwrapped layout is
     /// still held (by a caller that keeps it, see [`TextEngine::unwrapped`]). A host that lays out every
     /// paragraph each pass calls this after one, so the cache holds what's on the page.
@@ -469,15 +523,22 @@ impl TextEngine {
         // alignment puts it.
         if let [run] = runs
             && params.width.is_none()
-            && params.base_rtl != Some(true)
-            && run.range == (0..text.len())
-            && run.vertical_align == VerticalAlign::default()
-            && run.edges == [0.0; 2]
-            && run.features.is_empty()
+            && is_ordinary(text, run, params.base_rtl)
             && self.ascii_line(text, run, params.metrics, out)
         {
             // Its lines are those its text breaks itself: a clamp still keeps the first.
             clamp_lines(out, params.max_lines);
+            return (false, [1.0; 2]);
+        }
+        // A button alone in its line.
+        if let [run] = runs
+            && params.width.is_none()
+            && params.base_rtl != Some(true)
+            && run.range == (0..text.len())
+            && self.bands.is_empty()
+            && box_line(run, params.metrics, out)
+        {
+            out.clamped = false;
             return (false, [1.0; 2]);
         }
         // One font list per distinct font: the font, then the built-in as a fallback for characters it lacks.
@@ -490,26 +551,32 @@ impl TextEngine {
                 ids.len() - 1
             });
             let line_height = r.line_height.or(params.metrics.height);
+            let primary = self.first_available(r.font);
             let span = Span {
                 range: r.range.clone(),
                 fonts: k,
                 size: r.size,
                 style: r.style,
+                language: spoken(r.language),
                 letter_spacing: r.letter_spacing,
                 inline_box: r.inline_box.as_deref().copied(),
                 vertical_align: r.vertical_align,
                 edges: r.edges,
                 spaces: r.spaces,
                 nowrap: r.spacing.nowrap,
+                breaking: r.spacing.breaking.into(),
                 line_height,
                 line_box: self
                     .fonts
-                    .get(r.font.0 as usize)
+                    .get(primary.0 as usize)
                     .map(|f| line_box(f, r.size, line_height)),
             };
             self.push_spans(&mut spans, text, r, span);
         }
+        let joined = joined::join_spans(runs, &mut spans);
+        self.follow_chains(text, &ids);
         self.split_emoji(text, &mut ids, &mut spans);
+        self.stand_spans(text, runs, &ids, &mut spans);
         let fallback = self.instance(self.builtin, 400);
         // Each run's features over its own bytes (HarfBuzz's `tag[start:end]=value`), for this layout only.
         for r in runs {
@@ -531,8 +598,8 @@ impl TextEngine {
                 self.box_fit(text, &ids, &mut spans, &style, fallback, params, fit, width, out)
             }
             _ => {
-                let rtl = self.lay_spaced(text, &ids, &spans, &style, fallback, runs, params.wrap_style, out);
-                clamp_lines(out, params.max_lines);
+                let how = (params.wrap_style, params.max_lines);
+                let rtl = self.lay_spaced(text, &ids, &spans, &style, fallback, runs, how, out);
                 let fitted = match (params.fit, params.width) {
                     (Some(fit), Some(width)) if self.bands.is_empty() => fit_lines(out, text, width, fit),
                     _ => [1.0; 2],
@@ -540,6 +607,15 @@ impl TextEngine {
                 (rtl, fitted)
             }
         };
+        if joined {
+            joined::restyle(runs, &mut out.glyphs);
+        }
+        if !self.bands.is_empty()
+            && spans.len() > 1
+            && let Some(width) = params.width
+        {
+            refine_insets(out, &self.bands, params.align, width);
+        }
         // Glyphux aligns relative to each bidi paragraph. Ruin layout has already resolved CSS alignment
         // to a physical side; apply it once, independently of the paragraph's embedding level.
         let width = params.width.unwrap_or(out.content_width);
@@ -561,6 +637,8 @@ impl TextEngine {
                     left + 0.5 * (width - left - right - line.width)
                 }
             };
+            // A line too long for its room starts at its start edge (see `Line::shift`).
+            let x = line.start_if_too_long(x, width);
             let shift = x - line.x;
             if shift != 0.0 {
                 for glyph in &mut out.glyphs[line.glyphs.clone()] {
@@ -605,7 +683,7 @@ impl TextEngine {
         let ranges = &self.ranges;
         let pair = |f: FontId| [&fonts[f.0 as usize], &fonts[fallback.0 as usize]];
         let list = |k: usize, p: &[&ShapingFont; 2]| -> usize { if ids[k] == fallback { 1 } else { p.len() } };
-        let has = |f: &ShapingFont, c| f.has_glyph(c) && in_ranges(&ranges[f.id as usize], c);
+        let has = |f: &ShapingFont, c| sets(f, c) && in_ranges(&ranges[f.id as usize], c);
         if let Some(chains) = &chains {
             let lists: Vec<Vec<&ShapingFont>> = chains
                 .iter()
@@ -656,7 +734,7 @@ impl TextEngine {
         // Characters no font in the lists has come out as glyph 0: laid out again with the fallback fonts that
         // have them (the host's, then with installed fonts the platform's) after the built-in.
         let extra = if self.falls_back() && self.laid.glyphs.iter().any(|g| g.glyph == 0) {
-            self.fallbacks_for(text, ids)
+            self.fallbacks_for(text, ids, reads_nastaliq(text, spans))
         } else {
             Vec::new()
         };
@@ -683,7 +761,7 @@ impl TextEngine {
         if !extra.is_empty() {
             let fonts = &self.fonts;
             let ranges = &self.ranges;
-            let has = |f: &ShapingFont, c| f.has_glyph(c) && in_ranges(&ranges[f.id as usize], c);
+            let has = |f: &ShapingFont, c| sets(f, c) && in_ranges(&ranges[f.id as usize], c);
             let lists: Vec<Vec<&ShapingFont>> = (0..ids.len())
                 .zip(&extra)
                 .map(|(k, extra)| chain(k).iter().chain(extra).map(|e| &fonts[e.0 as usize]).collect())
@@ -837,58 +915,27 @@ impl TextEngine {
         if !entry.min_content.is_nan() {
             return entry.min_content;
         }
-        // Preserved spaces count toward intrinsic width. Ask the same line breaker at zero width,
-        // without emergency word breaks: every legal segment overflows intact. This also handles
-        // mixed spans and RTL without replacing characters or losing preserved space advances.
-        // So do the hyphens lines broken at soft hyphens end with.
         let hyphens = text.contains('\u{ad}') && runs.iter().any(|r| r.spacing.hyphen.is_some());
-        if hyphens || runs.iter().any(|r| r.spaces != SpaceHandling::Hang || r.spacing.nowrap) {
-            let params = ParagraphParams {
-                width: Some(0.0),
-                wrap: true,
-                break_words: BreakWords::Never,
-                align: TextAlign::Left,
-                metrics,
-                base_rtl,
-                max_lines: None,
-                fit: None,
-                wrap_style: Default::default(),
-            };
-            let mut p = std::mem::take(&mut self.scratch);
-            self.layout_uncached_into(text, runs, &params, &mut p);
-            let width = p.content_width;
-            self.scratch = p;
-            self.entry(key).min_content = width;
-            return width;
-        }
-        // One word: it's as wide as the whole text, already laid out.
-        if !text.contains(WORD_BREAKS)
-            && let Some(u) = &entry.unwrapped
-        {
-            let w = u.content_width;
-            entry.min_content = w;
-            return w;
-        }
+        let objects = runs.iter().any(|r| r.inline_box.is_some());
+        let plain = !hyphens
+            && !objects
+            && breaks_as_one(runs)
+            && !runs.iter().any(|r| r.spaces != SpaceHandling::Hang || r.spacing.nowrap);
         // The widest word as the text shapes whole, which is how lines break: no wider, and none breaks.
-        if let Some(u) = &entry.unwrapped {
-            let w = widest_word(text, u);
+        if plain
+            && let Some(u) = &entry.unwrapped
+            && let Some(w) = widest_word(text, runs, u)
+        {
             entry.min_content = w;
             return w;
         }
-        // Right to left: every breakable space becomes a line break of the same byte length (a zero-width space a
-        // line separator), so the runs still fit, and the widest resulting line is the widest word. No-break
-        // spaces stay.
-        let mut words = std::mem::take(&mut self.words);
-        words.clear();
-        words.extend(text.chars().map(|c| match c {
-            ' ' | '\t' => '\n',
-            '\u{200b}' => '\u{2028}',
-            c => c,
-        }));
+        // Asks the line breaker itself at zero width, with no word broken: every line it may break overflows whole.
+        // Which has the preserved spaces, the hyphens lines broken at soft hyphens end with, runs that break
+        // differently, inline boxes and right-to-left text.
         let params = ParagraphParams {
-            width: None,
-            wrap: false,
-            break_words: BreakWords::Overflowing,
+            width: Some(0.0),
+            wrap: true,
+            break_words: BreakWords::Never,
             align: TextAlign::Left,
             metrics,
             base_rtl,
@@ -897,11 +944,11 @@ impl TextEngine {
             wrap_style: Default::default(),
         };
         let mut p = std::mem::take(&mut self.scratch);
-        self.layout_uncached_into(&words, runs, &params, &mut p);
-        let w = p.content_width;
-        (self.scratch, self.words) = (p, words);
-        self.entry(key).min_content = w;
-        w
+        self.layout_uncached_into(text, runs, &params, &mut p);
+        let width = p.content_width;
+        self.scratch = p;
+        self.entry(key).min_content = width;
+        width
     }
 
     /// A glyph's outline, in em units with y up; empty for glyphs without one (spaces).
@@ -935,6 +982,68 @@ impl GlyphSource for TextEngine {
     fn color_art(&mut self, font: FontId, glyph: u32, color: [u8; 4]) -> Option<ColorArt> {
         self.glyphs.color_art(font, glyph, color)
     }
+}
+
+/// A line broken again beside a float can lose its tallest inline box. Only give it the extra
+/// space at its final height if the box still cannot fit. Otherwise the narrower line is what
+/// keeps the box on the next line, as when the taller line would overlap a second, wider float.
+fn refine_insets(out: &mut Paragraph, bands: &[Band], align: TextAlign, width: f32) {
+    for i in 1..out.lines.len() {
+        let next = &out.lines[i];
+        let glyphs = &out.glyphs[next.glyphs.clone()];
+        let first = if next.rtl { glyphs.last() } else { glyphs.first() };
+        let Some(item) = first.filter(|g| g.glyph == INLINE_BOX && g.cluster as usize == next.range.start) else {
+            continue;
+        };
+        let required = item.advance;
+        let line = &mut out.lines[i - 1];
+        if line.inset == [0.0; 2] || line.height <= 0.0 {
+            continue;
+        }
+        let bottom = line.top + line.height;
+        let mut inset = [0.0_f32; 2];
+        for band in bands {
+            if band.top < bottom && band.bottom > line.top {
+                inset = [inset[0].max(band.left), inset[1].max(band.right)];
+                if inset == line.inset {
+                    break;
+                }
+            }
+        }
+        if line.width + required <= width - inset[0] - inset[1] {
+            continue;
+        }
+        // Distribution expects the glyphs to start at the left edge before it shares out space.
+        // Whole-line alignment below already moves them from line.x to their final positions.
+        if align.distributes() && inset[0] != line.inset[0] {
+            let shift = inset[0] - line.x;
+            for glyph in &mut out.glyphs[line.glyphs.clone()] {
+                glyph.x += shift;
+            }
+            line.x = inset[0];
+        }
+        line.inset = inset;
+    }
+}
+
+/// Whether `run` is all of `text`, left to right as far as its paragraph goes, in a style [`TextEngine::ascii_line`] may
+/// take.
+#[inline(always)]
+fn is_ordinary(text: &str, run: &TextRun, base_rtl: Option<bool>) -> bool {
+    base_rtl != Some(true)
+        && run.range == (0..text.len())
+        && run.vertical_align == VerticalAlign::default()
+        && run.edges == [0.0; 2]
+        && run.features.is_empty()
+}
+
+/// Whether `text` is read in Nastaliq: all of its Arabic letters are in `spans` of a language that is.
+pub(super) fn reads_nastaliq(text: &str, spans: &[Span]) -> bool {
+    let read = |s: &Span| s.language.as_ref().is_some_and(|l| in_nastaliq(l.as_str()));
+    spans.iter().any(read)
+        && spans
+            .iter()
+            .all(|s| read(s) || !text.get(s.range.clone()).is_some_and(|t| t.contains(arabic_letter)))
 }
 
 /// The most [`FitLines::Box`] grows text with no limit, and the least it shrinks it to.

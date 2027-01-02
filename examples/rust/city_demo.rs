@@ -891,7 +891,7 @@ impl crate::samples::App for CityDemo {
         } else {
             shown
         };
-        doc.set_camera(map, sight.camera);
+        doc.set_camera3d(map, sight.camera);
         doc.draw3d(map, |d| {
             self.models.draw_ground(d, &shown, &sight);
             self.models.draw_built(d, &shown, &sight);
@@ -901,7 +901,7 @@ impl crate::samples::App for CityDemo {
             }
         });
         if let (Some((m, s)), Some(shown)) = (mini_view, mini_shown) {
-            doc.set_camera(m, s.camera);
+            doc.set_camera3d(m, s.camera);
             doc.draw3d(m, |d| {
                 self.models.draw_ground(d, &shown, &s);
                 self.models.draw_built(d, &shown, &s);
@@ -925,7 +925,7 @@ impl crate::samples::App for CityDemo {
             doc.set_class(n, "gone", self.look.far < 60.0);
             if let Some(i) = doc.element_by_id("you-way") {
                 let turn = yaw_of(self.car.way) - self.look.yaw;
-                doc.set_attr(i, "style", Some(&format!("transform: rotate({:.0}deg)", -turn)));
+                let _ = doc.set_style(i, "transform", Some(&format!("rotate({:.0}deg)", -turn)));
             }
         }
         if let (Some(n), Some(t)) = (self.page.flag, &self.trip) {
@@ -934,7 +934,7 @@ impl crate::samples::App for CityDemo {
         }
         // The compass points north.
         if let Some(n) = doc.element_by_id("needle") {
-            doc.set_attr(n, "style", Some(&format!("transform: rotate({:.0}deg)", self.look.yaw)));
+            let _ = doc.set_style(n, "transform", Some(&format!("rotate({:.0}deg)", self.look.yaw)));
         }
         if let Some(b) = self.page.body {
             doc.set_class(b, "with-pad", self.with_pad);

@@ -57,23 +57,22 @@ const MAX_HEAD: usize = 16 << 10;
 /// The largest image side drawn, in device pixels; taller pages are cut off there, and said to be.
 const MAX_SIDE: u32 = 8192;
 
-/// Starts the server on `port` (any free one for 0) and serves until the process is stopped.
-pub fn serve(port: u16, open: bool) -> Result<(), String> {
+/// Starts the server on `port` (any free one for 0) and serves until the process is stopped, with `then` given its
+/// address once it's up.
+pub fn serve(port: u16, then: impl FnOnce(&str)) -> Result<(), String> {
     let listener = TcpListener::bind(("127.0.0.1", port))
         .map_err(|e| format!("can't listen on 127.0.0.1:{port}: {e} (choose another port with --port)"))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let url = format!("http://127.0.0.1:{port}/");
     eprintln!("Ruin playground at {url} (Ctrl+C stops it)");
-    if open && let Err(e) = open_browser(&url) {
-        eprintln!("can't open a browser ({e}): open {url} yourself");
-    }
+    then(&url);
     let state = Arc::new(State {
         gpu: Mutex::new(None),
         page: page_html(),
         port,
     });
-    // Where only a CPU stands in for a GPU, as WARP on Windows, its shaders can take minutes to get ready: the CPU
-    // renderer draws until they are.
+    // Where only a CPU stands in for a GPU, as lavapipe on Linux, its shaders can take a while to get ready: the CPU
+    // renderer draws until they are. WARP, which would crash, isn't taken.
     let starting = Arc::clone(&state);
     std::thread::spawn(move || {
         let gpu = Gpu::new();
@@ -82,7 +81,7 @@ pub fn serve(port: u16, open: bool) -> Result<(), String> {
             if gpu.is_some() {
                 "GPU"
             } else {
-                "CPU: no GPU adapter was found"
+                "CPU: there's no GPU that Ruin draws with"
             }
         );
         *starting.gpu.lock().unwrap_or_else(PoisonError::into_inner) = gpu;
@@ -133,6 +132,13 @@ impl Gpu {
     }
 }
 
+/// Opens `url` in the user's browser, or tells them to when it can't.
+pub fn open_in_browser(url: &str) {
+    if let Err(e) = open_browser(url) {
+        eprintln!("can't open a browser ({e}): open {url} yourself");
+    }
+}
+
 fn open_browser(url: &str) -> std::io::Result<()> {
     let mut command = if cfg!(windows) {
         let mut c = std::process::Command::new("cmd");
@@ -167,10 +173,11 @@ fn page_html() -> String {
 }
 
 /// Writes the playground to `dir` as a static site that draws pages in the browser: `index.html`, `ruin_host.js`
-/// (which runs Ruin, in a worker where the browser can), the font, and the files pages name, which that script fetches
+/// (which runs Ruin, in a worker where the browser can), `ruin_access.js` (which lets screen readers read the page), the font, and the files pages name, which that script fetches
 /// when a page does; and `vr.html`, which shows a sample (from `samples.json`) in a headset. It needs `ruin_web.js` and
 /// `ruin_web_bg.wasm` beside them: `ruin-web` built for `wasm32-unknown-unknown`, then wrapped by
-/// `wasm-bindgen --target web`.
+/// `wasm-bindgen --target web`. With `ruin_webgl.js` and `ruin_webgl_bg.wasm` there too, the same with its feature
+/// `webgl`, a graphics card draws where the browser has no WebGPU.
 pub fn export(dir: &std::path::Path) -> Result<(), String> {
     let page = page_html();
     let backend = "/*BACKEND*/\"server\"";
@@ -180,6 +187,7 @@ pub fn export(dir: &std::path::Path) -> Result<(), String> {
     let mut files: Vec<(&str, Vec<u8>)> = vec![
         ("index.html", page.replace(backend, "\"wasm\"").into_bytes()),
         ("ruin_host.js", HOST.as_bytes().to_vec()),
+        ("ruin_access.js", ruin::AccessMirror::SCRIPT.as_bytes().to_vec()),
         ("samples.json", samples_json().into_bytes()),
     ];
     files.extend(VR.iter().map(|(name, text)| (*name, text.as_bytes().to_vec())));
@@ -763,7 +771,9 @@ mod tests {
         let params = Params::parse(&parse_query("width=900&height=600&cpu=1").unwrap()).unwrap();
         for (name, html) in SAMPLES {
             let html = inline_links(html);
-            assert!(!html.contains("<link"), "{name} still links a file");
+            // Ruin's own sheets are no files.
+            let own = html.matches("<link rel=\"stylesheet\" href=\"ruin:").count();
+            assert_eq!(html.matches("<link").count(), own, "{name} still links a file");
             let r = render(&html, &params, None).unwrap();
             assert!(!r.diagnostics.contains("\"error\""), "{name}: {}", r.diagnostics);
         }
@@ -837,9 +847,10 @@ Host: 127.0.0.1:8642
         assert!(!index.contains("/*SAMPLES*/"));
         assert!(index.contains("new Worker(copy ?? \"ruin_host.js\", { type: \"module\" })"));
         let host = std::fs::read_to_string(dir.join("ruin_host.js")).unwrap();
-        assert!(host.contains("\"./ruin_web.js\""));
+        assert!(host.contains("webgpu: \"ruin_web\", webgl2: \"ruin_webgl\""));
         for name in [
             "ruin_host.js",
+            "ruin_access.js",
             "vr.html",
             "vr.js",
             "vr_scene.js",

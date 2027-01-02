@@ -13,12 +13,12 @@ use crate::app_sheet::{app_css, panel_html};
 #[allow(unused_imports)]
 use crate::scenes::{
     BUTTONS_HEIGHT, DASHBOARD_HEIGHT, EFFECT_CARDS, EFFECT_COLUMNS, EFFECTS_HEIGHT, FEED_ROWS, LIST_HEIGHT, LONG_ROWS,
-    NARROW, NUMBERS_HEIGHT, SPINNER_JSON, SPINNERS_HEIGHT, Scene, WIDTH, buttons_html, dashboard_html, effects_html,
-    inline_dashboard_html, live_number, long_list_html, numbers_html, row_label_into, rows_html, scroll_offset,
-    spinner_time, spinners_html, value_into,
+    NARROW, NUMBERS_HEIGHT, SPINNER_JSON, SPINNERS_HEIGHT, Scene, WIDTH, buttons_html, dashboard_html, document_html,
+    effects_html, inline_dashboard_html, live_number, long_list_html, numbers_html, row_label_into, rows_html,
+    scroll_offset, spinner_time, spinners_html, value_into,
 };
 #[allow(unused_imports)]
-use crate::scenes::{PANEL, PANELS};
+use crate::scenes::{PANEL, PANELS, TABLE_HEIGHT, grid_html, table_html};
 #[cfg(ruin_stress_page)]
 use crate::scenes::{STRESS_HTML, STRESS_PANE};
 use crate::{Frames, Stats, compat, measure_with, stages};
@@ -120,6 +120,16 @@ pub(crate) fn elements(doc: &Document, tag: &str) -> Vec<NodeId> {
         .collect()
 }
 
+/// The middle of each button of the hover scenes' page, which the pointer goes to in turn.
+fn button_centers(doc: &Document) -> Vec<(f32, f32)> {
+    let frame = doc.current().expect("a frame");
+    elements(doc, "button")
+        .into_iter()
+        .filter_map(|n| frame.layout.box_of(n))
+        .map(|b| (b.rect.x + b.rect.w / 2.0, b.rect.y + b.rect.h / 2.0))
+        .collect()
+}
+
 /// Scene `scene`'s page, set up as the scene sets it up before its first update, and the viewport it's laid out
 /// in; or why this version can't make it.
 fn open(scene: Scene) -> Result<(Document, Viewport), String> {
@@ -133,12 +143,13 @@ fn open(scene: Scene) -> Result<(Document, Viewport), String> {
             doc("dashboard.html", &inline_dashboard_html()),
             viewport(WIDTH, DASHBOARD_HEIGHT),
         ),
-        Scene::Hover => (doc("buttons.html", &buttons_html()), viewport(WIDTH, BUTTONS_HEIGHT)),
+        Scene::Hover | Scene::HoverRecorded => (doc("buttons.html", &buttons_html()), viewport(WIDTH, BUTTONS_HEIGHT)),
         Scene::LiveNumbers => (doc("numbers.html", &numbers_html()), viewport(WIDTH, NUMBERS_HEIGHT)),
+        Scene::TableStart | Scene::TableCell => (doc("table.html", &table_html()), viewport(WIDTH, TABLE_HEIGHT)),
+        Scene::GridStart | Scene::GridCell => (doc("grid.html", &grid_html()), viewport(WIDTH, TABLE_HEIGHT)),
         Scene::Spinners => {
             let mut d = doc("spinners.html", &spinners_html());
-            d.set_animation("spinner.json", SPINNER_JSON)
-                .map_err(|e| format!("the spinner doesn't parse: {e}"))?;
+            compat::set_animation(&mut d, "spinner.json", SPINNER_JSON)?;
             (d, viewport(WIDTH, SPINNERS_HEIGHT))
         }
         #[cfg(all(ruin_stress_page, any(ruin_events, ruin_drain_events)))]
@@ -166,7 +177,21 @@ fn open(scene: Scene) -> Result<(Document, Viewport), String> {
             drop(crate::hud::mount(&mut d));
             (d, hud_viewport())
         }
+        #[cfg(ruin_gizmos)]
+        Scene::Gizmos => (
+            doc("gizmos.html", crate::gizmos::HTML),
+            viewport(WIDTH, crate::gizmos::HEIGHT),
+        ),
+        #[cfg(ruin_layers)]
+        Scene::Layers => (
+            doc("layers.html", &crate::scenes::layers_html()),
+            viewport(WIDTH, crate::layers::HEIGHT),
+        ),
         Scene::Scrolling => (doc("rows.html", &rows_html()), viewport(WIDTH, LIST_HEIGHT)),
+        Scene::Document { skips } | Scene::OpenDocument { skips } => (
+            doc("document.html", &document_html(skips)),
+            viewport(WIDTH, LIST_HEIGHT),
+        ),
         Scene::LongList => (doc("long-list.html", &long_list_html()), viewport(WIDTH, LIST_HEIGHT)),
         #[cfg(ruin_list_edits)]
         Scene::Feed => (doc("feed.html", &long_list_html()), viewport(WIDTH, LIST_HEIGHT)),
@@ -226,6 +251,7 @@ impl Ruin {
         MIRROR.with_borrow_mut(|(of, ..)| *of = 0);
         if let Some(g) = &mut self.gpu {
             g.renderer = Some(g.renderer());
+            crate::renderer_made();
         }
         // The host submits the frame and starts the next.
         let host = self
@@ -281,6 +307,57 @@ pub(crate) fn startup(
     stats
 }
 
+/// [`Scene::HoverRecorded`]: the hover scene's frames, each recorded.
+#[cfg(ruin_recorder)]
+fn hover_recorded(gpu: &mut Option<Gpu>, submit: &mut dyn FnMut(), frames: Frames) -> Stats {
+    use ruin::render::{FrameCosts, FrameRecorder};
+    // The elements the inspector keeps of each frame.
+    const ELEMENTS: usize = 40;
+    #[cfg(ruin_cost_source)]
+    const DRAWN: ruin::render::CostSource = ruin::render::CostSource::Renderer;
+    #[cfg(not(ruin_cost_source))]
+    const DRAWN: bool = true;
+    let (mut doc, at) = opened(Scene::HoverRecorded);
+    doc.update(at);
+    let centers = button_centers(&doc);
+    let mut hover = compat::Hover::new();
+    let mut change = |doc: &mut Document, i: usize| {
+        let (x, y) = centers[i % centers.len()];
+        let target = doc.hit_test(x, y);
+        hover.set(doc, target);
+        doc.update(at)
+    };
+    // Full before the first frame that counts, so each lets go of the oldest too. These frames, which aren't
+    // uploaded, all have the first's costs: the page draws the same commands whichever button is hovered.
+    let (frame, engine) = doc.current_with_engine().expect("a frame");
+    let first = FrameCosts::of_list(&frame.display_list, engine);
+    let mut recorder = FrameRecorder::default();
+    recorder.start();
+    for i in 0..recorder.capacity() {
+        change(&mut doc, i);
+        assert!(recorder.record(&doc, &first, DRAWN, ELEMENTS), "a frame to record");
+    }
+    upload(gpu, &mut doc, Damage::Full);
+    submit();
+    measure_with(
+        frames,
+        |i| {
+            let damage = change(&mut doc, i);
+            let uploaded = upload(gpu, &mut doc, damage);
+            stages::lap("upload");
+            // What the renderer has is counted, as the inspector counts it; nothing is, with no GPU.
+            let renderer = gpu.as_ref().and_then(|g| g.renderer.as_ref());
+            let frame = doc.current().expect("a frame");
+            let costs = renderer.map(|r| r.core().costs(&frame.display_list));
+            stages::lap("costs");
+            recorder.record(&doc, costs.as_ref().unwrap_or(&first), DRAWN, ELEMENTS);
+            stages::lap("record");
+            uploaded
+        },
+        submit,
+    )
+}
+
 fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, frames: Frames) -> Stats {
     match scene {
         Scene::Startup => {
@@ -290,6 +367,40 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
         Scene::InlineStartup => {
             let html = inline_dashboard_html();
             startup(gpu, submit, frames, || Document::from_html("dashboard.html", &html))
+        }
+        Scene::TableStart | Scene::GridStart => {
+            let html = if scene == Scene::TableStart {
+                table_html()
+            } else {
+                grid_html()
+            };
+            startup(gpu, submit, frames, || Document::from_html("cells.html", &html))
+        }
+        Scene::TableCell | Scene::GridCell => {
+            let (mut doc, at) = opened(scene);
+            let damage = doc.update(at);
+            upload(gpu, &mut doc, damage);
+            let texts: Vec<NodeId> = elements(&doc, if scene == Scene::TableCell { "td" } else { "span" })
+                .into_iter()
+                .filter_map(|n| doc.tree().children(n).next())
+                .collect();
+            let mut buf = String::new();
+            measure_with(
+                frames,
+                |i| {
+                    // A cell in another row and column each frame.
+                    let k = (i * 97) % texts.len();
+                    live_number(k, i + 1, &mut buf);
+                    doc.set_text(texts[k], &buf);
+                    let damage = doc.update(at);
+                    upload(gpu, &mut doc, damage)
+                },
+                &mut submit,
+            )
+        }
+        Scene::OpenDocument { skips } => {
+            let html = document_html(skips);
+            startup(gpu, submit, frames, || Document::from_html("document.html", &html))
         }
         #[cfg(all(ruin_parse_sheet, ruin_load_links_with))]
         Scene::ParseSheet => {
@@ -353,12 +464,7 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
             let (mut doc, _) = opened(scene);
             let damage = doc.update(viewport(WIDTH, BUTTONS_HEIGHT));
             upload(gpu, &mut doc, damage);
-            let frame = doc.current().expect("a frame");
-            let centers: Vec<(f32, f32)> = elements(&doc, "button")
-                .into_iter()
-                .filter_map(|n| frame.layout.box_of(n))
-                .map(|b| (b.rect.x + b.rect.w / 2.0, b.rect.y + b.rect.h / 2.0))
-                .collect();
+            let centers = button_centers(&doc);
             let mut hover = compat::Hover::new();
             measure_with(
                 frames,
@@ -372,6 +478,8 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
                 &mut submit,
             )
         }
+        #[cfg(ruin_recorder)]
+        Scene::HoverRecorded => hover_recorded(gpu, submit, frames),
         Scene::LiveNumbers => {
             let (mut doc, _) = opened(scene);
             let damage = doc.update(viewport(WIDTH, NUMBERS_HEIGHT));
@@ -467,7 +575,7 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
             )
         }
         #[cfg(ruin_scroll)]
-        Scene::Scrolling => {
+        Scene::Scrolling | Scene::Document { .. } => {
             let (mut doc, _) = opened(scene);
             let damage = doc.update(viewport(WIDTH, LIST_HEIGHT));
             upload(gpu, &mut doc, damage);
@@ -584,6 +692,39 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
                 },
                 &mut submit,
             )
+        }
+        #[cfg(ruin_gizmos)]
+        Scene::Gizmos => {
+            let (mut doc, at) = opened(scene);
+            let mut level = crate::gizmos::Level::new(&mut doc);
+            let damage = doc.update(at);
+            upload(gpu, &mut doc, damage);
+            // The view's pixels are drawn in the frame's own submission. On a runner that's the CPU's work too, for
+            // longer than the frame: left running, it takes the cores from the frames after it.
+            let device = gpu.as_ref().map(|g| g.device.clone());
+            level.press(&mut doc);
+            let damage = doc.update(at);
+            upload(gpu, &mut doc, damage);
+            measure_with(
+                frames,
+                |i| {
+                    level.drag(&mut doc, i);
+                    let damage = doc.update(at);
+                    upload(gpu, &mut doc, damage)
+                },
+                || {
+                    submit();
+                    if let Some(device) = &device {
+                        let _ = device.poll(wgpu::PollType::wait_indefinitely());
+                    }
+                },
+            )
+        }
+        #[cfg(ruin_layers)]
+        Scene::Layers => {
+            let (mut doc, at) = opened(scene);
+            let mut host = crate::layers::Host::new(&mut doc, at);
+            measure_with(frames, |i| host.frame(&mut doc, at, i), &mut submit)
         }
         Scene::Resize => {
             let (mut doc, _) = opened(scene);

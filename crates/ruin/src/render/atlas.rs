@@ -1,7 +1,9 @@
 //! The atlases: glyph and image texels packed into pages, with budgets and eviction.
 
+use super::letters::Letters;
 use super::*;
 use crate::paint::edges::TileCover;
+use ruin_css::sort::Sort as _;
 
 /// Where a glyph's mask is in the atlas, in the forms instances take it: worked out once when the mask is put in,
 /// rather than for every glyph drawn with it.
@@ -29,25 +31,50 @@ impl AtlasSlot {
 }
 
 /// A glyph's distance field as an image for the image atlas (none for a glyph without an outline), and its
-/// top-left corner in texels from the glyph's origin (see [`ruin::text::GlyphField`]).
+/// top-left corner in texels from the glyph's origin (see [`ruin::text::GlyphField`]), `em` of them to the em.
 pub(crate) struct FieldImage {
     pub(crate) image: Option<Arc<Image>>,
     pub(crate) x: i32,
     pub(crate) y: i32,
+    pub(crate) em: f32,
+    /// The frame it was last drawn in ([`Atlas::field_frame`]).
+    pub(crate) drawn: u32,
 }
 
 /// Where a glyph's distance field is in the image atlas: its top-left texel (u in the low half, v in the high),
-/// its size in texels, width in the low half, and its corner from the glyph's origin, in texels.
+/// its size in texels, width in the low half, and its corner from the glyph's origin, in texels, `em` of them to
+/// the em.
 #[derive(Clone, Copy)]
 pub(crate) struct FieldSlot {
     pub(crate) uv: u32,
     pub(crate) size: u32,
     pub(crate) x: i32,
     pub(crate) y: i32,
+    pub(crate) em: f32,
 }
+
+/// A field's font, glyph, skew and stroke width/em.
+pub(crate) type FieldKey = (FontId, u32, u32, u32);
+
+pub(crate) fn field_key(font: FontId, glyph: u32, [skew, stroke_em]: [f32; 2]) -> FieldKey {
+    (font, glyph, skew.to_bits(), stroke_em.to_bits())
+}
+
+/// The bytes of glyphs' fields an [`Atlas`] keeps beside those it's drawing, to put in the image atlas again: thousands of
+/// plain letters'.
+const FIELD_ROOM: usize = 64 << 20;
+
+/// The fewest texels to an em that fields are halved to for want of room: with fewer, how far their distances reach
+/// ([`crate::text::FIELD_RANGE`]) is most of a letter.
+const COARSEST_FIELD: f32 = 16.0;
 
 /// A glyph mask's font, glyph, size, subpixel offset, skew, blur and centered stroke width.
 pub(crate) type GlyphKey = (FontId, u32, u32, u8, u32, u32, u32);
+
+pub(crate) fn glyph_mask_key(font: FontId, glyph: u32, size: f32, style: [f32; 3], sub: u8) -> GlyphKey {
+    let [skew, blur, stroke] = style.map(f32::to_bits);
+    (font, glyph, size.to_bits(), sub, skew, blur, stroke)
+}
 
 /// A glyph [`Atlas::recent`] holds, and its slot.
 pub(crate) type Recent = (GlyphKey, Option<AtlasSlot>);
@@ -98,27 +125,32 @@ pub(crate) struct MaskTiles {
 }
 
 /// A mask's tiles, when it has [`MASK_TILES`] and some are empty.
-fn mask_tiles(mask: &GlyphMask) -> Option<MaskTiles> {
-    let side = MASK_TILE.max(mask.w.max(mask.h).div_ceil(MASK_GRID));
-    let (cols, rows) = (mask.w.div_ceil(side), mask.h.div_ceil(side));
+pub(super) fn mask_tiles(w: usize, h: usize, pixels: &[u8]) -> Option<MaskTiles> {
+    let side = MASK_TILE.max(w.max(h).div_ceil(MASK_GRID));
+    let (cols, rows) = (w.div_ceil(side), h.div_ceil(side));
     if cols * rows < MASK_TILES {
         return None;
     }
+    // Read the bytes already packed for upload. A single nonzero texel inside the tile or
+    // its one-texel border (including the corners) settles the whole tile.
     let mut covers = vec![TileCover::Outside; cols * rows];
-    let tiles = |i: usize, n: usize| i.saturating_sub(1) / side..=(i + 1).min(n - 1) / side;
-    for (y, row) in mask.cov.chunks_exact(mask.w).enumerate() {
-        // As `Atlas::upload` writes the texels.
-        for (x, _) in row.iter().enumerate().filter(|(_, v)| texel(**v) != 0) {
-            for r in tiles(y, mask.h) {
-                for c in tiles(x, mask.w) {
-                    covers[r * cols + c] = TileCover::Edges;
-                }
+    let span = |i: usize, n: usize| (i * side).saturating_sub(1)..((i + 1) * side + 1).min(n);
+    for (r, row) in covers.chunks_exact_mut(cols).enumerate() {
+        let ys = span(r, h);
+        let band = &pixels[ys.start * w..ys.end * w];
+        for (c, cover) in row.iter_mut().enumerate() {
+            let xs = span(c, w);
+            if band
+                .chunks_exact(w)
+                .any(|line| line[xs.clone()].iter().any(|&v| v != 0))
+            {
+                *cover = TileCover::Edges;
             }
         }
     }
     covers.contains(&TileCover::Outside).then_some(MaskTiles {
-        w: mask.w as u32,
-        h: mask.h as u32,
+        w: w as u32,
+        h: h as u32,
         side: side as u32,
         cols,
         rows,
@@ -126,38 +158,39 @@ fn mask_tiles(mask: &GlyphMask) -> Option<MaskTiles> {
     })
 }
 
-/// `mask` without the rows and columns along its sides whose texels are all clear, as a glyph's or a thin stroke's
+/// Takes the rows and columns along `mask`'s sides whose texels are all clear off it, as a glyph's or a thin stroke's
 /// raster leaves them around its ink: a glyph's quad is its mask's, a texel to a pixel, and the pixels over them
-/// shade nothing. `None` when it has none, or nothing but. Through a transform, which filters it, a mask's quad
+/// shade nothing. One that's nothing but those stays as it is. Through a transform, which filters it, a mask's quad
 /// reaches half a texel past it (paint.wgsl `ruin_vertex`), where the clear texels it reads are past its edge.
-fn trimmed(mask: &GlyphMask) -> Option<GlyphMask> {
+pub(crate) fn trim(mask: &mut GlyphMask) {
     let w = mask.w;
     let ink = |c: &f32| texel(*c) != 0;
     let rows = || mask.cov.chunks_exact(w.max(1));
-    let top = rows().position(|r| r.iter().any(ink))?;
-    let bottom = mask.h - rows().rev().position(|r| r.iter().any(ink))?;
+    let any = |r: &[f32]| r.iter().any(ink);
+    let (Some(top), Some(under)) = (rows().position(any), rows().rev().position(any)) else {
+        return;
+    };
+    let bottom = mask.h - under;
     let (mut left, mut right) = (w, 0);
     for r in rows().take(bottom).skip(top) {
-        if let Some(i) = r.iter().position(ink) {
-            left = left.min(i);
-            right = right.max(w - r.iter().rev().position(ink).unwrap_or(0));
+        // Only past the ink found so far on either side: most of a glyph's texels aren't looked at.
+        if let Some(i) = r[..left].iter().position(ink) {
+            left = i;
+        }
+        if let Some(i) = r[right..].iter().rposition(ink) {
+            right += i + 1;
         }
     }
     if (left, top, right, bottom) == (0, 0, w, mask.h) {
-        return None;
+        return;
     }
-    let cov = rows()
-        .take(bottom)
-        .skip(top)
-        .flat_map(|r| r[left..right].iter().copied())
-        .collect();
-    Some(GlyphMask {
-        x: mask.x + left as i32,
-        y: mask.y + top as i32,
-        w: right - left,
-        h: bottom - top,
-        cov,
-    })
+    let across = right - left;
+    for (to, from) in (top..bottom).enumerate() {
+        mask.cov.copy_within(from * w + left..from * w + right, to * across);
+    }
+    (mask.w, mask.h) = (across, bottom - top);
+    (mask.x, mask.y) = (mask.x + left as i32, mask.y + top as i32);
+    mask.cov.truncate(mask.w * mask.h);
 }
 
 /// A mask's coverage as an atlas texel.
@@ -517,7 +550,7 @@ impl Packer {
             .filter(|&at| self.head(at) == at)
             .filter_map(|at| Some((cost(&self.pages[at]).filter(|&c| c > 0)?, at)))
             .collect();
-        old.sort_unstable();
+        old.order();
         let mut evicted = 0;
         for &(_, head) in &old {
             if free >= self.pages.len() / 4 {
@@ -567,12 +600,24 @@ impl Packer {
                 1
             }
             PageUse::Block { head: h, .. } => {
+                // A block is one rectangle. Walk just its rows from the top left, even when
+                // the page we found was in the middle of it.
+                let cols = self.cols() as usize;
+                let first = h as usize;
+                let width = cols - first % cols;
                 let mut n = 0;
-                for at in 0..self.pages.len() {
-                    if matches!(self.pages[at].used, PageUse::Block { head, .. } if head == h) {
+                for row in (first..self.pages.len()).step_by(cols) {
+                    let start = n;
+                    for at in row..row + width {
+                        if !matches!(self.pages[at].used, PageUse::Block { head, .. } if head == h) {
+                            break;
+                        }
                         self.pages[at] = FREE_PAGE;
                         self.gone[at] = true;
                         n += 1;
+                    }
+                    if n == start {
+                        break;
                     }
                 }
                 n
@@ -614,7 +659,7 @@ pub(crate) struct ImageAtlas {
     /// The full builds in a row that drew from a quarter of it or less.
     idle: u32,
     /// Each image level's top-left texel (u in the low half, v in the high), by image id and level.
-    pub(crate) slots: FastMap<(u64, u32), u32>,
+    pub(crate) slots: SlimMap<(u64, u32), u32>,
     pub(crate) pending: Vec<ImagePending>,
     /// Whether the build being made may let pages go when it runs out of room: a full build's, which draws every
     /// image it needs (see [`ImageAtlas::evict`]).
@@ -629,7 +674,7 @@ impl ImageAtlas {
             limit,
             crowded: false,
             idle: 0,
-            slots: FastMap::default(),
+            slots: SlimMap::default(),
             pending: Vec::new(),
             may_evict: false,
             clears: 0,
@@ -778,28 +823,27 @@ pub(crate) struct Atlas {
     /// `pixels`. Kept from frame to frame for their room.
     pub(crate) pending: Vec<Pending>,
     pub(crate) pixels: Vec<u8>,
-    pub(crate) slots: FastMap<GlyphKey, Option<AtlasSlot>>,
+    pub(crate) slots: SlimMap<GlyphKey, Option<AtlasSlot>>,
     /// The glyphs last looked up, in a slot each by their glyph, subpixel offset and size, ahead of `slots`: a
     /// run of text asks for the same few again and again.
     pub(crate) recent: Box<[Option<Recent>; RECENT]>,
     /// The faces runs have drawn in since their tables were last started again, each with its index in `dense`.
-    pub(crate) faces: FastMap<FaceKey, u32>,
+    pub(crate) faces: SlimMap<FaceKey, u32>,
     /// The face last looked up in `faces`, and its index: runs side by side are mostly in one.
     pub(crate) last_face: Option<(FaceKey, usize)>,
     /// The faces' slots, looked up ahead of `recent` and `slots`. Kept when the atlas empties, to be filled
     /// again.
     pub(crate) dense: Vec<Pages>,
     /// Vector paths' masks, by [`vector::mask_key`].
-    pub(crate) paths: FastMap<MaskKey, Option<AtlasSlot>>,
+    pub(crate) paths: SlimMap<MaskKey, Option<AtlasSlot>>,
     /// The paths last looked up, ahead of `paths`, the oldest next to go: copies of an animation or an icon ask
     /// for the same few masks in turn.
     pub(crate) recent_paths: [Option<(MaskKey, Option<AtlasSlot>)>; RECENT_PATHS],
     pub(crate) next_recent_path: usize,
     /// Big paths' masks' tiles, by their slots' corners ([`AtlasSlot::uv`]).
-    pub(crate) tiles: FastMap<u32, Arc<MaskTiles>>,
-    /// Clip masks too big for the atlas at its limit, by key: how many pixels a side each of their texels covers
-    /// (see [`Atlas::clip`]).
-    pub(crate) shrunk: FastMap<MaskKey, u32>,
+    pub(crate) tiles: SlimMap<u32, Arc<MaskTiles>>,
+    /// Pixels per texel of a downscaled clip, by its slot's corner. Evicted with the slot.
+    pub(crate) shrunk: SlimMap<u32, u32>,
     /// The fewest pixels a side a texel of a new clip mask covers: more than one where a page's masks fill the atlas
     /// at its limit (see [`SQUEEZES`]).
     pub(crate) clip_shrink: u32,
@@ -822,9 +866,23 @@ pub(crate) struct Atlas {
     pub(crate) textures: Textures,
     /// Glyphs' distance fields, by font, glyph, skew and stroke width/em: made once, they draw a glyph at any
     /// size, from the image atlas, which copies one in again after letting it go.
-    pub(crate) fields: FastMap<(FontId, u32, u32, u32), FieldImage>,
+    pub(crate) fields: SlimMap<FieldKey, FieldImage>,
+    /// How many bytes `fields` hold, how many those not being drawn may, and how many there are when it next looks for
+    /// such: a stroke whose width animates has another field for every width.
+    pub(crate) field_bytes: usize,
+    pub(crate) field_room: usize,
+    pub(crate) field_full: usize,
+    /// Counts the frames that are built, spliced or patched.
+    pub(crate) field_frame: u32,
+    /// Which text is drawn from them, and how fine they are ([`DisplayList::text_fields`]).
+    pub(crate) text_fields: TextFields,
+    /// How many times their texels to an em are halved, for a page whose fields don't all fit the image atlas at its limit
+    /// (see [`Atlas::coarser_fields`]).
+    pub(crate) coarser: u32,
     /// Color glyphs' images, drawn from the image atlas too.
     pub(crate) emojis: Emojis,
+    /// The letters drawn ahead of the build that wants them.
+    pub(crate) letters: Letters,
 }
 
 impl Atlas {
@@ -847,16 +905,16 @@ impl Atlas {
             idle: 0,
             pending: Vec::new(),
             pixels: Vec::new(),
-            slots: FastMap::default(),
+            slots: SlimMap::default(),
             recent: Box::new([None; RECENT]),
-            faces: FastMap::default(),
+            faces: SlimMap::default(),
             last_face: None,
             dense: Vec::new(),
-            paths: FastMap::default(),
+            paths: SlimMap::default(),
             recent_paths: [None; RECENT_PATHS],
             next_recent_path: 0,
-            tiles: FastMap::default(),
-            shrunk: FastMap::default(),
+            tiles: SlimMap::default(),
+            shrunk: SlimMap::default(),
             clip_shrink: 1,
             stable_paths: true,
             may_evict: false,
@@ -866,8 +924,15 @@ impl Atlas {
             epoch: 0,
             images: ImageAtlas::new(atlas_side(textures.sheet_bytes() / 4, max)),
             textures,
-            fields: FastMap::default(),
+            fields: SlimMap::default(),
+            field_bytes: 0,
+            field_room: FIELD_ROOM,
+            field_full: 0,
+            field_frame: 0,
+            text_fields: TextFields::default(),
+            coarser: 0,
             emojis: Emojis::default(),
+            letters: Letters::default(),
         }
     }
 
@@ -1035,6 +1100,7 @@ impl Atlas {
         self.slots.retain(|_, slot| kept(slot));
         self.paths.retain(|_, slot| kept(slot));
         self.tiles.retain(|&uv, _| !packer.gone_uv(uv));
+        self.shrunk.retain(|&uv, _| !packer.gone_uv(uv));
         for r in self.recent.iter_mut() {
             if r.is_some_and(|(_, slot)| !kept(&slot)) {
                 *r = None;
@@ -1131,15 +1197,7 @@ impl Atlas {
         [skew, blur, stroke]: [f32; 3],
         sub: u8,
     ) -> Result<Option<AtlasSlot>, ()> {
-        let key = (
-            font,
-            glyph,
-            size.to_bits(),
-            sub,
-            skew.to_bits(),
-            blur.to_bits(),
-            stroke.to_bits(),
-        );
+        let key = glyph_mask_key(font, glyph, size, [skew, blur, stroke], sub);
         let at = recent_slot(&key);
         if let Some((k, slot)) = self.recent[at]
             && k == key
@@ -1149,16 +1207,19 @@ impl Atlas {
         let slot = match self.slots.get(&key) {
             Some(slot) => *slot,
             None => {
-                profiling::scope!("ruin rasterize glyph");
-                let mask: GlyphMask = blur_mask(
-                    if stroke > 0.0 {
-                        crate::paint::cpu::glyph_stroke_mask(engine, font, glyph, size, skew, stroke, sub)
-                    } else {
-                        glyph_mask(engine, font, glyph, size, skew, sub)
-                    },
-                    blur,
-                );
-                let slot = self.upload(trimmed(&mask).as_ref().unwrap_or(&mask), false)?;
+                let mask = self.letters.take(&key).unwrap_or_else(|| {
+                    profiling::scope!("ruin rasterize glyph");
+                    let mask = match stroke > 0.0 {
+                        true => crate::paint::cpu::glyph_stroke_mask(engine, font, glyph, size, skew, stroke, sub),
+                        false => glyph_mask_with(engine, font, glyph, size, skew, sub, &mut self.mask),
+                    };
+                    let mut mask = blur_mask(mask, blur);
+                    trim(&mut mask);
+                    mask
+                });
+                let slot = self.upload(&mask, false);
+                self.mask.reuse(mask);
+                let slot = slot?;
                 self.slots.insert(key, slot);
                 slot
             }
@@ -1194,11 +1255,11 @@ impl Atlas {
                 profiling::scope!("ruin rasterize path");
                 let mut scratch = std::mem::take(&mut self.mask);
                 let mask = path_mask_with(path, t, style, sub, &mut scratch);
-                let trim = trimmed(mask);
-                let mask = trim.as_ref().unwrap_or(mask);
+                trim(mask);
+                let at = self.pixels.len();
                 let slot = self.upload(mask, true);
                 if let Ok(Some(s)) = &slot {
-                    match mask_tiles(mask) {
+                    match mask_tiles(mask.w, mask.h, &self.pixels[at..]) {
                         Some(tiles) => self.tiles.insert(s.uv, Arc::new(tiles)),
                         None => self.tiles.remove(&s.uv),
                     };
@@ -1221,8 +1282,7 @@ impl Atlas {
     pub(crate) fn clip(&mut self, clip: &ClipPath, sub: [u8; 2]) -> Result<Option<(AtlasSlot, u32)>, ()> {
         let key = clip_key(clip, sub);
         if let Some(slot) = self.paths.get(&key) {
-            let k = self.shrunk.get(&key).copied().unwrap_or(1);
-            return Ok(slot.map(|s| (s, k)));
+            return Ok(slot.map(|s| (s, self.shrunk.get(&s.uv).copied().unwrap_or(1))));
         }
         profiling::scope!("ruin rasterize clip");
         let mut scratch = std::mem::take(&mut self.mask);
@@ -1230,41 +1290,43 @@ impl Atlas {
         let side = self.limit.saturating_sub(1).max(1) as usize;
         let k = mask.w.max(mask.h).div_ceil(side).max(self.clip_shrink as usize);
         let slot = if k > 1 {
-            self.shrunk.insert(key, k as u32);
             self.upload(&shrunk(mask, k), true)
         } else {
-            self.shrunk.remove(&key);
             self.upload(mask, true)
         };
         self.mask = scratch;
         let slot = slot?;
+        if k > 1
+            && let Some(s) = slot
+        {
+            self.shrunk.insert(s.uv, k as u32);
+        }
         self.paths.insert(key, slot);
         Ok(slot.map(|s| (s, k as u32)))
     }
 
-    /// Where glyph `glyph` of `font`, sheared by `skew`, has its distance field in the image atlas, made the first
-    /// time and put in the image atlas when it isn't there: `None` for a glyph without an outline, `Err` when
-    /// the image atlas is full.
+    /// Where the first of `glyphs`, of `font` and sheared by `skew`, has its distance field in the image atlas, made the
+    /// first time, along with those the others have none of, and put in the image atlas when it isn't there: `None` for
+    /// a glyph without an outline, `Err` when the image atlas is full.
     pub(crate) fn field(
         &mut self,
         engine: &mut dyn GlyphSource,
         font: FontId,
-        glyph: u32,
-        [skew, stroke_em]: [f32; 2],
+        glyphs: &[GlyphPos],
+        style: [f32; 2],
     ) -> Result<Option<FieldSlot>, ()> {
-        let f = self
-            .fields
-            .entry((font, glyph, skew.to_bits(), stroke_em.to_bits()))
-            .or_insert_with(|| {
-                profiling::scope!("ruin glyph distance field");
-                let f = if stroke_em > 0.0 {
-                    crate::paint::cpu::glyph_stroke_field(engine, font, glyph, skew, stroke_em)
-                } else {
-                    crate::text::glyph_field(engine, font, glyph, skew)
-                };
-                let image = Image::from_premultiplied_rgba8(f.w, f.h, f.rgba).ok().map(Arc::new);
-                FieldImage { image, x: f.x, y: f.y }
-            });
+        self.leave_fields();
+        let Some(first) = glyphs.first() else {
+            return Ok(None);
+        };
+        let key = field_key(font, first.glyph, style);
+        if !self.fields.contains_key(&key) {
+            self.fields_of(engine, font, glyphs, style);
+        }
+        let Some(f) = self.fields.get_mut(&key) else {
+            return Ok(None);
+        };
+        f.drawn = self.field_frame;
         let Some(image) = &f.image else {
             return Ok(None);
         };
@@ -1274,7 +1336,55 @@ impl Atlas {
             size: image.width() | image.height() << 16,
             x: f.x,
             y: f.y,
+            em: f.em,
         }))
+    }
+
+    /// Takes which text a page draws from fields, and lets go of those it has when they're to be of another size.
+    pub(crate) fn set_text_fields(&mut self, fields: TextFields) {
+        if self.text_fields.em != fields.em {
+            self.fields.clear();
+            (self.field_bytes, self.coarser) = (0, 0);
+        }
+        self.text_fields = fields;
+    }
+
+    /// How many texels of a new field an em is.
+    pub(crate) fn field_em(&self) -> f32 {
+        self.text_fields.em / (1 << self.coarser) as f32
+    }
+
+    /// Makes fields half as fine from here on, for a build whose letters' fields don't all fit the image atlas at its
+    /// limit: letters a little softer rather than some missing. Lets go of the finer ones there are; the image atlas is to be
+    /// emptied with them. `false`, and nothing done, when they're as coarse as they get.
+    pub(crate) fn coarser_fields(&mut self) -> bool {
+        if self.field_em() / 2.0 < COARSEST_FIELD {
+            return false;
+        }
+        self.coarser += 1;
+        // One no finer than that already, for a stroke many ems wide, would be made just the same.
+        let em = self.field_em();
+        self.keep_fields(|f| f.em <= em);
+        true
+    }
+
+    /// Makes fields as fine as the page asks for again, once what the last build drew from the image atlas would fit it
+    /// so, with room to spare: a letter takes four times the texels for each time they were halved.
+    pub(crate) fn finer_fields(&mut self) {
+        let packer = &self.images.packer;
+        let most = (self.images.limit / PAGE).pow(2) as usize;
+        if self.coarser > 0 && (packer.stamped_pages() << (2 * self.coarser)) * 5 / 4 <= most {
+            self.finest_fields();
+        }
+    }
+
+    /// Makes fields as fine as the page asks for again, letting go of what the image atlas has.
+    pub(crate) fn finest_fields(&mut self) {
+        if std::mem::take(&mut self.coarser) > 0 {
+            self.fields.clear();
+            self.field_bytes = 0;
+            self.images.clear();
+        }
     }
 
     /// Puts a mask in the atlas: `None` if it covers nothing, `Err` when the atlas is full.

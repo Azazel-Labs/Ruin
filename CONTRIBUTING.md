@@ -6,7 +6,7 @@ Thanks for looking. Bug reports, small fixes and large ideas are all welcome.
   or code that shows it. That's as useful as a fix.
 - **Tried Ruin somewhere?** [Rate it](https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml). It takes a
   minute.
-- **Want to add something, or a dependency?** Ask first, in an issue or on [Discord](https://discord.gg/DCkpByRua).
+- **Want to add something, or a dependency?** Ask first, in an issue or on [Discord](https://discord.gg/utUp8xXV9e).
   Ruin supports the part of CSS that runs fast, so some features are left out on purpose:
   [docs/design.md](docs/design.md) says which and why.
 - **Found a security problem?** Please [report it privately](SECURITY.md).
@@ -20,6 +20,8 @@ and try your change in a window or the playground:
 cargo run -p ruin --features cli --release -- view examples/input.html
 cargo run -p ruin --features cli --release -- playground
 ```
+
+[A map of the code](docs/code-map.md) says where things are, and what the words in it mean.
 
 ### The SDKs
 
@@ -57,10 +59,17 @@ A few things CI or a review will ask for:
 - Ruin tells people about anything it doesn't support, with a fix where there's one. Nothing is ignored silently.
 - The CPU and GPU renderers draw the same picture, so a change to one's math is a change to both.
 - No new `unsafe` code outside the C API, and no Rust file over 1500 lines.
+- Code that's temporary, or a shortcut you know of, says so: `// DEBT(until winit 0.31 is out): what the shortcut is`.
 - A change that people using Ruin would notice adds a short note in [`changes/`](changes/README.md), which becomes its line in the
   [changelog](CHANGELOG.md). If it breaks code that uses Ruin, the note says what to do instead.
 
 [AGENTS.md](AGENTS.md) has all the rules, for people and coding agents alike.
+
+### Correcting a translation
+
+The README's translations in [`docs/i18n`](docs/i18n) were made by a machine, so a native speaker's corrections are very welcome.
+Edit the words of the page for your language and open a pull request: later updates keep what you wrote, for as long as
+the English it translates stays the same.
 
 ## Commits and credit
 
@@ -71,5 +80,5 @@ Ruin is [MIT-0](LICENSE), and what you contribute is too.
 
 ## When it ships
 
-Once it's merged, your change goes through two more rounds of checks by itself, and out as a new version on GitHub and
-crates.io, often the same day. [RELEASING.md](RELEASING.md) has the details.
+Once it's merged, your change waits on main for the next release, which starts when the maintainer says so. It goes through
+two more rounds of checks by itself, and out as a new version on GitHub and crates.io. [RELEASING.md](RELEASING.md) has the details.

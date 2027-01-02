@@ -84,7 +84,12 @@ impl From<Response> for RuinUiResponse {
 /// # Safety
 /// `doc` is null or a live document exclusively used during this call.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, returns(owned), free_before(doc))]
+#[cfg_attr(
+    abi,
+    returns(owned),
+    free_before(doc),
+    element(no = "immediate mode builds in it, with a handle of its own")
+)]
 pub unsafe extern "C" fn ruin_im_new(doc: *mut RuinDocument, root: RuinNode) -> *mut RuinIm {
     // SAFETY: the caller provides a live, exclusively used document.
     unsafe {

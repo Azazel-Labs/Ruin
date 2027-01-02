@@ -3,26 +3,29 @@
 use super::*;
 
 impl Build {
+    /// Draws a shadow whose color, place or blur a transition moves.
+    fn animated_shadow(&mut self, shadow: &crate::paint::AnimatedShadow) {
+        let shape = shadow.base;
+        let hole = if shadow.inset { shape } else { shadow.clip_out };
+        let color = self.lights.pack(shadow.value.value.color);
+        self.push(
+            Instance {
+                kind: if shadow.inset { INSET } else { SHADOW },
+                rect: rect4(&shape),
+                radii: shape.radii,
+                aux0: rect4(&hole),
+                aux1: hole.radii.map(f32::to_bits),
+                color,
+                ..Instance::default()
+            },
+            shadow.bounds,
+        );
+    }
+
     /// Draws `cmd`, of a list whose glyphs are `all_glyphs`.
     pub(crate) fn cmd(&mut self, cmd: &Cmd, all_glyphs: &[GlyphPos], atlas: &mut Atlas, engine: &mut dyn GlyphSource) {
         match cmd {
-            Cmd::AnimatedShadow(shadow) => {
-                let shape = shadow.base;
-                let hole = if shadow.inset { shape } else { shadow.clip_out };
-                let color = self.lights.pack(shadow.value.value.color);
-                self.push(
-                    Instance {
-                        kind: if shadow.inset { INSET } else { SHADOW },
-                        rect: rect4(&shape),
-                        radii: shape.radii,
-                        aux0: rect4(&hole),
-                        aux1: hole.radii.map(f32::to_bits),
-                        color,
-                        ..Instance::default()
-                    },
-                    shadow.bounds,
-                );
-            }
+            Cmd::AnimatedShadow(shadow) => self.animated_shadow(shadow),
             Cmd::Fill { shape, paint, joins } => {
                 let r = shape.rect;
                 let mut inst = Instance {
@@ -180,15 +183,13 @@ impl Build {
             } => {
                 let glyphs = &all_glyphs[run.range()];
                 let color = self.lights.pack(*color);
-                let xf = if self.xform == 0 { Xf::IDENTITY } else { self.xf() };
-                // Drawn from fields from a size on the screen, from bitmaps below it.
-                if !mask && *blur == 0.0 && xf.persp.is_none() && self.xform != 0 {
-                    let flip = crate::text::FIELD_FROM / (*size * xf.scale);
-                    if xf.draws_from_fields(*size, *blur) {
-                        self.keep_scales(flip, f32::INFINITY);
-                    } else {
-                        self.keep_scales(0.0, flip * (1.0 - 1e-6));
-                    }
+                // As [`Xf::draws_from_fields`] has it.
+                let from_fields = match self.shows_text() {
+                    None => *blur == 0.0,
+                    Some(shown) => atlas.text_fields.draw(*size, shown, *blur),
+                };
+                if !mask && *blur == 0.0 && self.xform != 0 && self.patch.is_none() {
+                    self.keep_text(&atlas.text_fields, *size, from_fields);
                 }
                 if !mask && *blur == 0.0 && atlas.emojis.font(engine, *font) {
                     self.emoji_run(
@@ -201,7 +202,7 @@ impl Build {
                     );
                     return;
                 }
-                if !mask && xf.draws_from_fields(*size, *blur) {
+                if !mask && from_fields {
                     self.field_run(
                         atlas,
                         engine,
@@ -258,6 +259,9 @@ impl Build {
                         self.hot.truncate(at);
                     }
                     rest = &glyphs[taken..];
+                    if !rest.is_empty() {
+                        atlas.letters_of(engine, (*font, *size, [*skew, *blur, *stroke]), rest);
+                    }
                 }
                 for g in rest {
                     let (sx, sy, sub) = snap_glyph(g.x, g.y);
@@ -341,8 +345,8 @@ impl Build {
                         .tiles
                         .get(&slot.uv)
                         .filter(|t| (t.w, t.h) == (w as u32, h as u32))
-                        .cloned();
-                    if self.mask_pieces(inst, tiles.as_deref()) {
+                        .map(Arc::as_ref);
+                    if self.mask_pieces(inst, tiles) {
                         return;
                     }
                 }
@@ -389,7 +393,15 @@ impl Build {
                 if self.patch.is_some() {
                     return;
                 }
-                let xf = compose(&self.xf(), t);
+                let outer = self.xf();
+                let mut xf = compose(&outer, t);
+                if self.moving {
+                    let motion = Motion {
+                        most: self.motion_scales[1],
+                        reshapes: self.motion_reshapes,
+                    };
+                    xf = xf.moving(&outer, motion);
+                }
                 self.xforms.push(XformRecord::of(&xf));
                 // One a patch moved before is likely to move again, each frame.
                 let moved = match xf.persp {
@@ -400,6 +412,7 @@ impl Build {
                 let mut info = XfInfo {
                     moving: self.moving,
                     motion: self.motion_scales,
+                    reshapes: self.motion_reshapes,
                     loose: moved != 0,
                     zoomed: moved & ZOOMED != 0,
                     cmd: self.index as u32,
@@ -409,6 +422,10 @@ impl Build {
                 self.cut_transform(&mut info, k, t);
                 self.xf_info.push(info);
                 self.xform = k as u32;
+                // What a transition moves in a layer can come to be anywhere in its clips.
+                if self.moving && self.open.len() > 1 {
+                    self.grow_drawn(self.clip_bounds());
+                }
             }
             Cmd::PopTransform => {
                 let k = self.xform as usize;
@@ -435,7 +452,7 @@ impl Build {
                 }
                 let index = self.passes.len();
                 // Bounded by its parent until it closes and its contents are known.
-                let bounds = self.passes[self.open.last().expect("the root pass is open").0].bounds;
+                let bounds = self.pass_bounds();
                 let items = self.item_pool.pop().unwrap_or_default();
                 self.passes.push(Pass {
                     bounds,
@@ -455,7 +472,7 @@ impl Build {
             Cmd::PopProjection => self.pop_projection(),
             Cmd::Backdrop { steps, .. } => self.backdrop(steps, None),
             Cmd::PushOpacity { opacity } => {
-                // A record of its own, that the shader multiplies the alpha of what's inside by (`fade_of` in
+                // A record of its own, that the shader multiplies the alpha of what's inside by (`ruin_vertex` in
                 // paint.wgsl): no pass. Its transition is the one tied to it, which `build` gives it.
                 let record = ClipRecord::fade(*opacity, 0, self.clip, &self.clips, self.xform);
                 self.clips.push(record);
@@ -477,7 +494,7 @@ impl Build {
                 // it's seen in perspective.
                 let parent = self.open.last().expect("the root pass is open").0;
                 let (loose, flat) = (self.loose(), self.flat());
-                let through = self.xform != 0 && !loose && flat;
+                let through = self.xform != 0 && !loose && flat && self.sheet_here().is_none();
                 if !loose && !flat {
                     self.bounds_through_transforms();
                 }
@@ -487,6 +504,12 @@ impl Build {
                 } else {
                     self.clip_pass_bounds()
                 };
+                let fitted = bounds.map(|b| self.fit(b));
+                let through = through && fitted == bounds;
+                if fitted != bounds {
+                    self.bounds_through_transforms();
+                }
+                let bounds = fitted.filter(|&b| !empty_px(b));
                 let pass = self.open_pass(bounds, PassKind::Mask);
                 self.passes[pass].composited = bounds.is_some();
                 let place = through.then(|| {
@@ -547,7 +570,10 @@ impl Build {
                 shape,
                 scale,
                 call,
-            } => self.effect(*node, shape, *scale, call),
+            } => match self.sheet_here() {
+                Some(_) => self.effect_on_sheet(*node, shape, *scale, call),
+                None => self.effect(*node, shape, *scale, call),
+            },
         }
     }
 
@@ -574,8 +600,21 @@ impl Build {
         if !(r.w > 0.0 && r.h > 0.0) {
             return;
         }
-        let mut s = image_sampling(image, region, tile, self.xf().scale, filter);
         let host = image.texture_key().is_some();
+        // Its level is picked here alone: inside a transform a transition moves, for the biggest it's ever drawn, as
+        // only the transform's record is rewritten while it runs; elsewhere, for as far as a patch may scale it.
+        let xf = self.xf();
+        let mut scale = xf.scale;
+        if self.xform != 0 && xf.persp.is_none() && !host {
+            if self.moving_here() {
+                self.mark_motion_paths();
+                scale = Some(self.motion_range()[1]).filter(|m| m.is_finite()).unwrap_or(scale);
+            } else {
+                let [lo, hi] = sampling_scales(image, region, tile, scale, filter);
+                self.keep_scales(lo, hi);
+            }
+        }
+        let mut s = image_sampling(image, region, tile, scale, filter);
         if !host {
             atlas.textures.want(image, s.level);
         }
@@ -589,16 +628,15 @@ impl Build {
             while level + 1 < image.levels() && too_big(level) {
                 level += 1;
             }
-            s = level_sampling(image, region, tile, level, false);
+            s = level_sampling(image, region, tile, level, ImageFilter::Smooth);
         }
         // An icon shares the image atlas; any other picture has a texture of its own, its corner at texel 0, and so has
-        // one of blocks the GPU reads or of light past white, however small: they aren't the atlas's kind of texel.
+        // one of blocks the GPU reads or of light past white, however small: they aren't the atlas's kind of texel. So
+        // does one that plays: its frames would fill the atlas.
         let blocks = !host && atlas.textures.blocks(image, s.level).is_some();
+        let own = host || atlas.textures.apart(image, s.level) || image.animation().is_some();
         let read = if host || blocks { textures::read_flags(image) } else { 0 };
-        let shared = match !host
-            && !atlas.textures.apart(image, s.level)
-            && atlas.images.takes(image.level_size(s.level), atlas.textures.icon)
-        {
+        let shared = match !own && atlas.images.takes(image.level_size(s.level), atlas.textures.icon) {
             true => self.image_room(atlas, image, s.level),
             false => Ok(None),
         };
@@ -643,8 +681,8 @@ impl Build {
         );
     }
 
-    /// A glyph run drawn from its glyphs' distance fields (see [`ruin::text::draws_from_fields`]), as the CPU's
-    /// `Raster::field_run` draws it: a [`FIELD`] instance a glyph, at its own place. It gets no spare instances:
+    /// A glyph run drawn from its glyphs' distance fields (see [`ruin::text::TextFields`]), as the CPU's
+    /// `Raster::field_run` draws it: a [`FIELD`] instance a glyph, at its own place across. It gets no spare instances:
     /// one with no cold record can't take a field's.
     pub(crate) fn field_run(
         &mut self,
@@ -655,28 +693,35 @@ impl Build {
         glyphs: &[GlyphPos],
         color: u32,
     ) {
-        let k = size / crate::text::FIELD_EM;
-        let texels = crate::text::FIELD_EM / size;
-        for g in glyphs {
-            let mut got = atlas.field(engine, font, g.glyph, [skew, stroke_em]);
+        let (stroke_em, band) = crate::text::stroke_from(stroke_em, atlas.field_em());
+        let seen = if self.xf_scale().1 {
+            Seen::InPerspective
+        } else {
+            Seen::Flat
+        };
+        for (i, g) in glyphs.iter().enumerate() {
+            let mut got = atlas.field(engine, font, &glyphs[i..], [skew, stroke_em]);
             while got.is_err() && atlas.images.evict() {
-                got = atlas.field(engine, font, g.glyph, [skew, stroke_em]);
+                got = atlas.field(engine, font, &glyphs[i..], [skew, stroke_em]);
             }
             let slot = match got {
                 Ok(Some(s)) => s,
                 Ok(None) => continue,
                 Err(()) => {
                     self.images_full = true;
+                    atlas.letters.full = true;
                     return;
                 }
             };
-            let (x, y) = (origin[0] + g.x + slot.x as f32 * k, origin[1] + g.y + slot.y as f32 * k);
+            let (k, texels) = (size / slot.em, slot.em / size);
+            let at = field_at(origin, g, size, seen);
+            let (x, y) = (at[0] + slot.x as f32 * k, at[1] + slot.y as f32 * k);
             let (w, h) = ((slot.size & 0xffff) as f32 * k, (slot.size >> 16) as f32 * k);
             self.push(
                 Instance {
                     kind: FIELD,
                     rect: [x, y, w, h],
-                    aux0: [0.0, 0.0, texels, texels],
+                    aux0: [band * slot.em / 2.0 / crate::text::FIELD_RANGE, 0.0, texels, texels],
                     aux1: [slot.uv, slot.size, 0, 0],
                     color,
                     ..Instance::default()
@@ -699,14 +744,21 @@ impl Build {
     ) {
         // It isn't found again by its key, as a run of plain glyphs is.
         self.run_key = 0;
-        let xf = if self.xform == 0 { Xf::IDENTITY } else { self.xf() };
-        let smooth = xf.draws_from_fields(size, 0.0);
+        let smooth = self.xf().draws_from_fields(&atlas.text_fields, size, 0.0);
+        // As `RenderCore::in_world` has it: a patch doesn't set `in_world`.
+        let world = self.xf_info[0].xf.persp.is_some();
         for g in glyphs {
+            if world && let Some(emoji) = atlas.emojis.in_world(engine, font, g.glyph, skew, color) {
+                if stroke <= 0.0 {
+                    self.world_emoji(&emoji, size, [origin[0] + g.x, origin[1] + g.y], color.0, atlas);
+                }
+                continue;
+            }
             if let Some(emoji) = atlas.emojis.glyph(engine, font, g.glyph, size, skew, color) {
                 if stroke > 0.0 {
                     continue;
                 }
-                let (tile, shape) = emoji.place(crate::paint::cpu::emoji_at(origin, g, smooth));
+                let (tile, shape) = emoji.place(crate::paint::cpu::emoji_at(origin, g, EmojiAt::when(smooth)));
                 let (w, h) = emoji.image.size();
                 let how = (ImageFilter::Smooth, [false; 4]);
                 let glyph = (IMAGE_GLYPH, color.0);
@@ -727,6 +779,35 @@ impl Build {
                 Err(()) => self.full = true,
             }
         }
+    }
+
+    /// A color glyph on a page in a 3D scene, its origin at `at`, with all its levels ([`Emojis::in_world`]): each pixel says
+    /// which of them it reads (`world_glyph` in paint.wgsl), as the camera moves with nothing built again.
+    fn world_emoji(&mut self, emoji: &Emoji, size: f32, at: [f32; 2], color: u32, atlas: &mut Atlas) {
+        let image = &emoji.image;
+        atlas.textures.want(image, 0);
+        // Short of memory, its image is halved as any picture's is, which halves each of its levels.
+        let limit = atlas.textures.side();
+        let fits = |level: u32| image.width() >> level <= limit && image.height() >> level <= limit;
+        let level = (0..WORLD_LEVELS).find(|&l| fits(l)).unwrap_or(WORLD_LEVELS - 1);
+        let texture = atlas.textures.of(image, level);
+        let (w, h) = image.level_size(level);
+        let r = emoji.rect;
+        let r = [at[0] + r.x * size, at[1] + r.y * size, r.w * size, r.h * size];
+        let texels = WORLD_EM / size / (1 << level) as f32;
+        self.push(
+            Instance {
+                kind: IMAGE,
+                tracks: texture,
+                rect: r,
+                aux0: [r[0], r[1], texels, texels],
+                // The biggest level's size: the others are beside it, half as wide.
+                aux1: [0, (w / 3 * 2) | h << 16, IMAGE_GLYPH | IMAGE_LEVELS, u32::MAX],
+                color,
+                ..Instance::default()
+            },
+            [r[0], r[1], r[0] + r[2], r[1] + r[3]],
+        );
     }
 
     /// An icon's corner in the image atlas, letting the pages this build hasn't drawn from go while it finds no
@@ -753,10 +834,13 @@ impl Build {
         self.pin_motions();
         let shape = &host_shape(&self.xf(), shape);
         let parent = self.open.last().expect("the root pass is open").0;
-        let bounds = host_bounds(shape, self.clip_bounds(), self.passes[parent].bounds);
+        let bounds = host_bounds(shape, self.clip_bounds(), self.pass_bounds());
         // One inside a fade has a texture of its own too, as its composite is faded.
-        let masked =
-            self.rounding || !shape.is_rect() || self.clip_rounded() || self.clips[self.clip as usize].alpha != 0;
+        let masked = self.rounding
+            || !shape.is_rect()
+            || self.clip_rounded()
+            || self.clips[self.clip as usize].alpha != 0
+            || self.sheet_here().is_some();
         // One drawn straight into its pass moves with the transforms around it when a patch changes them (see
         // `try_patch`); one out of view, or with a texture of its own, is where they are now.
         if masked || bounds.is_none() {

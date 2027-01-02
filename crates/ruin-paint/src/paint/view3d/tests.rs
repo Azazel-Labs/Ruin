@@ -1,12 +1,18 @@
 //! 3D views drawn on the CPU and checked by their pixels, within a tolerance: where shapes land, how wide and
 //! how faded they are, and what a click picks.
 
+mod editor;
 mod fit;
+mod kept;
+mod odd;
+mod orthographic;
+mod solids;
 
 use super::*;
 use crate::paint::Cmd;
+use crate::style::computed::FontStyle;
 
-const BOX: Rect = Rect {
+pub(super) const BOX: Rect = Rect {
     x: 0.0,
     y: 0.0,
     w: 200.0,
@@ -15,7 +21,7 @@ const BOX: Rect = Rect {
 
 /// A camera 10 units in front of the origin, looking at it, 90 degrees top to bottom: a unit at the origin's
 /// depth is 10 pixels, and the origin is the box's middle.
-fn front() -> Camera {
+pub(super) fn front() -> Camera {
     Camera::look_at([0.0, 0.0, 10.0], [0.0, 0.0, 0.0]).fov_deg(90.0)
 }
 
@@ -25,14 +31,14 @@ fn drawn(view: &View3d) -> Vec<Cmd> {
     cmds
 }
 
-fn record(camera: Camera, f: impl FnOnce(&mut Draw3d<'_>)) -> View3d {
+pub(super) fn record(camera: Camera, f: impl FnOnce(&mut Draw3d<'_>)) -> View3d {
     let mut v = View3d::new(camera);
     v.record(f);
     v
 }
 
 /// A view's image as the CPU draws it at four samples a pixel: premultiplied colors, by pixel of the list.
-struct Shot {
+pub(super) struct Shot {
     px: Vec<u8>,
     cover: [f32; 4],
     w: usize,
@@ -40,7 +46,10 @@ struct Shot {
 }
 
 fn shot_in(view: &View3d, content: Rect) -> Shot {
-    let pieces = view.pieces.get(&view.shapes);
+    shot_of(view, view.pieces(), content)
+}
+
+fn shot_of(view: &View3d, pieces: Arc<piece::Pieces>, content: Rect) -> Shot {
     match Render3d::new(0, pieces, view.camera, content, 1.0, 4) {
         Some(r) => {
             let (w, h) = r.size();
@@ -60,13 +69,13 @@ fn shot_in(view: &View3d, content: Rect) -> Shot {
     }
 }
 
-fn shot(view: &View3d) -> Shot {
+pub(super) fn shot(view: &View3d) -> Shot {
     shot_in(view, BOX)
 }
 
 impl Shot {
     /// The pixel holding point `x, y`: premultiplied RGBA, 0 to 1.
-    fn at(&self, x: f32, y: f32) -> [f32; 4] {
+    pub(super) fn at(&self, x: f32, y: f32) -> [f32; 4] {
         let (i, j) = ((x - self.cover[0]).floor(), (y - self.cover[1]).floor());
         if i < 0.0 || j < 0.0 || i as usize >= self.w || j as usize >= self.h {
             return [0.0; 4];
@@ -75,7 +84,7 @@ impl Shot {
         std::array::from_fn(|c| f32::from(self.px[k + c]) / 255.0)
     }
 
-    fn alpha(&self, x: f32, y: f32) -> f32 {
+    pub(super) fn alpha(&self, x: f32, y: f32) -> f32 {
         self.at(x, y)[3]
     }
 
@@ -124,13 +133,13 @@ impl Shot {
         (y0..y1).map(|y| self.at(x, y as f32 + 0.5)[c]).sum()
     }
 
-    fn blank(&self) -> bool {
+    pub(super) fn blank(&self) -> bool {
         self.px.iter().all(|&b| b == 0)
     }
 }
 
-const GREEN: Color = Color::rgba(0.0, 1.0, 0.0, 1.0);
-const RED: Color = Color::rgba(1.0, 0.0, 0.0, 1.0);
+pub(super) const GREEN: Color = Color::rgba(0.0, 1.0, 0.0, 1.0);
+pub(super) const RED: Color = Color::rgba(1.0, 0.0, 0.0, 1.0);
 
 /// A black ball lit from behind (so it's black where it's seen) and whatever `f` adds after it.
 fn black_ball(camera: Camera, f: impl FnOnce(&mut Draw3d<'_>)) -> View3d {
@@ -410,7 +419,7 @@ fn a_view_drawn_on_many_threads_is_the_one_drawn_on_one() {
         w: 300.0,
         h: 420.0,
     };
-    let pieces = v.pieces.get(&v.shapes);
+    let pieces = v.pieces();
     let r = Render3d::new(0, pieces, v.camera, tall, 1.0, 4).unwrap();
     let one = raster::draw_on(&r, &crate::jobs::Serial, 1);
     assert!(one.chunks(4).filter(|p| p[3] > 0).count() > 1000);
@@ -449,7 +458,7 @@ fn a_small_view_is_drawn_on_one_thread_and_the_same_on_many() {
         w: 96.0,
         h: 96.0,
     };
-    let pieces = v.pieces.get(&v.shapes);
+    let pieces = v.pieces();
     let r = Render3d::new(0, pieces, v.camera, small, 1.0, 4).unwrap();
     let one = raster::draw_on(&r, &crate::jobs::Serial, 1);
     assert!(one.chunks(4).filter(|p| p[3] > 0).count() > 100);
@@ -672,9 +681,9 @@ fn a_translucent_capsule_covers_both_ends_and_its_sides_and_is_shaded_across() {
 }
 
 /// A view through `camera` recording with a text engine of the built-in font.
-fn with_text(camera: Camera, f: impl FnOnce(&mut Draw3d<'_>)) -> View3d {
+pub(super) fn with_text(camera: Camera, f: impl FnOnce(&mut Draw3d<'_>)) -> View3d {
     let mut engine = crate::text::TextEngine::new();
-    let choice = engine.choose(&["sans-serif".into()], 400, false);
+    let choice = engine.choose(&["sans-serif".into()], 400, FontStyle::Normal);
     let mut v = View3d::new(camera);
     v.add_with(Some(Letters::new(&mut engine, choice)), f);
     v
@@ -763,8 +772,12 @@ fn a_line_behind_a_ball_is_faded_where_the_ball_hides_it() {
     // The ball's outline is 100·2/√96 pixels round the middle.
     let r = 200.0 / 96f32.sqrt();
     let s = line(-5.0, Stroke::px(1.0));
-    for x in [100.5, 100.0 - r + 2.0, 100.0 + r - 2.0] {
-        assert!((green(&s, x) - HIDDEN).abs() < 0.05, "{x}: {}", green(&s, x));
+    // It's dashed there: six pixels of it, then five of none.
+    let hidden: Vec<f32> = (0..36).map(|x| green(&s, x as f32 + 82.5)).collect();
+    assert!(hidden.iter().all(|&g| g < HIDDEN + 0.05), "{hidden:?}");
+    for run in hidden.windows(11) {
+        assert!(run.iter().any(|&g| g > HIDDEN - 0.05), "{hidden:?}");
+        assert!(run.iter().any(|&g| g < 0.05), "{hidden:?}");
     }
     for x in [72.5, 100.0 - r - 2.0, 100.0 + r + 2.0] {
         assert!((green(&s, x) - 1.0).abs() < 0.05, "{x}: {}", green(&s, x));
@@ -772,7 +785,14 @@ fn a_line_behind_a_ball_is_faded_where_the_ball_hides_it() {
     // In front of the ball, it's whole; told to, it's left out or drawn as in sight.
     assert!((green(&line(5.0, Stroke::px(1.0)), 100.5) - 1.0).abs() < 0.05);
     assert!(green(&line(-5.0, Stroke::px(1.0).hidden(0.0)), 100.5) < 0.01);
-    assert!((green(&line(-5.0, Stroke::px(1.0).hidden(1.0)), 100.5) - 1.0).abs() < 0.05);
+    let whole = line(-5.0, Stroke::px(1.0).hidden(1.0));
+    // And inside it, it's as faint as behind, but unbroken.
+    let inside = line(0.0, Stroke::px(1.0));
+    for x in 82..118 {
+        let x = x as f32 + 0.5;
+        assert!((green(&whole, x) - 1.0).abs() < 0.05, "{x}");
+        assert!((green(&inside, x) - HIDDEN).abs() < 0.05, "{x}: {}", green(&inside, x));
+    }
 }
 
 #[test]
@@ -895,6 +915,49 @@ fn a_faded_model_shows_what_is_behind_it_and_a_gone_one_draws_nothing() {
     assert!(shot(&mirrored).blank());
 }
 
+/// Whichever of its shapes is nearer, and whichever kind it is.
+#[test]
+fn a_faded_model_is_its_near_side_alone() {
+    // Lit from behind, so each shape is one color.
+    let model = |ball: f32| {
+        Model3d::record(move |d| {
+            d.light([0.0, 0.0, -1.0]).no_stroke();
+            d.fill(Color::WHITE).block([0.0; 3], [8.0, 8.0, 1.0]);
+            d.fill(RED).sphere([0.0, 0.0, ball], World(1.5));
+        })
+    };
+    let (front_ball, back_ball) = (model(3.0), model(-3.0));
+    let middle = |f: &dyn Fn(&mut Draw3d<'_>)| shot(&record(front(), |d| f(d))).at(100.0, 100.0);
+    let ball = middle(&|d| {
+        d.model(&front_ball).fade(0.5);
+    });
+    assert!(
+        (ball[3] - 0.5).abs() < 0.02,
+        "the wall shows through the ball: {ball:?}"
+    );
+    assert!(
+        ball[0] > 0.1 && ball[1] < 0.02,
+        "the wall shows through the ball: {ball:?}"
+    );
+    let wall = middle(&|d| {
+        d.model(&back_ball).fade(0.5);
+    });
+    assert!(
+        (wall[3] - 0.5).abs() < 0.02,
+        "the ball shows through the wall: {wall:?}"
+    );
+    assert!(
+        (wall[0] - wall[1]).abs() < 0.02,
+        "the ball shows through the wall: {wall:?}"
+    );
+    // One recorded before it, and behind it, does.
+    let both = middle(&|d| {
+        d.model(&back_ball).at([0.0, 0.0, -6.0]).fade(0.5);
+        d.model(&front_ball).fade(0.5);
+    });
+    assert!((both[3] - 0.75).abs() < 0.02, "{both:?}");
+}
+
 #[test]
 fn a_line_in_units_is_never_thinner_than_its_least_width() {
     let line = |far: f32| {
@@ -938,7 +1001,7 @@ fn models_out_of_sight_are_left_out() {
         }
         d.model(&model).at([0.0, 0.0, 30.0]);
     });
-    let pieces = v.pieces.get(&v.shapes);
+    let pieces = v.pieces();
     let r = Render3d::new(0, pieces.clone(), front(), BOX, 1.0, 4).unwrap();
     let seen = model::sighted(&pieces, &r.frame().unwrap());
     assert_eq!(seen.iter().map(|m| m.nth).collect::<Vec<_>>(), [1]);
@@ -1002,7 +1065,7 @@ fn a_turned_model_is_where_its_shapes_would_be_and_lit_there() {
     let at = Transform::translate([1.0, 0.5, 0.0])
         .rotate(up, 40.0)
         .scale3([2.0, 1.0, 1.0]);
-    assert!(scene.set_transform(node, at));
+    assert!(scene.set_transform(node, at).changed());
     let node = placed(&|d| scene.record(d, &|_| None));
     assert!(same(&by_hand, &node));
 }
@@ -1049,4 +1112,147 @@ fn a_model_is_picked_whole_or_by_what_is_in_it() {
             .segment([-5.0, 0.0, 2.0], [5.0, 0.0, 2.0]);
     };
     assert_eq!(pick(&over, 70.0, 100.0), Some(4));
+}
+
+#[test]
+fn a_transform_places_a_model_as_turning_and_stretching_it_does() {
+    let axis = [0.3, 1.0, -0.2];
+    let by = Transform::translate([1.0, 0.0, 0.5])
+        .rotate(axis, 30.0)
+        .scale3([1.0, 2.0, 0.5]);
+    let model = Model3d::record(|d| {
+        d.segment([0.0; 3], [1.0; 3]);
+    });
+    let mut view = View3d::new(Camera::orbit([0.0; 3], 0.0, 0.0, 9.0));
+    view.record(|d| {
+        d.model(&model).fade(0.5).placed(by);
+        d.model(&model)
+            .at([1.0, 0.0, 0.5])
+            .stretch([1.0, 2.0, 0.5])
+            .turn(axis, 30.0)
+            .fade(0.5);
+        // One that isn't finite leaves it where it was.
+        d.model(&model).at([1.0; 3]).placed(Transform::translate([f32::NAN; 3]));
+    });
+    let places: Vec<Placement> = (view.shapes().iter())
+        .filter_map(|s| match &s.geometry {
+            Geometry::Model { place, .. } => Some(*place),
+            _ => None,
+        })
+        .collect();
+    for (a, b) in places[0].floats().iter().zip(places[1].floats()) {
+        assert!((a - b).abs() < 1e-5, "{:?} and {:?}", places[0], places[1]);
+    }
+    assert_eq!(places[2].at, [1.0; 3]);
+}
+
+#[test]
+fn whats_on_top_is_drawn_and_picked_over_what_is_in_front_of_it() {
+    let red = Color::from_hex(0xff0000);
+    let green = Color::from_hex(0x00ff00);
+    let view = |on_top: bool| {
+        let mut v = View3d::new(front());
+        v.record(|d| {
+            d.no_stroke().fill(red).pick(1).sphere([0.0; 3], World(2.0));
+            if on_top {
+                d.on_top();
+            }
+            d.fill(green).pick(2).sphere([0.0, 0.0, -5.0], World(1.0));
+            // Behind the green one: it hides this, on top or not.
+            d.fill(red).pick(3).sphere([0.0, 0.0, -9.0], World(0.5));
+            // And back in the scene.
+            d.in_scene().fill(green).pick(4).sphere([0.0, 0.0, -3.0], World(1.0));
+        });
+        v
+    };
+    let middle = [BOX.x + BOX.w / 2.0, BOX.y + BOX.h / 2.0];
+    for (on_top, id, images) in [(false, 1, 1), (true, 2, 2)] {
+        let v = view(on_top);
+        assert_eq!(v.pick(BOX, middle, 0.0), Some(id));
+        let mut cmds = Vec::new();
+        v.draw(BOX, &mut cmds);
+        assert_eq!(cmds.len(), images);
+        // The last image drawn is the one seen in the middle.
+        let last = if on_top { v.top_pieces() } else { v.pieces() };
+        let [r, g, ..] = shot_of(&v, last, BOX).at(middle[0], middle[1]);
+        assert_eq!((r > g, g > r), (!on_top, on_top));
+    }
+    assert_ne!(view(false), view(true));
+}
+
+#[test]
+fn a_small_label_is_a_few_hundred_corners() {
+    let corners = |text: &str, px: f32| {
+        let size = |f: fn(&mut Draw3d<'_>)| {
+            let v = with_text(front(), |d| {
+                f(d);
+                d.text([0.0; 3], text, Px(px));
+            });
+            let c = flat::chunk(&v.shapes()[0]);
+            assert!(!c.index.is_empty() && c.index.len() <= c.verts.len() * 2, "{text}");
+            c.verts.len()
+        };
+        [
+            size(|d| _ = d.no_fill().stroke(Stroke::px(3.0).color(Color::BLACK))),
+            size(|d| _ = d.no_stroke().fill(Color::WHITE)),
+        ]
+    };
+    // Four a piece of its outline, and four a trapezoid of its inside, which are about as many. They were 22,000 when it was
+    // cut across at every height a curve has a point at.
+    for text in ["2.00", "12.5\u{b0}", "+0.25, 1.50"] {
+        let [outline, inside] = corners(text, 13.0);
+        assert!(
+            outline < 200 * text.len() && inside < 200 * text.len(),
+            "{text}: {outline} {inside}"
+        );
+    }
+    // A large one is drawn finer.
+    assert!(corners("2.00", 13.0)[0] < corners("2.00", 64.0)[0]);
+}
+
+#[test]
+fn a_filled_region_is_covered_once_where_the_nonzero_rule_says() {
+    // Any loops, over themselves and each other.
+    let mut seed = 7u32;
+    let mut next = || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 16) as f32 / 65_536.0
+    };
+    for round in 0..200 {
+        let loops: Vec<Vec<[f32; 2]>> = (0..1 + round % 3)
+            .map(|_| (0..3 + round % 9).map(|_| [next(), next()]).collect())
+            .collect();
+        let mut tris = Vec::new();
+        flat::nonzero(&loops, &mut tris);
+        // Which side of the line from `a` to `b` is `p` on, and how far from it?
+        let side = |a: [f32; 2], b: [f32; 2], p: [f32; 2]| {
+            let (x, y) = (b[0] - a[0], b[1] - a[1]);
+            (x * (p[1] - a[1]) - y * (p[0] - a[0])) / x.hypot(y).max(1e-9)
+        };
+        for _ in 0..200 {
+            let p = [next(), next()];
+            let mut winding = 0;
+            let mut near = false;
+            for l in &loops {
+                for (i, &a) in l.iter().enumerate() {
+                    let b = l[(i + 1) % l.len()];
+                    let s = side(a, b, p);
+                    near |= s.abs() < 1e-3;
+                    if (a[1] <= p[1]) != (b[1] <= p[1]) && (s > 0.0) == (b[1] > a[1]) {
+                        winding += if b[1] > a[1] { 1 } else { -1 };
+                    }
+                }
+            }
+            let covered = tris.chunks(3).filter(|t| {
+                let s = [side(t[0], t[1], p), side(t[1], t[2], p), side(t[2], t[0], p)];
+                near |= s.iter().any(|s| s.abs() < 1e-5);
+                s.iter().all(|s| *s > 0.0) || s.iter().all(|s| *s < 0.0)
+            });
+            let covered = covered.count();
+            assert!(
+                near || covered == usize::from(winding != 0),
+                "{loops:?} at {p:?}: {covered}, {winding}"
+            );
+        }
+    }
 }

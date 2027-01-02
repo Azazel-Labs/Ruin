@@ -1,6 +1,8 @@
 //! The display list: its commands, paints, glyph runs and clips, and the splices that edit it.
 
 use super::*;
+use crate::paint::vector::Polyline;
+use ruin_css::sort::Starts as _;
 
 /// A gradient color stop: offset along the gradient (0 to 1) and color.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -386,7 +388,7 @@ impl ExactShape {
                 }
                 b.close();
             }
-            ExactShape::Polygon(points) | ExactShape::Cut { points, .. } => b.polyline(points, true),
+            ExactShape::Polygon(points) | ExactShape::Cut { points, .. } => b.polyline(points, Polyline::Closed),
         }
         b.finish()
     }
@@ -637,6 +639,10 @@ pub struct DisplayList {
     /// The canvas color under everything: the root's background, or the body's, or else transparent, so what the
     /// host drew under the page shows (a browser's white, an engine's frame).
     pub canvas: Color,
+    /// Whether it's drawn straight into a 3D scene ([`Media::in_world`]).
+    pub in_world: bool,
+    /// Which of its text is drawn from distance fields, and how fine they are ([`Media::text_fields`]).
+    pub text_fields: TextFields,
     pub cmds: Vec<Cmd>,
     /// The glyphs of every [`Cmd::Glyphs`] run, each run's in a [`GlyphRun`] of them; after a [`patch`], some
     /// may be in none.
@@ -660,6 +666,8 @@ impl Default for DisplayList {
         DisplayList {
             size: (0.0, 0.0),
             canvas: Color::TRANSPARENT,
+            in_world: false,
+            text_fields: TextFields::default(),
             cmds: Vec::new(),
             glyphs: Vec::new(),
             time: 0.0,
@@ -691,6 +699,8 @@ impl PartialEq for DisplayList {
         };
         self.size == other.size
             && self.canvas == other.canvas
+            && self.in_world == other.in_world
+            && self.text_fields == other.text_fields
             && self.time == other.time
             && self.tracks == other.tracks
             && self.animated == other.animated
@@ -711,6 +721,8 @@ impl DisplayList {
         DisplayList {
             size: (self.size.0 * s, self.size.1 * s),
             canvas: self.canvas,
+            in_world: self.in_world,
+            text_fields: self.text_fields,
             cmds: self.cmds.iter().map(|c| c.scaled(s)).collect(),
             glyphs: self.glyphs.iter().map(|&g| scaled_glyph(g, s)).collect(),
             time: self.time,
@@ -810,7 +822,7 @@ impl Splice {
     /// Adds `more` (indices into the list now) to what changed in place, merging them.
     pub fn change(&mut self, more: &[Range<usize>]) {
         self.changed.extend_from_slice(more);
-        self.changed.sort_unstable_by_key(|r| r.start);
+        self.changed.order_by_start();
         let mut n = 0;
         for k in 0..self.changed.len() {
             let r = self.changed[k].clone();
@@ -1016,6 +1028,8 @@ impl DisplayList {
         DisplayList {
             size: self.size,
             canvas: self.canvas,
+            in_world: self.in_world,
+            text_fields: self.text_fields,
             cmds,
             glyphs: self.glyphs.clone(),
             time: self.time,
@@ -1250,19 +1264,14 @@ impl Cmd {
                     },
                 },
             },
-            Cmd::Border {
-                outer,
-                widths,
-                colors,
-                dash,
-                light,
-            } => Cmd::Border {
-                outer: rr(*outer),
-                widths: widths.map(|w| w * s),
-                colors: *colors,
-                dash: *dash,
-                light: light.clone(),
-            },
+            Cmd::Border { .. } => {
+                let mut border = self.clone();
+                if let Cmd::Border { outer, widths, .. } = &mut border {
+                    *outer = rr(*outer);
+                    *widths = widths.map(|w| w * s);
+                }
+                border
+            }
             Cmd::SeamUnderlay(seam) => Cmd::SeamUnderlay(Arc::new(SeamUnderlay {
                 child: rr(seam.child),
                 bound: rr(seam.bound),

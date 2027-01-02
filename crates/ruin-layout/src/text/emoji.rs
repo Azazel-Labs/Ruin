@@ -13,6 +13,8 @@ const PLATFORM: &[&str] = if cfg!(windows) {
     &["segoe ui emoji"]
 } else if cfg!(target_vendor = "apple") {
     &["apple color emoji"]
+} else if cfg!(target_env = "ohos") {
+    &["hmos color emoji"]
 } else {
     &[
         "noto color emoji",
@@ -29,7 +31,7 @@ const IOS_LOWERED: f64 = 0.15;
 
 /// How far down, in em, the pictures of a font are drawn: the platform's own emoji go where the platform puts them.
 pub(super) fn lowered(family: &str, system: bool) -> f64 {
-    let ios = cfg!(target_os = "ios") && system && family == "apple color emoji";
+    let ios = IOS && system && family == "apple color emoji";
     if ios { IOS_LOWERED } else { 0.0 }
 }
 
@@ -200,7 +202,7 @@ impl TextEngine {
         };
         let found = fonts.iter().copied().find(|&f| draws(self, f));
         self.emoji_fonts = Some(fonts);
-        found
+        found.map(|f| self.adjusted_like(font, f))
     }
 
     /// The fonts with color glyphs: those added for families, newest first, then those added as fallbacks, then
@@ -215,14 +217,14 @@ impl TextEngine {
         if self.system_fonts {
             for name in PLATFORM {
                 if self.load_system(name) {
-                    faces.extend(self.registered_face(name, 400, false));
+                    faces.extend(self.registered_face(name, tuned::Wanted::REGULAR));
                 }
             }
         }
         let mut fonts = Vec::new();
         for i in faces {
             if has_color(&self.faces[i].data, self.faces[i].index) {
-                fonts.push(self.instance(i, 400));
+                fonts.push(self.tuned(i, tuned::Wanted::REGULAR, &FontDetails::default(), None).0);
             }
         }
         fonts
@@ -252,6 +254,7 @@ const PRESENTED: &[(u32, u32)] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::style::computed::FontStyle;
 
     const EMOJI: &[u8] = include_bytes!("../../../ruin/fonts/emoji/Emoji.ttf");
     const FAMILY: &str = "\u{1f469}\u{200d}\u{1f680}";
@@ -285,7 +288,7 @@ mod tests {
 
     /// `text` laid out in one run of `family`, with inline edges.
     fn lay(e: &mut TextEngine, text: &str, family: &str) -> (Paragraph, FontId) {
-        let font = e.choose(&[Arc::from(family)], 400, false).font;
+        let font = e.choose(&[Arc::from(family)], 400, FontStyle::Normal).font;
         let mut runs = crate::text::tests::run(e, text, 10.0);
         (runs[0].font, runs[0].edges) = (font, [3.0, 4.0]);
         (e.layout(text, &runs, &crate::text::tests::unwrapped()), font)
@@ -315,7 +318,7 @@ mod tests {
     #[test]
     fn only_the_phones_own_emoji_are_lowered() {
         let own = lowered("apple color emoji", true);
-        assert_eq!(own, if cfg!(target_os = "ios") { IOS_LOWERED } else { 0.0 });
+        assert_eq!(own, if IOS { IOS_LOWERED } else { 0.0 });
         assert_eq!(lowered("apple color emoji", false), 0.0, "one the page brought");
         assert_eq!(lowered("noto color emoji", true), 0.0);
     }

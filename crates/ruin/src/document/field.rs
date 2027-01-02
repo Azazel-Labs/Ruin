@@ -15,17 +15,24 @@
 //!
 //! A `<textarea>` is a text field over several lines: see [`area`].
 
+use crate::Change;
+use ruin_css::sort::Sort as _;
 use std::ops::Range;
 
-use crate::dom::{Atom, Diagnostic, ElementState, NodeId, NodeKind, SourceId, Span, Tree, USERS};
-use crate::layout::{LayoutResult, Rect};
+use ruin_css::grapheme;
 
+use crate::dom::{Atom, Diagnostic, ElementState, NodeId, NodeKind, SourceId, Span, Tree, USERS};
+use crate::layout::Rect;
+
+use crate::document::characters::{backspace, floor, word_at};
 use crate::document::controls::{CONTROL_TYPES, Kind};
 use crate::document::focus::{KeyOutcome, User};
-use crate::document::{Damage, Document, Frame, Splice};
+use crate::document::select::FieldSelection;
+use crate::document::{Damage, Document, Splice};
+use lines::Rows;
 
 pub use hints::{Capitalize, EnterKey, InputMode, TextInputHints};
-pub(crate) use hints::{hint_problems, is_hint_attr};
+pub(crate) use hints::{hint_problem, hint_problems, is_hint_attr};
 pub use layouts::KeyboardLayout;
 
 const USER_COUNT: usize = USERS as usize;
@@ -33,8 +40,19 @@ const USER_COUNT: usize = USERS as usize;
 /// What a password field shows for each character.
 const DOT: char = '\u{2022}';
 
-/// The `type`s of an `input` that are text fields; the rest are planned.
+/// The `type`s of an `input` that are text fields; [`CONTROL_TYPES`] are controls, and [`PLANNED_TYPES`] neither.
 const TEXT_TYPES: &[&str] = &["text", "search", "email", "url", "tel", "number", "password"];
+
+/// Where [`Document::open_keyboard`] leaves the user's focus.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum KeyboardFocus {
+    /// In the field, for a user who presses the keys with a pointer.
+    Field,
+    /// On the keyboard's first letter or digit, for one who moves through its keys, as with a gamepad.
+    Key,
+}
+
+ruin_css::when!(KeyboardFocus: Key else Field);
 
 /// How a user types into text fields: see [`Document::set_keyboard_mode`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -79,9 +97,9 @@ struct Marks {
     more: Option<[NodeId; 2]>,
 }
 
-/// Where each editing user's caret and selection go in a field: the caret's x, and the selection's left and
-/// right, in pixels from the text box's left.
-type Places = [Option<(f32, f32, f32)>; USER_COUNT];
+/// Where each editing user's caret and selection go in a field: the caret's x, and the selection's pieces, in pixels
+/// from the text box's left.
+type Places = [Option<(f32, Vec<[f32; 2]>)>; USER_COUNT];
 
 /// An `input` element and the anonymous content that shows its value.
 #[derive(Debug)]
@@ -251,114 +269,6 @@ impl Fields {
     pub(crate) fn placing(&self) -> bool {
         self.edits.iter().any(Option::is_some)
     }
-}
-
-/// The char boundary before `at` in `s` (0 at the start), and after it (the end at the end).
-fn prev(s: &str, at: usize) -> usize {
-    s[..at].char_indices().next_back().map_or(0, |(i, _)| i)
-}
-
-fn next(s: &str, at: usize) -> usize {
-    s[at..].chars().next().map_or(at, |c| at + c.len_utf8())
-}
-
-/// Whether `c` is part of a word, for moving and deleting by words.
-fn wordy(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
-}
-
-/// The start of the word before byte `at` of `s`: back over what isn't a word, then over the word.
-pub(crate) fn word_start(s: &str, at: usize) -> usize {
-    let mut chars = s[..at].char_indices().rev().peekable();
-    while chars.next_if(|&(_, c)| !wordy(c)).is_some() {}
-    let mut start = chars.peek().map_or(0, |&(i, c)| i + c.len_utf8());
-    for (i, c) in chars {
-        if !wordy(c) {
-            break;
-        }
-        start = i;
-    }
-    start
-}
-
-/// The end of the word after byte `at` of `s`: on over what isn't a word, then over the word.
-pub(crate) fn word_end(s: &str, at: usize) -> usize {
-    let mut chars = s[at..].char_indices().peekable();
-    while chars.next_if(|&(_, c)| !wordy(c)).is_some() {}
-    let mut end = chars.peek().map_or(s.len() - at, |&(i, _)| i);
-    for (i, c) in chars {
-        if !wordy(c) {
-            break;
-        }
-        end = i + c.len_utf8();
-    }
-    at + end
-}
-
-/// The word byte `at` of `s` is in or at an end of, or else the next one after it.
-pub(crate) fn word_at(s: &str, at: usize) -> Range<usize> {
-    let in_word = s[..at].chars().next_back().is_some_and(wordy) || s[at..].chars().next().is_some_and(wordy);
-    if !in_word {
-        let end = word_end(s, at);
-        return word_start(s, end)..end;
-    }
-    let before = s[..at].char_indices().rev().take_while(|&(_, c)| wordy(c)).last();
-    let after = s[at..].char_indices().take_while(|&(_, c)| wordy(c)).last();
-    before.map_or(at, |(i, _)| i)..after.map_or(at, |(i, c)| at + i + c.len_utf8())
-}
-
-/// `at`, moved back to a char boundary of `s` and into it.
-fn floor(s: &str, at: usize) -> usize {
-    let mut at = at.min(s.len());
-    while !s.is_char_boundary(at) {
-        at -= 1;
-    }
-    at
-}
-
-/// Where byte `at` of a text box's text is laid out, in pixels from the box's padding edge, and where its text
-/// ends; both where its first character would go when it has no text.
-fn text_x(frame: &Frame, inner: NodeId, at: usize) -> (f32, f32) {
-    let layout = &frame.layout;
-    let Some(left) = layout.box_of(inner).map(|b| b.padding_box().x) else {
-        return (0.0, 0.0);
-    };
-    let Some(t) = layout.texts.iter().find(|t| t.owner == inner) else {
-        let x = lines::empty_left(frame, inner);
-        return (x, x);
-    };
-    let p = &t.paragraph;
-    let (mut x, mut end) = (None, 0.0f32);
-    for line in &p.lines {
-        let shift = t.rect.x + t.shift(line) - left;
-        for g in &p.glyphs[line.glyphs.clone()] {
-            if x.is_none() && g.cluster as usize >= at {
-                x = Some(g.x + shift);
-            }
-            end = end.max(g.x + shift + g.advance);
-        }
-    }
-    (x.unwrap_or(end), end)
-}
-
-/// The byte of a text box's text nearest `x` pixels from its padding edge, at a character's start or the end.
-fn text_at(layout: &LayoutResult, inner: NodeId, x: f32) -> usize {
-    let Some(left) = layout.box_of(inner).map(|b| b.padding_box().x) else {
-        return 0;
-    };
-    let Some(t) = layout.texts.iter().find(|t| t.owner == inner) else {
-        return 0;
-    };
-    let p = &t.paragraph;
-    for line in &p.lines {
-        let shift = t.rect.x + t.shift(line) - left;
-        for g in &p.glyphs[line.glyphs.clone()] {
-            if x < g.x + shift + 0.5 * g.advance {
-                return g.cluster as usize;
-            }
-        }
-    }
-    t.content.text.len()
 }
 
 /// HTML's other input types, which are text fields here until they're built.
@@ -541,7 +451,7 @@ impl Document {
         if let Some(p) = placeholder {
             shown.push_str(p);
         } else if f.password {
-            shown.extend(f.value.chars().map(|_| DOT));
+            shown.extend(grapheme::all(&f.value).map(|_| DOT));
         } else if composing {
             let at = f.preedit.at;
             shown.push_str(&f.value[..at]);
@@ -561,7 +471,7 @@ impl Document {
         if f.value.is_empty() {
             0
         } else if f.password {
-            f.value[..at].chars().count() * DOT.len_utf8()
+            grapheme::count(&f.value[..at]) * DOT.len_utf8()
         } else if f.preedit.user.is_some() && at > f.preedit.at {
             at + f.preedit.text.len()
         } else {
@@ -576,11 +486,11 @@ impl Document {
             0
         } else if f.password {
             let n = at / DOT.len_utf8();
-            f.value.char_indices().nth(n).map_or(f.value.len(), |(i, _)| i)
+            grapheme::all(&f.value).take(n).map(str::len).sum()
         } else if p.user.is_some() && at > p.at {
-            floor(&f.value, at.saturating_sub(p.text.len()).max(p.at))
+            grapheme::floor(&f.value, at.saturating_sub(p.text.len()).max(p.at))
         } else {
-            floor(&f.value, at)
+            grapheme::floor(&f.value, at)
         }
     }
 
@@ -656,11 +566,12 @@ impl Document {
 
     /// Replaces a text field's value, as a script would (control characters but a text area's line breaks and
     /// tabs are left out, and `maxlength` isn't applied), moving the caret of every user editing it to the end. A slider's value is fitted to its `min`,
-    /// `max` and `step` (text that isn't a number is its default, halfway). Returns whether it changed.
-    pub fn set_value(&mut self, field: NodeId, value: &str) -> bool {
+    /// `max` and `step` (text that isn't a number is its default, halfway). Fails when `field` has no value to set, and for a select with no
+    /// such option.
+    pub fn set_value(&mut self, field: NodeId, value: &str) -> Change {
         let Some(i) = self.field_index(field) else {
-            if let Some(changed) = self.set_select_value(field, value) {
-                return changed;
+            if let Some(change) = self.set_select_value(field, value) {
+                return change;
             }
             return self.set_control_value_of(field, value);
         };
@@ -668,7 +579,7 @@ impl Document {
         push_clean(&mut clean, value, usize::MAX, self.fields.list[i].multiline);
         self.fields.list[i].dirty = true;
         if self.fields.list[i].value == clean {
-            return false;
+            return Change::Unchanged;
         }
         self.fields.list[i].by_user = false;
         let end = clean.len();
@@ -679,7 +590,18 @@ impl Document {
             e.caret = end;
         }
         self.refresh(i);
-        true
+        Change::Changed
+    }
+
+    /// [`Document::set_value`], where it's what a user wrote: the field shows its validity as if it had been typed.
+    pub(crate) fn set_value_by_user(&mut self, field: NodeId, value: &str) -> bool {
+        let changed = self.set_value(field, value).changed();
+        if changed && let Some(i) = self.field_index(field) {
+            let f = &mut self.fields.list[i];
+            (f.by_user, f.user_changed) = (true, true);
+            self.check_validity(field);
+        }
+        changed
     }
 
     /// The field `user` is editing: the one they focused, kept while they type on their on-screen keyboard. A
@@ -871,6 +793,7 @@ impl Document {
     pub(crate) fn place_marks(&mut self) -> bool {
         let mut moved = false;
         let mut carets = false;
+        let mut lit = Vec::new();
         for u in 0..USER_COUNT {
             let Some(e) = self.fields.edits[u] else { continue };
             // Each field once, with every user's marks in it.
@@ -878,11 +801,19 @@ impl Document {
                 continue;
             }
             if let Some(i) = self.field_index(e.field) {
-                let (m, c) = self.place_field(i);
+                // Selected text the page styles is highlighted as text is, with no box behind it when it's colored.
+                let inner = self.fields.list[i].inner;
+                let style = self.selection_style(inner);
+                let boxed = !style.sets_colors();
+                if style.is_set() {
+                    self.highlight_field(i, &mut lit);
+                }
+                let (m, c) = self.place_field(i, boxed);
                 moved |= m;
                 carets |= c;
             }
         }
+        moved |= self.selections.set_fields(lit);
         if carets {
             self.wake_carets();
         }
@@ -892,10 +823,35 @@ impl Document {
         moved
     }
 
-    /// Places field `i`'s marks; returns whether any moved, and whether a caret did.
-    fn place_field(&mut self, i: usize) -> (bool, bool) {
+    /// Adds what each user selected in field `i` to `lit`.
+    fn highlight_field(&self, i: usize, lit: &mut Vec<FieldSelection>) {
+        let f = &self.fields.list[i];
+        for (u, e) in self.fields.edits.iter().enumerate() {
+            let Some(e) = e.filter(|e| e.field == f.node) else {
+                continue;
+            };
+            let p = &f.preedit;
+            let range = if p.user.is_some_and(|c| c.index() == u) {
+                let start = Self::shown_at(f, p.at);
+                start + p.cursor.0.min(p.cursor.1)..start + p.cursor.0.max(p.cursor.1)
+            } else {
+                let r = e.range();
+                Self::shown_at(f, r.start)..Self::shown_at(f, r.end)
+            };
+            if !range.is_empty() {
+                lit.push(FieldSelection {
+                    inner: f.inner,
+                    range: range.start as u32..range.end as u32,
+                });
+            }
+        }
+    }
+
+    /// Places field `i`'s marks, with a box behind each user's selection if it's `boxed`; returns whether any moved,
+    /// and whether a caret did.
+    fn place_field(&mut self, i: usize, boxed: bool) -> (bool, bool) {
         if self.fields.list[i].multiline {
-            return self.place_area(i);
+            return self.place_area(i, boxed);
         }
         let Some((frame, _)) = self.current.as_ref() else {
             return (false, false);
@@ -905,81 +861,76 @@ impl Document {
         let Some(width) = layout.box_of(f.node).map(|b| b.content_box().w) else {
             return (false, false);
         };
-        let mut places: Places = [None; USER_COUNT];
-        let mut end = 0.0;
+        let Some(rows) = Rows::of(frame, f.inner) else {
+            return (false, false);
+        };
+        let mut places: Places = Default::default();
+        let mut edited = false;
         // A composition: its underline from start to end, and its user's caret at its cursor.
         let p = &f.preedit;
         let mut underline = None;
         if let Some(pu) = p.user {
-            let x = |b: usize| text_x(frame, f.inner, b).0;
             let start = Self::shown_at(f, p.at);
-            underline = Some((x(start), x(start + p.text.len())));
-            let caret = x(start + p.cursor.1);
-            let (x0, x1) = (
-                x(start + p.cursor.0.min(p.cursor.1)),
-                x(start + p.cursor.0.max(p.cursor.1)),
-            );
-            places[pu.index()] = Some((caret.round(), x0, x1));
+            underline = Some(rows.pieces(0, start..start + p.text.len()));
+            let caret = rows.caret(start + p.cursor.1).0;
+            let (from, to) = (p.cursor.0.min(p.cursor.1), p.cursor.0.max(p.cursor.1));
+            places[pu.index()] = Some((caret.round(), rows.pieces(0, start + from..start + to)));
         }
         for (u, e) in self.fields.edits.iter().enumerate() {
             let Some(e) = e.filter(|e| e.field == f.node) else {
                 continue;
             };
-            let at = |b: usize| text_x(frame, f.inner, Self::shown_at(f, b));
-            let (caret, text_end) = at(e.caret);
-            end = text_end;
+            edited = true;
             if places[u].is_some() {
                 continue;
             }
+            let caret = rows.caret(Self::shown_at(f, e.caret)).0;
             let r = e.range();
-            let (x0, x1) = if r.is_empty() {
-                (caret, caret)
-            } else {
-                (at(r.start).0, at(r.end).0)
-            };
-            places[u] = Some((caret.round(), x0, x1));
+            let selected = rows.pieces(0, Self::shown_at(f, r.start)..Self::shown_at(f, r.end));
+            places[u] = Some((caret.round(), selected));
         }
-        // The followed caret in view, with room for it at the end, and no further than the text needs.
+        // The followed caret in view, with room for it at the end, and no further than the text needs: to the left of
+        // the box too for text read from the right, which starts at its right.
+        let [left, right] = if edited { rows.extent(0) } else { [0.0; 2] };
+        let room = if rows.rtl(0) { 0.0 } else { 1.0 };
         let mut scroll = f.scroll;
-        if let Some((c, _, _)) = f.follow.and_then(|u| places[u.index()]) {
-            if c + 1.0 - scroll > width {
-                scroll = c + 1.0 - width;
-            }
-            if c < scroll {
-                scroll = c;
-            }
+        if let Some((c, _)) = f.follow.and_then(|u| places[u.index()].as_ref()) {
+            scroll = scroll.max(c + 1.0 - width).min(*c);
         }
-        let scroll = scroll.min(end + 1.0 - width).max(0.0).round();
+        let scroll = scroll.min((right + room - width).max(0.0)).max(left.min(0.0)).round();
         let inner = f.inner;
         let marks = f.marks;
         let mark = f.preedit.mark;
         self.fields.list[i].scroll = scroll;
-        let mut moved = self.set_translate(inner, (scroll != 0.0).then_some((-scroll, 0.0)));
+        let mut moved = self
+            .set_translate(inner, (scroll != 0.0).then_some((-scroll, 0.0)))
+            .changed();
         if let Some(m) = mark {
-            if let Some((x0, x1)) = underline {
-                moved |= self.set_translate(m, Some((x0, 0.0)));
-                let style = format!("width: {}px", x1 - x0);
-                moved |= self.set_attr(m, "style", Some(&style));
+            if let Some(pieces) = &underline {
+                let (x, style) = lines::over(pieces);
+                moved |= self.set_translate(m, Some((x, 0.0))).changed();
+                moved |= self.set_attr(m, "style", Some(&style)).changed();
             }
-            moved |= self.set_class(m, "on", underline.is_some());
+            moved |= self.set_class(m, "on", underline.is_some()).changed();
         }
         let mut carets = false;
         for (u, place) in places.iter().enumerate() {
-            let Some((caret, x0, x1)) = *place else {
+            let Some((caret, pieces)) = place else {
                 continue;
             };
+            let caret = *caret;
             self.fields.list[i].carets[u] = caret - scroll;
             let Some(m) = marks[u] else {
                 continue;
             };
-            carets |= self.set_translate(m.caret, Some((caret, 0.0)));
-            let selected = x1 > x0;
+            carets |= self.set_translate(m.caret, Some((caret, 0.0))).changed();
+            let selected = boxed && !pieces.is_empty();
             if selected {
-                moved |= self.set_translate(m.selection, Some((x0, 0.0)));
-                let style = format!("width: {}px", x1 - x0);
-                moved |= self.set_attr(m.selection, "style", Some(&style));
+                let (x, style) = lines::over(pieces);
+                moved |= self.set_translate(m.selection, Some((x, 0.0))).changed();
+                moved |= self.set_attr(m.selection, "style", Some(&style)).changed();
             }
-            moved |= self.set_class(m.selection, "on", selected);
+            moved |= self.set_class(m.selection, "on", selected).changed();
         }
         (moved || carets, carets)
     }
@@ -1006,9 +957,9 @@ impl Document {
         let at = if !r.is_empty() {
             r
         } else if back {
-            prev(v, e.caret)..e.caret
+            backspace(v, e.caret)..e.caret
         } else {
-            e.caret..next(v, e.caret)
+            e.caret..grapheme::next(v, e.caret)
         };
         if self.replace(user, at, "") {
             KeyOutcome::Edited(field)
@@ -1023,6 +974,7 @@ impl Document {
     pub fn activate(&mut self, user: User, node: NodeId) -> KeyOutcome {
         let out = self.activate_of(user, node);
         self.user_changed(out);
+        self.act_on(user, out);
         out
     }
 
@@ -1047,6 +999,9 @@ impl Document {
             if let Some(e) = self.tree.element(n) {
                 let tag = Some(e.tag);
                 if (tag == button || (tag == a && href.is_some_and(|h| e.attr(h).is_some()))) && self.is_focusable(n) {
+                    if tag == a {
+                        self.follow_target_link(n);
+                    }
                     return KeyOutcome::Activated(n);
                 }
             }
@@ -1063,7 +1018,7 @@ impl Document {
         };
         self.select(user, at, at);
         if self.keyboard_mode(user) == KeyboardMode::OnScreen {
-            self.open_keyboard(user, false);
+            self.open_keyboard(user, KeyboardFocus::Field);
         }
     }
 
@@ -1099,7 +1054,7 @@ impl Document {
         }
         let (frame, _) = self.current.as_ref()?;
         let f = &self.fields.list[i];
-        Some(Self::value_at(f, text_at(&frame.layout, inner, x + f.scroll)))
+        Some(Self::value_at(f, Rows::of(frame, inner)?.byte_in_row(0, x + f.scroll)))
     }
 }
 
@@ -1150,7 +1105,7 @@ pub(crate) fn join(a: Damage, b: Damage, now: usize) -> Damage {
         }
         (Damage::Paint(mut a), Damage::Paint(b)) => {
             a.extend(b);
-            a.sort_by_key(|r| r.start);
+            a.order_by_key(|r| r.start);
             let mut out: Vec<Range<usize>> = Vec::with_capacity(a.len());
             for r in a {
                 match out.last_mut() {
@@ -1189,6 +1144,9 @@ mod layouts;
 #[cfg(test)]
 mod layouts_tests;
 mod lines;
+#[cfg(test)]
+mod rtl_tests;
+mod spoken;
 #[cfg(test)]
 mod tests;
 mod validity;

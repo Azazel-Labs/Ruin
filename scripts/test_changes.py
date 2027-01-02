@@ -1,9 +1,16 @@
 """Tests of scripts/changes.py: what notes become, and releases cut one after another in a repository made for it."""
-import os, shutil, subprocess, tempfile, unittest
+import json, os, shutil, subprocess, tempfile, unittest
 
 import changes
-from changes import Repo, blocks, changelog, cut, next_version, problems, render, section
+from changes import Repo, blocks, changelog, cut, next_version, problems, render, section, upgrades
 
+# An engine integration's, which asks crates.io for Ruin.
+ENGINE = """[dependencies]
+ruin = { version = "0.5.0", features = ["bind"] }
+other = { version = "0.5.0" }
+[build-dependencies]
+ruin = { version = "0.5.0" }
+"""
 CARGO = """\
 [workspace.package]
 # The version.
@@ -60,7 +67,10 @@ class Notes(unittest.TestCase):
 
     def test_problems(self):
         self.assertEqual(problems("a.fix.md", "Fine."), [])
-        self.assertEqual(problems("a.breaking.md", "`X` is gone."), [])
+        self.assertEqual(problems("a.breaking.md", "`X` is gone. <!-- upgrade: none, a compiler finds it -->"), [])
+        self.assertEqual(problems("a.breaking.md", "`X` is gone.\n\n<!-- upgrade: code name ruin_x is ruin_y -->"), [])
+        for line in ["", "<!-- upgrade: none -->"]:
+            self.assertIn("`ruin upgrade`", problems("a.breaking.md", "`X` is gone. " + line)[0])
         for name, text in [("a.md", "x"), ("A b.fix.md", "x"), ("a.fix.md", "<!-- allow: speed -->"), ("a.fix.md", "# X"),
                            ("a.breaking.md", "X is gone."), ("a.breaking.md", "**Bold.** `X` only up here."),
                            ("a.fix.md", "- Breaking: `X` is gone.")]:
@@ -71,9 +81,23 @@ class Notes(unittest.TestCase):
         self.assertEqual(text, "**Big.**\n\n- Breaking: `X` is gone.\n- New.\n- Fixed.\n")
         self.assertEqual(section({"a.new.md": "**Big.**"}), "**Big.**\n")
 
+    def test_what_a_type_gains_is_there(self):
+        note = ("- Breaking: `StyleSheet` gains `scopes` and\n  `owner`, `Wide` gains `Revert`, `Part` and `Item` in `a::b` gain `Text`, and `Decl` the variants `X`.\n"
+                "- Breaking: `paint::Mark` gains the field `ink`, its color (`None` keeps it).")
+        self.assertEqual(changes.gained(note), {("StyleSheet", "scopes"), ("StyleSheet", "owner"), ("Wide", "Revert"), ("Part", "Text"), ("Item", "Text"), ("Mark", "ink")})
+        code = "pub struct StyleSheet {\n    pub scopes: u8,\n    pub(crate) owner: u8,\n}\npub enum Wide {\n    Revert(u8),\n}\n"
+        code += "pub enum Item {\n    Text,\n}\npub struct Mark<'a> {\n    // ink\n    pub style: &'a str,\n}\n"
+        self.assertEqual([p.split(" (")[0] for p in changes.untrue({"a.breaking.md": note}, [code])], ["changes/a.breaking.md: `Mark` has no `ink`"])
+
     def test_what_a_note_allows_isnt_shown(self):
         self.assertEqual(changes.allowed({"a.fix.md": "Slower. <!-- allow: speed, web -->"}), {"speed", "web"})
         self.assertEqual(blocks("Slower. <!-- allow: speed -->"), ["Slower."])
+
+    def test_what_a_note_tells_the_upgrade(self):
+        note = "`-ruin-a` is `-ruin-b`.\n\n<!-- upgrade: css property\n  -ruin-a is -ruin-b -->\n<!-- upgrade: about files gd: see (a > b) -->\n"
+        self.assertEqual(upgrades(note), (["css property -ruin-a is -ruin-b", "about files gd: see (a > b)"], []))
+        self.assertEqual(upgrades("X. <!-- upgrade: none, it's a look -->"), ([], ["it's a look"]))
+        self.assertEqual(blocks(note), ["`-ruin-a` is `-ruin-b`."])
 
     def test_versions(self):
         self.assertEqual(next_version("v0.5.3", ["fix"]), "0.5.4")
@@ -100,6 +124,7 @@ class Releases(unittest.TestCase):
         self.repo.write("Cargo.toml", CARGO)
         self.repo.write("Cargo.lock", LOCK)
         self.repo.write("bench/Cargo.lock", LOCK)
+        self.repo.write("bench/Cargo.toml", ENGINE)
         self.repo.write("CHANGELOG.md", "# Changelog\n\n## 0.5.0\n\n- Five.\n")
         self.commit("Release 0.5.0")
         self.git("tag", "v0.5.0")
@@ -136,12 +161,23 @@ class Releases(unittest.TestCase):
         self.note("a.fix.md", "Fixed.")
         self.assertEqual(self.release(), "0.5.1")
         self.assertEqual(self.repo.read("Cargo.toml"), CARGO.replace('0.5.0"\ned', '0.5.1"\ned').replace('0.5.0" }', '0.5.1" }'))
+        self.assertEqual(self.repo.read("bench/Cargo.toml"), ENGINE.replace('ruin = { version = "0.5.0"', 'ruin = { version = "0.5.1"'))
         lock = self.repo.read("bench/Cargo.lock")
         self.assertEqual(lock, self.repo.read("Cargo.lock"))
         self.assertIn('name = "other"\nversion = "0.5.0"', lock)
         self.assertIn('name = "ruin"\nversion = "0.5.1"', lock)
         self.assertIn('"ruin-css 0.5.1"', lock)
         self.assertIn('name = "ruin-css"\nversion = "0.0.0"', lock)
+
+    def test_a_shallow_checkout_tells_released_notes_by_the_versions_tag(self):
+        self.note("a.fix.md", "Fixed.")
+        self.release()
+        self.note("b.fix.md", "Also fixed.")
+        copy = os.path.join(self.root, "copy")
+        self.git("clone", "--quiet", "--config", "core.autocrlf=false", "--depth=1", "--no-tags", f"file://{self.root}", copy)
+        self.assertEqual(set(Repo(copy).waiting()), {"a.fix.md", "b.fix.md"})
+        self.git("-C", copy, "fetch", "--quiet", "--depth=1", "origin", "refs/tags/v0.5.1:refs/tags/v0.5.1")
+        self.assertEqual(set(Repo(copy).waiting()), {"b.fix.md"})
 
     def test_cutting_again_changes_nothing(self):
         self.note("a.fix.md", "Fixed.")
@@ -173,6 +209,64 @@ class Releases(unittest.TestCase):
         self.note("b.new.md", "New.")
         self.assertEqual(self.release(tag=False), "0.6.0")
         self.assertEqual(self.versions(), ["0.6.0", "0.5.0"])
+
+    def test_rules_go_with_their_release(self):
+        head = "# Rules.\n"
+        rule = "`{0}` is gone.\n\n<!-- upgrade: code name ruin_{0} is ruin_new_{0} -->"
+        line = "code name ruin_{0} is ruin_new_{0}\n"
+        os.makedirs(os.path.join(self.root, os.path.dirname(changes.RULES)))
+        self.repo.write(changes.RULES, head + "## 0.4.0\nwith x\n")
+        self.note("a.breaking.md", rule.format("a"))
+        self.assertNotEqual(self.repo.rules(), self.repo.next_rules())
+        self.repo.write(changes.RULES, self.repo.next_rules())
+        self.assertEqual(self.repo.rules(), head + "## next\n" + line.format("a") + "## 0.4.0\nwith x\n")
+        # A release that doesn't make it, and the one that does, with a change that came since.
+        self.release(tag=False)
+        self.assertEqual(self.repo.rules(), head + "## 0.6.0\n" + line.format("a") + "## 0.4.0\nwith x\n")
+        self.note("b.breaking.md", rule.format("b"))
+        self.assertIn("## next\n" + line.format("b") + "## 0.6.0\n", self.repo.next_rules())
+        self.repo.write(changes.RULES, self.repo.next_rules())
+        self.release()
+        self.assertEqual(self.repo.rules(), head + "## 0.6.0\n" + line.format("a") + line.format("b") + "## 0.4.0\nwith x\n")
+        self.assertEqual(self.repo.rules(), self.repo.next_rules())
+        # The notes go, and the rules stay.
+        self.note("c.fix.md", "Fixed.")
+        self.assertEqual(self.release(), "0.6.1")
+        self.assertEqual(self.repo.rules(), self.repo.next_rules())
+        self.assertIn(line.format("b"), self.repo.rules())
+
+    def test_a_release_keeps_the_rules_of_those_that_main_never_got(self):
+        """Main has a release's notes, and its rules under `next`: what the release wrote stays on the release's commit."""
+        head = "# Rules.\n"
+        rule = "`{0}` is gone.\n\n<!-- upgrade: code name ruin_{0} is ruin_new_{0} -->"
+        line = "code name ruin_{0} is ruin_new_{0}\n"
+        os.makedirs(os.path.join(self.root, os.path.dirname(changes.RULES)))
+        self.repo.write(changes.RULES, head + "## 0.4.0\nwith x\n")
+        expected = "## 0.4.0\nwith x\n"
+        for name, version in [("a", "0.6.0"), ("b", "0.7.0"), ("c", "0.8.0")]:
+            self.note(f"{name}.breaking.md", rule.format(name))
+            self.repo.write(changes.RULES, self.repo.next_rules())
+            self.commit("Rules")
+            main = self.git("rev-parse", "HEAD").strip()
+            self.assertEqual(self.release(), version)
+            expected = f"## {version}\n" + line.format(name) + expected
+            self.assertEqual(self.repo.rules(), head + expected)
+            self.git("reset", "-q", "--hard", main)
+
+    def test_what_costs_more_is_listed_once(self):
+        os.makedirs(os.path.join(self.root, "scripts/careful"))
+        line = {"what": "web: ruin.wasm", "from": 1000, "to": 1050, "why": "Tables."}
+        self.repo.write("scripts/careful/best.json", json.dumps({"raised": [line]}))
+        self.note("a.new.md", "**Tables.**")
+        self.release()
+        said = "## 0.6.0\n\n**Tables.**\n\n- Costs more, on purpose: `ruin.wasm` (web) goes from 1,000 to 1,050, +5.0%. Tables.\n\n## 0.5.0"
+        self.assertIn(said, self.repo.read("CHANGELOG.md"))
+        line2 = {"what": "speed: hover (ruin)", "from": "0.5.0", "to": "0.6.0", "why": "It draws more."}
+        self.repo.write("scripts/careful/best.json", json.dumps({"raised": [line, line2]}))
+        self.note("b.fix.md", "Fixed.")
+        self.release()
+        said = "## 0.6.1\n\n- Fixed.\n- Costs more, on purpose: `hover (ruin)` may be slower than in 0.5.0. It draws more.\n\n## 0.6.0"
+        self.assertIn(said, self.repo.read("CHANGELOG.md"))
 
     def test_an_urgent_fix_released_from_a_stable_branch(self):
         self.note("a.new.md", "New.")

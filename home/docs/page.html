@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{NAME}} · {{LABEL}}</title>
+<meta name="description" content="{{ABOUT}}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{NAME}}">
+<meta property="og:description" content="{{ABOUT}}">
+<meta property="og:url" content="https://azazel-labs.github.io/Ruin/{{FOLDER}}/">
+<meta property="og:image" content="https://azazel-labs.github.io/Ruin/press/pictures/ruin-social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://azazel-labs.github.io/Ruin/{{FOLDER}}/">
+<link rel="icon" href="{{UP}}press/icon/favicon.ico">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{UP}}docs/docs.css?{{STAMP}}">
+<script src="{{UP}}docs/docs.js?{{STAMP}}" data-up="{{UP}}" data-root="{{ROOT}}" defer></script>
+</head>
+<body>
+<div class="bar">
+<button type="button" popovertarget="side"><i></i>All docs</button>
+<button type="button" class="find">Search</button>
+</div>
+<div class="page">
+<nav id="side" popover aria-label="All docs">
+<button type="button" class="find">Search the docs <kbd>/</kbd></button>
+<a class="top" href="{{UP}}{{ROOT}}/">All the docs</a>
+{{SIDE}}</nav>
+<main>
+<p class="where">{{WHERE}}</p>
+{{VERSIONS}}
+<h1>{{TITLE}}<i>.</i></h1>
+{{INSIDE}}
+{{BODY}}
+<nav class="around" aria-label="Before and after this page">
+{{AROUND}}</nav>
+<p class="about">{{LABEL}} · <a href="{{SOURCE}}">View this page on GitHub</a></p>
+</main>
+<aside>{{CONTENTS}}</aside>
+</div>
+</body>
+</html>

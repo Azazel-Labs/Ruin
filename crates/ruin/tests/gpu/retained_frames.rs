@@ -5,9 +5,10 @@
 //! Without a GPU (or a software rasterizer such as lavapipe or WARP) the tests say so and pass.
 
 use ruin::document::{Damage, Document, Image, User, Viewport};
-use ruin::gpu::wgpu;
+use ruin::gpu::{GpuPass, wgpu};
 
 use crate::common::*;
+use crate::timing::until;
 
 /// A renderer that keeps its frame, on white.
 fn kept(gpu: &Gpu) -> ruin::gpu::Renderer {
@@ -169,12 +170,18 @@ fn kept_frames_match_fresh_frames_through_patches() {
         ("count-4", Box::new(move |d| _ = d.set_text(number, "4"))),
         ("count-5", Box::new(move |d| _ = d.set_text(number, "5"))),
         ("count-10", Box::new(move |d| _ = d.set_text(number, "10"))),
-        ("tilt-hover", Box::new(move |d| d.set_hovered(User::FIRST, Some(tilt)))),
-        ("tilt-leave", Box::new(move |d| d.set_hovered(User::FIRST, None))),
-        ("hover-a", Box::new(move |d| d.set_hovered(User::FIRST, Some(a)))),
-        ("hover-b", Box::new(move |d| d.set_hovered(User::FIRST, Some(b)))),
-        ("hover-soft", Box::new(move |d| d.set_hovered(User::FIRST, Some(soft)))),
-        ("leave", Box::new(move |d| d.set_hovered(User::FIRST, None))),
+        (
+            "tilt-hover",
+            Box::new(move |d| _ = d.set_hovered(User::FIRST, Some(tilt))),
+        ),
+        ("tilt-leave", Box::new(move |d| _ = d.set_hovered(User::FIRST, None))),
+        ("hover-a", Box::new(move |d| _ = d.set_hovered(User::FIRST, Some(a)))),
+        ("hover-b", Box::new(move |d| _ = d.set_hovered(User::FIRST, Some(b)))),
+        (
+            "hover-soft",
+            Box::new(move |d| _ = d.set_hovered(User::FIRST, Some(soft))),
+        ),
+        ("leave", Box::new(move |d| _ = d.set_hovered(User::FIRST, None))),
         ("longer", Box::new(move |d| _ = d.set_text(text, "Hover me!"))),
         ("shorter", Box::new(move |d| _ = d.set_text(text, "Hi"))),
         ("cut-text", Box::new(move |d| _ = d.set_text(cut, "WWWWWWW"))),
@@ -342,6 +349,101 @@ fn kept_frames_with_a_backdrop_match_fresh_frames() {
             &image,
             &fresh(&gpu, &mut doc, &list, size, None, 0.0),
         );
+    }
+}
+
+/// Numbers all over a page that change every frame, then one alone, then all again, in a window that changes size on the
+/// way: the frames drawn straight into the target, those kept, and the first kept after each are what a fresh renderer
+/// draws.
+#[test]
+fn frames_that_change_most_of_the_page_match_fresh_frames() {
+    let Some(gpu) = gpu() else { return };
+    let mut html = String::from(
+        "<html><head><style>body { margin: 0; padding: 8px; background: #f4f5f7; font-size: 12px }
+        #grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px }
+        #grid div { height: 18px; text-align: center; background: #fff; border: 1px solid #dde0e8; border-radius: 4px }
+        </style></head><body><div id=grid>",
+    );
+    for k in 0..60 {
+        html.push_str(&format!("<div id=n{k}>{k:06}</div>"));
+    }
+    html.push_str("</div></body></html>");
+    let mut doc = Document::from_html("kept-numbers.html", &html);
+    let cells: Vec<_> = (0..60)
+        .map(|k| doc.element_by_id(&format!("n{k}")).unwrap())
+        .map(|cell| doc.tree().children(cell).next().unwrap())
+        .collect();
+    let mut r = kept(&gpu);
+    let mut list: Option<ruin::document::DisplayList> = None;
+    // By frame: how many of the numbers change, the window's width, and whether the frame is kept, not drawn straight
+    // into the target.
+    let steps = [
+        // Nothing is kept until a small change.
+        &[(60, 480.0, false); 8][..],
+        &[(1, 480.0, true); 3],
+        // One frame that changes most of it, between small changes, is still kept.
+        &[(60, 480.0, true), (1, 480.0, true)],
+        // The window is resized, and once back at the size of what's kept.
+        &[(60, 400.0, false), (60, 480.0, true), (60, 400.0, false)],
+        &[(1, 400.0, true); 3],
+        &[(0, 480.0, false), (0, 480.0, true), (1, 480.0, true)],
+        // Many in a row: the first few are kept.
+        &[(60, 480.0, true); 4],
+        &[(60, 480.0, false); 3],
+        &[(1, 480.0, true); 2],
+    ]
+    .concat();
+    // A frame that's kept is copied into the target, which is timed on its own where that can be.
+    let timed = gpu
+        .device
+        .features()
+        .contains(wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS)
+        && r.set_gpu_timing(&gpu.queue, true).changed();
+    let (mut was, mut last) = (0.0, None);
+    for (step, (changes, width, keeps)) in steps.into_iter().enumerate() {
+        for (k, &cell) in cells.iter().take(changes).enumerate() {
+            doc.set_text(cell, &format!("{:06}", (k * 7919 + (step + 1) * 104_729) % 1_000_000));
+        }
+        let damage = doc.update(Viewport {
+            width,
+            height: 260.0,
+            auto_height: false,
+        });
+        let frame = doc.current().unwrap();
+        let patched = match (&damage, &mut list) {
+            (Damage::None, Some(_)) => true,
+            (Damage::Paint(ranges), Some(list)) => {
+                list.patch_scaled(&frame.display_list, ranges, 1.0);
+                r.patch(&gpu.device, &gpu.queue, list, ranges, doc.engine_mut())
+            }
+            _ => {
+                list = Some(frame.display_list.scaled(1.0));
+                false
+            }
+        };
+        let list = list.as_ref().unwrap();
+        if !patched {
+            r.prepare(&gpu.device, &gpu.queue, list, doc.engine_mut());
+        }
+        let size = (width as u32, 260);
+        let image = r.capture(&gpu.device, &gpu.queue, size);
+        if timed {
+            gpu.device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+            let time = until(|| r.gpu_frame_time().filter(|t| Some(t.frame) > last));
+            let copied = time.passes.iter().any(|p| p.0 == GpuPass::KeptCopy);
+            assert_eq!(copied, keeps, "frame {step}: kept, {:?}", time.names);
+            last = Some(time.frame);
+        }
+        same(
+            &format!("kept-numbers-{step}"),
+            &image,
+            &fresh(&gpu, &mut doc, list, size, None, 0.0),
+        );
+        if patched && width == was {
+            assert_eq!(piecewise(&r, size), changes < 60, "frame {step}: drawn in pieces");
+        }
+        // Drawn in pieces over a frame that was kept.
+        was = if keeps { width } else { 0.0 };
     }
 }
 

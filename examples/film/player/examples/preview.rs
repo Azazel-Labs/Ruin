@@ -20,9 +20,9 @@ const MOMENTS: [(&str, f64, f64); 7] = [
     ("3-dress", 7.0, 1.8),
     ("4-territory", 11.0, 1.8),
     ("5-queue", 8.5, 1.8),
-    ("8-pixels", 9.6, 1.8),
     ("14-field", 8.0, 1.8),
-    ("21-migrate", 9.0, 2.2),
+    ("19-event", 8.8, 1.8),
+    ("21-migrate", 18.3, 3.2),
 ];
 
 fn main() {
@@ -57,6 +57,7 @@ fn main() {
         controls.seek(film::start(scene) + from);
         for _ in 0..(seconds / step) as u32 {
             film.set_captions(controls.captions());
+            film.set_corner(controls.corner());
             film.draw(controls.state.time, SCALE, &mut Vec::new());
             controls.draw(SIZE, SCALE);
             save(Some(film.image()), controls.image());

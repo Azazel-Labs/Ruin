@@ -11,7 +11,8 @@ use crate::render::{GLOBALS_SIZE, INSTANCE_STRIDE, Shading};
 
 use crate::gpu::fx::{fx_layout, fx_pipeline};
 use crate::gpu::modules::Shaders;
-use crate::gpu::pictures;
+use crate::gpu::parsed::Shader;
+use crate::gpu::{pictures, records};
 
 /// What a renderer draws with that costs a shader compile, and the layouts its bind groups are made from:
 /// compiled once and shared by a renderer's siblings ([`crate::gpu::Renderer::sibling`]), since compiling the paint
@@ -75,8 +76,15 @@ pub(crate) struct Whole {
 
 impl Pipelines {
     /// The pipelines that draw into `format` targets, which blend as `blend` says, on `device`, compiled.
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, blend: Blend, hdr: bool) -> Pipelines {
-        let pipelines = Pipelines::uncompiled(device, blend, hdr);
+    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, blend: Blend) -> Pipelines {
+        let pipelines = Pipelines::uncompiled(device, blend, false);
+        pipelines.compile(device, format);
+        pipelines
+    }
+
+    /// The same for an HDR renderer ([`crate::gpu::Renderer::hdr`]), whose `format` is a float one.
+    pub fn hdr(device: &wgpu::Device, format: wgpu::TextureFormat, blend: Blend) -> Pipelines {
+        let pipelines = Pipelines::uncompiled(device, blend, true);
         pipelines.compile(device, format);
         pipelines
     }
@@ -171,15 +179,19 @@ impl Pipelines {
 
     /// The layouts, with no pipelines yet.
     fn uncompiled(device: &wgpu::Device, blend: Blend, hdr: bool) -> Pipelines {
-        let storage = |binding| wgpu::BindGroupLayoutEntry {
-            binding,
-            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-            ty: wgpu::BindingType::Buffer {
-                ty: wgpu::BufferBindingType::Storage { read_only: true },
-                has_dynamic_offset: false,
-                min_binding_size: None,
+        let in_textures = records::needed(device);
+        let storage = |binding| match in_textures {
+            true => records::layout(binding),
+            false => wgpu::BindGroupLayoutEntry {
+                binding,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
             },
-            count: None,
         };
         let texture_as = |binding, view_dimension| wgpu::BindGroupLayoutEntry {
             binding,
@@ -240,11 +252,12 @@ impl Pipelines {
         }
     }
 
-    /// Compiles the pipelines, all at once where the device takes that: with the page's among them, nothing draws with
-    /// its parts.
+    /// Compiles the page and the clipped pipelines alongside the smaller ones. With the page's
+    /// among them, nothing draws with its parts.
     fn compile(&self, device: &wgpu::Device, format: wgpu::TextureFormat) {
         profiling::scope!("ruin create pipelines");
-        let paint = self.paint(device, format);
+        let mut paint = self.paint(device, format);
+        paint.shaders.waited_for = true;
         let (whole, first) = both(&paint, || compile_whole(&paint), || self.compile_first(&paint, false));
         _ = self.first.set(Some(first));
         _ = self.whole.set(Some(whole));
@@ -261,13 +274,16 @@ impl Pipelines {
                 (&self.fx_layout, &self.wgsl),
             )
         };
-        let three = |of| paint.three(of);
-        let rest = ["fs_path", "fs_plain", "fs_filter"];
+        // Translating an entry point takes a temporary copy of the paint shader. Use the same
+        // thread for the three smaller ones, alongside the three long compiles. Start effects
+        // while the other threads parse the shared paint shader.
+        let rest = || ["fs_path", "fs_plain", "fs_filter"].map(|name| paint.pipeline(name));
         let split = ["fs_boxes", "fs_gradients", "fs_pictures"];
-        let (fx, (parts, [path, plain, filter])) = both(paint, effects, || match parts {
-            true => both(paint, || Some(three(split)), || three(rest)),
-            false => (None, three(rest)),
-        });
+        let (parts, (fx, [path, plain, filter])) = if parts {
+            both(paint, || Some(paint.three(split)), || (effects(), rest()))
+        } else {
+            (None, (effects(), rest()))
+        };
         First {
             path,
             plain,
@@ -284,16 +300,13 @@ impl Pipelines {
             bind_group_layouts: &[Some(&self.layout0), Some(&self.layout1), Some(&self.pictures.layout)],
             immediate_size: 0,
         });
-        let set = match self.pictures.many {
-            true => &crate::render::shaders::PAINT_BINDLESS,
-            false => &crate::render::shaders::PAINT,
-        };
+        let shader = Shader::Paint(self.pictures.reads());
         Paint {
             #[cfg(not(target_arch = "wasm32"))]
             threads: on_threads(device),
             device: device.clone(),
             format,
-            shaders: Shaders::new(device, set, (self.blend, self.hdr), &self.wgsl),
+            shaders: Shaders::new(device, shader, (self.blend, self.hdr), &self.wgsl),
             layout,
         }
     }
@@ -384,7 +397,7 @@ impl Paint {
 /// Whether `device`'s pipelines can compile on several threads, and while another one draws: anywhere but on OpenGL,
 /// where one thread at a time has the context, and wgpu panics in one that waits for it a second or more.
 #[cfg(not(target_arch = "wasm32"))]
-fn on_threads(device: &wgpu::Device) -> bool {
+pub(crate) fn on_threads(device: &wgpu::Device) -> bool {
     device.adapter_info().backend != wgpu::Backend::Gl
 }
 
@@ -451,7 +464,8 @@ impl Pipelines {
             Shading::Clipped => &self.whole().clipped,
             Shading::ClippedFilter => &self.whole().clipped_filter,
             Shading::Boxes => part(0).unwrap_or_else(|| &self.whole().page),
-            Shading::Gradients => part(1).unwrap_or_else(|| &self.whole().page),
+            // A page's own passes have no plain gradients: those are a 3D scene's.
+            Shading::Gradients | Shading::PlainGradients => part(1).unwrap_or_else(|| &self.whole().page),
             Shading::Pictures => part(2).unwrap_or_else(|| &self.whole().page),
         }
     }

@@ -10,6 +10,10 @@ publish = false
 # The Playdate's program, and the simulator's library.
 crate-type = ["staticlib", "cdylib"]
 
+[features]
+# Answers `ruin-small-inspect` over the USB cable: for builds that aren't shipped.
+inspect = ["menu/inspect"]
+
 [dependencies]
 menu = { path = ".." }
 anyhow = { version = "1", default-features = false }

@@ -1,12 +1,14 @@
 //! The `ruin` command.
 
+use crate::samples::PageFrom;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, OnceLock};
 
 use ruin::epaper::{Inks, Sheet};
 use ruin::{
-    ColorScheme, Document, MediaPreferences, MediaScreen, PadKind, Platform, Severity, UpdateRate, User, Viewport,
+    ColorScheme, Document, MediaPreferences, MediaResolution, MediaScreen, PadKind, Platform, Severity, UpdateRate,
+    User, Viewport,
 };
 
 mod canvases;
@@ -21,6 +23,9 @@ mod combat_tests;
 mod deck_tests;
 mod gpu_time;
 mod help;
+mod inspect;
+#[cfg(test)]
+mod level_editor_tests;
 #[cfg(test)]
 mod library_tests;
 #[cfg(test)]
@@ -45,6 +50,11 @@ mod samples;
 #[cfg(test)]
 mod samples3d_tests;
 #[cfg(test)]
+mod scale_tests;
+#[cfg(test)]
+mod touch_tests;
+mod upgrade;
+#[cfg(test)]
 mod widgets_sample_tests;
 
 struct Args {
@@ -65,7 +75,17 @@ struct Args {
     browser: bool,
     size_given: bool,
     time: f64,
-    port: u16,
+    port: Option<u16>,
+    /// Who may look into what `view` shows, with `ruin inspect`, and the device `capture` captures from.
+    remote: Option<inspect::Who>,
+    cast: bool,
+    cast_code: Option<String>,
+    /// The device `capture` captures from, or the Ruin `upgrade` starts at.
+    from: Option<String>,
+    /// `ruin upgrade --write`: changes the files, rather than only saying how.
+    write: bool,
+    code: Option<String>,
+    page_name: Option<String>,
     open: bool,
     export: Option<PathBuf>,
     system_fonts: bool,
@@ -108,7 +128,9 @@ impl Look {
         })
     }
 
-    fn apply(self, doc: &mut Document) {
+    /// Has `doc` look so, drawn at `scale` pixels to each of its own.
+    fn apply(self, doc: &mut Document, scale: f32) {
+        doc.set_media_resolution(MediaResolution::dppx(scale).unwrap_or_default());
         if self.platform.is_some() {
             doc.set_platform(self.platform);
         }
@@ -187,7 +209,14 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
         browser: false,
         size_given: false,
         time: 0.0,
-        port: 8642,
+        port: None,
+        remote: None,
+        cast: false,
+        cast_code: None,
+        from: None,
+        write: false,
+        code: None,
+        page_name: None,
         open: true,
         export: None,
         system_fonts: false,
@@ -241,9 +270,10 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             }
             "--port" => {
                 let v = it.next().ok_or("--port needs a number")?;
-                args.port = v
+                let port = v
                     .parse()
                     .map_err(|_| format!("bad --port `{v}`: expected a number from 0 to 65535"))?;
+                args.port = Some(port);
             }
             "--fps" if args.command == "record" => {
                 let v = it.next().ok_or("--fps needs a number")?;
@@ -284,6 +314,11 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
                     .ok()
                     .filter(|n: &u32| (1..=10_000).contains(n))
                     .ok_or_else(|| format!("bad --frames `{v}`: expected 1 to 10000"))?;
+            }
+            "--frame" => {
+                let v = it.next().ok_or("--frame needs a recorded frame's number")?;
+                let n = v.parse().map_err(|_| format!("bad --frame `{v}`: expected a number"))?;
+                args.capture.frame = Some(n);
             }
             "--top" => {
                 let v = it.next().ok_or("--top needs a number")?;
@@ -341,6 +376,17 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
                     _ => return Err("--encoder needs auto, ffmpeg or builtin".into()),
                 }
             }
+            "--remote" => args.remote = Some(inspect::Who::Here),
+            "--remote-network" => args.remote = Some(inspect::Who::Network),
+            "--cast" => args.cast = true,
+            "--cast-network" => args.cast_code = Some(it.next().ok_or("--cast-network needs a code")?),
+            "--from" if args.command == "upgrade" => {
+                args.from = Some(it.next().ok_or("--from needs a version, such as 0.220")?)
+            }
+            "--write" if args.command == "upgrade" => args.write = true,
+            "--from" => args.from = Some(it.next().ok_or("--from needs a device's address")?),
+            "--code" => args.code = Some(it.next().ok_or("--code needs the code the device shows")?),
+            "--page" => args.page_name = Some(it.next().ok_or("--page needs a page's name")?),
             "--no-open" => args.open = false,
             "--export" => args.export = Some(it.next().ok_or("--export needs a directory")?.into()),
             "--json" => args.json = true,
@@ -473,259 +519,337 @@ fn run(args: Args) -> Result<ExitCode, String> {
             }
             match &args.export {
                 Some(dir) => playground::export(dir)?,
-                None => playground::serve(args.port, args.open)?,
-            }
-            Ok(ExitCode::SUCCESS)
-        }
-        "view" => {
-            let page = args
-                .page
-                .clone()
-                .ok_or_else(|| help::mistake("view", "view needs a page"))?;
-            let mut options = ruin::window::Options::default();
-            if args.size_given {
-                options.size = (args.viewport.width, args.viewport.height);
-            }
-            if args.look.pad.is_some() {
-                return Err("view shows the buttons of the gamepad you use; `ruin render` takes --pad".into());
-            }
-            options.system_fonts = args.system_fonts;
-            options.on_screen_keyboard = args.on_screen_keyboard;
-            options.keyboard_layout = args.keyboard_layout.unwrap_or_default();
-            options.threads = !args.one_thread;
-            options.inspector_window = !args.inspector_in_page;
-            options.event_driven = args.event_driven;
-            options.renderer = args.renderer;
-            options.platform = args.look.platform;
-            options.media_preferences = args.look.preferences();
-            options.effects = samples::effects();
-            options.layouts = samples::layouts();
-            options.fallback_fonts = samples::fallback_fonts().to_vec();
-            options.show_fps = args.fps;
-            options.gpu_passes = args.gpu_passes;
-            options.perf_overlay = args.perf_overlay;
-            options.perf_overlay_key = Some("Ctrl+Shift+P".into());
-            options.vsync = args.vsync;
-            options.hdr = args.hdr;
-            // A viewer's window: Escape closes it, and what the page's controls do is printed.
-            options.escape_closes = true;
-            options.log_events = true;
-            let file = page
-                .file_name()
-                .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-            options.title = Some(format!("{file} - Ruin"));
-            let name = page.to_string_lossy().into_owned();
-            // A sample built from Rust, unless there's a file by that name, or one of Ruin's own examples a small
-            // app drives (which isn't reloaded when its file changes).
-            let built = samples::SAMPLES.iter().any(|(n, html)| *n == name && html.is_empty()) && !page.exists();
-            let app_name = samples::app_name(&page, built).filter(|n| samples::has_app(n));
-            if let Some(name) = app_name {
-                let doc = if built {
-                    samples::document(&name, "")
-                } else {
-                    let mut doc = Document::open(&page).map_err(|e| format!("can't read {}: {e}", page.display()))?;
-                    samples::add_fallback_fonts(&mut doc);
-                    doc
-                };
-                // The app's canvases, once the page's thread has made it.
-                let canvases = Arc::new(OnceLock::new());
-                options.canvases = Some(ruin::window::SharedCanvases::new(canvases::Window(canvases.clone())));
-                let make = move |doc: &mut Document, _: &mut ruin::window::AppFrame<'_>| -> ruin::window::FrameFn {
-                    doc.set_event_log(true);
-                    let mut app = samples::app(&name, doc).expect("a sample with an app");
-                    if let Some(drawn) = app.canvases(doc) {
-                        _ = canvases.set(drawn);
+                None => playground::serve(args.port.unwrap_or(8642), |url| {
+                    if args.open {
+                        playground::open_in_browser(url);
                     }
-                    Box::new(move |doc, frame| app.frame(doc, frame.time()))
-                };
-                ruin::window::run_app(page.to_string_lossy().as_ref(), doc, options, Box::new(make))?;
-            } else {
-                ruin::window::run(&page, options)?;
+                })?,
             }
             Ok(ExitCode::SUCCESS)
         }
-        "record" => {
-            let page = args
-                .page
-                .clone()
-                .ok_or_else(|| help::mistake("record", "record needs a page"))?;
-            let viewport = if args.size_given {
-                args.viewport
-            } else {
-                parse_size("960x600").expect("record's size")
-            };
-            record::run(&record::Options {
-                page,
-                out: args.out.clone(),
-                viewport,
-                scale: args.scale,
-                fps: args.record_fps,
-                seconds: args.seconds,
-                script: format!("{}\n{}", args.script, args.steps),
-                quality: args.quality,
-                cursor: args.cursor,
-                system_fonts: args.system_fonts,
-                on_screen_keyboard: args.on_screen_keyboard,
-                keyboard_layout: args.keyboard_layout,
-                gpu: args.gpu,
-                encoder: args.encoder,
-                look: args.look,
-            })?;
+        "view" => view(args),
+        "record" => record(&args),
+        "inspect" => {
+            inspect::run(&args)?;
             Ok(ExitCode::SUCCESS)
         }
         "capture" => {
             capture::run(&args)?;
             Ok(ExitCode::SUCCESS)
         }
-        "render" | "check" | "dump" => {
-            let page = args
-                .page
-                .clone()
-                .ok_or_else(|| help::mistake(&args.command, &format!("{} needs a page", args.command)))?;
-            let name = page.to_string_lossy().into_owned();
-            let built = samples::SAMPLES.iter().any(|(n, html)| *n == name && html.is_empty()) && !page.exists();
-            let mut browser = None;
-            let mut own = if args.browser {
-                use ruin::components::browser::{Browser, url};
-                let address = if url::scheme(&name).is_some_and(|s| s == "http" || s == "https") {
-                    name.clone()
-                } else {
-                    let full = std::path::absolute(&page).map_err(|e| format!("can't find {}: {e}", page.display()))?;
-                    url::file_url(&full)
-                };
-                let mut b = Browser::web();
-                b.navigate(&address).map_err(|e| format!("can't read {name}: {e}"))?;
-                browser = Some(b);
-                None
-            } else if built {
-                Some(samples::document(&name, ""))
-            } else {
-                Some(Document::open(&page).map_err(|e| format!("can't read {}: {e}", page.display()))?)
-            };
-            let doc = match (&mut own, &mut browser) {
-                (Some(doc), _) => doc,
-                (None, Some(b)) => b.document_mut(),
-                (None, None) => unreachable!("a page or a browser"),
-            };
-            doc.set_system_fonts(args.system_fonts);
-            args.look.apply(doc);
-            if args.hdr {
-                doc.set_media_screen(MediaScreen {
-                    high_dynamic_range: true,
-                    ..doc.media_screen()
-                });
-            }
-            samples::add_fallback_fonts(doc);
-            doc.set_effects(samples::effects());
-            doc.set_layouts(samples::layouts());
-            // A sample built from Rust runs a few frames first, as in a window: what it lays out one frame (a
-            // popup's place, a log's lines in view) it reads back the next.
-            let mut canvases = None;
-            let app = (!args.browser)
-                .then(|| samples::app_name(&page, built))
-                .flatten()
-                .and_then(|n| samples::app(&n, doc));
-            if let Some(mut app) = app {
-                canvases = app.canvases(doc);
-                for _ in 0..4 {
-                    app.frame(doc, args.time);
-                    doc.update(args.viewport);
-                }
-            }
-            // Loaded at 0 s, when its animations start, and drawn `--time` seconds on.
-            if args.time > 0.0 {
-                doc.update(args.viewport);
-                doc.set_time(args.time);
-            }
-            let frame = doc.frame(args.viewport);
-            let mut diagnostics = doc.diagnostics();
-            diagnostics.extend(frame.diagnostics.iter().cloned());
-            if args.command == "check" {
-                diagnostics.extend(doc.lints());
-                diagnostics.extend(doc.mark_lints(args.viewport));
-            }
-            if args.access {
-                doc.update(args.viewport);
-                diagnostics.extend(doc.access_lints(User::FIRST));
-            }
-            if args.deck {
-                doc.update(args.viewport);
-                diagnostics.extend(doc.small_text_lints(ruin::DECK_TEXT_HEIGHT / args.scale));
-            }
-            let errors = diagnostics.iter().filter(|d| d.severity == Severity::Error).count();
-            match args.command.as_str() {
-                "check" => {
-                    if args.json {
-                        println!("{}", doc.render_diagnostics_json(&diagnostics));
-                    } else {
-                        print!("{}", doc.render_diagnostics(&diagnostics));
-                        let warnings = diagnostics.len() - errors;
-                        println!(
-                            "{}: {errors} error{}, {warnings} warning{}",
-                            page.display(),
-                            s(errors),
-                            s(warnings)
-                        );
-                    }
-                    Ok(if errors > 0 {
-                        ExitCode::FAILURE
-                    } else {
-                        ExitCode::SUCCESS
-                    })
-                }
-                "dump" => {
-                    if args.json {
-                        println!("{}", doc.dump_json(&frame));
-                    } else {
-                        print!("{}", doc.dump(&frame));
-                    }
-                    Ok(ExitCode::SUCCESS)
-                }
-                _ => {
-                    eprint!("{}", doc.render_diagnostics(&diagnostics));
-                    let mut image = if args.hdr {
-                        let list = frame.display_list.scaled(args.scale);
-                        canvases::hdr_image(&list, doc.engine_mut(), canvases.as_deref(), args.scale)?
-                    } else if args.gpu || args.overdraw {
-                        let (device, queue) = ruin::gpu::headless_device().ok_or("no GPU adapter for --gpu")?;
-                        let mut renderer = ruin::gpu::Renderer::new(&device, wgpu::TextureFormat::Rgba8Unorm);
-                        let list = frame.display_list.scaled(args.scale);
-                        let canvases = canvases.as_deref();
-                        let mut image = canvases::gpu_image(
-                            &mut renderer,
-                            (&device, &queue),
-                            &list,
-                            doc.engine_mut(),
-                            canvases,
-                            args.scale,
-                        );
-                        if args.overdraw {
-                            eprint!("{}", renderer.core().frame_stats());
-                            let map = renderer.core().overdraw();
-                            eprintln!("most shaded pixel: {} times", map.max());
-                            (image.width, image.height) = map.size;
-                            image.pixels = map.heat_map();
-                        }
-                        image
-                    } else if let Some(canvases) = canvases.as_deref() {
-                        let list = frame.display_list.scaled(args.scale);
-                        canvases::cpu_image(&list, doc.engine_mut(), Some(canvases), args.scale)
-                    } else {
-                        doc.render(&frame, args.scale)
-                    };
-                    // On white, as a browser shows a page.
-                    image.over(ruin::style::values::Color::WHITE);
-                    if let Some(inks) = args.look.paper {
-                        on_paper(&mut image, inks);
-                    }
-                    let out = args.out.clone().unwrap_or_else(|| page.with_extension("png"));
-                    write_png(&out, image.width, image.height, &image.pixels)?;
-                    eprintln!("wrote {} ({}x{})", out.display(), image.width, image.height);
-                    Ok(ExitCode::SUCCESS)
-                }
-            }
-        }
+        "render" | "check" | "dump" => draw(&args),
+        "cook" => cook(&args),
+        "upgrade" => upgrade::run(args.page.as_deref(), args.from.as_deref(), args.write),
         other => Err(help::unknown_command(other)),
+    }
+}
+
+// Each command is a function of its own, so that none takes the stack the others would: see `view`.
+
+/// How `ruin view` opens its window on `page`.
+fn view_options(args: Args, page: &Path) -> Result<ruin::window::Options, String> {
+    let mut options = ruin::window::Options::default();
+    if args.size_given {
+        options.size = (args.viewport.width, args.viewport.height);
+    }
+    if args.look.pad.is_some() {
+        return Err("view shows the buttons of the gamepad you use; `ruin render` takes --pad".into());
+    }
+    options.system_fonts = args.system_fonts;
+    options.on_screen_keyboard = args.on_screen_keyboard;
+    options.keyboard_layout = args.keyboard_layout.unwrap_or_default();
+    options.threads = !args.one_thread;
+    options.inspector_window = !args.inspector_in_page;
+    options.event_driven = args.event_driven;
+    options.renderer = args.renderer;
+    options.platform = args.look.platform;
+    options.media_preferences = args.look.preferences();
+    options.effects = samples::effects();
+    options.layouts = samples::layouts();
+    options.fallback_fonts = samples::fallback_fonts().to_vec();
+    options.show_fps = args.fps;
+    options.gpu_passes = args.gpu_passes;
+    options.perf_overlay = args.perf_overlay;
+    options.perf_overlay_key = Some("Ctrl+Shift+P".into());
+    options.vsync = args.vsync;
+    options.hdr = args.hdr;
+    if let Some(who) = args.remote {
+        inspect::listen(&mut options, who, args.port)?;
+    }
+    options.cast = match &args.cast_code {
+        Some(code) => Some(ruin::cast::Listen::Network {
+            port: args.port.unwrap_or(ruin::cast::PORT),
+            code: code.clone(),
+        }),
+        None => args
+            .cast
+            .then(|| ruin::cast::Listen::Here(args.port.unwrap_or(ruin::cast::PORT))),
+    };
+    // A viewer's window: Escape closes it, and what the page's controls do is printed.
+    options.escape_closes = true;
+    options.log_events = true;
+    let file = page
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    options.title = Some(format!("{file} - Ruin"));
+    Ok(options)
+}
+
+/// `ruin view`. An unoptimized build keeps room on the stack for all that a function's branches hold, and on Windows the
+/// main thread, which opens the window and the GPU's driver from here, has 1 MB of it.
+fn view(args: Args) -> Result<ExitCode, String> {
+    let page = args
+        .page
+        .clone()
+        .ok_or_else(|| help::mistake("view", "view needs a page"))?;
+    let mut options = view_options(args, &page)?;
+    let name = page.to_string_lossy().into_owned();
+    // A sample built from Rust, unless there's a file by that name, or one of Ruin's own examples a small
+    // app drives (which isn't reloaded when its file changes).
+    let built = samples::SAMPLES.iter().any(|(n, html)| *n == name && html.is_empty()) && !page.exists();
+    let app_name = samples::app_name(&page, PageFrom::when(built)).filter(|n| samples::has_app(n));
+    if let Some(name) = app_name {
+        let doc = if built {
+            samples::document(&name, "")
+        } else {
+            let mut doc = Document::open(&page).map_err(|e| format!("can't read {}: {e}", page.display()))?;
+            samples::add_fallback_fonts(&mut doc);
+            doc
+        };
+        // The app's canvases, once the page's thread has made it.
+        let canvases = Arc::new(OnceLock::new());
+        options.canvases = Some(ruin::window::SharedCanvases::new(canvases::Window(canvases.clone())));
+        let make = move |doc: &mut Document, _: &mut ruin::window::AppFrame<'_>| -> ruin::window::FrameFn {
+            doc.set_event_log(true);
+            let mut app = samples::app(&name, doc).expect("a sample with an app");
+            if let Some(drawn) = app.canvases(doc) {
+                _ = canvases.set(drawn);
+            }
+            Box::new(move |doc, frame| app.frame(doc, frame.time()))
+        };
+        ruin::window::run_app(page.to_string_lossy().as_ref(), doc, options, Box::new(make))?;
+    } else {
+        ruin::window::run(&page, options)?;
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `ruin cook`.
+fn cook(args: &Args) -> Result<ExitCode, String> {
+    let from = args
+        .page
+        .as_ref()
+        .ok_or_else(|| help::mistake("cook", "cook needs a page, or a folder of them"))?;
+    let made =
+        ruin::cook::folder(from, args.out.as_deref()).map_err(|e| format!("can't cook {}: {e}", from.display()))?;
+    if made.is_empty() {
+        return Err(format!("there's no page in {}", from.display()));
+    }
+    for page in &made {
+        if !page.problems.is_empty() {
+            eprintln!("{}", page.problems.trim_end());
+        }
+        println!("wrote {}", page.cooked.display());
+    }
+    Ok(match made.iter().any(|p| p.has_errors) {
+        true => ExitCode::FAILURE,
+        false => ExitCode::SUCCESS,
+    })
+}
+
+/// `ruin record`.
+fn record(args: &Args) -> Result<ExitCode, String> {
+    let page = args
+        .page
+        .clone()
+        .ok_or_else(|| help::mistake("record", "record needs a page"))?;
+    let viewport = if args.size_given {
+        args.viewport
+    } else {
+        parse_size("960x600").expect("record's size")
+    };
+    record::run(&record::Options {
+        page,
+        out: args.out.clone(),
+        viewport,
+        scale: args.scale,
+        fps: args.record_fps,
+        seconds: args.seconds,
+        script: format!("{}\n{}", args.script, args.steps),
+        quality: args.quality,
+        cursor: args.cursor,
+        system_fonts: args.system_fonts,
+        on_screen_keyboard: args.on_screen_keyboard,
+        keyboard_layout: args.keyboard_layout,
+        gpu: args.gpu,
+        encoder: args.encoder,
+        look: args.look,
+    })?;
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `ruin render`, `ruin check` and `ruin dump`: a page drawn once.
+fn draw(args: &Args) -> Result<ExitCode, String> {
+    let page = args
+        .page
+        .clone()
+        .ok_or_else(|| help::mistake(&args.command, &format!("{} needs a page", args.command)))?;
+    let name = page.to_string_lossy().into_owned();
+    let built = samples::SAMPLES.iter().any(|(n, html)| *n == name && html.is_empty()) && !page.exists();
+    let mut browser = None;
+    let mut own = if args.browser {
+        use ruin::components::browser::{Browser, url};
+        let address = if url::scheme(&name).is_some_and(|s| s == "http" || s == "https") {
+            name.clone()
+        } else {
+            let full = std::path::absolute(&page).map_err(|e| format!("can't find {}: {e}", page.display()))?;
+            url::file_url(&full)
+        };
+        let mut b = Browser::web();
+        b.navigate(&address).map_err(|e| format!("can't read {name}: {e}"))?;
+        browser = Some(b);
+        None
+    } else if built {
+        Some(samples::document(&name, ""))
+    } else {
+        Some(Document::open(&page).map_err(|e| format!("can't read {}: {e}", page.display()))?)
+    };
+    let doc = match (&mut own, &mut browser) {
+        (Some(doc), _) => doc,
+        (None, Some(b)) => b.document_mut(),
+        (None, None) => unreachable!("a page or a browser"),
+    };
+    doc.set_system_fonts(args.system_fonts);
+    args.look.apply(doc, args.scale);
+    if args.hdr {
+        doc.set_media_screen(MediaScreen {
+            high_dynamic_range: true,
+            ..doc.media_screen()
+        });
+    }
+    samples::add_fallback_fonts(doc);
+    doc.set_effects(samples::effects());
+    doc.set_layouts(samples::layouts());
+    // A sample built from Rust runs a few frames first, as in a window: what it lays out one frame (a
+    // popup's place, a log's lines in view) it reads back the next.
+    let mut canvases = None;
+    let app = (!args.browser)
+        .then(|| samples::app_name(&page, PageFrom::when(built)))
+        .flatten()
+        .and_then(|n| samples::app(&n, doc));
+    if let Some(mut app) = app {
+        canvases = app.canvases(doc);
+        for _ in 0..4 {
+            app.frame(doc, args.time);
+            doc.update(args.viewport);
+        }
+    }
+    // Loaded at 0 s, when its animations start, and drawn `--time` seconds on.
+    if args.time > 0.0 {
+        doc.update(args.viewport);
+        doc.set_time(args.time);
+    }
+    let frame = doc.frame(args.viewport);
+    let mut diagnostics = doc.diagnostics();
+    diagnostics.extend(frame.diagnostics.iter().cloned());
+    if args.command == "check" {
+        diagnostics.extend(doc.lints());
+        diagnostics.extend(upgrade::old_names(doc));
+        diagnostics.extend(doc.mark_lints(args.viewport));
+    }
+    if args.access {
+        doc.update(args.viewport);
+        diagnostics.extend(doc.access_lints(User::FIRST));
+    }
+    if args.deck {
+        doc.update(args.viewport);
+        diagnostics.extend(doc.small_text_lints(ruin::DECK_TEXT_HEIGHT / args.scale));
+    }
+    let errors = diagnostics.iter().filter(|d| d.severity == Severity::Error).count();
+    match args.command.as_str() {
+        "check" => {
+            if args.json {
+                println!("{}", doc.render_diagnostics_json(&diagnostics));
+            } else {
+                print!("{}", doc.render_diagnostics(&diagnostics));
+                let warnings = diagnostics.len() - errors;
+                println!(
+                    "{}: {errors} error{}, {warnings} warning{}",
+                    page.display(),
+                    s(errors),
+                    s(warnings)
+                );
+            }
+            Ok(if errors > 0 {
+                ExitCode::FAILURE
+            } else {
+                ExitCode::SUCCESS
+            })
+        }
+        "dump" => {
+            if args.json {
+                println!("{}", doc.dump_json(&frame));
+            } else {
+                print!("{}", doc.dump(&frame));
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        _ => {
+            eprint!("{}", doc.render_diagnostics(&diagnostics));
+            let out = args.out.clone().unwrap_or_else(|| page.with_extension("png"));
+            if out.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("svg")) {
+                if args.gpu || args.hdr || args.overdraw || args.look.paper.is_some() {
+                    return Err("SVG output cannot be combined with --gpu, --hdr, --overdraw or --paper".into());
+                }
+                let svg = if args.scale == 1.0 {
+                    doc.render_svg(&frame)
+                } else {
+                    ruin::svg::render(&frame.display_list.scaled(args.scale), doc.engine_mut())
+                }
+                .map_err(|e| e.to_string())?;
+                std::fs::write(&out, svg).map_err(|e| format!("can't write {}: {e}", out.display()))?;
+                eprintln!("wrote {}", out.display());
+                return Ok(ExitCode::SUCCESS);
+            }
+            let mut image = if args.hdr {
+                let list = frame.display_list.scaled(args.scale);
+                canvases::hdr_image(&list, doc.engine_mut(), canvases.as_deref(), args.scale)?
+            } else if args.gpu || args.overdraw {
+                let (device, queue) = ruin::gpu::headless_device().ok_or("no GPU adapter for --gpu")?;
+                let mut renderer = ruin::gpu::Renderer::new(&device, wgpu::TextureFormat::Rgba8Unorm);
+                let list = frame.display_list.scaled(args.scale);
+                let canvases = canvases.as_deref();
+                let mut image = canvases::gpu_image(
+                    &mut renderer,
+                    (&device, &queue),
+                    &list,
+                    doc.engine_mut(),
+                    canvases,
+                    args.scale,
+                );
+                if args.overdraw {
+                    eprint!("{}", renderer.core().frame_stats());
+                    let map = renderer.core().overdraw();
+                    eprintln!("most shaded pixel: {} times", map.max());
+                    (image.width, image.height) = map.size;
+                    image.pixels = map.heat_map();
+                }
+                image
+            } else if let Some(canvases) = canvases.as_deref() {
+                let list = frame.display_list.scaled(args.scale);
+                canvases::cpu_image(&list, doc.engine_mut(), Some(canvases), args.scale)
+            } else {
+                doc.render(&frame, args.scale)
+            };
+            // On white, as a browser shows a page.
+            image.over(ruin::style::values::Color::WHITE);
+            if let Some(inks) = args.look.paper {
+                on_paper(&mut image, inks);
+            }
+            write_png(&out, image.width, image.height, &image.pixels)?;
+            eprintln!("wrote {} ({}x{})", out.display(), image.width, image.height);
+            Ok(ExitCode::SUCCESS)
+        }
     }
 }
 

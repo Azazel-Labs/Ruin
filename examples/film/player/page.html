@@ -3,8 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#141414">
 <title>The secret life of a button</title>
 <meta name="description" content="A film about how Ruin works, drawn by Ruin as you watch.">
+<meta property="og:type" content="video.other">
+<meta property="og:title" content="The secret life of a button">
+<meta property="og:description" content="A film about how Ruin works, drawn by Ruin as you watch.">
+<meta property="og:url" content="https://azazel-labs.github.io/Ruin/film/">
+<meta property="og:image" content="https://azazel-labs.github.io/Ruin/film/poster.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <style>
   html, body { margin: 0; height: 100%; background: #141414; overflow: hidden; }
   #player { position: fixed; inset: 0; margin: auto; outline: none; touch-action: none; -webkit-user-select: none; user-select: none;
@@ -12,6 +19,15 @@
   #player:fullscreen { width: 100%; height: 100%; background: #141414; }
   #film, #gpu { position: absolute; }
   #player { width: 100%; height: 100%; }
+  /* On the site, its menu is over the film (scripts/menu.py), but not on a phone held sideways, which has no room to spare. */
+  #player:not(:fullscreen) { top: var(--site-menu, 0px); height: calc(100% - var(--site-menu, 0px)); }
+  :root:not(:has(:fullscreen)) #safe { top: max(env(safe-area-inset-top, 0px), var(--site-menu, 0px)); }
+  @media (max-height: 480px) {
+    :root { --site-menu: 0px !important; }
+    #site-menu { display: none !important; }
+  }
+  /* What the player says to someone who can't see it. */
+  #said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* What a phone's camera or an app's own bar covers. */
   #safe { position: fixed; visibility: hidden; pointer-events: none;
     inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
@@ -19,23 +35,147 @@
   #controls { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
   #trouble:not([hidden]) { position: fixed; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; color: #f3ede2;
     font: 600 18px/1.5 system-ui, sans-serif; }
+  /* While the film arrives and is made ready: its cover's color and title, and a bar where the cover has its button. It
+     waits a moment before it shows, as from a disk the film is there at once. */
+  #loading { position: fixed; inset: var(--site-menu, 0px) 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 24px;
+    background: #ffc531; color: #141414; text-align: center; font-family: Inter, system-ui, sans-serif; }
+  #loading > * { animation: appear .2s .4s both; } @keyframes appear { from { opacity: 0; } }
+  #loading h1 { margin: 0; max-width: 10.5em; text-wrap: balance; font-size: clamp(30px, 7.4vw, 92px); line-height: .98; font-weight: 900; letter-spacing: -.05em; }
+  #loading:not(:lang(en)) h1 { line-height: 1.15; letter-spacing: 0; }
+  #loading .bar { position: relative; box-sizing: border-box; width: min(420px, 100%); height: 26px; margin: clamp(26px, 6vw, 84px) 0 12px;
+    overflow: hidden; border: 4px solid #141414; border-radius: 13px; background: #fffaf2; }
+  #loading progress { display: block; appearance: none; -webkit-appearance: none; width: 100%; height: 100%; border: 0; background: none; color: #ff4f2b; }
+  #loading progress::-webkit-progress-bar { background: none; }
+  #loading progress::-webkit-progress-value { background: #ff4f2b; }
+  #loading progress::-moz-progress-bar { background: #ff4f2b; }
+  #loading progress:indeterminate::-moz-progress-bar { background: none; }
+  /* Browsers don't say how far they are with compiling, so then the bar has stripes, or a piece going back and forth. */
+  #loading i { display: none; position: absolute; inset: 0; background: repeating-linear-gradient(-45deg, #ff4f2b 0 12px, #fffaf2 12px 24px); }
+  #loading progress:indeterminate + i { display: block; }
+  @media (prefers-reduced-motion: no-preference) {
+    #loading i { right: 70%; background: #ff4f2b; animation: along 1.1s ease-in-out infinite alternate; } @keyframes along { to { transform: translateX(233.4%); } }
+  }
+  #loading p { margin: 0; font-size: 18px; line-height: 1.5; font-weight: 600; font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
-<div id="player" tabindex="0" role="application" aria-label="The secret life of a button, a film. Space plays and pauses, the arrow keys go back and forward, M is sound, C is subtitles, F fills the screen.">
+<!--
+The film has three emoji of Noto Color Emoji's in it (emoji.ttf). Copyright 2022 Google Inc., under this license:
+
+/*LICENSE*/
+
+/*WORDS*/
+-->
+<div id="player" tabindex="0" role="application" aria-label="The secret life of a button, a film. Space plays and pauses, the arrow keys go back and forward, M is sound, C is subtitles, L is the language, F fills the screen.">
   <canvas id="film"></canvas>
   <canvas id="gpu"></canvas>
   <canvas id="controls"></canvas>
 </div>
+<div id="loading"><h1></h1><div class="bar"><progress max="1" value="0" aria-labelledby="doing"></progress><i></i></div><p><span id="doing" role="status"></span> <span id="share" aria-hidden="true"></span></p></div>
+<script>
+// Before anything of the film is here: its title and what the page is doing, in the language the film will start in
+// (words.rs chooses it the same way), from the player's words (examples/film/words). pack.mjs puts them here.
+const loading = (() => {
+  const words = {/*LOADING*/};
+  const wanted = location.hash.slice(1).split("&").filter((part) => part.startsWith("lang=")).map((part) => part.slice(5));
+  try { wanted.push(localStorage.getItem("button-film-language") ?? ""); } catch {}
+  const code = (tag) => {
+    const [base, ...rest] = tag.toLowerCase().replaceAll("_", "-").split("-");
+    const own = base !== "zh" ? base : rest.some((r) => ["hant", "tw", "hk", "mo"].includes(r)) ? "zh-hant" : "zh-hans";
+    return Object.keys(words).find((l) => l.toLowerCase() === own || base !== "zh" && l.split("-")[0] === own);
+  };
+  const language = [...wanted, ...navigator.languages].map(code).find((l) => l) ?? "en";
+  const [title, arriving, readying, waiting] = words[language];
+  const box = document.getElementById("loading"), bar = box.querySelector("progress"), share = document.getElementById("share");
+  const doing = document.getElementById("doing");
+  const percent = new Intl.NumberFormat(language, { style: "percent" });
+  document.documentElement.lang = language;
+  box.dir = language === "ar" ? "rtl" : "ltr";
+  box.querySelector("h1").textContent = title;
+  doing.textContent = arriving;
+  return {
+    // This much of the film is here, from 0 to 1.
+    arrived(part) {
+      bar.value = part;
+      share.textContent = percent.format(Math.floor(part * 100) / 100);
+      if (part < 1) return;
+      bar.removeAttribute("value");
+      share.textContent = "";
+      doing.textContent = readying;
+    },
+    // A font for this language doesn't arrive.
+    waits() { doing.textContent = waiting; },
+    done() { box.remove(); },
+  };
+})();
+</script>
 <div id="trouble" hidden></div>
+<div id="said" role="status"></div>
 <div id="safe"></div>
 <audio id="quiet" loop></audio>
 <video id="awake" playsinline disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
-<!-- The glue wasm-bindgen writes, then the film: both put here by pack.mjs, so this file needs no other. -->
+<!-- The glue wasm-bindgen writes, put here by pack.mjs as the film is. -->
 <script>/*GLUE*/</script>
-<script id="wasm" type="application/octet-stream">/*WASM*/</script>
 <script id="awake-video" type="application/octet-stream">/*AWAKE*/</script>
 <script>
+// What's packed is gzip, for the film about two thirds of its size, written as text with 7 bits in each character: those a
+// page can't hold as they are (NUL, a carriage return and <) are 128 further on.
+const unpack = (script) => {
+  const text = script.textContent, packed = new Uint8Array((text.length * 7) >> 3);
+  script.remove();
+  for (let i = 0, bits = 0, held = 0, to = 0; i < text.length; i++) {
+    bits = bits << 7 | text.charCodeAt(i) & 127;
+    held += 7;
+    if (held < 8) continue;
+    packed[to++] = bits >> (held -= 8);
+    bits &= (1 << held) - 1;
+  }
+  return packed;
+};
+// The film and the player, as one file beside the page: its name, its size and how it's packed, the smaller first. In a
+// page that needs no other file there's none, and it comes in parts, further down.
+const film_file = /*FILE*/;
+// The film as it arrives.
+const film_parts = typeof DecompressionStream === "undefined" ? {
+  get stream() { throw new Error("no DecompressionStream"); },
+  here() { document.currentScript.previousElementSibling.remove(); },
+  end() {},
+} : film_file ? (() => {
+  const [name, size, kind] = film_file.find(([, , kind]) => { try { return !!new DecompressionStream(kind); } catch { return false; } });
+  let here = 0;
+  const stream = fetch(`files/${name}`).then((answer) => {
+    // The page is an older one than the film: a browser keeps it for some minutes.
+    if (answer.status === 404 && performance.getEntriesByType("navigation")[0]?.type !== "reload") location.reload();
+    if (!answer.ok) throw new Error(`${name}: ${answer.status}`);
+    return answer.body.pipeThrough(new TransformStream({
+      transform(part, on) {
+        loading.arrived(Math.min((here += part.length) / size, 1));
+        on.enqueue(part);
+      },
+    })).pipeThrough(new DecompressionStream(kind));
+  });
+  return { stream, end() {}, get broken() { return here < size; } };
+})() : (() => {
+  const count = /*PARTS*/, unzip = new DecompressionStream("gzip"), into = unzip.writable.getWriter();
+  let here = 0;
+  return {
+    stream: unzip.readable,
+    broken: false,
+    here() {
+      const mine = document.currentScript, part = mine.previousElementSibling;
+      mine.remove();
+      into.write(unpack(part)).catch(() => {});
+      loading.arrived(++here / count);
+      if (here === count) into.close().catch(() => {});
+    },
+    // The page has ended.
+    end() {
+      this.broken = here < count;
+      if (this.broken) into.abort(new Error("the page ended early")).catch(() => {});
+    },
+  };
+})();
+document.addEventListener("DOMContentLoaded", () => film_parts.end());
 // A WAV file of this many seconds of silence.
 const silence = (seconds) => {
   const rate = 8000, bytes = seconds * rate * 2, wav = new DataView(new ArrayBuffer(44 + bytes));
@@ -50,16 +190,15 @@ const silence = (seconds) => {
   const $ = (id) => document.getElementById(id);
   const box = $("player"), film = $("film"), controls = $("controls");
   const trouble = (why) => { $("trouble").hidden = false; $("trouble").textContent = why; };
-  // What's packed is base64 of gzip: for the film about a third of its size, and any browser unpacks it.
-  const unpack = async (id) => {
-    const packed = Uint8Array.from(atob($(id).textContent), (c) => c.charCodeAt(0));
-    $(id).remove();
-    return new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip")));
-  };
   try {
-    await wasm_bindgen({ module_or_path: await (await unpack("wasm")).arrayBuffer() });
-    $("awake").src = URL.createObjectURL(new Blob([await (await unpack("awake-video")).arrayBuffer()], { type: "video/mp4" }));
+    // The browser compiles what's here while the rest arrives.
+    await wasm_bindgen({ module_or_path: new Response(await film_parts.stream, { headers: { "Content-Type": "application/wasm" } }) });
+    performance.mark("compiled");
+    const video = await new Response(new Blob([unpack($("awake-video"))]).stream().pipeThrough(new DecompressionStream("gzip"))).blob();
+    $("awake").src = URL.createObjectURL(new Blob([video], { type: "video/mp4" }));
   } catch (e) {
+    loading.done();
+    if (film_parts.broken) return trouble("The film didn’t arrive whole. Load the page again to get the rest of it.");
     trouble("This browser can’t play the film: it needs WebAssembly with SIMD. (" + e + ")");
     return;
   }
@@ -113,7 +252,7 @@ const silence = (seconds) => {
   };
   // The screen stays on while the film plays. A browser is asked for that, and where it refuses, as in a frame that wasn't
   // given leave, a video does it: black, silent and out of sight. Safari counts only a video with sound that doesn't
-  // loop, so this one is longer than the film.
+  // loop, so this one is longer than the film, and starts over when what's left of it isn't.
   const awake = $("awake");
   let lock = null, asking = false;
   const stayAwake = () => {
@@ -127,7 +266,7 @@ const silence = (seconds) => {
     if (lock) return;
     // It starts with the press that started the film: later the browser wouldn't let it.
     if (awake.paused) {
-      if (awake.currentTime > 300) awake.currentTime = 0;
+      if (awake.currentTime + player.length() > awake.duration - 5) awake.currentTime = 0;
       awake.play().catch((e) => { if (e.name !== "AbortError") console.info("the video that keeps the screen on doesn't play:", e); });
     }
     if (asking || !navigator.wakeLock) return;
@@ -139,33 +278,101 @@ const silence = (seconds) => {
       awake.pause();
     }).catch(() => {}).finally(() => { asking = false; });
   };
+  // It can still run out, for someone who goes back a lot.
+  awake.addEventListener("ended", stayAwake);
   // Safari can refuse a pointer's own event as the reason to start the sound, but not the click after it.
   for (const name of ["touchend", "click", "keydown"]) {
     box.addEventListener(name, () => { player.listen(); along(); stayAwake(); });
   }
   document.addEventListener("visibilitychange", () => { player.hidden(document.hidden); along(); stayAwake(); });
 
-  // #1:23 or #83 opens the film there.
-  const [, minutes, seconds] = /^#(?:(\d+):)?(\d+(?:\.\d+)?)$/.exec(location.hash) ?? [];
-  if (seconds) player.seek((minutes ?? 0) * 60 + +seconds);
+  // #1:23 or #83 opens the film there, #lang=fr in French, and #1:23&lang=fr both.
+  const kept = "button-film-language", wanted = [];
+  for (const part of location.hash.slice(1).split("&")) {
+    const [, minutes, seconds] = /^(?:(\d+):)?(\d+(?:\.\d+)?)$/.exec(part) ?? [];
+    if (seconds) player.seek((minutes ?? 0) * 60 + +seconds);
+    if (part.startsWith("lang=")) wanted.push(part.slice(5));
+  }
+  // Else it's in the language chosen here last, or the first of the browser's that it has. A page in a frame may not be
+  // allowed to keep anything.
+  try { wanted.push(localStorage.getItem(kept) ?? ""); } catch {}
+  player.choose([...wanted, ...navigator.languages]);
+  let language = player.language();
+  const speak = () => {
+    document.documentElement.lang = language;
+    document.title = player.name();
+    box.setAttribute("aria-label", player.label());
+  };
+  speak();
+
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  calm.addEventListener("change", () => player.calm(calm.matches));
+  player.calm(calm.matches);
+
+  // The website's page fetches the voice, the pictures and the other languages' fonts a little ahead of the film, a few at
+  // a time. What fails is tried again, sooner at first and then every ten seconds, or when the connection is back.
+  const coming = new Set();
+  let failed = 0, again = 0;
+  const fetchAhead = () => {
+    if (performance.now() < again) return;
+    for (const name of player.wants()) {
+      if (coming.size >= 6) break;
+      if (coming.has(name)) continue;
+      coming.add(name);
+      fetch(`files/${name}`, { signal: AbortSignal.timeout(60_000) }).then(async (answer) => {
+        if (!answer.ok) throw Object.assign(new Error(answer.status), { gone: answer.status === 404 });
+        player.arrived(name, new Uint8Array(await answer.arrayBuffer()));
+        [failed, again] = [0, 0];
+        player.trouble(0);
+      }).catch((e) => {
+        again = performance.now() + Math.min(500 * 2 ** failed++, 10_000);
+        // One that fails now and then is no trouble.
+        if (e.gone || failed > 2) player.trouble(e.gone ? 2 : 1);
+        if ($("loading") && failed > 2) loading.waits();
+      }).finally(() => coming.delete(name));
+    }
+  };
+  addEventListener("online", () => { [failed, again] = [0, 0]; });
+  let looked = -Infinity, why = "";
 
   globalThis.player = player;
   let backdrop = "";
   const frame = (time) => {
     try {
       player.frame(time);
+      if (time - looked > 200) {
+        looked = time;
+        fetchAhead();
+      }
+      if (why !== (why = player.why())) $("said").textContent = why;
       if (!quiet.paused && !player.playing()) quiet.pause();
       if ((lock || !awake.paused) && !player.playing()) stayAwake();
-      // What the film leaves of the screen has its scene's color.
-      if (backdrop !== (backdrop = player.backdrop())) box.style.background = document.body.style.background = backdrop;
+      if (language !== (language = player.language())) {
+        speak();
+        try { localStorage.setItem(kept, language); } catch {}
+      }
+      // What the film leaves of the screen has its scene's color, and so has what a phone or an app keeps around the page,
+      // where it goes by the page's own.
+      if (backdrop !== (backdrop = player.backdrop())) {
+        for (const e of [box, document.body, document.documentElement]) e.style.background = backdrop;
+        document.querySelector("[name=theme-color]").content = backdrop;
+      }
     } catch (e) {
       trouble("The film stopped: " + e);
       throw e;
+    }
+    // The cover is drawn: it takes the bar's place.
+    if ($("loading") && player.dressed()) {
+      loading.done();
+      performance.mark("drawn");
     }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
 })();
 </script>
+<!-- The film, in parts: each says that it's here. The browser runs this as it reads the page, so the bar shows how much
+of the page has arrived, and the page needs no other file. -->
+/*WASM*/
 </body>
 </html>

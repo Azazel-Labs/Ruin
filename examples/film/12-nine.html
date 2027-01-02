@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 6: frames cut in nine</title>
+<link rel="stylesheet" href="film.css">
+<link rel="stylesheet" href="cast.css">
+<style>
+  /* 36.6 seconds. A button made of a picture: border-image cuts it in nine. The corners keep their size, the sides stretch or repeat one way, and
+     the middle both. Paint makes at most nine records of it, however wide it is, and all of them read one picture. The brass and the rope are
+     border images here, too; only the stretched one and the pieces that come apart aren't. */
+  body { background: #ffe3a3; }
+  .act { position: absolute; inset: 0; animation: seen .2s linear var(--in) both, gone .25s linear var(--end) forwards; }
+  @keyframes seen { from { opacity: 0; } }
+  .word { position: absolute; left: 0; right: 0; border: 0; padding: 0; background: none; text-align: center; font-size: 54px; line-height: 60px; font-weight: 900; letter-spacing: -.03em; color: var(--ink); }
+  .brass { box-sizing: border-box; border: 60px solid transparent; border-image: url(brass.png) 72 fill; }
+  .rope { box-sizing: border-box; border: 60px solid transparent; border-image: url(rope.png) 72 fill / 60px / 0 round; }
+  .first { position: absolute; left: 520px; top: 210px; width: 240px; height: 240px; transform-origin: 50% 100%; animation: pop-in .5s var(--boing) .5s both; }
+  .first img { position: absolute; left: 0; top: 0; width: 240px; height: 240px; animation: pulled 1.1s cubic-bezier(.4, 0, .2, 1) 7.5s both; }
+  @keyframes pulled { to { left: -290px; width: 820px; } }
+  .glint { position: absolute; width: 58px; height: 58px; box-sizing: border-box; border: 5px solid var(--tomato); border-radius: 50%; animation: pop-in .35s var(--boing) var(--at) both, gone .25s linear 7.2s forwards; }
+  .oval { position: absolute; width: 154px; height: 56px; box-sizing: border-box; border: 5px solid var(--tomato); border-radius: 50%; animation: pop-in .35s var(--boing) var(--at) both; }
+  .piece { position: absolute; background: url(brass.png) 0 0 / 288px 288px no-repeat; animation: apart .5s var(--boing) 12.7s both; }
+  @keyframes apart { to { translate: var(--dx) var(--dy); } }
+  .cut { position: absolute; left: 400px; width: 480px; height: 5px; background: repeating-linear-gradient(90deg, var(--tomato) 0 16px, transparent 16px 26px); animation: across .3s linear var(--at) both, gone .2s linear 12.6s forwards; }
+  .cut.up { left: auto; top: 140px; width: 5px; height: 420px; background: repeating-linear-gradient(var(--tomato) 0 16px, transparent 16px 26px); animation-name: downward, gone; }
+  @keyframes across { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } } @keyframes downward { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+  .grows { position: absolute; left: 520px; top: 230px; width: 240px; height: 200px; animation: wide 1.1s cubic-bezier(.4, 0, .2, 1) 17.9s both, tall 1.1s cubic-bezier(.4, 0, .2, 1) 19.7s forwards; }
+  @keyframes wide { from { left: 520px; width: 240px; } to { left: 250px; width: 780px; } } @keyframes tall { to { top: 176px; height: 330px; } }
+  .grows .word { top: 50%; margin-top: -30px; left: -60px; right: -60px; }
+  .hold { position: absolute; width: 60px; height: 60px; box-sizing: border-box; border: 5px solid var(--tomato); border-radius: 10px; animation: pop-in .35s var(--boing) var(--at) both; }
+  .roped { position: absolute; left: 470px; top: 236px; width: 340px; height: 200px; animation: pop-in .4s var(--boing) 21.7s both, longer 1.9s cubic-bezier(.4, 0, .2, 1) 23s forwards; }
+  @keyframes longer { to { left: 170px; width: 940px; } }
+  .roped .word, .small .word { top: 50%; margin-top: -30px; left: -60px; right: -60px; }
+  .small { position: absolute; left: 90px; top: 232px; width: 320px; height: 210px; animation: pop-in .4s var(--boing) 25.8s both; }
+  .nums { position: absolute; left: 90px; top: 232px; }
+  .num { position: absolute; width: 34px; height: 34px; border-radius: 50%; background: var(--ink); color: var(--cream); text-align: center; font-size: 20px; line-height: 33px; font-weight: 900; animation: pop-in .3s var(--boing) var(--at) both; }
+  .rec { position: absolute; left: 520px; width: 190px; height: 42px; box-sizing: border-box; padding-left: 50px; border: 3px solid var(--ink); border-radius: 11px; background: var(--paper); font-size: 23px; line-height: 34px; font-weight: 800; letter-spacing: -.02em; animation: cardline .3s var(--out) var(--at) both; }
+  .rec b { position: absolute; left: 6px; top: 4px; width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: var(--cream); text-align: center; font-size: 17px; line-height: 27px; }
+  .threads { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; } .threads path { fill: none; stroke: var(--tomato); stroke-width: 5px; stroke-linecap: round; stroke-dasharray: 1.02; animation: runs .5s linear var(--at) both, seen .01s linear var(--at) both; }
+  @keyframes runs { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  .one { position: absolute; left: 890px; top: 214px; width: 240px; height: 240px; } .one img { width: 240px; height: 240px; }
+  .sky { position: absolute; left: -330px; right: -330px; top: 0; height: 520px; background: #9fd8ff; } .soil { position: absolute; left: -330px; right: -330px; top: 512px; height: 220px; border-top: 6px solid var(--ink); background: #1fc58e; }
+  .house { position: absolute; left: 270px; top: 60px; width: 740px; height: 330px; overflow: visible; transform-origin: 50% 100%; animation: pop-in .5s var(--boing) 32.2s both; }
+  .broad { position: absolute; left: 520px; top: 380px; width: 240px; height: 136px; border-width: 40px; border-image-width: 40px; animation: house 1.6s cubic-bezier(.4, 0, .2, 1) 32.9s both; }
+  @keyframes house { from { left: 520px; width: 240px; } to { left: 220px; width: 840px; } }
+  .broad .word { left: -40px; right: -40px; top: 50%; margin-top: -30px; font-size: 44px; }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="act" style="--in: 0s; --end: 10.5s"><div class="first"><img src="brass.png" alt=""><i class="e" style="left: 89px; top: -20px; --lx: 0px; --blink: -.8s"></i><i class="e" style="left: 123px; top: -20px; --lx: 0px; --blink: -.8s"></i><div class="word" style="top: 90px">Play</div></div>
+      <i class="glint" style="left: 527px; top: 217px; --at: 4.3s"></i><i class="glint" style="left: 695px; top: 217px; --at: 4.55s"></i><i class="glint" style="left: 527px; top: 385px; --at: 4.8s"></i><i class="glint" style="left: 695px; top: 385px; --at: 5.05s"></i>
+      <i class="oval" style="left: 276px; top: 218px; --at: 8.7s"></i><i class="oval" style="left: 850px; top: 218px; --at: 8.8s"></i><i class="oval" style="left: 276px; top: 386px; --at: 8.9s"></i><i class="oval" style="left: 850px; top: 386px; --at: 9s"></i></div>
+    <div class="act" style="--in: 10.5s; --end: 15.1s"><i class="piece" style="left: 496px; top: 206px; width: 72px; height: 72px; background-position: -0px -0px; --dx: -34px; --dy: -26px"></i><i class="piece" style="left: 568px; top: 206px; width: 144px; height: 72px; background-position: -72px -0px; --dx: 0px; --dy: -26px"></i><i class="piece" style="left: 712px; top: 206px; width: 72px; height: 72px; background-position: -216px -0px; --dx: 34px; --dy: -26px"></i><i class="piece" style="left: 496px; top: 278px; width: 72px; height: 144px; background-position: -0px -72px; --dx: -34px; --dy: 0px"></i><i class="piece" style="left: 568px; top: 278px; width: 144px; height: 144px; background-position: -72px -72px; --dx: 0px; --dy: 0px"></i><i class="piece" style="left: 712px; top: 278px; width: 72px; height: 144px; background-position: -216px -72px; --dx: 34px; --dy: 0px"></i><i class="piece" style="left: 496px; top: 422px; width: 72px; height: 72px; background-position: -0px -216px; --dx: -34px; --dy: 26px"></i><i class="piece" style="left: 568px; top: 422px; width: 144px; height: 72px; background-position: -72px -216px; --dx: 0px; --dy: 26px"></i><i class="piece" style="left: 712px; top: 422px; width: 72px; height: 72px; background-position: -216px -216px; --dx: 34px; --dy: 26px"></i><i class="cut up" style="left: 566px; --at: 11.2s"></i><i class="cut up" style="left: 710px; --at: 11.5s"></i><i class="cut" style="top: 276px; --at: 11.8s"></i><i class="cut" style="top: 420px; --at: 12.1s"></i></div>
+    <div class="act" style="--in: 15.1s; --end: 21.6s"><div class="grows brass"><div class="word">Play</div><i class="hold" style="left: -60px; top: -60px; --at: 15.5s"></i><i class="hold" style="right: -60px; top: -60px; --at: 15.7s"></i><i class="hold" style="left: -60px; bottom: -60px; --at: 15.9s"></i><i class="hold" style="right: -60px; bottom: -60px; --at: 16.1s"></i></div></div>
+    <div class="act" style="--in: 21.6s; --end: 25.7s"><div class="roped rope"><div class="word">Sail</div></div></div>
+    <div class="act" style="--in: 25.7s; --end: 31.8s"><div class="small brass"></div><div class="nums"><b class="num" style="left: 19px; top: 19px; --at: 26.20s">1</b><b class="num" style="left: 143px; top: 19px; --at: 26.36s">2</b><b class="num" style="left: 267px; top: 19px; --at: 26.52s">3</b><b class="num" style="left: 19px; top: 88px; --at: 26.68s">4</b><b class="num" style="left: 143px; top: 88px; --at: 26.84s">5</b><b class="num" style="left: 267px; top: 88px; --at: 27.00s">6</b><b class="num" style="left: 19px; top: 157px; --at: 27.16s">7</b><b class="num" style="left: 143px; top: 157px; --at: 27.32s">8</b><b class="num" style="left: 267px; top: 157px; --at: 27.48s">9</b></div><div class="rec" style="top: 112px; --at: 26.20s"><b>1</b>corner</div><div class="rec" style="top: 162px; --at: 26.36s"><b>2</b>side</div><div class="rec" style="top: 212px; --at: 26.52s"><b>3</b>corner</div><div class="rec" style="top: 262px; --at: 26.68s"><b>4</b>side</div><div class="rec" style="top: 312px; --at: 26.84s"><b>5</b>middle</div><div class="rec" style="top: 362px; --at: 27.00s"><b>6</b>side</div><div class="rec" style="top: 412px; --at: 27.16s"><b>7</b>corner</div><div class="rec" style="top: 462px; --at: 27.32s"><b>8</b>side</div><div class="rec" style="top: 512px; --at: 27.48s"><b>9</b>corner</div><svg class="threads" viewBox="0 0 1280 720"><path pathLength="1" style="--at: 29.20s" d="M714 134 C800 134 800 262 880 262"/><path pathLength="1" style="--at: 29.28s" d="M714 184 C800 184 800 280 880 280"/><path pathLength="1" style="--at: 29.36s" d="M714 234 C800 234 800 298 880 298"/><path pathLength="1" style="--at: 29.44s" d="M714 284 C800 284 800 316 880 316"/><path pathLength="1" style="--at: 29.52s" d="M714 334 C800 334 800 334 880 334"/><path pathLength="1" style="--at: 29.60s" d="M714 384 C800 384 800 352 880 352"/><path pathLength="1" style="--at: 29.68s" d="M714 434 C800 434 800 370 880 370"/><path pathLength="1" style="--at: 29.76s" d="M714 484 C800 484 800 388 880 388"/><path pathLength="1" style="--at: 29.84s" d="M714 534 C800 534 800 406 880 406"/></svg><div class="one pop" style="--at: 28.6s"><img src="brass.png" alt=""></div><span class="tab pop" style="left: 924px; top: 472px; --at: 28.8s">one picture</span></div>
+    <div class="act" style="--in: 31.8s; --end: 99s"><div class="sky"></div><div class="soil"></div>
+      <svg class="house" viewBox="0 0 740 330"><path d="M500 60 V-26 H556 V60" fill="#ffc531" stroke="#141414" stroke-width="7" stroke-linejoin="round"/><path d="M70 150 H670 V324 H70 Z" fill="#fffaf2" stroke="#141414" stroke-width="7" stroke-linejoin="round"/><path d="M20 156 L160 20 H580 L720 156 Z" fill="#ff4f2b" stroke="#141414" stroke-width="7" stroke-linejoin="round"/><path d="M326 324 V206 H414 V324 M130 196 H242 V270 H130 Z M498 196 H610 V270 H498 Z" fill="#9fd8ff" stroke="#141414" stroke-width="7" stroke-linejoin="round"/><path d="M186 196 V270 M130 233 H242 M554 196 V270 M498 233 H610" fill="none" stroke="#141414" stroke-width="5"/></svg>
+      <div class="broad brass"><div class="word">Play</div></div><span class="chip pop" style="left: 1040px; top: 250px; font-size: 40px; --at: 34.6s">still 9</span></div>
+    <div class="note on" style="--s: 6; --at: .4s"><b><i>6</i> Draw</b><p>frames, cut in nine</p></div>
+    <div class="say" style="--at: 0.7s; --for: 2.9s"><span>And some buttons are made of a picture.</span></div>
+    <div class="say" style="--at: 3.9s; --for: 2.8s"><span>Brass, say, with a rivet in each corner.</span></div>
+    <div class="say" style="--at: 7.1s; --for: 3s"><span>Stretch it, and the rivets stretch too.</span></div>
+    <div class="say" style="--at: 10.6s; --for: 4.3s"><span>So the artist marks four cuts, and now it is nine pieces.</span></div>
+    <div class="say" style="--at: 15.3s; --for: 2.2s"><span>The corners keep their size.</span></div>
+    <div class="say" style="--at: 17.7s; --for: 3.6s"><span>The sides grow one way. The middle grows both.</span></div>
+    <div class="say" style="--at: 21.8s; --for: 3.7s"><span>Or a side can repeat, so a rope stays a rope.</span></div>
+    <div class="say" style="--at: 26s; --for: 3.36s"><span>On the list, that is nine small records, at most,</span></div>
+    <div class="say" style="--at: 29.39s; --for: 2.5s"><span>and all nine read the same picture.</span></div>
+    <div class="say" style="--at: 32.1s; --for: 3.9s"><span>Make the button as wide as a house, and it is still nine.</span></div>
+    <div class="wipe open" style="background: #ffe3a3"></div>
+    <div class="wipe shut" style="background: #cdeaff; --at: 36.25s"></div>
+  </div>
+</body>
+</html>

@@ -15,6 +15,8 @@
 //!   an input method's composition, shown in the field until it's committed.
 //! - Gamepads: buttons and sticks of the standard layout, navigating the focus (with repeat while held),
 //!   activating, going back, and scrolling with the right stick.
+//! - Swipes on a touch surface that isn't the screen, such as an Apple TV's remote: they move the focus, scroll, and
+//!   move sliders.
 //! - Gestures a host recognizes itself (a touchpad's pinch, rotate and two-finger pan).
 //!
 //! Typing comes in three ways, chosen per user with [`Document::set_keyboard_mode`]:
@@ -30,17 +32,31 @@
 //! What goes on while nothing comes in (a held direction's repeat, a fling, the right stick's scroll) moves
 //! with [`Document::set_time`], and [`Document::is_animating`] is true meanwhile.
 
+mod access_key;
 mod adjust;
 mod context;
 mod keys;
 mod pad;
 mod pointer;
+mod swipe;
+#[cfg(test)]
+mod swipe_tests;
+mod takes;
 #[cfg(test)]
 mod tests;
+mod touch_controls;
+mod trigger;
 
+use crate::Change;
+pub(crate) use access_key::ATTRIBUTE as ACCESS_KEY;
 pub use adjust::TapArea;
+pub use swipe::Swipe;
+pub use takes::Takes;
+pub(crate) use touch_controls::{CHECKED as TOUCH_CHECKED, TOUCH_SHEET, TouchControls};
+pub use touch_controls::{TOUCH_STYLE, TouchEvent, TouchEventKind, TouchPad, TouchPadChange, TouchPlace};
 
 use crate::dom::USERS;
+use crate::hash::SlimMap;
 use crate::layout::Rect;
 
 use crate::document::focus::{FocusFrom, Key, KeyOutcome, User};
@@ -203,17 +219,30 @@ impl Modifiers {
         alt_graph: false,
     };
 
-    pub fn new(shift: bool, ctrl: bool, alt: bool, meta: bool) -> Modifiers {
-        Modifiers {
-            shift,
-            ctrl,
-            alt,
-            meta,
-            alt_graph: false,
-        }
+    pub const SHIFT: Modifiers = Modifiers::NONE.with_shift(true);
+    pub const CTRL: Modifiers = Modifiers::NONE.with_ctrl(true);
+    pub const ALT: Modifiers = Modifiers::NONE.with_alt(true);
+    /// The Windows key, or Command on a Mac.
+    pub const META: Modifiers = Modifiers::NONE.with_meta(true);
+    pub const ALT_GRAPH: Modifiers = Modifiers::NONE.with_alt_graph(true);
+
+    pub const fn with_shift(self, shift: bool) -> Modifiers {
+        Modifiers { shift, ..self }
     }
 
-    pub fn with_alt_graph(self, alt_graph: bool) -> Modifiers {
+    pub const fn with_ctrl(self, ctrl: bool) -> Modifiers {
+        Modifiers { ctrl, ..self }
+    }
+
+    pub const fn with_alt(self, alt: bool) -> Modifiers {
+        Modifiers { alt, ..self }
+    }
+
+    pub const fn with_meta(self, meta: bool) -> Modifiers {
+        Modifiers { meta, ..self }
+    }
+
+    pub const fn with_alt_graph(self, alt_graph: bool) -> Modifiers {
         Modifiers { alt_graph, ..self }
     }
 
@@ -222,6 +251,32 @@ impl Modifiers {
         (self.ctrl || self.meta) && !self.alt && !self.alt_graph
     }
 }
+
+/// The keys held in either: `Modifiers::CTRL | Modifiers::SHIFT`.
+impl std::ops::BitOr for Modifiers {
+    type Output = Modifiers;
+
+    fn bitor(self, other: Modifiers) -> Modifiers {
+        Modifiers {
+            shift: self.shift || other.shift,
+            ctrl: self.ctrl || other.ctrl,
+            alt: self.alt || other.alt,
+            meta: self.meta || other.meta,
+            alt_graph: self.alt_graph || other.alt_graph,
+        }
+    }
+}
+
+/// Whether [`Document::commit_text`] submits the field once its text is in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Submit {
+    /// The text goes in, and the user is still editing.
+    No,
+    /// Then the field is submitted, as Enter would.
+    Yes,
+}
+
+ruin_css::when!(Submit: Yes else No);
 
 /// A key going down or up, as a browser's keyboard event has it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -380,6 +435,28 @@ impl Gesture {
         }
     }
 
+    /// What a finger going from `last` to `now` makes with another at `other`.
+    fn between(last: &Pointer, now: &Pointer, other: &Pointer) -> Gesture {
+        let mid = |a: &Pointer| ((a.x + other.x) / 2.0, (a.y + other.y) / 2.0);
+        let apart = |a: &Pointer| (a.x - other.x).hypot(a.y - other.y);
+        let angle = |a: &Pointer| (a.y - other.y).atan2(a.x - other.x);
+        let (c0, c1) = (mid(last), mid(now));
+        let (d0, d1) = (apart(last), apart(now));
+        let mut turn = (angle(now) - angle(last)).to_degrees();
+        if turn > 180.0 {
+            turn -= 360.0;
+        } else if turn < -180.0 {
+            turn += 360.0;
+        }
+        Gesture {
+            x: c1.0,
+            y: c1.1,
+            pan: (c1.0 - c0.0, c1.1 - c0.1),
+            scale: if d0 > 0.0 { d1 / d0 } else { 1.0 },
+            rotation: turn,
+        }
+    }
+
     pub fn with_pan(self, dx: f32, dy: f32) -> Gesture {
         Gesture { pan: (dx, dy), ..self }
     }
@@ -447,6 +524,11 @@ pub enum Input<'a> {
     Pad { button: PadButton, down: bool },
     /// A gamepad's stick moved, to `value` from -1 to 1.
     Axis { axis: PadAxis, value: f32 },
+    /// A finger moved on a touch surface that isn't the screen, came down on it or left it: an Apple TV's remote, a
+    /// gamepad's touchpad. It moves the focus as arrows do, a step at a time and on for a while when it's flicked,
+    /// scrolls where they would, and moves a slider in proportion, or by circling. What's pressed on the surface comes
+    /// as [`Input::Key`]s. A laptop's touchpad moves the mouse: that's a pointer.
+    Swipe(Swipe),
     /// The host lost the user's input (its window lost the focus): what they pressed is let go unclicked, held
     /// directions stop, and a composition is taken back.
     Blur,
@@ -476,9 +558,10 @@ pub enum Input<'a> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Response {
-    /// Whether the page took it: the pointer is over one of its elements (not the root element or the body,
-    /// which only fill the page), a button went down on one, a key or text did something. A host that shares
-    /// input with a game passes on what wasn't taken.
+    /// Whether the page took it: the pointer is over one of its elements (the root element and the body, which
+    /// only fill the page, count when they have a background), a button went down on one, a key or text did
+    /// something. A host that shares input with a game passes on what wasn't taken. [`Document::set_takes`] has a
+    /// page take the pointer all over, or nothing.
     pub taken: bool,
     /// What it did that's the host's to act on: a button or link activated, a field edited or submitted, the
     /// focus moved, text copied.
@@ -489,6 +572,18 @@ pub struct Response {
     /// A gesture's scale and turn (from the host, or two touches), for the host to zoom or turn by. `taken` says
     /// whether the page kept it: what's under it has a `touch-action` without `pinch-zoom`.
     pub gesture: Option<Gesture>,
+}
+
+impl From<KeyOutcome> for Response {
+    /// What something other than an [`Input`] did ([`Document::access_action`]), as an input's: taken, unless it's
+    /// [`KeyOutcome::Ignored`].
+    fn from(outcome: KeyOutcome) -> Response {
+        Response {
+            taken: outcome != KeyOutcome::Ignored,
+            outcome,
+            ..Response::IGNORED
+        }
+    }
 }
 
 impl Response {
@@ -554,7 +649,16 @@ pub trait Clipboard: Send {
 #[derive(Debug, Default)]
 pub(crate) struct InputState {
     pointers: pointer::Pointers,
+    /// How many times any user's primary button, or finger, went down or came up.
+    pub(crate) turns: u64,
+    /// What `turns` was when each 3D view was last drawn: see [`Document::gizmo_input`].
+    pub(crate) turns_drawn: SlimMap<NodeId, u64>,
+    /// Whether the page was laid out or scrolled in this update: see [`Document::point_resting_pointers`].
+    pub(crate) page_moved: bool,
+    /// What event triggers were last told of where users are.
+    triggers: trigger::Seen,
     pads: [pad::Pad; USERS as usize],
+    swipes: [swipe::Swiper; USERS as usize],
     /// The text last copied or cut: see [`Document::copied`].
     pub(crate) copied: String,
     /// Each user's modifier keys: see [`Document::modifiers`].
@@ -569,12 +673,20 @@ pub(crate) struct InputState {
     pub(crate) aiming: Option<crate::document::looks::Aim>,
     /// What each plays with: see [`Document::playing_with`].
     pub(crate) playing: [crate::document::pads::PlayingWith; USERS as usize],
+    /// The touch game controls: see [`Document::touch_pad`].
+    pub(crate) touch: TouchControls,
+    /// What the page keeps from what's behind it: see [`Document::set_takes`].
+    takes: Takes,
 }
 
 impl InputState {
     /// Whether anything moves while no input comes in.
     pub(crate) fn moving(&self) -> bool {
-        self.pointers.moving() || self.pads.iter().any(pad::Pad::moving) || self.snapping.moving()
+        self.pointers.moving()
+            || self.pads.iter().any(pad::Pad::moving)
+            || self.swipes.iter().any(swipe::Swiper::moving)
+            || self.snapping.moving()
+            || self.touch.moving()
     }
 }
 
@@ -582,7 +694,27 @@ impl Document {
     /// Takes an input event of `user`'s: see [`Input`] for each. The live frame (from the last
     /// [`Document::update`]) is what's hit; update again to see what changed.
     pub fn input(&mut self, user: User, input: Input<'_>) -> Response {
+        // Before it does anything: a click can close the dialog that keeps it.
+        let kept = self.keeps(user, &input);
+        if self.types_access_key(user, &input) {
+            return self.as_taken(kept, Response::taken(KeyOutcome::Ignored));
+        }
+        let mut r = self.take_input(user, input);
+        if !r.taken
+            && r.outcome == KeyOutcome::Ignored
+            && let Some(pressed) = self.press_access_key(user, &input)
+        {
+            r = pressed;
+        }
+        self.as_taken(kept, r)
+    }
+
+    fn take_input(&mut self, user: User, input: Input<'_>) -> Response {
         self.sync_focus_domain();
+        // A finger on a game's control is the control's alone.
+        if let Some(r) = self.touch_control_input(user, &input) {
+            return r;
+        }
         // Input that reaches into another player's UI may act as them, or not reach it at all.
         let user = match self.route_player(user, &input) {
             crate::document::players::Routed::As(user) => user,
@@ -604,8 +736,10 @@ impl Document {
             self.reset_select_search(user);
         }
         let selects = self.cue_selects();
+        let before = self.before_triggers(user);
         if !self.events.enabled() {
             let r = self.dispatch(user, input);
+            self.after_triggers(user, before, &input, r.outcome);
             self.user_changed(r.outcome);
             self.cue_input(user, &input, r.outcome, selects);
             return r;
@@ -622,7 +756,7 @@ impl Document {
             && let Some(node) = self.focused(user)
         {
             let kind = crate::document::EventKind::Key { key, shift };
-            self.emit_event(crate::document::Event { user, node, kind });
+            self.emit_event(crate::document::Event::new(user, node, kind));
         }
         let r = self.dispatch(user, input);
         let adjusted = self.input.pointers.adjusted.take();
@@ -637,9 +771,10 @@ impl Document {
                 y: pointer.y,
                 keyboard: false,
             };
-            self.emit_event(crate::document::Event { user, node, kind });
+            self.emit_event(crate::document::Event::new(user, node, kind));
         }
         self.log_input(user, pressed, moved, adjusted.map(|a| (a.target, a.from)), &r);
+        self.after_triggers(user, before, &input, r.outcome);
         self.user_changed(r.outcome);
         self.cue_input(user, &input, r.outcome, selects);
         r
@@ -690,6 +825,15 @@ impl Document {
         if escape && (self.cancel_pointer_lists(user) || self.end_touch_selection(user)) {
             return Response::taken(KeyOutcome::Pressed);
         }
+        let presses = match input {
+            Input::Key(k) => k.down,
+            Input::Nav { down, .. } | Input::Pad { down, .. } => down,
+            Input::PointerDown { .. } => true,
+            _ => false,
+        };
+        if presses {
+            self.input.swipes[user.index()].interrupt();
+        }
         match input {
             Input::PointerMove(p) => self.pointer_move(user, p),
             Input::PointerDown { pointer, button } => self.pointer_down(user, pointer, button),
@@ -719,11 +863,11 @@ impl Document {
                     && let Some(node) = self.under(user, x, y)
                 {
                     let (dx, dy) = r.unscrolled;
-                    self.emit_event(crate::document::Event {
+                    self.emit_event(crate::document::Event::new(
                         user,
                         node,
-                        kind: crate::document::EventKind::Wheel { x, y, dx, dy },
-                    });
+                        crate::document::EventKind::Wheel { x, y, dx, dy },
+                    ));
                 }
                 // The content moved under the pointer.
                 self.hover_pointer(user);
@@ -743,6 +887,7 @@ impl Document {
             Input::Compose { text, cursor } => Response::key(self.compose(user, text, cursor)),
             Input::Pad { button, down } => self.pad_button(user, button, down),
             Input::Axis { axis, value } => self.pad_axis(user, axis, value),
+            Input::Swipe(swipe) => self.swipe(user, swipe),
             Input::Blur => {
                 self.close_edit_menu(user);
                 self.blur(user);
@@ -807,6 +952,7 @@ impl Document {
             self.stop_snapping(node);
         }
         self.scroll_set(node, (x0 + delta.0, y0 + delta.1));
+        self.note_scrolled(node, (x0, y0));
         let (x1, y1) = self.scroll_offset(node);
         let rest = |d: f32, moved: f32| if (d - moved).abs() < 0.01 { 0.0 } else { d - moved };
         (rest(delta.0, x1 - x0), rest(delta.1, y1 - y0))
@@ -838,7 +984,7 @@ impl Document {
             && let Some(node) = self.hit_test(g.x, g.y)
         {
             let kind = crate::document::EventKind::Gesture(g);
-            self.emit_event(crate::document::Event { user, node, kind });
+            self.emit_event(crate::document::Event::new(user, node, kind));
         }
     }
 
@@ -846,7 +992,9 @@ impl Document {
     /// back.
     fn blur(&mut self, user: User) {
         self.release_pointers(user);
+        self.release_touch_controls(user);
         self.input.pads[user.index()] = pad::Pad::default();
+        self.input.swipes[user.index()] = swipe::Swiper::default();
         self.release_space(user);
         self.end_compose(user);
     }
@@ -861,7 +1009,12 @@ impl Document {
                 self.set_pressed(user, target);
             }
         }
-        Response::over(target.is_some_and(|n| !self.fills_page(n)))
+        Response::over(self.on_element(target))
+    }
+
+    /// Whether `hit`, what the pointer's on, is an element that sits on the page.
+    fn on_element(&self, hit: Option<NodeId>) -> bool {
+        hit.is_some_and(|n| !self.fills_page(n))
     }
 
     /// Whether `node` is the root element or the body, which fill the page rather than sit on it.
@@ -918,21 +1071,38 @@ impl Document {
     }
 
     /// Puts `value` in the field `user` is editing, all of it, as a system's text prompt returns it; with
-    /// `submit`, then submits the field as Enter would. Returns what it did: [`KeyOutcome::Submitted`],
-    /// [`KeyOutcome::Edited`], or [`KeyOutcome::Ignored`] when they aren't editing a field.
-    pub fn commit_text(&mut self, user: User, value: &str, submit: bool) -> KeyOutcome {
+    /// [`Submit::Yes`], then submits the field as Enter would. Returns what it did: [`KeyOutcome::Submitted`],
+    /// [`KeyOutcome::Edited`], or [`KeyOutcome::Ignored`] when they aren't editing a field. [`Document::events`] has
+    /// the edit, and then the submit, as it does when they're typed.
+    pub fn commit_text(&mut self, user: User, value: &str, submit: Submit) -> KeyOutcome {
         let Some(field) = self.editing(user) else {
             return KeyOutcome::Ignored;
         };
-        let edited = self.set_value(field, value);
-        if submit {
-            return self.key_down(user, Key::Enter, false);
+        let out = self.as_typed(user, |doc| {
+            if doc.set_value_by_user(field, value) {
+                KeyOutcome::Edited(field)
+            } else {
+                KeyOutcome::Caret(field)
+            }
+        });
+        if submit == Submit::Yes {
+            return self.as_typed(user, |doc| doc.key_down(user, Key::Enter, Modifiers::NONE));
         }
-        if edited {
-            KeyOutcome::Edited(field)
-        } else {
-            KeyOutcome::Caret(field)
+        out
+    }
+
+    /// Does what `act` does, and tells all that hear of `user`'s typing what came of it, as [`Document::input`] would:
+    /// the event log, event triggers and the control.
+    fn as_typed(&mut self, user: User, act: impl FnOnce(&mut Document) -> KeyOutcome) -> KeyOutcome {
+        let before = self.before_triggers(user);
+        let pressed = self.users[user.index()].press_target;
+        let out = act(self);
+        if self.events.enabled() {
+            self.log_input(user, pressed, false, None, &Response::key(out));
         }
+        self.after_triggers(user, before, &Input::Text(""), out);
+        self.user_changed(out);
+        out
     }
 
     /// The text last copied or cut, from a field or the page ([`KeyOutcome::Copied`], [`KeyOutcome::Cut`]), for
@@ -946,21 +1116,23 @@ impl Document {
     /// outcome is then [`KeyOutcome::Edited`] (or [`KeyOutcome::Caret`] when nothing changed) rather than
     /// [`KeyOutcome::Paste`]. Without one, the host acts on those outcomes itself, as a browser does with its
     /// clipboard events.
-    pub fn set_clipboard(&mut self, clipboard: Option<Box<dyn Clipboard>>) {
+    pub fn set_clipboard(&mut self, clipboard: Option<Box<dyn Clipboard>>) -> Change {
+        let change = Change::when(self.clipboard.is_some() || clipboard.is_some());
         self.clipboard = clipboard;
+        change
     }
 
     /// Copies what `user` has selected, in the field they're editing or on the page, as Ctrl+C does: for an app's
     /// Edit menu or a context menu. [`KeyOutcome::Copied`], or [`KeyOutcome::Ignored`] with nothing selected.
     pub fn copy(&mut self, user: User) -> KeyOutcome {
-        self.key_down(user, Key::Copy, false)
+        self.key_down(user, Key::Copy, Modifiers::NONE)
     }
 
     /// Cuts what `user` has selected in the field they're editing, as Ctrl+X does. [`KeyOutcome::Cut`], or
     /// [`KeyOutcome::Caret`] with nothing selected; text selected on the page is copied, as it can't be cut.
     pub fn cut(&mut self, user: User) -> KeyOutcome {
-        match self.key_down(user, Key::Cut, false) {
-            KeyOutcome::Ignored => self.key_down(user, Key::Copy, false),
+        match self.key_down(user, Key::Cut, Modifiers::NONE) {
+            KeyOutcome::Ignored => self.key_down(user, Key::Copy, Modifiers::NONE),
             out => out,
         }
     }
@@ -971,7 +1143,7 @@ impl Document {
         }
         // Native controls retain ownership even when they decline empty/control-only text.
         if self.editing(user).is_some() {
-            return self.paste(user, text);
+            return self.insert_pasted(user, text);
         }
         if self.select_takes_text(user) || text.is_empty() || text.chars().any(char::is_control) {
             return KeyOutcome::Ignored;
@@ -983,14 +1155,14 @@ impl Document {
             return KeyOutcome::Ignored;
         }
         if self.events.enabled() {
-            self.emit_event(crate::document::Event {
+            self.emit_event(crate::document::Event::new(
                 user,
                 node,
-                kind: crate::document::EventKind::Text {
+                crate::document::EventKind::Text {
                     text: text.into(),
                     time: self.time(),
                 },
-            });
+            ));
         }
         KeyOutcome::Pressed
     }
@@ -998,7 +1170,13 @@ impl Document {
     /// Types `text` into the field `user` is editing, over their selection, as a paste: for a paste that came
     /// from somewhere else (a browser's paste event, an app's own clipboard). [`KeyOutcome::Edited`],
     /// [`KeyOutcome::Caret`] when nothing changed, or [`KeyOutcome::Ignored`] when they aren't editing a field.
+    /// [`Document::events`] has the edit too.
     pub fn paste(&mut self, user: User, text: &str) -> KeyOutcome {
+        self.as_typed(user, |doc| doc.insert_pasted(user, text))
+    }
+
+    /// [`Document::paste`], within an input that tells what came of it.
+    fn insert_pasted(&mut self, user: User, text: &str) -> KeyOutcome {
         let Some(field) = self.editing(user) else {
             return KeyOutcome::Ignored;
         };
@@ -1013,7 +1191,7 @@ impl Document {
     /// Selects everything in the field `user` is editing, or else all the text on the page they can select, as
     /// Ctrl+A does.
     pub fn select_all(&mut self, user: User) -> KeyOutcome {
-        self.key_down(user, Key::SelectAll, false)
+        self.key_down(user, Key::SelectAll, Modifiers::NONE)
     }
 
     /// Copies `text`, as if it had been selected: a widget's own Copy.
@@ -1047,7 +1225,7 @@ impl Document {
             return KeyOutcome::Paste(field);
         };
         match c.get_text() {
-            Some(text) => self.paste(user, &text),
+            Some(text) => self.insert_pasted(user, &text),
             None => KeyOutcome::Caret(field),
         }
     }
@@ -1082,16 +1260,18 @@ impl Document {
     }
 
     /// Moves what goes on while no input comes in by `dt` seconds, to `now`: held directions repeat, flings
-    /// glide, the right stick scrolls. Called by [`Document::set_time`].
+    /// and swipes glide, the right stick scrolls. Called by [`Document::set_time`].
     pub(crate) fn advance_input(&mut self, now: f64, dt: f64) {
         if !self.input.moving() || dt <= 0.0 {
             return;
         }
         self.advance_pads(now, dt as f32);
+        self.advance_swipes(dt as f32);
         self.advance_flings(dt as f32);
         self.advance_list_drags(dt as f32);
         self.advance_holds(dt as f32);
         self.advance_snaps(dt as f32);
+        self.advance_touch_controls(now);
     }
 
     /// What flings and the right stick scrolled that no scroll container took, since this was last asked: the

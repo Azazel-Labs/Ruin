@@ -5,15 +5,14 @@ mod intrinsic;
 
 use flexible::*;
 use intrinsic::*;
+use ruin_css::sort::Sort as _;
 
 use super::types::{GridItem, GridTrack, TrackCounts};
 use crate::flow::CompactLength;
-use crate::flow::compute::common::alignment::child_first_baseline;
-use crate::flow::geometry::{AbstractAxis, Line, Size};
+use crate::flow::geometry::{AbstractAxis, Size};
 use crate::flow::style::CalcHandle;
 use crate::flow::style::{AlignContent, AlignContentKeyword, AvailableSpace};
-use crate::flow::style_helpers::TaffyMinContent;
-use crate::flow::tree::{LayoutPartialTree, LayoutPartialTreeExt, SizingMode};
+use crate::flow::tree::{LayoutPartialTree, LayoutPartialTreeExt};
 use crate::flow::util::sys::{Vec, f32_max, f32_min};
 use crate::flow::util::{MaybeMath, ResolveOrZero};
 
@@ -109,7 +108,7 @@ where
     /// These are estimates based on either the max track sizing function or the provisional base size in the opposite
     /// axis to the one currently being sized.
     /// <https://www.w3.org/TR/css-grid-1/#algo-overview>
-    #[inline(always)]
+    #[inline]
     fn grid_area_size(&self, item: &mut GridItem, axis_tracks: &[GridTrack]) -> Size<Option<f32>> {
         item.grid_area_size_cached(
             self.axis,
@@ -123,9 +122,14 @@ where
 
     /// Compute the item's resolved margins for size contributions. Horizontal percentage margins always resolve
     /// to zero if the container size is indefinite as otherwise this would introduce a cyclic dependency.
-    #[inline(always)]
+    #[inline]
     fn margins_axis_sums_with_baseline_shims(&self, item: &GridItem, percentage_basis: Option<f32>) -> Size<f32> {
-        item.margins_axis_sums_with_baseline_shims(percentage_basis, self.tree)
+        let sums = item.margins_axis_sums_with_baseline_shims(percentage_basis, self.tree);
+        // What a subgrid has around its items is in the tracks with them.
+        match item.apart {
+            None => sums,
+            Some(_) => sums + item.extra,
+        }
     }
 
     /// Simple pass-through function to `LayoutPartialTreeExt::calc`
@@ -135,23 +139,25 @@ where
     }
 
     /// Retrieve the item's min content contribution from the cache or compute it using the provided parameters
-    #[inline(always)]
+    #[inline]
     fn min_content_contribution(&mut self, item: &mut GridItem, axis_tracks: &[GridTrack]) -> f32 {
         let grid_area_size = self.grid_area_size(item, axis_tracks);
-        let available_space = grid_area_size.with(self.axis, None);
+        let axis = item.own_axis(self.axis);
+        let available_space = grid_area_size.with(axis, None);
         let margin_axis_sums = self.margins_axis_sums_with_baseline_shims(item, available_space.width);
-        let contribution = item.min_content_contribution_cached(self.axis, self.tree, grid_area_size, available_space);
-        contribution + margin_axis_sums.get(self.axis)
+        let contribution = item.min_content_contribution_cached(axis, self.tree, grid_area_size, available_space);
+        contribution + margin_axis_sums.get(axis)
     }
 
     /// Retrieve the item's max content contribution from the cache or compute it using the provided parameters
-    #[inline(always)]
+    #[inline]
     fn max_content_contribution(&mut self, item: &mut GridItem, axis_tracks: &[GridTrack]) -> f32 {
         let grid_area_size = self.grid_area_size(item, axis_tracks);
-        let available_space = grid_area_size.with(self.axis, None);
+        let axis = item.own_axis(self.axis);
+        let available_space = grid_area_size.with(axis, None);
         let margin_axis_sums = self.margins_axis_sums_with_baseline_shims(item, available_space.width);
-        let contribution = item.max_content_contribution_cached(self.axis, self.tree, grid_area_size, available_space);
-        contribution + margin_axis_sums.get(self.axis)
+        let contribution = item.max_content_contribution_cached(axis, self.tree, grid_area_size, available_space);
+        contribution + margin_axis_sums.get(axis)
     }
 
     /// The minimum contribution of an item is the smallest outer size it can have.
@@ -161,14 +167,15 @@ where
     ///   - Else the item’s minimum contribution is its min-content contribution.
     ///
     /// Because the minimum contribution often depends on the size of the item’s content, it is considered a type of intrinsic size contribution.
-    #[inline(always)]
+    #[inline]
     fn minimum_contribution(&mut self, item: &mut GridItem, axis_tracks: &[GridTrack]) -> f32 {
         let grid_area_size = self.grid_area_size(item, axis_tracks);
-        let available_space = grid_area_size.with(self.axis, None);
+        let axis = item.own_axis(self.axis);
+        let available_space = grid_area_size.with(axis, None);
         let margin_axis_sums = self.margins_axis_sums_with_baseline_shims(item, available_space.width);
         let contribution =
-            item.minimum_contribution_cached(self.tree, self.axis, axis_tracks, grid_area_size, self.inner_node_size);
-        contribution + margin_axis_sums.get(self.axis)
+            item.minimum_contribution_cached(self.tree, axis, axis_tracks, grid_area_size, self.inner_node_size);
+        contribution + margin_axis_sums.get(axis)
     }
 }
 
@@ -248,7 +255,7 @@ pub(super) fn resolve_item_track_indexes(items: &mut [GridItem], column_counts: 
 /// Determine (in each axis) whether the item crosses any flexible tracks
 #[inline(always)]
 pub(super) fn determine_if_item_crosses_flexible_or_intrinsic_tracks(
-    items: &mut Vec<GridItem>,
+    items: &mut [GridItem],
     columns: &[GridTrack],
     rows: &[GridTrack],
 ) {
@@ -284,22 +291,16 @@ pub(super) fn track_sizing_algorithm<Tree: LayoutPartialTree>(
     other_axis_tracks: &mut [GridTrack],
     items: &mut [GridItem],
     get_track_size_estimate: fn(&GridTrack, Option<f32>, &Tree) -> Option<f32>,
-    has_baseline_aligned_item: bool,
 ) {
     // 11.4 Initialise Track sizes
     // Initialize each track’s base size and growth limit.
-    let percentage_basis = inner_node_size.get(axis).or(axis_min_size);
+    let percentage_basis = inner_node_size.get(axis);
     initialize_track_sizes(tree, axis_tracks, percentage_basis);
 
     // Resolve fit-content() limits against the container's inner size (these are fixed for the rest of this pass)
     let axis_inner_node_size = inner_node_size.get(axis);
     for track in axis_tracks.iter_mut() {
         track.resolve_fit_content_limit(axis_inner_node_size, |val, basis| tree.calc(val, basis));
-    }
-
-    // 11.5.1 Shim item baselines
-    if has_baseline_aligned_item {
-        resolve_item_baselines(tree, axis, items, inner_node_size);
     }
 
     // If all tracks have a fixed min track sizing function and base_size = growth_limit,
@@ -320,19 +321,12 @@ pub(super) fn track_sizing_algorithm<Tree: LayoutPartialTree>(
 
     // Compute an additional amount to add to each spanned gutter when computing item's estimated size in the
     // in the opposite axis based on the alignment, container size, and estimated track sizes in that axis
-    let gutter_alignment_adjustment = compute_alignment_gutter_adjustment(
+    adjust_spanned_gutters(
         other_axis_alignment,
         inner_node_size.get(axis.other()),
         |track, basis| get_track_size_estimate(track, basis, tree),
         other_axis_tracks,
     );
-    if other_axis_tracks.len() > 3 {
-        let len = other_axis_tracks.len();
-        let inner_gutter_tracks = other_axis_tracks[2..len].iter_mut().step_by(2);
-        for track in inner_gutter_tracks {
-            track.content_alignment_adjustment = gutter_alignment_adjustment;
-        }
-    }
 
     // 11.5 Resolve Intrinsic Track Sizes
     resolve_intrinsic_track_sizes(
@@ -384,6 +378,36 @@ pub(super) fn track_sizing_algorithm<Tree: LayoutPartialTree>(
     if axis_alignment == AlignContent::STRETCH {
         stretch_auto_tracks(axis_tracks, axis_min_size, axis_available_space_for_expansion);
     }
+}
+
+/// The first half of [`track_sizing_algorithm`]: the tracks as big as their items need them, with none of the
+/// container's room given out to them.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn size_tracks_to_items<Tree: LayoutPartialTree>(
+    tree: &mut Tree,
+    axis: AbstractAxis,
+    percentage_basis: Option<f32>,
+    available_grid_space: AvailableSpace,
+    inner_node_size: Size<Option<f32>>,
+    axis_tracks: &mut [GridTrack],
+    other_axis_tracks: &mut [GridTrack],
+    items: &mut [GridItem],
+    get_track_size_estimate: fn(&GridTrack, Option<f32>, &Tree) -> Option<f32>,
+) {
+    initialize_track_sizes(tree, axis_tracks, percentage_basis);
+    for track in axis_tracks.iter_mut() {
+        track.resolve_fit_content_limit(inner_node_size.get(axis), |val, basis| tree.calc(val, basis));
+    }
+    resolve_intrinsic_track_sizes(
+        tree,
+        axis,
+        axis_tracks,
+        other_axis_tracks,
+        items,
+        available_grid_space,
+        inner_node_size,
+        get_track_size_estimate,
+    );
 }
 
 /// Whether it is a minimum or maximum size's space being distributed
@@ -465,100 +489,82 @@ fn initialize_track_sizes(
     }
 }
 
+/// Sets how much wider each gutter an item spans is, by how the tracks are aligned in their container.
+fn adjust_spanned_gutters(
+    alignment: AlignContent,
+    axis_inner_node_size: Option<f32>,
+    get_track_size_estimate: impl Fn(&GridTrack, Option<f32>) -> Option<f32>,
+    tracks: &mut [GridTrack],
+) {
+    let adjustment =
+        compute_alignment_gutter_adjustment(alignment, axis_inner_node_size, get_track_size_estimate, tracks);
+    if tracks.len() > 3 {
+        let len = tracks.len();
+        for track in tracks[2..len].iter_mut().step_by(2) {
+            track.content_alignment_adjustment = adjustment;
+        }
+    }
+}
+
 /// 11.5.1 Shim baseline-aligned items so their intrinsic size contributions reflect their baseline alignment.
-fn resolve_item_baselines(
+///
+/// Called once the columns are sized, as where an item's first line is may depend on how wide the item is: beside a
+/// float, say. Returns whether any shim is other than it was.
+pub(super) fn resolve_item_baselines(
     tree: &mut impl LayoutPartialTree,
-    axis: AbstractAxis,
+    justify_content: AlignContent,
+    columns: &mut [GridTrack],
+    rows: &[GridTrack],
     items: &mut [GridItem],
     inner_node_size: Size<Option<f32>>,
-) {
-    // Sort items by track in the other axis (row) start position so that we can iterate items in groups which
-    // are in the same track in the other axis (row)
-    let other_axis = axis.other();
-    let mut items: Vec<&mut GridItem> = items.iter_mut().collect();
-    items.sort_by_key(|item| item.placement(other_axis).start);
+) -> bool {
+    adjust_spanned_gutters(
+        justify_content,
+        inner_node_size.width,
+        |track, _| Some(track.base_size),
+        columns,
+    );
+    let mut changed = false;
 
-    // Iterate over grid rows
-    let mut remaining_items = &mut items[0..];
-    while !remaining_items.is_empty() {
-        // Get the row index of the current row
-        let current_row = remaining_items[0].placement(other_axis).start;
-
-        // Find the item index of the first item that is in a different row (or None if we've reached the end of the list)
-        let next_row_first_item = remaining_items
-            .iter()
-            .position(|item| item.placement(other_axis).start != current_row);
-
-        // Use this index to split the `remaining_items` slice in two slices:
-        //    - A `row_items` slice containing the items (that start) in the current row
-        //    - A new `remaining_items` consisting of the remainder of the `remaining_items` slice
-        //      that hasn't been split off into `row_items
-        let row_items = if let Some(index) = next_row_first_item {
-            let (row_items, tail) = remaining_items.split_at_mut(index);
-            remaining_items = tail;
-            row_items
-        } else {
-            let row_items = remaining_items;
-            remaining_items = &mut [];
-            row_items
+    // Those that share a last baseline do so with the ones that end in the same row, and are lined up from the bottom.
+    for last in [false, true] {
+        let shares = |item: &GridItem| item.participates_in_baseline_alignment() && item.shares_last_baseline() == last;
+        let row = |item: &GridItem| {
+            let rows = item.placement(AbstractAxis::Block);
+            if last { rows.end } else { rows.start }
         };
-
-        // Count how many items in *this row* are baseline aligned
-        // If a row has one or zero items participating in baseline alignment then baseline alignment is a no-op
-        // for those items and we skip further computations for that row
-        let row_baseline_item_count = row_items
-            .iter()
-            .filter(|item| item.participates_in_baseline_alignment())
-            .count();
-        if row_baseline_item_count <= 1 {
-            continue;
-        }
-
-        // Compute the baselines of all items in the row participating in baseline alignment
-        for item in row_items.iter_mut() {
-            if !item.participates_in_baseline_alignment() {
+        // Sort the items that take part by the row they share so that we can iterate over them in groups
+        let mut items: Vec<&mut GridItem> = items
+            .iter_mut()
+            .filter(|item| shares(item) && item.takes_part(AbstractAxis::Block))
+            .collect();
+        items.order_by_key(|item| row(item));
+        for sharing in items.chunk_by_mut(|a, b| row(a) == row(b)) {
+            // Baseline alignment does nothing for an item alone in its row, so we skip it
+            if sharing.len() <= 1 {
                 continue;
             }
-
-            let measured_size_and_baselines = tree.perform_child_layout(
-                item.node,
-                Size::NONE,
-                inner_node_size,
-                Size::MIN_CONTENT,
-                SizingMode::InherentSize,
-                Line::FALSE,
-            );
-
-            let height = measured_size_and_baselines.size.height;
-            let baseline = child_first_baseline(measured_size_and_baselines.baselines.first, height, item.overflow.y)
-                .unwrap_or(height);
-
-            item.baseline = Some(baseline);
-        }
-
-        // Items are aligned by the distance from the top of their margin box to their baseline
-        let margin_box_baseline = |item: &GridItem| {
-            item.baseline.unwrap_or(0.0)
-                + item
-                    .margin
-                    .top
-                    .resolve_or_zero(inner_node_size.width, |val, basis| tree.calc(val, basis))
-        };
-
-        // Compute the max baseline of all items in the row participating in baseline alignment
-        let row_max_baseline = row_items
-            .iter()
-            .filter(|item| item.participates_in_baseline_alignment())
-            .map(|item| margin_box_baseline(item))
-            .max_by(|a, b| a.total_cmp(b))
-            .unwrap();
-
-        // Compute the baseline shim for each item in the row participating in baseline alignment
-        for item in row_items.iter_mut() {
-            if item.participates_in_baseline_alignment() {
-                item.baseline_shim = row_max_baseline - margin_box_baseline(item);
+            // Items are aligned by the distance from the edge of their margin box to their baseline
+            let mut furthest = f32::NEG_INFINITY;
+            for item in sharing.iter_mut() {
+                let calc = |val, basis| tree.calc(val, basis);
+                let (margin, extra) = if last {
+                    (item.margin.bottom, item.extra.height - item.extra_top)
+                } else {
+                    (item.margin.top, item.extra_top)
+                };
+                let around = extra + margin.resolve_or_zero(inner_node_size.width, calc);
+                let baseline = item.aligned_baseline(tree, columns, rows, inner_node_size) + around;
+                item.baseline = Some(baseline);
+                furthest = furthest.max(baseline);
+            }
+            for item in sharing {
+                let shim = furthest - item.baseline.unwrap_or(furthest);
+                changed |= shim != item.baseline_shim;
+                item.baseline_shim = shim;
                 item.known_dimensions_cache = None;
             }
         }
     }
+    changed
 }

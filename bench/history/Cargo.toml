@@ -1,0 +1,17 @@
+[package]
+name = "ruin-charts"
+description = "The README's release charts, rendered and checked by Ruin"
+# Draw with the current Ruin, independent of the benchmark overlaid on old releases.
+workspace = "../.."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+ruin.workspace = true
+
+[lints]
+workspace = true

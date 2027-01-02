@@ -1,7 +1,7 @@
 //! Colors brighter than white, for an HDR renderer: a palette of them beside the records.
 //!
 //! Every record holds a color in 32 bits ([`pack`]), and stays that size: only a core that keeps light past white
-//! ([`RenderCore::keep_light`]) puts the few colors that are brighter in a palette of its own, and in the record says
+//! ([`RenderCore::set_keeps_light`]) puts the few colors that are brighter in a palette of its own, and in the record says
 //! which. Such a word has an alpha of a 255th, which no color there is packed with: one that is a 255th opaque goes in
 //! the palette too. So whatever asks a word whether it's opaque, or clear, is told that it's neither.
 //!
@@ -9,6 +9,8 @@
 //! Ruin keeps to have no storage buffer to spare.
 
 use super::*;
+use crate::Change;
+use crate::hash::FastMap;
 
 /// The palette's colors in a row of its texture.
 pub const LIGHTS_WIDTH: u32 = 256;
@@ -159,13 +161,17 @@ impl RenderCore {
     /// rather than clipped to it: off at first. The shader that draws them is [`shaders::hdr`]'s, with the palette
     /// ([`RenderCore::lights`]) bound. Pictures brighter than white come as half floats
     /// ([`TextureWrite::light`](crate::render::TextureWrite::light)). Set it before anything is prepared.
-    pub fn keep_light(&mut self, on: bool) {
-        self.fx.keep_light(on);
+    pub fn set_keeps_light(&mut self, on: bool) -> Change {
+        if self.lights.on == on {
+            return Change::Unchanged;
+        }
+        let _ = self.fx.set_keeps_light(on);
         self.atlas.textures.keep_light(on);
         self.lights = Lights {
             on,
             ..Lights::default()
         };
+        Change::Changed
     }
 
     /// The palette of colors brighter than white, as the shader reads it: straight sRGB-encoded colors, past 1 along

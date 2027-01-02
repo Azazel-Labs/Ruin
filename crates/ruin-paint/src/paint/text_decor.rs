@@ -4,6 +4,7 @@
 use super::*;
 use crate::layout::Frame;
 use crate::style::computed::{EmphasisStyle, SkipInk, TextOrientation, UnderlineMetric, UnderlineSide, WritingMode};
+use ruin_css::sort::Sort as _;
 
 /// A font's metrics at a size, in pixels, as decoration lines are placed by them.
 pub(crate) struct Placing {
@@ -80,7 +81,7 @@ fn takes_mark(c: char) -> bool {
             | 0x303d | 0x30fb | 0xfe10..=0xfe19 | 0xfe30..=0xfe52 | 0xfe54..=0xfe61 | 0xfe63 | 0xfe68 | 0xfe6a
             | 0xfe6b | 0xff01..=0xff03 | 0xff05..=0xff0a | 0xff0c..=0xff0f | 0xff1a | 0xff1b | 0xff1f | 0xff20
             | 0xff3b..=0xff3d | 0xff3f | 0xff5b | 0xff5d | 0xff5f..=0xff65);
-    let format = matches!(u, 0xad | 0x600..=0x605 | 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x2064 | 0xfeff);
+    let format = matches!(u, 0xad | 0x600..=0x605 | 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x206f | 0xfeff);
     !(c.is_whitespace() || c.is_control() || punctuation || format)
 }
 
@@ -91,6 +92,26 @@ fn cjk(c: char) -> bool {
         0x1100..=0x11ff | 0x2e80..=0x2fdf | 0x3005..=0x3007 | 0x3021..=0x3029 | 0x3038..=0x303b
         | 0x3040..=0x318f | 0x31a0..=0x31bf | 0x31f0..=0x31ff | 0x3400..=0x4dbf | 0x4e00..=0x9fff
         | 0xa960..=0xa97f | 0xac00..=0xd7ff | 0xf900..=0xfaff | 0xff66..=0xffdc | 0x20000..=0x3ffff)
+}
+
+/// What of a decoration line across `x0..x1` is under text, into `out`: all but the pictures, controls and inline blocks
+/// among `glyphs`, which aren't decorated.
+pub(crate) fn beside_boxes(glyphs: &[crate::text::Glyph], [x0, x1]: [f32; 2], out: &mut Vec<[f32; 2]>) {
+    out.clear();
+    let mut from = x0;
+    // Left to right, as a line's glyphs are.
+    for g in glyphs
+        .iter()
+        .filter(|g| g.glyph == crate::text::INLINE_BOX && g.advance > 0.0)
+    {
+        if g.x > from {
+            out.push([from, g.x.min(x1)]);
+        }
+        from = from.max(g.x + g.advance);
+    }
+    if from < x1 {
+        out.push([from, x1]);
+    }
 }
 
 impl Builder<'_> {
@@ -163,7 +184,7 @@ impl Builder<'_> {
         if gaps.is_empty() {
             return;
         }
-        gaps.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        gaps.order_by(|a, b| a[0].total_cmp(&b[0]));
         out.clear();
         let mut from = x0;
         for [a, b] in gaps {
@@ -186,12 +207,7 @@ impl Builder<'_> {
     /// in vertical typographic mode (`vertical`), right or left of it standing upright, on the page.
     pub(crate) fn emphasis_marks(&mut self, t: &TextLayout, vertical: bool) {
         let styles = self.styles;
-        if !t
-            .content
-            .run_styles
-            .iter()
-            .any(|r| styles.get(r.node).is_some_and(emphasized))
-        {
+        if !t.nodes().any(|n| styles.get(n).is_some_and(emphasized)) {
             return;
         }
         let p = &t.paragraph;
@@ -203,10 +219,8 @@ impl Builder<'_> {
         for (i, j) in glyph_runs(p) {
             let first = p.glyphs[i];
             let Some(style) = t
-                .content
-                .run_styles
-                .get(first.style as usize)
-                .and_then(|r| styles.get(r.node))
+                .node_of(first.style)
+                .and_then(|n| styles.get(n))
                 .filter(|s| s.visibility == Visibility::Visible)
             else {
                 continue;
@@ -263,17 +277,14 @@ impl Builder<'_> {
                     };
                     places.push([x - 0.5 * width, y]);
                 } else {
-                    // Upright characters' em boxes are centered on the line's middle.
-                    let (over, under) = if t.is_upright(at) {
-                        let middle = g.y - 0.5 * (ascent - descent);
-                        (middle - 0.5 * g.size, middle + 0.5 * g.size)
-                    } else {
-                        (g.y - ascent, g.y + descent)
-                    };
+                    // An emphasis mark sits against the base like a centered ruby annotation
+                    // (CSS Text Decoration 3, section 3.3). Use the font boxes on both sides
+                    // of that edge, even when their heights differ from one em.
+                    let half = 0.5 * (m_ascent + m_descent) * size;
                     let middle = if decor.emphasis_position.left {
-                        under + 0.5 * size
+                        g.y + descent + half
                     } else {
-                        over - 0.5 * size
+                        g.y - ascent - half
                     };
                     let (px, py) = t.to_page(x, middle);
                     places.push([px - 0.5 * width, py + 0.5 * (m_ascent - m_descent) * size]);
@@ -308,6 +319,7 @@ impl Builder<'_> {
             font,
             size,
             style: 0,
+            language: Default::default(),
             letter_spacing: 0.0,
             inline_box: None,
             vertical_align: crate::text::VerticalAlign::default(),
@@ -331,48 +343,4 @@ impl Builder<'_> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn marks_skip_spaces_and_punctuation() {
-        for c in ['a', '字', 'あ', '1', '$', '★'] {
-            assert!(takes_mark(c), "{c}");
-        }
-        for c in [' ', '\u{3000}', '、', '。', '「', '!', '.', '\u{200b}', '\n', '—'] {
-            assert!(!takes_mark(c), "{c:?}");
-        }
-    }
-
-    #[test]
-    fn underlines_go_where_their_position_and_offset_say() {
-        let m = Placing {
-            under: -2.0,
-            thickness: 1.0,
-            ascent: 14.0,
-            descent: 4.0,
-        };
-        let mut d = Decoration {
-            style: DecorationStyle::Solid,
-            color: Color::BLACK,
-            thickness: None,
-            font: None,
-            offset: None,
-            position: Default::default(),
-            skip_ink: SkipInk::Auto,
-        };
-        assert_eq!(line_top(0, &d, 2.0, &m, false), 1.5);
-        assert_eq!(line_top(0, &d, 6.0, &m, false), 1.5);
-        d.offset = Some(3.0);
-        assert_eq!(line_top(0, &d, 2.0, &m, false), 3.0);
-        d.position.metric = UnderlineMetric::Under;
-        assert_eq!(line_top(0, &d, 2.0, &m, false), 7.0);
-        d.position.metric = UnderlineMetric::FromFont;
-        assert_eq!(line_top(0, &d, 2.0, &m, false), 4.5);
-        // Right of vertical text: on the over side, its offset outward.
-        d.position.side = UnderlineSide::Right;
-        assert_eq!(line_top(0, &d, 2.0, &m, true), -19.0);
-        assert_eq!(line_top(1, &d, 2.0, &m, true), 2.0);
-        assert_eq!(line_top(1, &d, 2.0, &m, false), -14.0);
-    }
-}
+mod tests;

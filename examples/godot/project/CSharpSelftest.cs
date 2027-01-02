@@ -89,6 +89,8 @@ public partial class CSharpSelftest : Node
                 Variant.Type.String => "String",
                 Variant.Type.Bool => "Boolean",
                 Variant.Type.Float => "Single",
+                Variant.Type.Int => "Int32",
+                Variant.Type.PackedStringArray => "String[]",
                 Variant.Type.Object => info["class_name"].AsString() is { Length: > 0 } c ? c : info["hint_string"].AsString(),
                 _ => type.ToString(),
             };
@@ -102,7 +104,7 @@ public partial class CSharpSelftest : Node
         Same("properties",
             typeof(RuinPage).GetProperties(declared)
                 .Where(p => p.IsDefined(typeof(ExportAttribute)))
-                .Select(p => $"{p.PropertyType.Name} {p.Name}").Order(StringComparer.Ordinal),
+                .Select(p => $"{(p.PropertyType.IsEnum ? "Int32" : p.PropertyType.Name)} {p.Name}").Order(StringComparer.Ordinal),
             properties.Select(p => $"{Typed(p)} {Pascal(p["name"].AsString())}").Order(StringComparer.Ordinal));
 
         Same("signals",
@@ -118,12 +120,19 @@ public partial class CSharpSelftest : Node
 
         var accessors = properties.SelectMany(p => new[] { $"get_{p["name"]}", $"set_{p["name"]}" }).ToHashSet();
         var methods = ClassDB.ClassGetMethodList(native, true)
-            .Where(m => !m["name"].AsString().StartsWith('_') && !accessors.Contains(m["name"].AsString()))
+            // A class is its page's values by itself: only a GDScript names another object for them. Its elements are its own
+            // too: page["id"] and page["list", "key"].
+            .Where(m => !m["name"].AsString().StartsWith('_')
+                && m["name"].AsString() is not ("bind_object" or "get_element" or "get_row")
+                && !accessors.Contains(m["name"].AsString()))
             .ToList();
         Same("methods",
             typeof(RuinPage).GetMethods(declared)
-                .Where(m => !m.IsSpecialName && !m.IsGenericMethod)
-                .Select(m => Signature(m.ReturnType.Name, m.Name, m.GetParameters().Select(p => p.ParameterType.Name)))
+                // A callback of Godot's (_HasPoint) isn't one the extension has.
+                .Where(m => !m.IsSpecialName && !m.IsGenericMethod && !m.Name.StartsWith('_'))
+                // An Array<Dictionary> is Array`1 by name, and an enum is an int to Godot.
+                .Select(m => Signature(m.ReturnType.Name.Split('`')[0], m.Name,
+                    m.GetParameters().Select(p => p.ParameterType.IsEnum ? "Int32" : p.ParameterType.Name)))
                 .Order(StringComparer.Ordinal),
             methods
                 .Select(m => Signature(Typed(m["return"].AsGodotDictionary()), Pascal(m["name"].AsString()),
@@ -148,11 +157,19 @@ public partial class CSharpSelftest : Node
         page.ValueChanged += (id, value) => heard.Add($"changed {id} {value.VariantType} {value}");
         page.Submitted += (id, value) => heard.Add($"submitted {id} {value}");
         page.ElementFocused += id => heard.Add($"focused {id}");
+        page.SceneClicked += (id, node) => heard.Add($"scene {id} {node}");
         page.PageLoaded += () => heard.Add("loaded");
         await Frames(3);
         Same("PageLoaded", heard, ["loaded"]);
         Check("diagnostics", page.GetDiagnostics(), "");
         Check("its place", page["go"].Rect, new Rect2(10, 10, 200, 30));
+
+        var picture = ImageTexture.CreateFromImage(Image.CreateEmpty(2, 2, false, Image.Format.Rgba8));
+        page.SetImageTexture("picture.png", picture, RuinAlpha.Transparent);
+#pragma warning disable CS0618 // As games said it before it had a name.
+        page.SetImageTexture("picture.png", picture, true);
+#pragma warning restore CS0618
+        page.SetImageTexture("picture.png", null);
 
         page["count"].Text = "Typed";
         Check("text", page["count"].Text, "Typed");
@@ -182,6 +199,22 @@ public partial class CSharpSelftest : Node
                 Check($"no such element: {what}", e.Message, "The page has no element with the id \"nothing\"");
             }
         }
+        var (potion, seventh) = (page["list", "potion"], page["list", 7]);
+        Check("no row yet", (potion.Exists, seventh.Exists), (false, false));
+        page["list"].SetHtml("<div data-key=7>Rope</div><div data-key=potion>Potion</div>");
+        Check("rows by their keys", (potion.Text, seventh.Text, page.GetElementText("list potion")), ("Potion", "Rope", "Potion"));
+        potion.SetClass("sold");
+        page["list"].SetHtml("<div data-key=potion>Potion, again</div>");
+        Check("a row that's made anew", (potion.Text, potion.HasClass("sold"), seventh.Exists), ("Potion, again", false, false));
+        try
+        {
+            seventh.Text = "x";
+            Check("no such row", "no exception", "KeyNotFoundException");
+        }
+        catch (KeyNotFoundException e)
+        {
+            Check("no such row", e.Message, "The list \"list\" has no row with the key \"7\"");
+        }
         page["list"].SetHtml("");
         Check("an empty text is no exception", page["list"].Text, "");
         page["count"].SetAttribute("title", "");
@@ -202,8 +235,20 @@ public partial class CSharpSelftest : Node
         Check("not a checkbox", page["name"].Checked, false);
         Check("a slider", page.GetElementValue<double>("volume"), 7.5);
         Check("no value", page["count"].Value.VariantType, Variant.Type.Nil);
+        var shapes = page.GetShapes();
+        Check("a letter", shapes.Any(s => s["id"].AsString() == "count" && s["kind"].AsString() == "letter"), true);
+        Check("its curves", page.GetShapeOutline(0)["curves"].AsGodotArray<Curve2D>().Count > 0, true);
         await Frames();
         Check("style", page["bar"].Rect.Size.X, 120f);
+        page["stage"].SetScene("<scene><sphere name='ball' center='0 0 0' radius='1' fill='red'/></scene>");
+        page["stage"].SetCamera(new Vector3(0, 0, 6), Vector3.Zero);
+        await Frames();
+        Check("a scene's node", page["stage"].GetSceneNodeAt(new Vector2(270, 60)), "ball");
+        Click(page.Position + new Vector2(270, 60));
+        Check("a click on it", heard.Contains("scene stage ball"), true);
+        Check("its property", page["stage"].SetSceneProperty("ball", "fill", "gold"), true);
+        Check("its place", page["stage"].SetSceneTransform("ball", new Transform3D(Basis.Identity, new Vector3(9, 0, 0))), true);
+        Check("no such node", page["stage"].SetSceneProperty("box", "fill", "gold"), false);
 
         heard.Clear();
         Click(page.Position + new Vector2(20, 20));
@@ -230,8 +275,8 @@ public partial class CSharpSelftest : Node
         Check("html", (page["list"].Text, a.Exists, page["b"].Exists), ("B", false, true));
 
         // What the page's markup reads.
-        page.LoadHtml("<p id=gold>{{gold}}</p><div id=shop><i data-for=\"i in shop\">{{i.name}} {{i.price}};</i></div>"
-            + "<p id=twice>{{twice(gold)}}</p><button id=buy data-on-activated=\"buy('Lamp', gold)\">Buy</button>");
+        page.LoadHtml("<p id=gold>{gold}</p><div id=shop>{for i in shop}<i>{i.name} {i.price};</i>{/for}</div>"
+            + "<p id=twice>{twice(gold)}</p><button id=buy on:activated=\"{buy('Lamp', gold)}\">Buy</button>");
         page.SetData("gold", 25);
         page.SetList("shop", new[] { (Name: "Lamp", Price: 12), (Name: "Rope", Price: 3) },
             ("name", i => i.Name), ("price", i => i.Price));
@@ -283,9 +328,8 @@ public partial class CSharpSelftest : Node
         await Frames(3);
         Click(new Vector2(20, 20));
         await Frames();
-        // Over nothing, so the script gets it: the first one still leaves the button, which is the page's.
-        GetViewport().PushInput(new InputEventMouseMotion { Position = new Vector2(500, 450) });
-        GetViewport().PushInput(new InputEventMouseMotion { Position = new Vector2(510, 450) });
+        // The page has no use for this key, so the script gets it.
+        GetViewport().PushInput(new InputEventKey { Keycode = Key.F9, Pressed = true });
         hud.EmitSignal(SelftestHud.SignalName.Mine, 3);
         await Frames();
         Check("Ruin's signals and its own", (pressed, mine), ("go", 3));

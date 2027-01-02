@@ -1,4 +1,4 @@
-//! Taffy uses two coordinate systems to refer to grid lines (the gaps/gutters between rows/columns):
+//! The two coordinate systems that refer to grid lines (the gaps/gutters between rows/columns).
 use super::super::types::TrackCounts;
 use crate::flow::geometry::Line;
 use core::cmp::{Ordering, max};

@@ -9,6 +9,10 @@
 //! [`Browser::diagnostics`] has every one, as the `ruin check` of a page written for Ruin would. It just isn't
 //! the page's reader's problem.
 //!
+//! Websites count on a few rules that no standard has. Its pages may style their scrollbars with
+//! `::-webkit-scrollbar` and its parts, and write a property by the name it had before it was standard
+//! (`-webkit-transform`, `-webkit-user-select`). On any other page Ruin ignores those, and says so.
+//!
 //! # Where pages come from
 //!
 //! Ruin fetches nothing itself: the browser asks for what it needs, as [`Request`]s, and the host answers them.
@@ -66,6 +70,7 @@
 //! assert_eq!(browser.title().as_deref(), Some("Home"));
 //! ```
 
+use crate::Change;
 use std::collections::VecDeque;
 
 use crate::document::{Diagnostic, Document, EventCursor, EventKind, FaceInfo, NodeId};
@@ -85,8 +90,8 @@ pub use request::{Request, RequestId, RequestKind, Responder, Response};
 pub use script::{Script, Scripting};
 
 /// What a [`Browser`] adds to Ruin's user-agent style sheet for pages written for browsers, under
-/// [`BROWSER_CSS_NAME`]: the page scrolls in the browser's box, elements browsers hide are hidden, and what Ruin
-/// doesn't lay out or play yet (tables, video, frames) gets a stand-in of about the right size.
+/// [`BROWSER_CSS_NAME`]: the page scrolls in the browser's box, elements browsers hide are hidden, and what
+/// Ruin doesn't play (video, frames) gets a stand-in of about the right size.
 pub const BROWSER_CSS: &str = include_str!("browser.css");
 
 /// The name [`BROWSER_CSS`] is added under, as a user-agent sheet.
@@ -191,8 +196,10 @@ impl Browser {
     }
 
     /// Runs pages' scripts with `engine`, from the next page loaded on; `None` runs none.
-    pub fn set_scripting(&mut self, engine: Option<Box<dyn Scripting>>) {
+    pub fn set_scripting(&mut self, engine: Option<Box<dyn Scripting>>) -> Change {
+        let change = Change::when(self.scripting.is_some() || engine.is_some());
         self.scripting = engine;
+        change
     }
 
     /// The page shown, to update and draw as any page is.
@@ -421,26 +428,19 @@ impl Browser {
         None
     }
 
-    /// Scrolls to the element `fragment` names (by `id`, or an `a`'s `name`); whether the page is laid out yet
-    /// to do it. A fragment naming nothing, or `top`, scrolls to the top.
+    /// Goes to the element or the text `fragment` names; whether the page is laid out yet to do it. A fragment
+    /// naming nothing, or `top`, scrolls to the top.
     fn scroll_to_fragment(&mut self, fragment: &str) -> bool {
-        let target = self.doc.element_by_id(fragment).or_else(|| {
+        if self.doc.current().is_none() {
+            return false;
+        }
+        if self.doc.follow_fragment(fragment).is_none() && self.doc.target().is_none() {
             let tree = self.doc.tree();
-            let a = self.doc.atoms().get("a")?;
-            let name = self.doc.atoms().get("name")?;
-            tree.descendants(tree.root()).find(|&n| {
-                tree.element(n)
-                    .is_some_and(|e| e.tag == a && e.attr(name).is_some_and(|v| v.value.as_str() == fragment))
-            })
-        });
-        match target {
-            Some(n) => self.doc.scroll_into_view(n).is_some(),
-            None => {
-                let tree = self.doc.tree();
-                let html = tree.children(tree.root()).find(|&n| tree.element(n).is_some());
-                html.is_none_or(|h| self.doc.scroll_to(h, (0.0, 0.0)))
+            if let Some(html) = tree.children(tree.root()).find(|&n| tree.element(n).is_some()) {
+                self.doc.scroll_to(html, (0.0, 0.0));
             }
         }
+        true
     }
 }
 

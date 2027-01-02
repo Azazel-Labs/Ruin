@@ -1,25 +1,30 @@
 //! The fonts the page's `@font-face` rules name: read through the host, decoded, and added to the text engine.
 
 use super::*;
-use crate::style::font_face::{FontFaceRule, FontSource};
+use crate::style::computed::{FontFeatureSettings, FontVariations};
+use crate::style::font_face::{FaceMetrics, FaceStyle, FontFaceRule, FontSource};
 
 /// The font files the page's `@font-face` rules named and the faces made of them.
 #[derive(Default)]
 pub(crate) struct WebFonts {
     /// Each file read, by the address naming it: its font's bytes, or why it can't be one.
-    files: FastMap<String, Result<Arc<Vec<u8>>, String>>,
+    files: SlimMap<String, Result<Arc<Vec<u8>>, String>>,
     /// The faces added to the engine, as the rules made them, so a rule seen again adds nothing.
     added: Vec<Face>,
 }
 
-/// A face as an `@font-face` rule makes it: its family, its file, weights, style and characters.
+/// A face as an `@font-face` rule makes it: its family, its file, weights, style, characters, widths, axes and metrics.
 #[derive(Clone, PartialEq)]
 struct Face {
     family: Arc<str>,
     src: Arc<str>,
     weight: Option<(u16, u16)>,
-    italic: bool,
+    style: FaceStyle,
     ranges: Arc<[(u32, u32)]>,
+    width: Option<(f32, f32)>,
+    variations: FontVariations,
+    features: FontFeatureSettings,
+    metrics: FaceMetrics,
 }
 
 impl Document {
@@ -48,7 +53,9 @@ impl Document {
                 break;
             }
             for src in wanted {
-                let result = read(&src).and_then(|bytes| self.load_font(&src, &bytes));
+                let result = data_address(&src)
+                    .unwrap_or_else(|| read(&src))
+                    .and_then(|bytes| self.load_font(&src, &bytes));
                 if let Err(e) = result {
                     self.font_failed(&src, e);
                 }
@@ -62,25 +69,30 @@ impl Document {
     /// next font of its `font-family` meanwhile.
     pub fn wanted_fonts(&self) -> Vec<String> {
         let mut wanted: Vec<String> = Vec::new();
-        for rule in self.sheets.iter().flat_map(|s| &s.font_faces) {
-            let next = rule.sources.iter().find_map(|s| match s {
-                FontSource::Url(src) => match self.web_fonts.files.get(&**src) {
-                    Some(Ok(_)) => Some(None),
-                    Some(Err(_)) => None,
-                    None => Some(Some(src)),
-                },
-                FontSource::Local(_) => None,
-            });
-            if let Some(Some(src)) = next
-                && !wanted.iter().any(|w| **w == **src)
-            {
+        for (_, src) in self.font_sites() {
+            if !wanted.iter().any(|w| w == src) {
                 wanted.push(src.to_string());
             }
         }
         wanted
     }
 
-    /// Loads (or replaces) the font file `@font-face` rules name as `src`, from its bytes: TrueType, OpenType or
+    /// The `@font-face` rules without a face yet, each with the first file of its `src` that wasn't tried.
+    pub(super) fn font_sites(&self) -> impl Iterator<Item = (&FontFaceRule, &str)> {
+        self.sheets.iter().flat_map(|s| &s.font_faces).filter_map(|rule| {
+            let next = rule.sources.iter().find_map(|s| match s {
+                FontSource::Url(src) => match self.web_fonts.files.get(&**src) {
+                    Some(Ok(_)) => Some(None),
+                    Some(Err(_)) => None,
+                    None => Some(Some(&**src)),
+                },
+                FontSource::Local(_) => None,
+            });
+            Some((rule, next??))
+        })
+    }
+
+    /// Loads (or replaces) the font file `@font-face` rules name as `src`, from its bytes: TrueType, OpenType, WOFF or
     /// WOFF2. The faces of the rules it's the first readable file of are added; why not, for a file that isn't a
     /// font.
     pub fn load_font(&mut self, src: &str, bytes: &[u8]) -> Result<(), String> {
@@ -115,7 +127,7 @@ impl Document {
                 .iter()
                 .filter_map(|s| match s {
                     FontSource::Url(u) => match files.get(&**u) {
-                        Some(Err(e)) => Some(format!("`{u}`: {e}")),
+                        Some(Err(e)) => Some(format!("`{}`: {e}", short(u))),
                         _ => None,
                     },
                     FontSource::Local(_) => None,
@@ -126,7 +138,15 @@ impl Document {
                 rule.family,
                 why.join("; ")
             );
-            found.push(Diagnostic::error("missing-font", rule.source, rule.span, message));
+            let d = Diagnostic::error("missing-font", rule.source, rule.span, message);
+            let help = rule.sources.iter().find_map(|s| match s {
+                FontSource::Url(u) => self.moved_file_help(rule.source, u),
+                FontSource::Local(_) => None,
+            });
+            found.push(match help {
+                Some(help) => d.with_help(help),
+                None => d,
+            });
         }
         self.parse_diagnostics.extend(found);
     }
@@ -134,46 +154,30 @@ impl Document {
     /// Adds the faces of the page's `@font-face` rules whose files are loaded and that aren't added yet, each
     /// from the first file of its `src` that loaded.
     pub(crate) fn add_font_faces(&mut self) {
-        let mut faces = Vec::new();
+        let mut faces: Vec<(Face, FontFaceRule, Arc<Vec<u8>>)> = Vec::new();
         for rule in self.sheets.iter().flat_map(|s| &s.font_faces) {
             if let Some((src, font)) = self.face_file(rule) {
                 let face = Face {
                     family: rule.family.clone(),
                     src,
                     weight: rule.weight,
-                    italic: rule.italic,
+                    style: rule.style,
                     ranges: rule.ranges.clone(),
+                    width: rule.width,
+                    variations: rule.variations.clone(),
+                    features: rule.features.clone(),
+                    metrics: rule.metrics,
                 };
-                if !self.web_fonts.added.contains(&face) && !faces.iter().any(|(f, _)| *f == face) {
-                    faces.push((face, font));
+                if !self.web_fonts.added.contains(&face) && !faces.iter().any(|(f, ..)| *f == face) {
+                    faces.push((face, rule.clone(), font));
                 }
             }
         }
         if faces.is_empty() {
             return;
         }
-        for (face, font) in faces {
-            let own = crate::text::describe_font(&font).unwrap_or_default();
-            let info = match (face.weight, own.variable_weight) {
-                // A variable font is drawn at the weights the rule gives, as far as its axis goes.
-                (Some((lo, hi)), Some((min, max))) => FaceInfo {
-                    weight: lo,
-                    italic: face.italic,
-                    variable_weight: Some((lo.clamp(min, max), hi.clamp(min, max))),
-                },
-                (None, axis) => FaceInfo {
-                    italic: face.italic,
-                    variable_weight: axis,
-                    ..own
-                },
-                (Some((lo, _)), None) => FaceInfo {
-                    weight: lo,
-                    italic: face.italic,
-                    variable_weight: None,
-                },
-            };
-            self.engine
-                .add_face_for(&face.family, font.to_vec(), info, &face.ranges);
+        for (face, rule, font) in faces {
+            self.engine.add_ruled_face(&rule, font.to_vec());
             self.web_fonts.added.push(face);
         }
         self.current = None;

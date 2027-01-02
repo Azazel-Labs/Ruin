@@ -1,7 +1,8 @@
 //! The playground's renderer for the web, built with wasm-bindgen for `wasm32-unknown-unknown`. It keeps one
 //! page between frames and brings it up to date with what changed, as a game or an app keeps its UI: a frame of
 //! a playing animation moves the clock, and only what that repaints is uploaded and drawn. Ruin's GPU renderer
-//! draws it into the page's canvas with WebGPU where the browser has it; elsewhere it's drawn on the CPU.
+//! draws it into the page's canvas with WebGPU where the browser has it; elsewhere it's drawn on the CPU, or with
+//! WebGL 2 by a build with the feature `webgl`, which the page loads instead where a graphics card is behind that.
 //!
 //! The page takes the browser's input as a game or an app would hand it its own: pointer events (mouse, touch,
 //! pen, with pressure and tilt), the wheel and trackpad pinches, keys as the browser names them, text and
@@ -15,7 +16,9 @@
 //! kept between frames ([`Page`]), the messages and what takes them ([`protocol`], [`Session`]), the display
 //! list kept on the GPU ([`Screen`]), and the size drawn at ([`Canvas`]).
 
+use ruin::Change;
 use ruin::gpu::{Renderer, wgpu};
+use ruin::reflector::PageUpdate;
 use ruin::{
     AnimationEvent, AnimationEventKind, Damage, Document, DragData, DragItem, Input, KeyOutcome, KeyboardMode,
     ListChange, Modifiers, Pointer, PointerKind, Response, ScaledList, ScreenDensity, User, Viewport,
@@ -26,9 +29,12 @@ use ruin::{
 #[allow(dead_code)]
 mod samples;
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", not(feature = "webgl")))]
 mod ahead;
+#[cfg(all(target_arch = "wasm32", feature = "webgl"))]
+mod ahead_gl;
 mod files;
+#[cfg_attr(not(any(feature = "inspector", debug_assertions)), path = "no_inspector.rs")]
 pub mod inspector;
 pub mod protocol;
 mod session;
@@ -36,7 +42,7 @@ pub mod start;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
-pub use session::{Pane, Session, edit_json, reply_json, set_declaration};
+pub use session::{Pane, Session, edit_json, reply_json};
 
 /// The largest image side the CPU draws, in device pixels.
 pub const CPU_MAX_SIDE: u32 = 8192;
@@ -50,6 +56,9 @@ pub struct Page {
     /// What the last update scrolled past what's on the page (a fling, a gamepad's stick): the pane scrolls by
     /// it.
     pub unscrolled: (f32, f32),
+    /// How much further down the pane is to scroll after the last update, for what's in view to stay there: what's
+    /// above it turned out another size (see [`ruin::Document::take_page_shift`]).
+    pub shift: f32,
     /// Where the page's keyframe animations got to in the last update.
     pub animations: Vec<AnimationEvent>,
     /// The Rust that builds the page's UI, for a sample that has it: run each frame, before the update.
@@ -92,11 +101,12 @@ impl Page {
             hosted: ruin::Image::default(),
             sent_diagnostics: None,
             templates: Vec::new(),
-            files: files::PageFiles::default(),
+            files: files::PageFiles::new(&doc),
             doc,
             cpu: on_white(),
             cpu_list: ScaledList::new(),
             unscrolled: (0.0, 0.0),
+            shift: 0.0,
             animations: Vec::new(),
         }
     }
@@ -120,6 +130,7 @@ impl Page {
         }
         self.files.tick(time);
         self.unscrolled = self.doc.take_unscrolled();
+        self.shift = self.doc.take_page_shift();
         self.animations.clear();
         self.animations.extend_from_slice(self.doc.animation_events());
         damage
@@ -222,15 +233,17 @@ impl Page {
 
     /// Types into fields on Ruin's on-screen keyboard (`true`) or the browser's own, for every user but those
     /// whose keyboard the page's app chose.
-    pub fn set_on_screen_keyboard(&mut self, on: bool) {
+    pub fn set_on_screen_keyboard(&mut self, on: bool) -> Change {
         let mode = if on { KeyboardMode::OnScreen } else { KeyboardMode::Host };
+        let mut changed = false;
         for n in 1..=8 {
             if let Some(user) = User::new(n)
                 && !self.own_keyboards[usize::from(n) - 1]
             {
-                self.doc.set_keyboard_mode(user, mode);
+                changed |= self.doc.set_keyboard_mode(user, mode).changed();
             }
         }
+        Change::when(changed)
     }
 
     /// Hands `input` to user `user` (1 to 8) and says what it did, as JSON on one line: whether the page took
@@ -306,12 +319,15 @@ pub fn drag_json(data: &DragData) -> String {
     format!("[{}]", items.join(","))
 }
 
-/// A pointer as a browser's `PointerEvent` has it: `pointerType` (`mouse`, `touch`, `pen`), the pen's eraser
-/// from its buttons, and tilt, twist and contact size where it says them.
+/// The eraser's bit in a `PointerEvent`'s `buttons`.
+pub const PEN_ERASER: u16 = 32;
+
+/// A pointer as a browser's `PointerEvent` has it: `pointerType` (`mouse`, `touch`, `pen`), its `buttons`, which
+/// have the pen's eraser, and tilt, twist and contact size where it says them.
 #[allow(clippy::too_many_arguments)]
 pub fn pointer(
     kind: &str,
-    eraser: bool,
+    buttons: u16,
     id: u64,
     (x, y): (f32, f32),
     pressure: f32,
@@ -323,7 +339,7 @@ pub fn pointer(
     let kind = match kind {
         "mouse" => PointerKind::Mouse,
         "touch" => PointerKind::Touch,
-        "pen" if eraser => PointerKind::Eraser,
+        "pen" if buttons & PEN_ERASER != 0 => PointerKind::Eraser,
         "pen" => PointerKind::Pen,
         _ => PointerKind::Other,
     };
@@ -338,7 +354,12 @@ pub fn pointer(
 /// Modifier keys from bits: 1 Shift, 2 Control, 4 Alt, 8 Meta, 16 AltGraph.
 pub fn modifiers(bits: u32) -> Modifiers {
     let on = |b: u32| bits & b != 0;
-    Modifiers::new(on(1), on(2), on(4), on(8)).with_alt_graph(on(16))
+    Modifiers::NONE
+        .with_shift(on(1))
+        .with_ctrl(on(2))
+        .with_alt(on(4))
+        .with_meta(on(8))
+        .with_alt_graph(on(16))
 }
 
 /// What an input did, and what the browser shows after it, as JSON on one line (see [`Page::input`]).
@@ -385,7 +406,7 @@ pub(crate) fn response_json_typing(doc: &Document, user: User, r: &Response, typ
 /// Where the field `user` is typing into is, as JSON (`null` for none): its box, its caret (x, y, height), the
 /// keyboard it wants (`mode`, `enter`, `capitalize`, `autocorrect`, `secret`, `multiline`: see
 /// [`ruin::TextInputHints`]) and its value, for a browser's text box to go over it and a phone to show the
-/// right keyboard.
+/// right keyboard; and its `node`, as the screen readers' mirror has it.
 pub(crate) fn typing_json(doc: &Document, user: User) -> String {
     text_input_json(doc, doc.text_input(doc.acting_as(user)))
 }
@@ -404,7 +425,7 @@ fn text_input_json(doc: &Document, input: Option<ruin::TextInput>) -> String {
             format!(
                 "{{\"x\":{},\"y\":{},\"width\":{},\"height\":{},\"caret\":[{},{},{}],\"mode\":\"{}\",\
                  \"enter\":\"{}\",\"capitalize\":\"{}\",\"autocorrect\":{},\"secret\":{},\"multiline\":{},\
-                 \"value\":{}}}",
+                 \"value\":{},\"node\":\"{}\"}}",
                 b.x,
                 b.y,
                 b.w,
@@ -418,7 +439,8 @@ fn text_input_json(doc: &Document, input: Option<ruin::TextInput>) -> String {
                 h.autocorrect,
                 h.secret,
                 h.multiline,
-                samples::json_string(doc.value(t.field).unwrap_or(""))
+                samples::json_string(doc.value(t.field).unwrap_or("")),
+                t.field.to_bits()
             )
         },
     )
@@ -558,7 +580,7 @@ impl Screen {
     ) {
         let Some(frame) = doc.current() else { return };
         match self.list.update(&frame.display_list, &damage, scale) {
-            ListChange::Time(t) => self.renderer.set_time(t),
+            ListChange::Time(t) => _ = self.renderer.set_time(t),
             ListChange::Patch(list, ranges) => {
                 self.renderer.patch(device, queue, list, ranges, doc.engine_mut());
             }
@@ -595,7 +617,8 @@ pub enum GpuTime {
 /// pane scrolls over the page (`page_height`, in CSS pixels), the renderer that drew it (`webgpu`, or `wasm` for the CPU), whether the frame changed anything (`changed`), how
 /// long the update (`layout_ms`) and the drawing took, the GPU's time (`gpu_ms`, `gpu` `busy` or `latency`: see
 /// [`GpuTime`]; both `null` without one), whether it animates, what it scrolled past the page
-/// (`unscrolled`), the animation events since the last drawing (`animations`), and the diagnostics, `null` when
+/// (`unscrolled`), how much further down the pane is to scroll as what's above its view is another size than it was, once
+/// it's as tall as this drawing says (`shift`), the animation events since the last drawing (`animations`), and the diagnostics, `null` when
 /// they're the ones sent with the drawing before, for the page not to show them again every frame; what the
 /// renderer did with the frame's change (`render`, as [`render_json`] writes it); then the inspector's overlay, as
 /// [`inspector_json`] writes it.
@@ -603,7 +626,7 @@ pub enum GpuTime {
 pub fn drawn_json(
     canvas: &Canvas,
     renderer: &str,
-    changed: bool,
+    update: PageUpdate,
     layout_ms: f64,
     draw_ms: f64,
     gpu: Option<GpuTime>,
@@ -612,6 +635,7 @@ pub fn drawn_json(
 ) -> String {
     let diagnostics = page.diagnostics_json_if_changed();
     let notes: Vec<String> = canvas.notes.iter().map(|n| samples::json_string(n)).collect();
+    let changed = update == PageUpdate::Changed;
     let gpu = match gpu {
         Some(GpuTime::Busy(ms)) => format!("{ms:.3},\"gpu\":\"busy\""),
         Some(GpuTime::Latency(ms)) => format!("{ms:.3},\"gpu\":\"latency\""),
@@ -619,7 +643,7 @@ pub fn drawn_json(
     };
     format!(
         "{{\"width\":{},\"height\":{},\"scale\":{},\"page_height\":{},\"renderer\":\"{renderer}\",\"changed\":{changed},\"layout_ms\":{layout_ms:.3},\
-         \"draw_ms\":{draw_ms:.3},\"gpu_ms\":{gpu},\"animating\":{},\"animations\":{},\"unscrolled\":[{},{}],\"notes\":[{}],\"diagnostics\":{},\"render\":{},\"inspector\":{inspector}}}",
+         \"draw_ms\":{draw_ms:.3},\"gpu_ms\":{gpu},\"animating\":{},\"animations\":{},\"unscrolled\":[{},{}],\"shift\":{},\"notes\":[{}],\"diagnostics\":{},\"render\":{},\"inspector\":{inspector}}}",
         canvas.width,
         canvas.height,
         canvas.scale,
@@ -628,9 +652,10 @@ pub fn drawn_json(
         page.animations_json(),
         page.unscrolled.0,
         page.unscrolled.1,
+        page.shift,
         notes.join(","),
         diagnostics.as_deref().unwrap_or("null"),
-        render_json(&page.doc, changed),
+        render_json(&page.doc, update),
     )
 }
 
@@ -638,8 +663,13 @@ pub fn drawn_json(
 /// `{"path":"rebuilt","fallback":"transform-changed","why":"…","element":"div#map"}`, with `fallback`, `why` and
 /// `element` `null` when it didn't build the frame again or no one element was why; `null` for a frame that
 /// changed nothing, or one the renderer didn't note. What the playground's status line says of rebuilds.
-pub fn render_json(doc: &Document, changed: bool) -> String {
-    let Some(note) = doc.frame_history().last().and_then(|r| r.render).filter(|_| changed) else {
+pub fn render_json(doc: &Document, update: PageUpdate) -> String {
+    let Some(note) = doc
+        .frame_history()
+        .last()
+        .and_then(|r| r.render)
+        .filter(|_| update == PageUpdate::Changed)
+    else {
         return "null".into();
     };
     let opt = |s: Option<String>| s.map_or_else(|| "null".to_string(), |s| samples::json_string(&s));
@@ -662,6 +692,7 @@ pub fn render_json(doc: &Document, changed: bool) -> String {
 
 /// The overlay canvas in a drawing, as JSON: `null` while neither the inspector nor the perf overlay is shown, else
 /// its size in device pixels, whether the inspector is open (`open`) and the perf overlay shown (`perf`), whether
+/// the inspector records the page's frames (`recording`) and needs another frame itself (`animating`), whether
 /// it changed (`changed`, for the CPU's pixels to be copied), and the code site the panel asked to open
 /// since the last drawing (`opened`: `{"file":…,"line":…,"column":…,"site":…}`, or `null`), which the page shows
 /// as it can: a browser opens no editor; the captures saved since then (`saved`: `[{"name":…,"data":…}]`, their
@@ -697,11 +728,13 @@ pub fn inspector_json(
     let saved = saved.join(",");
     match overlay {
         Some((c, changed)) => format!(
-            "{{\"width\":{},\"height\":{},\"open\":{},\"perf\":{},\"changed\":{changed},\"opened\":{opened},\"saved\":[{saved}],\"error\":{}}}",
+            "{{\"width\":{},\"height\":{},\"open\":{},\"perf\":{},\"recording\":{},\"animating\":{},\"changed\":{changed},\"opened\":{opened},\"saved\":[{saved}],\"error\":{}}}",
             c.width,
             c.height,
             inspector.is_open(),
             inspector.perf.is_shown(),
+            inspector.is_recording(),
+            inspector.is_animating(),
             error.map_or_else(|| "null".to_string(), samples::json_string)
         ),
         None => "null".to_string(),

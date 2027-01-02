@@ -16,6 +16,14 @@ rustup target add aarch64-apple-ios-sim     # x86_64-apple-ios on a Mac with an 
 cargo xtask ios --run
 ```
 
+To [look into the page](../../docs/inspector.md#a-page-on-another-device) as it runs, build it with the feature
+`inspect`. The simulator has the Mac's own address. This hasn't been tried yet:
+
+```sh
+cargo xtask ios --run --inspect
+ruin inspect 127.0.0.1:7878
+```
+
 ## On an Apple Vision Pro
 
 The same app opens in a window there, unchanged. The control the user looks at lights up, and a pinch presses it or

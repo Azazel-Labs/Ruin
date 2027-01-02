@@ -1,7 +1,7 @@
 //! Contains TrackCounts used to keep track of the number of tracks in the explicit and implicit grids.
 //! Also contains coordinate conversion functions which depend on those counts
 //!
-//! Taffy uses two coordinate systems to refer to grid lines (the gaps/gutters between rows/columns):
+//! Two coordinate systems refer to grid lines (the gaps/gutters between rows/columns):
 //!
 //!   "CSS Grid Line" coordinates are those used in grid-row/grid-column in the CSS grid spec:
 //!     - 0 is not a valid index
@@ -15,7 +15,7 @@
 //!     - The next line to the right (or down) is 1, and so on
 //!     - The next line to the left (or up) is -1, and so on
 //!
-//! Taffy also uses two coordinate systems to refer to grid tracks (rows/columns):
+//! Two more refer to grid tracks (rows/columns):
 //!
 //!   Both of these systems represent the entire implicit grid, not just the explicit grid.
 //!
@@ -74,7 +74,6 @@ impl TrackCounts {
 }
 
 /// Conversion functions between OriginZero coordinates and CellOccupancyMatrix track indexes
-#[allow(dead_code)]
 impl TrackCounts {
     /// Converts a grid line in OriginZero coordinates into the track immediately
     /// following that grid line as an index into the CellOccupancyMatrix.
@@ -94,13 +93,5 @@ impl TrackCounts {
     /// preceding that track in OriginZero coordinates.
     pub const fn track_to_prev_oz_line(&self, index: u16) -> OriginZeroLine {
         OriginZeroLine((index as i16) - (self.negative_implicit as i16))
-    }
-
-    /// Converts a range of tracks as indexes into the CellOccupancyMatrix into
-    /// start and end grid lines in OriginZero coordinates
-    pub const fn track_range_to_oz_line_range(&self, input: Range<i16>) -> Line<OriginZeroLine> {
-        let start = self.track_to_prev_oz_line(input.start as u16);
-        let end = self.track_to_prev_oz_line(input.end as u16); // Don't add 1 as input range is exclusive
-        Line { start, end }
     }
 }

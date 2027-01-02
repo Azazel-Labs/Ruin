@@ -2,7 +2,7 @@
 //! cells, only those in view built.
 
 use crate::components::{Column, Sort, column_width, list_key, select_click, write_cell_style, write_column_widths};
-use crate::document::{FocusFrom, Key};
+use crate::document::{FocusFrom, Key, Modifiers};
 
 use crate::im::{Kind, Response, Ui, shown_part};
 
@@ -15,6 +15,15 @@ type ListKey = (Key, bool, Option<usize>);
 impl Ui<'_> {
     /// A list box of `items`, setting `current` to the index of the one clicked, or that Up, Down, Home or End
     /// moves to; none is chosen while `current` is past the end.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # let mut level = 0;
+    /// # im.frame(&mut doc, |ui| {
+    /// ui.list_box("Level", &mut level, &["Harbor", "Old town", "Lighthouse"]);
+    /// # });
+    /// ```
     #[track_caller]
     pub fn list_box<S: AsRef<str>>(&mut self, label: &str, current: &mut usize, items: &[S]) -> Response {
         let start = *current;
@@ -46,12 +55,12 @@ impl Ui<'_> {
         let mods = self.modifiers();
         let mut changed = false;
         if let Some(i) = clicked {
-            changed |= select_click(selected, &mut anchor, i, mods.ctrl || mods.meta, mods.shift);
+            changed |= select_click(selected, &mut anchor, i, mods);
         }
         if let Some((key, shift, at)) = key
             && let Some(to) = list_key(key, at, items.len())
         {
-            changed |= select_click(selected, &mut anchor, to, false, shift);
+            changed |= select_click(selected, &mut anchor, to, Modifiers::NONE.with_shift(shift));
             self.focus_row(s, to);
         }
         self.stored(s).pick = anchor.map_or(0, |a| a as u64 + 1);
@@ -110,8 +119,35 @@ impl Ui<'_> {
     /// A table of `rows` rows under `columns`' headings: `cell` builds each cell in view, given the row and the
     /// column, so a table of a hundred thousand rows costs what a screenful does. A click on a sortable column's
     /// heading sets `sort` (sort the rows by it before the next frame), dragging a heading's edge sets its
-    /// column's width, and a press on a row (outside what's built in its cells) sets `selected`. Give it a
+    /// column's width, and a press on a row, or on what's in its cells, sets `selected`. Give it a
     /// height (it fills a panel's body); the columns scroll sideways when they're wider than it.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # use ruin::im::{Column, Sort};
+    /// # let mut columns = vec![Column::new("Name", 160.0), Column::new("Score", 80.0)];
+    /// # let (mut sort, mut selected) = (Sort::default(), None);
+    /// # im.frame(&mut doc, |ui| {
+    /// // Your app keeps `columns: Vec<Column>`, `sort: Sort` and `selected: Option<usize>` between frames.
+    /// let mut players = vec![("Ada", 120), ("Bo", 95), ("Cy", 180)];
+    /// match sort.column {
+    ///     Some(0) => players.sort_by_key(|p| p.0),
+    ///     Some(_) => players.sort_by_key(|p| p.1),
+    ///     None => {}
+    /// }
+    /// if sort.descending {
+    ///     players.reverse();
+    /// }
+    /// ui.table("scores", &mut columns, &mut sort, players.len(), &mut selected, |ui, row, column| {
+    ///     let (name, score) = players[row];
+    ///     match column {
+    ///         0 => ui.text(name),
+    ///         _ => ui.text(score),
+    ///     };
+    /// });
+    /// # });
+    /// ```
     #[track_caller]
     pub fn table(
         &mut self,
@@ -190,28 +226,23 @@ impl Ui<'_> {
                                 ui.inside(td, |ui| ui.app_code(|ui| cell(ui, r, c)));
                             }
                         });
-                        let pressed = ui.slot(row).input.pressed.is_some()
-                            || ui
-                                .slot(row)
-                                .children
-                                .iter()
-                                .any(|&c| ui.slot(c).input.pressed.is_some());
+                        let n = ui.slot(row).node;
+                        // A press on what a cell holds chooses its row as well.
+                        let pressed = ui.cx.presses.iter().any(|&p| ui.contains(n, p));
                         if pressed && *selected != Some(r) {
                             *selected = Some(r);
                             changed = true;
                         }
-                        let n = ui.slot(row).node;
                         ui.doc.set_class(n, "on", *selected == Some(r));
                     }
                     ui.space((rows - to) as f32 * line);
                 });
             })
         });
-        let node = self.slot(t).node;
         let mut buf = std::mem::take(&mut self.cx.scratch);
         buf.clear();
         write_column_widths(columns, &mut buf);
-        self.doc.set_attr(node, "style", Some(&buf));
+        self.cx.set_own_style(self.doc, t, &buf);
         self.cx.scratch = buf;
         let mut r = self.response(t, false, changed);
         r.held |= held;

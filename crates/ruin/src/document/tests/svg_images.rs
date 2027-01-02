@@ -162,3 +162,53 @@ fn an_svg_file_without_a_size_fits_a_background_and_a_list_marker() {
     assert!(scales.iter().any(|&s| (s - 40.0 / 150.0).abs() < 1e-4), "{scales:?}");
     assert!(scales.iter().any(|&s| (s - 20.0 / 150.0).abs() < 1e-4), "{scales:?}");
 }
+
+#[test]
+fn a_shape_longer_than_a_mask_is_drawn_whole() {
+    // 3000 by 270 pixels: few enough for a mask, which may be no more than 2048 long.
+    for (view, d, end) in [
+        ((3000, 300), "M0 30Q750 0 1500 30T3000 30V300H0Z", (2990, 200)),
+        ((300, 3000), "M30 0Q0 750 30 1500T30 3000H300V0Z", (200, 2990)),
+    ] {
+        let (w, h) = view;
+        let html =
+            format!("<style>body{{margin:0}}</style><svg width={w} height={h}><path d='{d}' fill='#00f'/></svg>");
+        let mut doc = Document::from_html("long.html", &html);
+        let frame = doc.frame(Viewport {
+            width: w as f32,
+            height: h as f32,
+            auto_height: false,
+        });
+        assert_eq!(doc.render(&frame, 1.0).pixel(end.0, end.1), [0, 0, 255, 255], "{w}x{h}");
+    }
+}
+
+/// So are what a long shape clips, and a wide stroke that makes a shape a little shorter longer than a mask.
+#[test]
+fn a_clip_and_a_stroke_longer_than_a_mask_are_drawn_whole() {
+    for (what, (w, h), svg, at) in [
+        (
+            "clip",
+            (3000, 300),
+            "<clipPath id='c'><path d='M0 30Q750 0 1500 30T3000 30V300H0Z'/></clipPath>
+             <rect width='3000' height='300' fill='#00f' clip-path='url(#c)'/>",
+            (2990, 200),
+        ),
+        (
+            "stroke",
+            (2300, 400),
+            "<path d='M150 200Q650 190 1100 200T2040 200' fill='none' stroke='#00f' stroke-width='300'
+              stroke-linecap='square'/>",
+            (2150, 200),
+        ),
+    ] {
+        let html = format!("<style>body{{margin:0}}</style><svg width={w} height={h}>{svg}</svg>");
+        let mut doc = Document::from_html("long.html", &html);
+        let frame = doc.frame(Viewport {
+            width: w as f32,
+            height: h as f32,
+            auto_height: false,
+        });
+        assert_eq!(doc.render(&frame, 1.0).pixel(at.0, at.1), [0, 0, 255, 255], "{what}");
+    }
+}

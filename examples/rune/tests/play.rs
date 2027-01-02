@@ -1,0 +1,140 @@
+//! The sample as a player has it: its own files, in a page without a window. Each step also fails when Ruin has
+//! something to say of the page.
+
+mod common;
+
+use common::Player;
+use ruin::Role;
+use ruin_rune::game::Game;
+
+/// A player whose harbour is open already.
+fn ada() -> Player {
+    let mut p = Player::new();
+    p.type_text("Ada\n");
+    p
+}
+
+/// [`ada`], with what one trip found in the store.
+fn ada_with_finds() -> Player {
+    let mut p = ada();
+    p.click("Send out");
+    p.click("Marguerite 8 m, 14 left, 1 h");
+    p.wait(30.0);
+    p
+}
+
+#[test]
+fn a_harbour_needs_a_name() {
+    let mut p = Player::new();
+    p.type_text("\n");
+    assert!(p.has("It needs a name"), "{}", p.page.snapshot());
+    // The field has had the focus from the start.
+    p.type_text("Ada");
+    p.click("Take the keys");
+    assert!(p.has("Your boats"), "{}", p.page.snapshot());
+    p.click("Settings");
+    p.click("Back to the title");
+    p.click("Back to Ada’s harbour");
+}
+
+#[test]
+fn a_boat_goes_out_and_what_it_brings_is_sold() {
+    let mut p = ada();
+    p.click("Marguerite 8 m, 14 left");
+    assert!(
+        p.has("A tea clipper"),
+        "a wreck tells its story:\n{}",
+        p.page.snapshot()
+    );
+    p.click("Send out");
+    p.click("Halcyon 22 m, 12 left, 2 h");
+    assert!(
+        p.has("Halcyon is 22 m down, and the divers of Tern go to 15 m"),
+        "{}",
+        p.page.snapshot()
+    );
+    p.click("Marguerite 8 m, 14 left, 1 h");
+    p.wait(2.0);
+    assert!(p.has("Sailing to Marguerite"), "{}", p.page.snapshot());
+    p.wait(28.0);
+    assert!(!p.has("Halcyon is"), "what was said is gone: {}", p.page.snapshot());
+    p.click("Store 2");
+    p.click("Sell for 35");
+    assert!(
+        p.has("Sold for 35 crowns") && p.has("275 crowns"),
+        "{}",
+        p.page.snapshot()
+    );
+    p.click("Sell these for 29 crowns");
+    assert!(p.has("There's nothing here yet"), "{}", p.page.snapshot());
+    p.click("Logbook");
+    assert!(p.has("Sold a brass porthole for 35 crowns."), "{}", p.page.snapshot());
+}
+
+#[test]
+fn the_store_is_searched_and_filtered() {
+    let mut p = ada_with_finds();
+    p.click("Store 2");
+    let search = p.page.get(Role::SearchInput, "Search");
+    p.page.click(search);
+    p.type_text("PORT");
+    assert!(
+        p.has("1 of 2") && p.has("Brass porthole") && !p.has("Bronze cleat"),
+        "{}",
+        p.page.snapshot()
+    );
+    p.type_text("x");
+    assert!(p.has("Nothing like that"), "{}", p.page.snapshot());
+    p.click("show everything");
+    assert!(p.has("2 of 2"), "{}", p.page.snapshot());
+    assert_eq!(p.page.document().value(search), Some(""));
+    p.click("Curios");
+    assert!(p.has("0 of 2"), "{}", p.page.snapshot());
+}
+
+#[test]
+fn a_boat_is_bought_and_another_gets_a_new_name() {
+    let mut p = ada();
+    p.click("Boatyard");
+    p.click("Buy a skiff");
+    p.type_text("Tern\n");
+    assert!(p.has("There's a Tern in the harbour already"), "{}", p.page.snapshot());
+    for _ in 0..4 {
+        p.page.press("Backspace");
+    }
+    p.type_text("Gannet\n");
+    assert!(
+        p.has("Gannet is in the harbour") && p.has("60 crowns"),
+        "{}",
+        p.page.snapshot()
+    );
+
+    let name = p.page.get_by_label("Name of Tern");
+    p.page.click(name);
+    p.page.press("End");
+    p.type_text(" II");
+    // The game's clock goes on, and what's typed stays.
+    p.wait(1.0);
+    p.click("Paint it");
+    p.click("Harbour");
+    assert!(p.has("Tern II") && p.has("Gannet"), "{}", p.page.snapshot());
+}
+
+#[test]
+fn time_stops_and_goes_as_fast_as_the_settings_say() {
+    let mut p = ada();
+    p.click("Pause");
+    p.wait(1.0);
+    assert!(p.has("Day 1, 07:00"), "{}", p.page.snapshot());
+    p.click("Resume");
+    p.click("Settings");
+    let speed = p.page.get(Role::Slider, "How fast time goes 1.0×");
+    p.page.focus(speed);
+    p.page.press("End");
+    p.follow();
+    assert_eq!(p.game.borrow_ref::<Game>().unwrap().speed, 8.0);
+    p.page.press("Escape");
+    p.follow();
+    p.wait(10.1);
+    assert!(p.has("Day 1, 15:0"), "{}", p.page.snapshot());
+}

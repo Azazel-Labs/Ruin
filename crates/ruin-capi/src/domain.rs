@@ -3,7 +3,7 @@
 use ruin::{FocusDomain, FocusFrom, User};
 
 use crate::document::{RUIN_NO_NODE, RuinDocument, RuinNode, handle_of};
-use crate::ffi::{Fail, RuinStatus, free, guard, with, with_status};
+use crate::ffi::{Fail, RuinChange, RuinStatus, free, guard, with, with_change, with_status};
 
 /// A group of documents that share each user's focus, as one window's panels do: focusing an element in one takes
 /// that user's focus out of the others. Documents in other domains, or in none, keep their own: a game's UI
@@ -96,18 +96,19 @@ pub unsafe extern "C" fn ruin_document_focused(doc: *mut RuinDocument, user: u32
     }
 }
 
-/// Moves `user`'s focus (1 to 8) to `node`, as a program does (shown unless their last focus was from a pointer),
-/// or takes it away with [`RUIN_NO_NODE`]. In a focus domain, it takes the user's focus from the other documents
-/// there. Returns whether it moved: an element that can't take the focus leaves it where it was.
+/// Moves `user`'s focus (1 to 8) to `node`, as a program does (shown unless their last focus was from a pointer), or
+/// takes it away with [`RUIN_NO_NODE`]. In a focus domain, it takes the user's focus from the other documents there.
+/// Fails for an element that can't take the focus, which leaves it where it was.
 ///
 /// # Safety
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_focus(doc: *mut RuinDocument, user: u32, node: RuinNode) -> bool {
+#[cfg_attr(abi, element(method))]
+pub unsafe extern "C" fn ruin_document_focus(doc: *mut RuinDocument, user: u32, node: RuinNode) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
-        with(doc, false, |d| {
+        with_change(doc, |d| {
             let user = user_of(user)?;
             let node = if node == RUIN_NO_NODE {
                 None

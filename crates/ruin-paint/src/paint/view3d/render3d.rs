@@ -59,14 +59,17 @@ impl PartialEq for Render3d {
 /// The camera through which a view is drawn into its image: the eye and its axes in the scene, and how the
 /// camera's coordinates fall on the image's pixels. What the vertex stage of both renderers takes.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Frame3d {
     pub eye: Vec3,
     pub right: Vec3,
     pub up: Vec3,
     pub forward: Vec3,
-    /// Image pixels a scene unit at depth 1 covers.
+    /// Image pixels a scene unit at depth 1 covers, or for an orthographic camera at any.
     pub focal: f32,
     pub near: f32,
+    /// How deep past the near plane an orthographic camera sees, in scene units; 0 for a perspective one.
+    pub range: f32,
     /// The view's content height in image pixels, for lengths that are a share of it.
     pub height: f32,
     /// Image pixels a CSS pixel.
@@ -81,6 +84,16 @@ pub struct Frame3d {
 
 /// The floats of [`Frame3d::uniforms`].
 pub const UNIFORM_FLOATS: usize = 40;
+
+/// Which of them is [`Frame3d::range`].
+pub const RANGE: usize = 31;
+
+/// An orthographic camera's depths go evenly from 1 at its near plane to 0 a [`Frame3d::range`] past it: how much of that
+/// is a hair, as [`super::flat::DEPTH_BIAS`] of a distance is in perspective. Eight steps of a 32-bit depth near 1.
+pub const EVEN_BIAS: f32 = 5e-7;
+
+/// How many times its height an orthographic camera sees past its target, at least.
+const SEES: f32 = 1000.0;
 
 impl Frame3d {
     /// The camera's axes: `None` for one that can't draw.
@@ -100,7 +113,10 @@ impl Frame3d {
     pub fn over(camera: &Camera, rect: Rect, cover: [f32; 4], px: f32, k: f32) -> Option<Frame3d> {
         let [right, up, forward] = Frame3d::axes(camera)?;
         let r = rect;
-        let focal = r.h / 2.0 / (camera.fov_deg.to_radians() / 2.0).tan() * k;
+        let (focal, range) = match camera.height {
+            Some(h) => (r.h / h * k, SEES * h + 2.0 * super::len(sub(camera.target, camera.eye))),
+            None => (r.h / 2.0 / (camera.fov_deg.to_radians() / 2.0).tan() * k, 0.0),
+        };
         Some(Frame3d {
             eye: camera.eye,
             right,
@@ -108,6 +124,7 @@ impl Frame3d {
             forward,
             focal,
             near: camera.near,
+            range,
             height: r.h * k,
             px,
             center: [(r.x + r.w / 2.0 - cover[0]) * k, (r.y + r.h / 2.0 - cover[1]) * k],
@@ -130,6 +147,67 @@ impl Frame3d {
         [dot(d, self.right), dot(d, self.up), dot(d, self.forward)]
     }
 
+    /// Whether the camera is orthographic.
+    pub fn even(&self) -> bool {
+        self.range > 0.0
+    }
+
+    /// What a point at depth `z` is divided by to fall on the image: its depth, or nothing in an orthographic view.
+    pub fn divisor(&self, z: f32) -> f32 {
+        if self.even() { 1.0 } else { z }
+    }
+
+    /// What tells which of two points is in front, for one at depth `z`: greater nearer, and even over a flat triangle's
+    /// place on the image. 1 / `z`, or in an orthographic view 1 at the near plane and 0 a [`Frame3d::range`] past it.
+    pub fn nearness(&self, z: f32) -> f32 {
+        if self.even() {
+            1.0 - (z - self.near) / self.range
+        } else {
+            1.0 / z
+        }
+    }
+
+    /// The depth whose [`Frame3d::nearness`] is `n`.
+    pub fn depth(&self, n: f32) -> f32 {
+        if self.even() {
+            self.near + (1.0 - n) * self.range
+        } else {
+            1.0 / n
+        }
+    }
+
+    /// Nearness `n` a hair nearer, or with `by` -1 a hair farther: so that what lies on a surface isn't hidden by it.
+    pub fn nudged(&self, n: f32, by: f32) -> f32 {
+        if self.even() {
+            n + by * EVEN_BIAS
+        } else {
+            n * (1.0 + by * super::flat::DEPTH_BIAS)
+        }
+    }
+
+    /// The way from scene point `p` to the eye, or in an orthographic view to where it's seen from. Not a unit long.
+    pub fn toward_eye(&self, p: Vec3) -> Vec3 {
+        if self.even() {
+            self.forward.map(|v| -v)
+        } else {
+            sub(self.eye, p)
+        }
+    }
+
+    /// The ray through point `at` of the image: where it leaves from, at the eye or in an orthographic view beside it, and
+    /// its way, a unit long.
+    pub fn ray(&self, at: [f32; 2]) -> [Vec3; 2] {
+        let x = (at[0] - self.center[0]) / self.focal;
+        let y = (self.center[1] - at[1]) / self.focal;
+        let across = |v: Vec3| [0, 1, 2].map(|k| v[k] + self.right[k] * x + self.up[k] * y);
+        if self.even() {
+            return [across(self.eye), self.forward];
+        }
+        let d = across(self.forward);
+        let l = dot(d, d).sqrt();
+        [self.eye, d.map(|v| v / l)]
+    }
+
     /// Whether any of the box `bounds` (least and greatest corners), grown by `px` CSS pixels, may be on the image:
     /// false only for one wholly off one side of it or behind the eye.
     pub fn sees(&self, [lo, hi]: [Vec3; 2], px: f32) -> bool {
@@ -138,16 +216,17 @@ impl Frame3d {
         }
         let reach = px * self.px + 1.0;
         let (w, h) = (self.size.0 as f32, self.size.1 as f32);
-        // How far inside each side a point at depth `z` is, in pixels times its depth, so it's right behind the eye.
+        // How far inside each side a point at depth `z` is, in pixels times what divides them, so it's right behind the eye.
         let (mut left, mut right, mut top, mut bottom, mut ahead) = (false, false, false, false, false);
         for c in 0..8 {
             let q = self.view([0, 1, 2].map(|k| if c >> k & 1 == 0 { lo[k] } else { hi[k] }));
             let (x, y) = (self.focal * q[0], self.focal * q[1]);
-            let grow = reach * q[2].max(self.near);
-            left |= self.center[0] * q[2] + x + grow >= 0.0;
-            right |= (w - self.center[0]) * q[2] - x + grow >= 0.0;
-            top |= self.center[1] * q[2] - y + grow >= 0.0;
-            bottom |= (h - self.center[1]) * q[2] + y + grow >= 0.0;
+            let d = self.divisor(q[2]);
+            let grow = reach * self.divisor(q[2].max(self.near));
+            left |= self.center[0] * d + x + grow >= 0.0;
+            right |= (w - self.center[0]) * d - x + grow >= 0.0;
+            top |= self.center[1] * d - y + grow >= 0.0;
+            bottom |= (h - self.center[1]) * d + y + grow >= 0.0;
             ahead |= q[2] >= self.near;
         }
         left && right && top && bottom && ahead
@@ -155,15 +234,16 @@ impl Frame3d {
 
     /// A point in the camera's coordinates on the image, in its pixels (y down).
     pub fn screen(&self, q: Vec3) -> [f32; 2] {
+        let d = self.divisor(q[2]);
         [
-            self.center[0] + self.focal * q[0] / q[2],
-            self.center[1] - self.focal * q[1] / q[2],
+            self.center[0] + self.focal * q[0] / d,
+            self.center[1] - self.focal * q[1] / d,
         ]
     }
 
     /// Image pixels a scene unit covers at depth `z`.
     pub fn px_per_unit(&self, z: f32) -> f32 {
-        self.focal / z.max(self.near)
+        self.focal / self.divisor(z.max(self.near))
     }
 
     /// A length given as a value and a unit (0 scene units, 1 pixels, 2 a share of the view's height) in scene
@@ -180,7 +260,7 @@ impl Frame3d {
     }
 
     /// What the shaders take as uniforms: `eye, near, right, focal, up, height, forward, px, center, size`, and
-    /// where it's placed ([`Placement`]'s floats).
+    /// where it's placed ([`Placement`]'s floats, with `range` in one that's spare).
     pub fn uniforms(&self) -> [f32; UNIFORM_FLOATS] {
         let [e, r, u, f] = [self.eye, self.right, self.up, self.forward];
         let camera = [
@@ -208,6 +288,7 @@ impl Frame3d {
         let mut out = [0.0; UNIFORM_FLOATS];
         out[..20].copy_from_slice(&camera);
         out[20..].copy_from_slice(&self.place.floats());
+        out[RANGE] = self.range;
         out
     }
 }

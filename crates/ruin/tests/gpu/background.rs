@@ -7,7 +7,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use ruin::document::{Document, Viewport};
-use ruin::gpu::{Renderer, wgpu};
+use ruin::gpu::{Blend, Renderer, wgpu};
 
 use crate::common::*;
 
@@ -105,6 +105,30 @@ fn the_stand_in_shaders_draw_what_the_page_shader_does() {
         };
         let (whole, drawn) = (draw(&mut gpu.renderer), draw(&mut parts));
         assert_within_rounding(&format!("{} in parts", page.display()), &whole, &drawn);
+    }
+}
+
+/// The same for a renderer that blends in linear light, whose shaders are others.
+#[test]
+fn in_linear_light_the_stand_in_shaders_draw_the_same() {
+    let Some(mut gpu) = gpu_linear() else { return };
+    let (device, queue) = (gpu.device.clone(), gpu.queue.clone());
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let mut parts = Renderer::with_blend_in_background(&device, format, Blend::Linear, || {});
+    assert_eq!(parts.blend(), Blend::Linear);
+    parts.draw_in_parts();
+    for page in ruin::test::PAGES.iter().filter(|p| p.steps.is_empty()) {
+        let mut doc = page.open();
+        doc.update(page.viewport());
+        let list = doc.current().unwrap().display_list.clone();
+        let size = (list.size.0.ceil() as u32, list.size.1.ceil() as u32);
+        let mut draw = |r: &mut Renderer| {
+            r.forget_glyphs();
+            r.prepare(&device, &queue, &list, doc.engine_mut());
+            r.capture(&device, &queue, size)
+        };
+        let (whole, drawn) = (draw(&mut gpu.renderer), draw(&mut parts));
+        assert_within_rounding(&format!("{} in parts, in linear light", page.name), &whole, &drawn);
     }
 }
 

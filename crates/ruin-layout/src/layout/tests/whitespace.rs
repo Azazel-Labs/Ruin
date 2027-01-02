@@ -1,6 +1,54 @@
 use super::*;
 
 #[test]
+fn collapsing_newlines_uses_the_letters_on_both_sides_of_inline_boundaries() {
+    for (html, expected) in [
+        ("一 \t\n \n二", "一二"),
+        ("<b>一 </b>\n<i> 二</i>", "一二"),
+        ("Ａ\nｶ\n字", "Ａｶ字"),
+        ("一&#xfe00;\n二&#xe0100;\n&#x200e;三", "一\u{fe00}二\u{e0100}\u{200e}三"),
+        ("a&#x200b;\nb\n&#x200b;c", "a\u{200b}b\u{200b}c"),
+        ("一   二\t三", "一 二 三"),
+        ("一\n가\n二\nA\n三", "一 가 二 A 三"),
+        ("価格は\n₩1500\nです。\nNext", "価格は ₩1500 です。Next"),
+        ("一\n<br>二", "一\n二"),
+    ] {
+        for mode in ["normal", "nowrap"] {
+            let p = page(
+                &format!("<div>{html}</div>"),
+                &format!("div {{ white-space:{mode} }}"),
+                fixed(400.0, 300.0),
+            );
+            assert_eq!(p.result.texts[0].content.text, expected, "{html:?} in {mode}");
+        }
+    }
+    for mode in ["pre-line", "pre-wrap", "pre"] {
+        let p = page(
+            "<div>一\n二</div>",
+            &format!("div {{ white-space:{mode} }}"),
+            fixed(400.0, 300.0),
+        );
+        assert_eq!(p.result.texts[0].content.text, "一\n二");
+    }
+}
+
+#[test]
+fn joining_segments_keeps_spans_tabs_and_box_offsets_on_their_own_characters() {
+    let p = page(
+        "<div>一\n<b>二\n三</b><i>\t</i><span></span>四\n五</div>",
+        "i {white-space:pre} span {display:inline-block; width:10px}",
+        fixed(400.0, 300.0),
+    );
+    let c = &p.result.texts[0].content;
+    assert_eq!(c.text, "一二三 \u{fffc}四五");
+    assert!(c.spans.iter().any(|span| &c.text[span.range.clone()] == "二三"));
+    let tab = c.runs.iter().find(|r| r.spacing.tab.is_some()).unwrap();
+    assert_eq!(&c.text[tab.range.clone()], " ");
+    let object = c.runs.iter().find(|r| r.inline_box.is_some()).unwrap();
+    assert_eq!(&c.text[object.range.clone()], "\u{fffc}");
+}
+
+#[test]
 fn pre_line_collapses_spaces_but_keeps_segment_breaks_across_inline_runs() {
     for (html, expected) in [
         ("  a \t b  \n  c  ", "a b\nc"),

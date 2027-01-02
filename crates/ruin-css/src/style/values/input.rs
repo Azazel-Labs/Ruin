@@ -241,6 +241,22 @@ impl<'t, 'a> Input<'t, 'a> {
         self.length().map(LengthAuto::Length)
     }
 
+    /// Preferred sizes and flex bases also accept a limit on `fit-content`.
+    pub(crate) fn preferred_size(&mut self) -> Option<Size> {
+        if matches!(self.peek(), Some(Tok::Function(f)) if crate::style::token::name_eq(f, "fit-content")) {
+            let mut input = self.clone();
+            input.next();
+            let mut arg = input.args()?;
+            let limit = arg.length_at_least_zero()?;
+            if !arg.at_end() {
+                return None;
+            }
+            *self = input;
+            return Some(Size::FitContentLimit(limit.into()));
+        }
+        self.size(false)
+    }
+
     pub fn size(&mut self, allow_none: bool) -> Option<Size> {
         if let Some(l) = self.length_at_least_zero() {
             return Some(Size::Length(l));
@@ -253,6 +269,7 @@ impl<'t, 'a> Input<'t, 'a> {
             "max-content" => Size::MaxContent,
             "fit-content" => Size::FitContent,
             "stretch" => Size::Stretch,
+            "-ruin-two-rows" if !allow_none => Size::TwoRows,
             _ => {
                 self.pos = save;
                 return None;

@@ -5,12 +5,12 @@
 
 use ruin::dom::NodeKind;
 use ruin::text::FallbackFont;
-use ruin::{Gesture, Input, KeyEvent, NodeId, PadAxis, PadButton, PadKind, ScreenDensity, User};
+use ruin::{Gesture, Input, KeyEvent, NodeId, PadAxis, PadButton, PadKind, ScreenDensity, User, UserSettings};
 
 use crate::files::SessionFiles;
-use crate::inspector::{Inspector, Routed};
+use crate::inspector::{self, Inspector, Routed};
 use crate::protocol::{DragPhase, Edit, Message, PointerEvent, PointerPhase, Target};
-use crate::{Page, drag_data, drag_json, modifiers, pointer, screen_density};
+use crate::{PEN_ERASER, Page, drag_data, drag_json, modifiers, pointer, screen_density};
 
 /// The most templates a page keeps parsed for inserts: past it they're parsed afresh.
 const TEMPLATES: usize = 64;
@@ -27,16 +27,26 @@ pub struct Pane {
 pub struct Session {
     pub page: Option<Page>,
     pub pane: Pane,
-    /// Where the pane is scrolled to, in CSS pixels.
+    /// Where the pane is scrolled to, in CSS pixels, once it has scrolled by the shifts it was told of.
     pub scroll: (f32, f32),
+    /// How much further down it was told to scroll (see [`Page::shift`]) and hasn't said that it did.
+    pub(crate) shifting: f32,
     /// The inspector over the page, kept open when the page is loaded afresh.
     pub inspector: Inspector,
     on_screen_keyboard: bool,
     density: ScreenDensity,
+    /// What the user set in their system, which every page is told.
+    user: UserSettings,
     /// Fonts for characters the built-in lacks, given every page loaded (see [`Session::add_fallback_font`]).
     fallbacks: Vec<FallbackFont>,
     files: SessionFiles,
+    /// The page's mirror for screen readers, while it's on, and when it was last brought up to date.
+    access: Option<(ruin::AccessMirror, f64)>,
 }
+
+/// The least time between two updates of the screen readers' mirror, in seconds, while the page changes: a reader takes
+/// longer than that to say a word.
+const ACCESS_EVERY: f64 = 0.1;
 
 impl Default for Session {
     fn default() -> Session {
@@ -54,11 +64,14 @@ impl Session {
                 scale: 1.0,
             },
             scroll: (0.0, 0.0),
+            shifting: 0.0,
             inspector: Inspector::default(),
             on_screen_keyboard: false,
             density: ScreenDensity::UNKNOWN,
+            user: UserSettings::default(),
             fallbacks: Vec::new(),
             files: SessionFiles::default(),
+            access: None,
         }
     }
 
@@ -79,6 +92,20 @@ impl Session {
         if let Some(page) = &mut self.page {
             self.files.fetched(page, src, bytes);
         }
+    }
+
+    /// What changed of the page's accessibility tree for the browser's mirror of it, as
+    /// [`ruin::AccessMirror::update`] says it, `now` seconds on any clock that goes on: `None` while the mirror is off
+    /// or nothing changed. Asked after each frame. A page that changes all the time is told a few times a second, but
+    /// a focus that moved at once.
+    pub fn access_changes(&mut self, now: f64) -> Option<String> {
+        let ((mirror, last), page) = (self.access.as_mut()?, self.page.as_ref()?);
+        page.doc.current()?;
+        if !mirror.is_stale(&page.doc) || (now - *last < ACCESS_EVERY && !mirror.focus_moved(&page.doc, User::FIRST)) {
+            return None;
+        }
+        *last = now;
+        mirror.update(&page.doc, User::FIRST)
     }
 
     /// Adds a font for characters no font a page chose nor the built-in has, to the page loaded and every page
@@ -103,11 +130,14 @@ impl Session {
         match m {
             Message::Load { name, html } => {
                 let mut page = Page::new(name, html);
+                // The page that shifted is gone, and so is what it would have been drawn for.
+                self.scroll.1 -= std::mem::take(&mut self.shifting);
                 for font in &self.fallbacks {
                     page.doc.add_fallback_font(font);
                 }
                 page.set_on_screen_keyboard(self.on_screen_keyboard);
                 page.doc.set_screen_density(self.density);
+                page.doc.set_user_settings(self.user);
                 page.doc.set_page_scroll(self.scroll.0, self.scroll.1);
                 self.files.page_loaded(&mut page);
                 self.inspector.reload(self.page.as_ref().map(|p| &p.doc), &mut page.doc);
@@ -131,6 +161,10 @@ impl Session {
                 }
                 return None;
             }
+            &Message::Access(on) => {
+                self.access = on.then(|| (ruin::AccessMirror::default(), f64::NEG_INFINITY));
+                return None;
+            }
             &Message::OnScreenKeyboard(on) => {
                 self.on_screen_keyboard = on;
                 if let Some(page) = &mut self.page {
@@ -148,12 +182,28 @@ impl Session {
                 }
                 return None;
             }
-            &Message::Scroll { x, y } => {
-                self.scroll = (x, y);
-                self.inspector.set_scroll(x, y);
+            &Message::Prefers {
+                reduced_motion,
+                contrast,
+                color_scheme,
+            } => {
+                self.user.reduced_motion = Some(reduced_motion);
+                self.user.contrast = Some(contrast);
+                self.user.color_scheme = Some(color_scheme);
                 if let Some(page) = &mut self.page {
-                    page.doc.set_page_scroll(x, y);
+                    page.doc.set_user_settings(self.user);
                 }
+                return None;
+            }
+            &Message::Scroll { x, y, shifted } => {
+                // A pane that scrolled before it heard of a shift isn't taken to undo it.
+                let left = self.shifting - shifted;
+                self.shifting = if left * self.shifting > 0.0 && left.abs() > 0.01 {
+                    left
+                } else {
+                    0.0
+                };
+                self.scroll_to(x, y + self.shifting);
                 return None;
             }
             &Message::Stopped { x, y } => {
@@ -171,12 +221,21 @@ impl Session {
             }
             return Some(error_json("no page loaded"));
         };
+        if let (Message::PerfOverlay(true) | Message::Inspector(true) | Message::Record(true), Some(why)) =
+            (m, inspector::MISSING)
+        {
+            return Some(error_json(why));
+        }
         if let &Message::PerfOverlay(on) = m {
             self.inspector.set_perf(on);
             return None;
         }
         if let &Message::Inspector(on) = m {
             self.inspector.set_open(&mut page.doc, on);
+            return None;
+        }
+        if let &Message::Record(on) = m {
+            self.inspector.record(&mut page.doc, on);
             return None;
         }
         if let Message::Edit { seq, edit } = m {
@@ -188,6 +247,27 @@ impl Session {
         // drew a while ago: the clock is brought up to now first.
         page.doc.set_time(time);
         Some(page.take(m, &mut self.inspector))
+    }
+
+    /// Brings the page up to date at `time` seconds in the pane, as [`Page::update`] does, and moves the view as much
+    /// further as it says to ([`Page::shift`]): what it's drawn at, from this frame on. `None` with no page loaded.
+    pub fn update(&mut self, time: f64) -> Option<ruin::Damage> {
+        let page = self.page.as_mut()?;
+        let damage = page.update(self.pane.width, self.pane.height, time);
+        let shift = page.shift;
+        if shift != 0.0 {
+            self.shifting += shift;
+            self.scroll_to(self.scroll.0, self.scroll.1 + shift);
+        }
+        Some(damage)
+    }
+
+    fn scroll_to(&mut self, x: f32, y: f32) {
+        self.scroll = (x, y);
+        self.inspector.set_scroll(x, y);
+        if let Some(page) = &mut self.page {
+            page.doc.set_page_scroll(x, y);
+        }
     }
 }
 
@@ -203,7 +283,13 @@ impl Page {
                 return inspector_reply(page, inspector);
             }
             let r = page.doc.input(user, input);
-            reply_json(page, user, &r)
+            let mut json = reply_json(page, user, &r);
+            if page.doc.take_touch_tick() {
+                // `tick`: a finger pressed a touch control, for the phone's motor.
+                json.pop();
+                json.push_str(",\"tick\":true}");
+            }
+            json
         };
         match m {
             Message::Pointer { user, event } => one(self, inspector, *user, pointer_input(event)),
@@ -295,6 +381,30 @@ impl Page {
                 };
                 one(self, inspector, *user, input)
             }
+            Message::AccessAction {
+                user,
+                node,
+                action,
+                value,
+            } => {
+                use ruin::AccessAction as A;
+                let user = User::new(*user).unwrap_or(User::FIRST);
+                let action = match action.as_str() {
+                    "focus" => Some(A::Focus),
+                    "click" => Some(A::Click),
+                    "increment" => Some(A::Increment),
+                    "decrement" => Some(A::Decrement),
+                    "set" => Some(A::SetValue(value)),
+                    _ => None,
+                };
+                // The reader may be a frame behind the page.
+                let node = NodeId::from_bits(*node).filter(|&n| self.doc.tree().get(n).is_some());
+                let did = match action.zip(node) {
+                    Some((action, node)) => self.doc.access_action(user, node, action),
+                    None => ruin::KeyOutcome::Ignored,
+                };
+                reply_json(self, user, &did.into())
+            }
             // The field keeps the focus, but the browser's keyboard has gone elsewhere: no text box over it till
             // it's back (see `Focus`).
             &Message::Blur { user } => {
@@ -354,7 +464,7 @@ impl Page {
                     Some(on) => *on,
                     None => !doc.has_class_id(n, id).map_err(|e| e.to_string())?,
                 };
-                doc.set_class_id(n, id, on).map_err(|e| e.to_string())?;
+                doc.set_class_id(n, id, on).result().map_err(|e| e.to_string())?;
             }
             Edit::SetStyle {
                 target,
@@ -362,16 +472,9 @@ impl Page {
                 value,
             } => {
                 let n = node(doc, target)?;
-                let style_name = doc.atoms().get("style");
-                let element = doc
-                    .tree()
-                    .element(n)
-                    .ok_or_else(|| format!("{target} isn't an element"))?;
-                let style = style_name
-                    .and_then(|a| element.attr(a))
-                    .map_or("", |a| a.value.as_str());
-                let style = set_declaration(style, property, value);
-                doc.set_attr(n, "style", (!style.is_empty()).then_some(style.as_str()));
+                doc.set_style(n, property, Some(value))
+                    .result()
+                    .map_err(|e| e.to_string())?;
             }
             Edit::Insert { parent, html } => {
                 let parent = node(doc, parent)?;
@@ -423,7 +526,11 @@ fn pointer_input(e: &PointerEvent) -> Input<'static> {
     };
     let p = pointer(
         kind,
-        e.kind == ruin::PointerKind::Eraser,
+        if e.kind == ruin::PointerKind::Eraser {
+            PEN_ERASER
+        } else {
+            0
+        },
         // Only told apart from the others' by it: one below zero is a number of its own as well.
         e.id.cast_unsigned(),
         (e.x, e.y),
@@ -458,10 +565,13 @@ fn reply_json_typing(page: &Page, user: User, r: &ruin::Response, typing: &str) 
     let mut json = crate::response_json_typing(doc, user, r, typing);
     json.pop();
     json.push_str(&format!(
-        ",\"user\":{},\"player\":{},\"tap\":{}",
+        ",\"user\":{},\"player\":{},\"tap\":{},\"focus\":{}",
         user.number(),
         doc.acting_as(user).number(),
-        crate::tap_json(doc, user)
+        crate::tap_json(doc, user),
+        // Ahead of the mirror's next update, so that the browser's focus goes straight there.
+        doc.focused(User::FIRST)
+            .map_or_else(|| "null".to_string(), |n| format!("\"{}\"", n.to_bits()))
     ));
     match doc.clipboard_under_tap(doc.acting_as(user)) {
         Some(ruin::ClipboardTap::Copy(text)) => {
@@ -532,58 +642,6 @@ pub fn edit_json(seq: u32, result: &Result<Option<NodeId>, String>) -> String {
 
 fn error_json(message: &str) -> String {
     format!("{{\"error\":{}}}", crate::samples::json_string(message))
-}
-
-/// `style`, a `style` attribute's declarations, with `property` set to `value`, or taken out when `value` is
-/// empty. The property's other declarations go; the rest stay as they are, in order.
-pub fn set_declaration(style: &str, property: &str, value: &str) -> String {
-    let property = property.trim();
-    let same = |name: &str| {
-        let name = name.trim();
-        if property.starts_with("--") {
-            name == property
-        } else {
-            name.eq_ignore_ascii_case(property)
-        }
-    };
-    let mut out: Vec<String> = declarations(style)
-        .into_iter()
-        .map(str::trim)
-        .filter(|d| !d.is_empty() && !d.split_once(':').is_some_and(|(name, _)| same(name)))
-        .map(str::to_string)
-        .collect();
-    let value = value.trim();
-    if !value.is_empty() {
-        out.push(format!("{property}: {value}"));
-    }
-    out.join("; ")
-}
-
-/// A declaration list split at its semicolons, but those in strings, parentheses and brackets.
-fn declarations(style: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let (mut depth, mut quote, mut escaped, mut start) = (0i32, None, false, 0);
-    for (i, c) in style.char_indices() {
-        if escaped {
-            escaped = false;
-            continue;
-        }
-        match (c, quote) {
-            ('\\', _) => escaped = true,
-            (q, Some(open)) if q == open => quote = None,
-            (_, Some(_)) => {}
-            ('"' | '\'', None) => quote = Some(c),
-            ('(' | '[' | '{', None) => depth += 1,
-            (')' | ']' | '}', None) => depth = (depth - 1).max(0),
-            (';', None) if depth == 0 => {
-                out.push(&style[start..i]);
-                start = i + 1;
-            }
-            _ => {}
-        }
-    }
-    out.push(&style[start..]);
-    out
 }
 
 #[cfg(all(test, feature = "samples"))]

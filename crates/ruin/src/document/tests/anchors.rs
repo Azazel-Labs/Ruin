@@ -28,19 +28,19 @@ fn tips_follow_their_anchors_through_changes() {
     step(&mut doc, |_| {});
     assert_eq!(rect(&doc), Rect::new(10.0, 30.0, 60.0, 12.0));
     // The anchor grows and moves.
-    step(&mut doc, |d| assert!(d.set_class(a, "wide", true)));
+    step(&mut doc, |d| assert!(d.set_class(a, "wide", true).changed()));
     assert_eq!(rect(&doc).w, 120.0);
-    step(&mut doc, |d| assert!(d.set_class(bar, "grow", true)));
+    step(&mut doc, |d| assert!(d.set_class(bar, "grow", true).changed()));
     assert_eq!(rect(&doc).y, 60.0);
     // The name moves to another box, and goes.
     step(&mut doc, |d| {
-        assert!(d.set_class(a, "on", false));
-        assert!(d.set_class(b, "on", true));
+        assert!(d.set_class(a, "on", false).changed());
+        assert!(d.set_class(b, "on", true).changed());
     });
     assert_eq!(rect(&doc).x, 138.0);
-    step(&mut doc, |d| assert!(d.set_class(b, "on", false)));
+    step(&mut doc, |d| assert!(d.set_class(b, "on", false).changed()));
     assert_eq!(rect(&doc).y, 300.0);
-    step(&mut doc, |d| assert!(d.set_class(b, "on", true)));
+    step(&mut doc, |d| assert!(d.set_class(b, "on", true).changed()));
     // Boxes come and go before it; text changes in a box of a fixed size beside it.
     step(&mut doc, |d| {
         d.insert_html(bar, Some(b), "<div id='new'></div>").unwrap();
@@ -53,19 +53,19 @@ fn tips_follow_their_anchors_through_changes() {
         d.insert_html(bar, None, "<div class='on'></div>").unwrap();
     });
     step(&mut doc, |d| {
-        assert!(d.set_text(d.tree().children(p).next().unwrap(), "more text"));
+        assert!(d.set_text(d.tree().children(p).next().unwrap(), "more text").changed());
     });
     // An anchor in a box of a fixed size, which is laid out again on its own as the anchor's text wraps.
     step(&mut doc, |d| {
         for n in d.tree().descendants(bar).collect::<Vec<_>>() {
             d.set_class(n, "on", false);
         }
-        assert!(d.set_class(p, "on", true));
+        assert!(d.set_class(p, "on", true).changed());
     });
     let y = rect(&doc).y;
     step(&mut doc, |d| {
         let long = "a line of text long enough to wrap in the box several times over";
-        assert!(d.set_text(d.tree().children(p).next().unwrap(), long));
+        assert!(d.set_text(d.tree().children(p).next().unwrap(), long).changed());
     });
     assert!(rect(&doc).y > y + 10.0, "{y} {:?}", rect(&doc));
 }
@@ -91,14 +91,14 @@ fn areas_and_scopes_follow_style_changes() {
     step(&mut doc, |_| {});
     // Under the last button, centered on it.
     assert_eq!(rect(&doc), Rect::new(70.0, 60.0, 20.0, 8.0));
-    step(&mut doc, |d| assert!(d.set_class(t, "side", true)));
+    step(&mut doc, |d| assert!(d.set_class(t, "side", true).changed()));
     assert_eq!(rect(&doc), Rect::new(110.0, 40.0, 20.0, 8.0));
     // The last button keeps its name to its own list item, so the tip goes against the first.
-    step(&mut doc, |d| assert!(d.set_class(l2, "scoped", true)));
+    step(&mut doc, |d| assert!(d.set_class(l2, "scoped", true).changed()));
     assert_eq!(rect(&doc), Rect::new(110.0, 0.0, 20.0, 8.0));
-    step(&mut doc, |d| assert!(d.set_class(t, "centered", true)));
+    step(&mut doc, |d| assert!(d.set_class(t, "centered", true).changed()));
     assert_eq!(rect(&doc), Rect::new(70.0, 0.0, 20.0, 8.0));
-    step(&mut doc, |d| assert!(d.set_class(l2, "scoped", false)));
+    step(&mut doc, |d| assert!(d.set_class(l2, "scoped", false).changed()));
     assert_eq!(rect(&doc), Rect::new(70.0, 40.0, 20.0, 8.0));
 }
 
@@ -122,16 +122,16 @@ fn tips_flip_as_their_anchors_near_an_edge() {
     step(&mut doc, |_| {});
     assert_eq!(rect(&doc), Rect::new(100.0, 40.0, 120.0, 30.0));
     // No room under it: over it.
-    step(&mut doc, |d| assert!(d.set_class(a, "low", true)));
+    step(&mut doc, |d| assert!(d.set_class(a, "low", true).changed()));
     assert_eq!(rect(&doc), Rect::new(100.0, 530.0, 120.0, 30.0));
     // No room to its right either: over it and to its left.
-    step(&mut doc, |d| assert!(d.set_class(a, "right", true)));
+    step(&mut doc, |d| assert!(d.set_class(a, "right", true).changed()));
     assert_eq!(rect(&doc), Rect::new(660.0, 530.0, 120.0, 30.0));
-    step(&mut doc, |d| assert!(d.set_class(a, "low", false)));
+    step(&mut doc, |d| assert!(d.set_class(a, "low", false).changed()));
     assert_eq!(rect(&doc), Rect::new(660.0, 40.0, 120.0, 30.0));
     // A rule the sheet adds later.
     step(&mut doc, |d| {
-        assert!(d.set_class(t, "rule", true));
+        assert!(d.set_class(t, "rule", true).changed());
         d.set_stylesheet("more", "@position-try --side { position-area: left center }");
     });
     assert_eq!(rect(&doc), Rect::new(580.0, 5.0, 120.0, 30.0));
@@ -166,22 +166,22 @@ fn tips_follow_anchors_that_scroll_and_hide_when_they_go() {
     assert_ne!(doc.hit_test(310.0, 10.0), doc.element_by_id("lost"));
     assert_eq!(doc.hit_test(410.0, 145.0), Some(wide));
     // The list scrolls its anchor up by 30px, and the tip with it.
-    step(&mut doc, |d| assert!(d.scroll_to(list, (0.0, 30.0))));
+    step(&mut doc, |d| assert!(d.scroll_to(list, (0.0, 30.0)).changed()));
     assert_eq!(doc.hit_test(60.0, 115.0), Some(t));
     assert_ne!(doc.hit_test(60.0, 135.0), Some(t));
     assert_eq!(doc.element_rect(t), Some(Rect::new(50.0, 110.0, 30.0, 20.0)));
     assert_eq!(doc.drawn_rect(t), Some(Rect::new(50.0, 110.0, 30.0, 20.0)));
     // Scrolled out of the list, the anchor takes the tip with it, unless it's always shown.
-    step(&mut doc, |d| assert!(d.scroll_to(list, (0.0, 70.0))));
+    step(&mut doc, |d| assert!(d.scroll_to(list, (0.0, 70.0)).changed()));
     assert_ne!(doc.hit_test(60.0, 80.0), Some(t));
-    step(&mut doc, |d| assert!(d.set_class(t, "always", true)));
+    step(&mut doc, |d| assert!(d.set_class(t, "always", true).changed()));
     assert_eq!(doc.hit_test(60.0, 80.0), Some(t));
-    step(&mut doc, |d| assert!(d.set_class(t, "always", false)));
-    step(&mut doc, |d| assert!(d.scroll_to(list, (0.0, 10.0))));
+    step(&mut doc, |d| assert!(d.set_class(t, "always", false).changed()));
+    step(&mut doc, |d| assert!(d.scroll_to(list, (0.0, 10.0)).changed()));
     assert_eq!(doc.hit_test(60.0, 135.0), Some(t));
     // Too wide for the page wherever it goes, it's hidden.
-    step(&mut doc, |d| assert!(d.set_class(wide, "wider", true)));
+    step(&mut doc, |d| assert!(d.set_class(wide, "wider", true).changed()));
     assert_ne!(doc.hit_test(410.0, 135.0), Some(wide));
-    step(&mut doc, |d| assert!(d.set_class(wide, "wider", false)));
+    step(&mut doc, |d| assert!(d.set_class(wide, "wider", false).changed()));
     assert_eq!(doc.hit_test(410.0, 135.0), Some(wide));
 }

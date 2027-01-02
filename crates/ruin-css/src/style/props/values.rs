@@ -57,13 +57,15 @@ pub(crate) fn transition_property(name: &str) -> Option<TransitionProperty> {
     let name = lowercase(name);
     if matches!(
         name.as_ref(),
-        "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "default"
+        "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "revert-rule" | "default"
     ) {
         return None;
     }
     Some(match name.as_ref() {
         "all" => TransitionProperty::All,
         "font-size" => TransitionProperty::FontSize,
+        "display" => TransitionProperty::Display,
+        "visibility" => TransitionProperty::Visibility,
         n if !Animatable::shorthand(n).is_empty() => TransitionProperty::Many(Arc::from(Animatable::shorthand(n))),
         n => match Animatable::from_name(n) {
             Some(a) => TransitionProperty::One(a),
@@ -99,10 +101,7 @@ pub(crate) fn easing(i: &mut Input<'_, '_>) -> Result<Easing, Option<DeclError>>
                     Easing::CubicBezier(v)
                 }
                 "steps" => {
-                    let n = a.number().ok_or(None)?;
-                    if n < 1.0 || n.fract() != 0.0 {
-                        return Err(None);
-                    }
+                    let n = a.integer().filter(|n| *n >= 1).ok_or(None)?;
                     let position = if a.eat(Tok::Comma) {
                         match a.ident().map(lowercase).as_deref() {
                             Some("jump-start" | "start") => StepPosition::Start,
@@ -114,7 +113,7 @@ pub(crate) fn easing(i: &mut Input<'_, '_>) -> Result<Easing, Option<DeclError>>
                     } else {
                         StepPosition::End
                     };
-                    if position == StepPosition::None && n < 2.0 {
+                    if position == StepPosition::None && n < 2 {
                         return Err(None);
                     }
                     Easing::Steps(n as u32, position)
@@ -177,7 +176,7 @@ fn linear_easing(input: &mut Input<'_, '_>) -> Option<Easing> {
 pub(crate) fn is_wide_keyword(s: &str) -> bool {
     matches!(
         lowercase(s).as_ref(),
-        "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "default"
+        "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "revert-rule" | "default"
     )
 }
 
@@ -187,7 +186,7 @@ pub(crate) fn animation_name(i: &mut Input<'_, '_>) -> Option<Option<Arc<str>>> 
         Tok::Str(s) => Some(Some(Arc::from(unescape(s)))),
         Tok::Ident(s) => match lowercase(s).as_ref() {
             "none" => Some(None),
-            "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "default" => None,
+            "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "revert-rule" | "default" => None,
             _ => Some(Some(Arc::from(crate::style::token::name_value(s)))),
         },
         _ => None,
@@ -380,35 +379,6 @@ pub(crate) fn side(name: &str) -> usize {
     }
 }
 
-/// A `mask` value: `none`, `url(#id)` or one gradient.
-pub(crate) fn mask(i: &mut Input<'_, '_>) -> Result<MaskValue, Option<DeclError>> {
-    if i.eat_ident("none") {
-        return Ok(MaskValue::None);
-    }
-    if let Some(url) = take_url(i) {
-        let url = url?;
-        let id = url.strip_prefix('#').ok_or(Some(DeclError::UnsupportedValue {
-            reason: "a mask's url() names an svg mask element by #id; images aren't loaded",
-        }))?;
-        return Ok(MaskValue::Url(id.into()));
-    }
-    let Some(Tok::Function(f)) = i.next() else {
-        return Err(None);
-    };
-    let lower = lowercase(f);
-    let mut a = i.args().ok_or(None)?;
-    if !lower.ends_with("gradient") {
-        return Err(None);
-    }
-    let g = gradient(f, &mut a).ok_or(None)?;
-    if i.eat(Tok::Comma) {
-        return Err(Some(DeclError::UnsupportedValue {
-            reason: "Ruin masks with one layer",
-        }));
-    }
-    Ok(MaskValue::Image(Arc::new(g)))
-}
-
 /// The longhands of `marker`, in the order [`crate::style::computed::SvgPaint::markers`] keeps them.
 pub(crate) const MARKERS: [&str; 3] = ["marker-start", "marker-mid", "marker-end"];
 
@@ -429,7 +399,7 @@ pub(crate) fn take_url<'a>(i: &mut Input<'_, 'a>) -> Option<Result<std::borrow::
     match i.peek()? {
         Tok::Url(s) => {
             i.next();
-            Some(Ok(crate::style::token::name_value(s)))
+            Some(Ok(crate::style::address::here(crate::style::token::name_value(s))))
         }
         Tok::Function(f) if crate::style::token::name_eq(f, "url") => {
             i.next();
@@ -437,12 +407,32 @@ pub(crate) fn take_url<'a>(i: &mut Input<'_, 'a>) -> Option<Result<std::borrow::
                 return Some(Err(None));
             };
             Some(match a.next() {
-                Some(Tok::Str(s)) if a.at_end() => Ok(unescape(s).into()),
+                Some(Tok::Str(s)) if a.at_end() => Ok(crate::style::address::here(unescape(s).into())),
                 _ => Err(None),
             })
         }
         _ => None,
     }
+}
+
+/// An `<opacity-value>`: a number or a percentage, from 0 to 1.
+pub(crate) fn opacity_value(i: &mut Input<'_, '_>) -> Option<f32> {
+    let v = match i.peek()? {
+        _ if i.at_math() => match crate::style::calc::number_or_percentage(i)? {
+            (true, p) => p / 100.0,
+            (false, v) => v,
+        },
+        Tok::Number(v) => {
+            i.next();
+            v
+        }
+        Tok::Percentage(p) => {
+            i.next();
+            p / 100.0
+        }
+        _ => return None,
+    };
+    Some(v.clamp(0.0, 1.0))
 }
 
 /// A `clip-path` value.
@@ -453,62 +443,23 @@ pub(crate) fn clip_path(i: &mut Input<'_, '_>) -> Option<ClipPathValue> {
     if let Some(url) = take_url(i) {
         return Some(ClipPathValue::Url(url.ok()?.strip_prefix('#')?.into()));
     }
-    let Some(Tok::Function(f)) = i.next() else {
-        return None;
-    };
-    let mut a = i.args()?;
-    let shape = match lowercase(f).as_str() {
-        "inset" => {
-            let insets = up_to_four(&mut a, true)?;
-            let radii = if a.eat_ident("round") {
-                corner_pairs(&mut a)?
-            } else {
-                [[Length::ZERO; 2]; 4]
-            };
-            BasicShape::Inset { insets, radii }
+    let (mut shape, mut place) = (None, None);
+    while !i.at_end() {
+        if place.is_none()
+            && let Some(b) = shapes::geometry_box(i)
+        {
+            place = Some(b);
+        } else if shape.is_none() {
+            shape = Some(basic_shape(i)?);
+        } else {
+            return None;
         }
-        "circle" => BasicShape::Circle {
-            radius: shape_radius(&mut a).unwrap_or(ShapeRadius::ClosestSide),
-            at: at_position(&mut a)?,
-        },
-        "ellipse" => {
-            let (rx, ry) = match shape_radius(&mut a) {
-                Some(rx) => (rx, shape_radius(&mut a)?),
-                None => (ShapeRadius::ClosestSide, ShapeRadius::ClosestSide),
-            };
-            BasicShape::Ellipse {
-                rx,
-                ry,
-                at: at_position(&mut a)?,
-            }
-        }
-        "polygon" => {
-            let rule = shape_rule(&mut a)?;
-            let mut points = Vec::new();
-            loop {
-                points.push((a.length()?, a.length()?));
-                if !a.eat(Tok::Comma) {
-                    break;
-                }
-            }
-            BasicShape::Polygon {
-                rule,
-                points: points.into(),
-            }
-        }
-        "path" => {
-            let rule = shape_rule(&mut a)?;
-            let Some(Tok::Str(d)) = a.next() else {
-                return None;
-            };
-            BasicShape::Path {
-                rule,
-                d: unescape(d).into(),
-            }
-        }
-        _ => return None,
-    };
-    a.at_end().then(|| ClipPathValue::Shape(Arc::new(shape)))
+    }
+    match (shape, place) {
+        (Some(shape), _) => Some(ClipPathValue::Shape(Arc::new(shape), place.unwrap_or_default())),
+        (None, Some(place)) => Some(ClipPathValue::Box(place)),
+        (None, None) => None,
+    }
 }
 
 /// A basic shape's radius, if one is next.
@@ -518,6 +469,12 @@ pub(crate) fn shape_radius(i: &mut Input<'_, '_>) -> Option<ShapeRadius> {
     }
     if i.eat_ident("farthest-side") {
         return Some(ShapeRadius::FarthestSide);
+    }
+    if i.eat_ident("closest-corner") {
+        return Some(ShapeRadius::ClosestCorner);
+    }
+    if i.eat_ident("farthest-corner") {
+        return Some(ShapeRadius::FarthestCorner);
     }
     if matches!(i.peek(), Some(Tok::Dimension(v, _) | Tok::Percentage(v) | Tok::Number(v)) if v < 0.0) {
         return None;
@@ -588,7 +545,7 @@ pub(crate) fn layer_list<T: PartialEq>(list: Vec<T>, initial: T) -> Option<Arc<[
     list.iter().any(|v| *v != initial).then(|| list.into())
 }
 
-/// A polygon's or path's leading `nonzero,` or `evenodd,`.
+/// A path's leading `nonzero,` or `evenodd,`.
 pub(crate) fn shape_rule(i: &mut Input<'_, '_>) -> Option<FillRule> {
     let rule = if i.eat_ident("evenodd") {
         FillRule::EvenOdd
@@ -620,7 +577,7 @@ pub(crate) fn four<'t, 'a, T: Copy>(
 
 /// One to four lengths, as many as there are before something else, for the sides or corners as CSS spreads them;
 /// `negative` says whether they may be below 0.
-fn up_to_four(i: &mut Input<'_, '_>, negative: bool) -> Option<[Length; 4]> {
+pub(crate) fn up_to_four(i: &mut Input<'_, '_>, negative: bool) -> Option<[Length; 4]> {
     let mut v = Vec::with_capacity(4);
     while v.len() < 4 {
         let math = i.at_math();
@@ -744,7 +701,63 @@ pub(crate) fn align_safety(i: &mut Input<'_, '_>) -> AlignSafety {
     }
 }
 
-pub(crate) fn content_align(i: &mut Input<'_, '_>) -> Result<Option<Aligned<ContentAlign>>, Option<DeclError>> {
+/// The `first` or `last` of a baseline, consumed, if one is next: whether it's the last.
+pub(crate) fn baseline_end(i: &mut Input<'_, '_>) -> Option<bool> {
+    if i.eat_ident("first") {
+        Some(false)
+    } else {
+        i.eat_ident("last").then_some(true)
+    }
+}
+
+/// [`baseline_end`], as `vertical-align` has it for `baseline-source`.
+pub(crate) fn baseline_source(i: &mut Input<'_, '_>) -> Option<BaselineSource> {
+    baseline_end(i).map(|last| {
+        if last {
+            BaselineSource::Last
+        } else {
+            BaselineSource::First
+        }
+    })
+}
+
+/// `[first | last]? && baseline`, consumed, if that's next: whether it's the last.
+fn baseline_position(i: &mut Input<'_, '_>) -> Result<Option<bool>, Option<DeclError>> {
+    match baseline_end(i) {
+        Some(last) if i.eat_ident("baseline") => Ok(Some(last)),
+        Some(_) => Err(None),
+        None if i.eat_ident("baseline") => Ok(Some(baseline_end(i).unwrap_or(false))),
+        None => Ok(None),
+    }
+}
+
+/// The two properties in a `place-*` shorthand. Only `justify-*` accepts physical left and right.
+#[derive(Clone, Copy)]
+pub(crate) enum Alignment {
+    Align,
+    Justify,
+}
+
+/// `justify-content`, or `align-content`, which takes `baselines` too. What's in a box shares no baseline with what's in the
+/// others of its row, so those are what the standard has of a box with none to share it with: `start`, and `safe end`.
+pub(crate) fn content_align(
+    i: &mut Input<'_, '_>,
+    property: Alignment,
+) -> Result<Option<Aligned<ContentAlign>>, Option<DeclError>> {
+    if matches!(property, Alignment::Align)
+        && let Some(last) = baseline_position(i)?
+    {
+        return Ok(Some(match last {
+            false => Aligned {
+                keyword: ContentAlign::Start,
+                safety: AlignSafety::Default,
+            },
+            true => Aligned {
+                keyword: ContentAlign::End,
+                safety: AlignSafety::Safe,
+            },
+        }));
+    }
     let safety = align_safety(i);
     let positional = |keyword| Ok(Some(Aligned { keyword, safety }));
     let distributed = |keyword| match safety {
@@ -753,10 +766,11 @@ pub(crate) fn content_align(i: &mut Input<'_, '_>) -> Result<Option<Aligned<Cont
     };
     match i.ident().map(lowercase).as_deref() {
         Some("normal") if safety == AlignSafety::Default => Ok(None),
+        Some("left" | "right") if matches!(property, Alignment::Align) => Err(None),
         Some("start" | "left") => positional(ContentAlign::Start),
         Some("end" | "right") => positional(ContentAlign::End),
-        Some("flex-start") => positional(ContentAlign::FlexStart),
-        Some("flex-end") => positional(ContentAlign::FlexEnd),
+        Some("flex-start" | "flow-start") => positional(ContentAlign::FlexStart),
+        Some("flex-end" | "flow-end") => positional(ContentAlign::FlexEnd),
         Some("center") => positional(ContentAlign::Center),
         Some("stretch") => distributed(ContentAlign::Stretch),
         Some("space-between") => distributed(ContentAlign::SpaceBetween),
@@ -771,10 +785,23 @@ pub(crate) fn flex_basis(i: &mut Input<'_, '_>) -> Option<Size> {
     if i.eat_ident("content") {
         return Some(Size::Content);
     }
-    i.size(false)
+    i.preferred_size()
 }
 
-pub(crate) fn item_align(i: &mut Input<'_, '_>) -> Result<Option<Aligned<ItemAlign>>, Option<DeclError>> {
+pub(crate) fn item_align(
+    i: &mut Input<'_, '_>,
+    property: Alignment,
+) -> Result<Option<Aligned<ItemAlign>>, Option<DeclError>> {
+    if let Some(last) = baseline_position(i)? {
+        return Ok(Some(Aligned {
+            keyword: if last {
+                ItemAlign::LastBaseline
+            } else {
+                ItemAlign::Baseline
+            },
+            safety: AlignSafety::Default,
+        }));
+    }
     let safety = align_safety(i);
     let positional = |keyword| Ok(Some(Aligned { keyword, safety }));
     let plain = |keyword| match safety {
@@ -783,35 +810,47 @@ pub(crate) fn item_align(i: &mut Input<'_, '_>) -> Result<Option<Aligned<ItemAli
     };
     match i.ident().map(lowercase).as_deref() {
         Some("normal") if safety == AlignSafety::Default => Ok(None),
+        Some("left" | "right") if matches!(property, Alignment::Align) => Err(None),
         Some("start" | "left") => positional(ItemAlign::Start),
         Some("end" | "right") => positional(ItemAlign::End),
         Some("self-start") => positional(ItemAlign::SelfStart),
         Some("self-end") => positional(ItemAlign::SelfEnd),
-        Some("flex-start") => positional(ItemAlign::FlexStart),
-        Some("flex-end") => positional(ItemAlign::FlexEnd),
+        Some("flex-start" | "flow-start") => positional(ItemAlign::FlexStart),
+        Some("flex-end" | "flow-end") => positional(ItemAlign::FlexEnd),
         Some("center") => positional(ItemAlign::Center),
-        Some("baseline") => plain(ItemAlign::Baseline),
         Some("stretch") => plain(ItemAlign::Stretch),
         _ => Err(None),
     }
 }
 
-/// `justify-self`'s or `align-self`'s value other than `auto`: an item alignment, or `anchor-center`.
-pub(crate) fn self_align(i: &mut Input<'_, '_>) -> Result<Option<Aligned<ItemAlign>>, Option<DeclError>> {
+/// `justify-self` or `align-self`: `auto`, an item alignment, or `anchor-center`.
+pub(crate) fn self_align(
+    i: &mut Input<'_, '_>,
+    property: Alignment,
+) -> Result<Option<Aligned<ItemAlign>>, Option<DeclError>> {
+    if i.eat_ident("auto") {
+        return Ok(None);
+    }
     if i.eat_ident("anchor-center") {
         return Ok(Some(Aligned {
             keyword: ItemAlign::AnchorCenter,
             safety: AlignSafety::Default,
         }));
     }
-    item_align(i)
+    // For the container's item alignment None means normal. On the child it means auto,
+    // which takes the container's value even when that value isn't normal.
+    Ok(item_align(i, property)?.or(Some(Aligned {
+        keyword: ItemAlign::Normal,
+        safety: AlignSafety::Default,
+    })))
 }
 
 /// A border style keyword, consumed, if one is next.
 pub(crate) fn border_style_opt(i: &mut Input<'_, '_>) -> Result<Option<BorderStyle>, Option<DeclError>> {
     let Some(Tok::Ident(s)) = i.peek() else { return Ok(None) };
     let v = match lowercase(s).as_str() {
-        "none" | "hidden" => BorderStyle::None,
+        "none" => BorderStyle::None,
+        "hidden" => BorderStyle::Hidden,
         "solid" => BorderStyle::Solid,
         "dashed" => BorderStyle::Dashed,
         "double" => BorderStyle::Double,
@@ -980,24 +1019,58 @@ pub(crate) fn text_stroke_width(i: &mut Input<'_, '_>) -> Option<Length> {
     value
 }
 
-/// An image source: `none`, or an image's `url()` or a gradient.
-pub(crate) fn take_image(i: &mut Input<'_, '_>) -> Result<Option<Option<BgImage>>, Option<DeclError>> {
-    if i.eat_ident("none") {
-        return Ok(Some(None));
+/// What a `grid` shorthand sets: all of a grid's tracks and how it's filled, with what it doesn't say initial.
+pub(super) fn grid_parts(i: &mut Input<'_, '_>) -> Option<[Decl; 6]> {
+    let g = grid(i)?;
+    Some([
+        Decl::GridTemplateRows(g.template.rows.into()),
+        Decl::GridTemplateColumns(g.template.columns.into()),
+        Decl::GridTemplateAreas(g.template.areas),
+        Decl::GridAutoRows(g.auto_rows.into()),
+        Decl::GridAutoColumns(g.auto_columns.into()),
+        Decl::GridAutoFlow(auto_flow(g.by_column, g.dense)),
+    ])
+}
+
+/// A `grid-auto-flow`: by column or by row, dense or not.
+pub(super) fn auto_flow(by_column: bool, dense: bool) -> GridAutoFlow {
+    match (by_column, dense) {
+        (false, false) => GridAutoFlow::Row,
+        (true, false) => GridAutoFlow::Column,
+        (false, true) => GridAutoFlow::RowDense,
+        (true, true) => GridAutoFlow::ColumnDense,
     }
-    if let Some(url) = take_url(i) {
-        let url = url?;
-        return match url.is_empty() {
-            true => Err(None),
-            false => Ok(Some(Some(BgImage::Url(url.into())))),
-        };
+}
+
+/// A `will-change` value: `auto`, or a list of names, of which those that make the box a stacking context or a
+/// containing block count.
+pub(super) fn will_change(i: &mut Input<'_, '_>) -> Result<WillChange, Option<DeclError>> {
+    let mut all = WillChange::default();
+    if i.eat_ident("auto") {
+        return Ok(all);
     }
-    if let Some(Tok::Function(f)) = i.peek()
-        && lowercase(f).ends_with("gradient")
-    {
-        i.next();
-        let g = gradient(f, &mut i.args().ok_or(None)?).ok_or(None)?;
-        return Ok(Some(Some(BgImage::Gradient(g))));
+    loop {
+        let name = lowercase(i.ident().ok_or(None)?);
+        let reserved = matches!(
+            &*name,
+            "auto"
+                | "none"
+                | "all"
+                | "will-change"
+                | "default"
+                | "initial"
+                | "inherit"
+                | "unset"
+                | "revert"
+                | "revert-layer"
+                | "revert-rule"
+        );
+        if reserved {
+            return Err(None);
+        }
+        all.add(&name);
+        if !i.eat(Tok::Comma) {
+            return Ok(all);
+        }
     }
-    Ok(None)
 }

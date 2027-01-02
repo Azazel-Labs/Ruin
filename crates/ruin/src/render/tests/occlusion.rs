@@ -310,6 +310,57 @@ fn opaque_gradients_tiled_and_turned_hide_what_they_cover() {
     }
 }
 
+/// Boxes under panels, around a pane of frosted glass that reads what's drawn before it: one drawn with its panel
+/// before the glass is hidden, and one drawn with its panel after it, but not one before it whose panel comes after,
+/// which the glass shows. The page's background is left out under the first panel alone.
+const FROSTED: &str = r##"<html><head><style>
+    body { margin: 0; background: #888 }
+    div { position: absolute }
+    .box { width: 40px; height: 30px; background: #c33 }
+    .panel { width: 100px; height: 80px; background: #eee }
+    #glass { left: 0; top: 100px; width: 400px; height: 200px; backdrop-filter: blur(4px); background: #fff2 }
+</style></head><body>
+    <div class="box" style="left: 30px; top: 30px"></div><div class="panel" style="left: 0; top: 0; width: 400px; height: 90px"></div>
+    <div class="box" style="left: 160px; top: 150px"></div>
+    <div id="glass"></div>
+    <div class="panel" style="left: 130px; top: 130px"></div>
+    <div class="box" style="left: 290px; top: 150px"></div><div class="panel" style="left: 260px; top: 130px"></div>
+</body></html>"##;
+
+#[test]
+fn what_a_backdrop_reads_is_drawn_and_the_rest_left_out() {
+    let mut doc = Document::from_html("frosted.html", FROSTED);
+    doc.update(VIEW);
+    for scale in [1.0, 1.5] {
+        let list = doc.current().unwrap().display_list.scaled(scale);
+        let mut core = RenderCore::new(4096);
+        core.prepare(&list, doc.engine_mut());
+        let boxes: Vec<u32> = (0..core.instance_count())
+            .filter(|&i| core.cpu_hot[i as usize].kind & KIND == FILL && core.cpu_colors[i as usize] == 0xff33_33cc)
+            .collect();
+        let hidden: Vec<bool> = boxes
+            .iter()
+            .map(|b| core.hidden(0).iter().any(|r| r.contains(b)))
+            .collect();
+        assert_eq!(hidden, [true, false, true], "@{scale}x: {:?}", core.hidden(0));
+        let mut trimmed: Vec<u32> = core.trimmed(0).iter().map(|t| t.0).collect();
+        trimmed.dedup();
+        assert_eq!(trimmed[0], 0, "@{scale}x: the canvas color is trimmed");
+        // Around the first panel and the box the glass shows, not the panels over the glass.
+        let around: u64 = (core.trimmed(0).iter().filter(|t| t.0 == 0))
+            .map(|&(_, [_, _, w, h])| u64::from(w) * u64::from(h))
+            .sum();
+        let px = |v: f32| (v * scale) as u64;
+        let shown = px(400.0) * px(90.0) + px(40.0) * px(30.0);
+        assert_eq!(around, px(400.0) * px(300.0) - shown, "@{scale}x");
+        // Looked at one by one, the same.
+        let quick = (core.hidden.clone(), core.trims.clone());
+        core.occlusion.plainly = true;
+        core.occlude();
+        assert_eq!(quick, (core.hidden.clone(), core.trims.clone()), "@{scale}x");
+    }
+}
+
 /// Cards over a page, as a dashboard is, switched to a dark theme and back, and one turned translucent: a patch that
 /// only recolors leaves what's hidden as it was without working it out again, and one that turns an occluder
 /// translucent works it out again. Either way what's left out is a fresh core's.
@@ -393,4 +444,298 @@ fn a_theme_switch_keeps_what_is_hidden() {
         );
         assert_eq!(hidden_count(&core), hidden, "{name}");
     }
+}
+
+/// What's hidden and what shows of the rest, found by the grid, the runs passed over whole and what's known to be
+/// clear, is what looking at each instance against every occluder finds: on examples, on a grid of cards, and on
+/// boxes strewn over one another, more of them than are kept.
+#[test]
+fn what_is_hidden_is_what_looking_at_each_against_all_finds() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let mut pages: Vec<(String, Document)> = ["dashboard", "loadout", "settings", "newspaper", "map"]
+        .map(|name| {
+            (
+                name.to_owned(),
+                Document::open(dir.join(name).with_extension("html")).unwrap(),
+            )
+        })
+        .into();
+    let head = "<html><head><style>body { margin: 0; background: #eee } b { background: #ddd }
+        .cards { display: grid; grid-template-columns: repeat(10, 1fr); gap: 8px }
+        .cards div { background: #fff; border: 1px solid #888; border-radius: 6px; padding: 8px; font-size: 11px }
+        .strewn div { position: absolute; background: #468 } .strewn .thin { background: #4688 }
+        </style></head><body>";
+    let cards = "<div>Orders <b>pending</b><br>1,204<br><button>Open</button></div>".repeat(150);
+    pages.push((
+        "cards".into(),
+        Document::from_html("cards.html", &format!("{head}<div class=cards>{cards}")),
+    ));
+    let (mut strewn, mut seed) = (String::new(), 7u32);
+    let mut next = |n: u32| {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+        (seed >> 16) % n
+    };
+    for _ in 0..1500 {
+        let (x, y, w, h) = (next(980), next(730), 8 + next(90), 8 + next(90));
+        let class = if next(3) == 0 { " class=thin" } else { "" };
+        strewn += &format!("<div{class} style=\"left:{x}px;top:{y}px;width:{w}px;height:{h}px\"></div>");
+    }
+    pages.push((
+        "strewn".into(),
+        Document::from_html("strewn.html", &format!("{head}<div class=strewn>{strewn}")),
+    ));
+    let (mut hidden, mut trimmed) = (0, 0);
+    for (name, mut doc) in pages {
+        doc.update(Viewport {
+            width: 1000.0,
+            height: 750.0,
+            auto_height: false,
+        });
+        for scale in [1.0, 1.5] {
+            let list = doc.current().unwrap().display_list.scaled(scale);
+            let mut core = RenderCore::new(8192);
+            core.prepare(&list, doc.engine_mut());
+            let quick = (core.hidden.clone(), core.trims.clone());
+            core.occlusion.plainly = true;
+            core.occlude();
+            assert_eq!(quick.0, core.hidden, "{name} @{scale}x: hidden");
+            assert_eq!(quick.1, core.trims, "{name} @{scale}x: what shows");
+            hidden += hidden_count(&core);
+            trimmed += core.trims.iter().map(Vec::len).sum::<usize>();
+        }
+    }
+    assert!(hidden > 200 && trimmed > 100, "{hidden} hidden, {trimmed} trimmed");
+}
+
+/// On a page of many boxes that hide nothing, what's hidden is worked out less and less often while they're only moved:
+/// what's drawn is what a fresh core draws, one of them moved over the others hides them within a few frames, and one
+/// that's added does at once.
+#[test]
+fn many_boxes_that_hide_nothing_are_looked_at_less_often() {
+    let cards: String = (0..400)
+        .map(|i| {
+            let (x, y) = (i % 20 * 50, i / 20 * 50);
+            format!("<div class=card style='left:{x}px;top:{y}px'>Card number {i}</div>")
+        })
+        .collect();
+    let html = format!(
+        "<html><head><style>body {{ margin: 0 }}
+        #all {{ position: relative; height: 1000px; transform: translateX(0) }}
+        #all.on {{ transform: translateX(1px) }} #all.off {{ transform: translateX(2px) }}
+        .card {{ position: absolute; width: 44px; height: 44px; background: #ddd; font-size: 9px }}
+        #big {{ position: absolute; left: 0; top: 1000px; width: 1000px; height: 500px; background: #48c }}
+        #big.over {{ top: 0 }}
+        #more {{ opacity: 0; position: absolute; left: 0; top: 0; width: 1000px; height: 1000px; background: #4c8 }}
+        #more.shown {{ opacity: 1 }}
+        </style></head><body><div id=all>{cards}</div><div id=big></div><div id=more></div></body></html>"
+    );
+    let view = Viewport {
+        width: 1000.0,
+        height: 1500.0,
+        auto_height: false,
+    };
+    let mut doc = Document::from_html("many.html", &html);
+    doc.update(view);
+    let [all, big, more] = ["all", "big", "more"].map(|id| doc.element_by_id(id).unwrap());
+    let mut core = RenderCore::new(8192);
+    core.prepare(&doc.current().unwrap().display_list.clone(), doc.engine_mut());
+    assert!(core.cpu_hot.len() >= 4096, "{} instances", core.cpu_hot.len());
+    assert_eq!(hidden_count(&core), 0);
+    // Draws a change, and says how many instances are hidden and whether that was worked out.
+    let mut change = |to: &dyn Fn(&mut Document)| {
+        to(&mut doc);
+        let damage = doc.update(view);
+        let was = core.occlusions;
+        let list = doc.current().unwrap().display_list.clone();
+        match &damage {
+            Damage::Paint(ranges) => _ = core.patch(&list, ranges, doc.engine_mut()),
+            Damage::Splice(edit) => _ = core.splice(&list, edit, doc.engine_mut()),
+            other => panic!("not a rebuild: {other:?}"),
+        }
+        doc.give_back_damage(damage);
+        let mut fresh = RenderCore::new(8192);
+        fresh.prepare(&list, doc.engine_mut());
+        assert_eq!(drawn(&core), drawn(&fresh));
+        (hidden_count(&core), hidden_count(&fresh), core.occlusions > was)
+    };
+    let shift = |d: &mut Document, i: usize| {
+        d.set_class(all, "on", i.is_multiple_of(2));
+        d.set_class(all, "off", !i.is_multiple_of(2));
+    };
+    let looked: Vec<bool> = (0..46)
+        .map(|i| {
+            let (hidden, fresh, looked) = change(&|d| shift(d, i));
+            assert_eq!((hidden, fresh), (0, 0));
+            looked
+        })
+        .collect();
+    let gaps: Vec<usize> = looked.split(|&l| l).map(<[bool]>::len).collect();
+    assert_eq!(gaps[..5], [1, 3, 7, 15, 15], "{looked:?}");
+    // The big one moved over the cards hides them once that's looked at, and from then on each time.
+    let (_, fresh, _) = change(&|d| _ = d.set_class(big, "over", true));
+    assert!(fresh > 1000, "{fresh}");
+    let hidden: Vec<usize> = (0..20).map(|i| change(&|d| shift(d, i)).0).collect();
+    let from = hidden.iter().position(|&h| h == fresh).expect("found");
+    assert!(from < 16 && hidden[from..].iter().all(|&h| h == fresh), "{hidden:?}");
+    // One that's added is looked at at once, whenever that is.
+    change(&|d| _ = d.set_class(big, "over", false));
+    for i in 0..6 {
+        assert_eq!(change(&|d| shift(d, i)).0, 0);
+    }
+    let (hidden, fresh, _) = change(&|d| _ = d.set_class(more, "shown", true));
+    assert!(hidden == fresh && fresh > 1000, "{hidden} of {fresh}");
+}
+
+/// While the pointer goes over buttons that fade, which stop hiding what's under them as they start to and hide it again
+/// once done, what they hide isn't looked for each time. One that turns opaque over much of the page is looked at at once.
+#[test]
+fn small_boxes_that_come_and_go_are_not_looked_at_each_time() {
+    let cards: String = (0..400)
+        .map(|i| {
+            let (x, y) = (i % 20 * 50, i / 20 * 50);
+            format!("<div class=card id=c{i} style='left:{x}px;top:{y}px'>Card number {i}</div>")
+        })
+        .collect();
+    let html = format!(
+        "<html><head><style>body {{ margin: 0; background: #fff }}
+        .card {{ position: absolute; width: 44px; height: 44px; background: #ddd; font-size: 9px;
+          transition: background-color 100ms linear }}
+        .card.lit {{ background: #48c }}
+        #sheet {{ position: absolute; left: 0; top: 0; width: 1000px; height: 900px; background: #4c84 }}
+        #sheet.on {{ background: #4c8 }}
+        </style></head><body>{cards}<div id=sheet></div></body></html>"
+    );
+    let view = Viewport {
+        width: 1000.0,
+        height: 1000.0,
+        auto_height: false,
+    };
+    let mut doc = Document::from_html("fades.html", &html);
+    doc.update(view);
+    let cards = (0..60)
+        .map(|i| doc.element_by_id(&format!("c{i}")).unwrap())
+        .collect::<Vec<_>>();
+    let sheet = doc.element_by_id("sheet").unwrap();
+    let mut core = RenderCore::new(8192);
+    core.prepare(&doc.current().unwrap().display_list.clone(), doc.engine_mut());
+    assert!(core.cpu_hot.len() >= 4096, "{} instances", core.cpu_hot.len());
+    let mut frame = 0;
+    // Draws a change a sixtieth of a second later, and says how many instances are hidden and whether that was worked out.
+    let mut change = |to: &dyn Fn(&mut Document)| {
+        to(&mut doc);
+        frame += 1;
+        doc.set_time(f64::from(frame) / 60.0);
+        let damage = doc.update(view);
+        let was = core.occlusions;
+        let list = doc.current().unwrap().display_list.clone();
+        match &damage {
+            Damage::Paint(ranges) => assert!(core.patch(&list, ranges, doc.engine_mut())),
+            other => panic!("not a repaint: {other:?}"),
+        }
+        doc.give_back_damage(damage);
+        let mut fresh = RenderCore::new(8192);
+        fresh.prepare(&list, doc.engine_mut());
+        assert_eq!(drawn(&core), drawn(&fresh));
+        (hidden_count(&core), hidden_count(&fresh), core.occlusions > was)
+    };
+    let looked = (0..60)
+        .filter(|&i| {
+            let (hidden, fresh, looked) = change(&|d| {
+                _ = d.set_class(cards[i], "lit", true);
+                if i > 0 {
+                    _ = d.set_class(cards[i - 1], "lit", false);
+                }
+            });
+            assert_eq!((hidden, fresh), (0, 0));
+            looked
+        })
+        .count();
+    assert!(looked <= 6, "{looked} times");
+    let (hidden, fresh, looked) = change(&|d| _ = d.set_class(sheet, "on", true));
+    assert!(looked && hidden == fresh && fresh > 1000, "{hidden} of {fresh}");
+}
+
+/// A big page of small cards, which hide next to nothing of its background, is drawn whole, and while it's resized
+/// what they hide isn't looked for each time.
+#[test]
+fn small_cards_on_a_big_page_leave_it_drawn_whole() {
+    let cards: String = (0..400)
+        .map(|i| format!("<div class=card><p>Metric {i}</p><button>Open</button></div>"))
+        .collect();
+    let html = format!(
+        "<html><head><style>body {{ margin: 0; background: #f4f4f4 }}
+        .grid {{ display: grid; grid-template-columns: repeat(10, 1fr); gap: 8px }}
+        .card {{ background: #fff; border: 1px solid #ccc; border-radius: 6px; padding: 8px }}
+        </style></head><body><div class=grid>{cards}</div></body></html>"
+    );
+    let view = |width| Viewport {
+        width,
+        height: 12000.0,
+        auto_height: false,
+    };
+    let mut doc = Document::from_html("cards.html", &html);
+    doc.update(view(1600.0));
+    let mut core = RenderCore::new(8192);
+    core.prepare(&doc.current().unwrap().display_list.clone(), doc.engine_mut());
+    let whole = |core: &RenderCore| hidden_count(core) == 0 && core.trims.iter().all(Vec::is_empty);
+    assert!(core.cpu_hot.len() >= 4096 && whole(&core));
+    let was = core.occlusions;
+    for i in 0..12 {
+        let damage = doc.update(view(if i % 2 == 0 { 1500.0 } else { 1600.0 }));
+        let Damage::Paint(ranges) = &damage else {
+            panic!("{damage:?}")
+        };
+        let list = doc.current().unwrap().display_list.clone();
+        assert!(core.patch(&list, ranges, doc.engine_mut()) && whole(&core), "{i}");
+    }
+    assert_eq!(core.occlusions - was, 2);
+}
+
+/// The candidates come out sorted, each once, whether they were in order, two runs that are, or neither.
+#[test]
+fn candidates_are_put_in_order() {
+    let mut spare = vec![9; 3];
+    for list in [
+        vec![],
+        vec![4],
+        vec![1, 2, 2, 5],
+        vec![3, 5, 8, 1, 4, 5, 9],
+        vec![5, 6, 1, 2],
+        vec![5, 5, 5, 1, 1],
+        vec![7, 3, 9, 2, 2, 8, 0],
+        (0..3000).rev().collect(),
+        (500..2000).chain(0..900).collect(),
+    ] {
+        let mut want = list.clone();
+        want.sort_unstable();
+        want.dedup();
+        let mut got = list;
+        crate::render::occlusion::in_order(&mut got, &mut spare);
+        assert_eq!(got, want);
+    }
+}
+
+/// A background under small panels is drawn whole, as each piece of what shows around them would be a draw that saves
+/// little, and one under a big panel only where it shows.
+#[test]
+fn a_background_is_cut_only_where_each_piece_saves_enough() {
+    let page = |panels: &str| {
+        let html = format!(
+            "<style>body {{ margin: 0; background: #888 }} div {{ position: absolute; background: #eee }}</style><body>{panels}</body>"
+        );
+        let mut doc = Document::from_html("pieces.html", &html);
+        doc.update(VIEW);
+        let mut core = RenderCore::new(4096);
+        core.prepare(&doc.current().unwrap().display_list.clone(), doc.engine_mut());
+        core.trimmed(0).len()
+    };
+    // Four pieces around each: 100x80 is less than 4,096 pixels for each of them, and 200x100 more.
+    assert_eq!(
+        page(r#"<div style="left: 50px; top: 50px; width: 100px; height: 80px"></div>"#),
+        0
+    );
+    assert_eq!(
+        page(r#"<div style="left: 50px; top: 50px; width: 200px; height: 100px"></div>"#),
+        4
+    );
 }

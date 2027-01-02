@@ -6,9 +6,11 @@
 //! one that follows the clock, or draws a host's texture, where it is; the composite of a layer that changed, where it is. What the core
 //! can't place is the whole target: a build, other items or uniforms in the root pass, a view that moved, an atlas
 //! upload, the root target cleared to another color, what the host draws there (a canvas, an effect), a
-//! backdrop that's drawn again, an instance seen in perspective, and a shadow whose size a transition sets.
+//! backdrop that's drawn again, an instance seen in perspective, and a shadow whose size a transition sets. So are many
+//! changes that would cost more to draw again in pieces ([`whole_costs_less`]).
 
 use super::*;
+use crate::Change;
 
 /// The most rectangles damage is merged into.
 const RECTS: usize = 6;
@@ -16,6 +18,16 @@ const RECTS: usize = 6;
 const MOST: f64 = 0.5;
 /// How far past its quad an instance's pixels may reach, in texels: what's drawn at its edges.
 const PAD: f32 = 2.0;
+/// What copying a texel of the kept frame, or filling one with what's under the page, costs, of what shading one does.
+const COPY: f64 = 0.2;
+/// What each more run of instances drawn costs, in texels shaded.
+const RUN: f64 = 5000.0;
+/// How many looks in a row may find that most of the target changed before the next only count what was written, rather
+/// than work out where it draws, which takes as long as drawing it. A backend keeps and copies the frames of the first
+/// ones too: the first small change after those it draws straight into the target draws all of it once more.
+pub(crate) const BUSY: u32 = 4;
+/// Every how many looks one works it out all the same, and [`Estimate`]s are made again.
+pub(crate) const PROBE: u32 = 16;
 
 /// Where an instance of the root pass draws, in page pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -26,6 +38,28 @@ enum Place {
     At([f32; 4]),
     /// Somewhere the core can't bound.
     Unknown,
+}
+
+/// Whether all of the target costs less than the pieces ([`whole_costs_less`]), kept while about as much changes: finding
+/// out looks at every instance, which would cost each frame of a few numbers counting about as much as it saves.
+#[derive(Clone, Copy, Debug)]
+struct Estimate {
+    whole: bool,
+    pieces: usize,
+    filled: f64,
+    frame: ((f32, f32), (u32, u32)),
+    /// How many looks have used it.
+    looks: u32,
+}
+
+impl Estimate {
+    /// Whether it still holds for `pieces` in a target at `frame`.
+    fn holds(&self, pieces: &[[u32; 4]], frame: ((f32, f32), (u32, u32))) -> bool {
+        self.looks < PROBE
+            && self.frame == frame
+            && self.pieces == pieces.len()
+            && (filled(pieces) - self.filled).abs() <= self.filled / 4.0
+    }
 }
 
 /// What [`RenderCore::root_damage`] keeps between looks.
@@ -45,6 +79,9 @@ pub(crate) struct RootDamage {
     /// What may have changed at the last look: rectangles of the root target in texels (x, y, width, height), or
     /// `None` for all of it.
     rects: Option<Vec<[u32; 4]>>,
+    /// How many looks in a row found that most of the target changed.
+    big: u32,
+    estimate: Option<Estimate>,
     /// Page rectangles while looking, and by clip record whether one it reads was written (0 when not yet known,
     /// 1 not, 2 written).
     found: Vec<[f32; 4]>,
@@ -54,19 +91,22 @@ pub(crate) struct RootDamage {
 impl RenderCore {
     /// Works out [`RenderCore::root_damage`] from now on, or stops. A backend that keeps the frame it drew turns it on
     /// before its first look ([`RenderCore::passes_changed`]); the first look's damage is the whole target.
-    pub fn set_root_damage(&mut self, on: bool) {
+    pub fn set_root_damage(&mut self, on: bool) -> Change {
         let d = &mut self.reuse.damage;
-        if d.on != on {
-            *d = RootDamage {
-                on,
-                ..RootDamage::default()
-            };
+        if d.on == on {
+            return Change::Unchanged;
         }
+        *d = RootDamage {
+            on,
+            ..RootDamage::default()
+        };
+        Change::Changed
     }
 
     /// What of the root target may draw other than it drew at the last look before this one, as worked out by
     /// the last [`RenderCore::passes_changed`]: rectangles in texels (x, y, width, height), none when nothing
-    /// changed, or `None` for all of it (and whenever [`RenderCore::set_root_damage`] is off). A backend that drew
+    /// changed, or `None` for all of it (also when that costs less than so many changes one by one, and whenever
+    /// [`RenderCore::set_root_damage`] is off). A backend that drew
     /// the whole root pass at that look into a texture it kept may draw it again only inside them, starting each
     /// from what's under the page (its clear color).
     pub fn root_damage(&self) -> Option<&[[u32; 4]]> {
@@ -140,18 +180,52 @@ impl RenderCore {
         let mut d = std::mem::take(&mut r.damage);
         let frame = self.pass_frame(0);
         let globals = r.hit(GLOBALS, 0..std::mem::offset_of!(Globals, tracks) as u32);
+        let all = r.all || r.atlas || globals || cleared || d.frame != frame;
+        let busy = d.big > BUSY;
         // Where instances draw is in page pixels: a view that moves, the atlas or the clear color leave it as it was.
         let again = !d.placed || r.all || d.items != self.passes[0].items;
-        let whole = again || r.atlas || globals || cleared || d.frame != frame;
-        d.rects = if again {
+        let mut small = false;
+        d.rects = if busy && (all || !(d.big.is_multiple_of(PROBE) || self.few_written(&mut d.clips, r))) {
+            // Where they draw isn't known from here on.
+            d.placed = false;
+            None
+        } else if again {
             self.place_root(&mut d, frame);
+            // What they drew before isn't known, but where what changed draws now is.
+            small = busy && self.root_changes(&mut d, r, frame).is_some();
             None
         } else {
-            let rects = self.root_changes(&mut d, r, frame);
-            d.frame = frame;
-            rects.filter(|_| !whole)
+            self.root_changes(&mut d, r, frame).filter(|_| !all)
+        };
+        d.frame = frame;
+        d.big = if small || d.rects.is_some() {
+            0
+        } else {
+            d.big.saturating_add(1)
         };
         r.damage = d;
+    }
+
+    /// How many looks in a row, up to the last, found that most of the root target changed: 0 when the last found a
+    /// small change, though [`RenderCore::root_damage`] is still all of it at the first after more than [`BUSY`].
+    #[cfg_attr(not(any(feature = "wgpu", feature = "wgpu-30")), allow(dead_code))]
+    pub(crate) fn root_mostly_changed(&self) -> u32 {
+        self.reuse.damage.big
+    }
+
+    /// Whether few enough of the root pass's instances were written, or read a record that was, to look at each.
+    fn few_written(&self, clips: &mut Vec<u8>, r: &Reuse) -> bool {
+        let few = CELLS * CELLS / 2;
+        if only_instances(r) {
+            let written = r.by[HOT].iter().chain(&r.by[COLORS]);
+            return written.map(|range| range.len()).sum::<usize>() <= few;
+        }
+        clips.clear();
+        clips.resize(self.cpu_clips.len(), 0);
+        root_instances(&self.passes[0].items)
+            .filter(|&k| (k as usize) < self.cpu_hot.len() && self.reads_written(k as usize, r, clips))
+            .nth(few)
+            .is_none()
     }
 
     /// Notes where the root pass's instances draw, its items and frame.
@@ -163,6 +237,7 @@ impl RenderCore {
         d.root.clear();
         d.root.resize(self.cpu_hot.len(), false);
         d.live.clear();
+        d.estimate = None;
         // What the core can't follow there, it can't place at a later look either. A backdrop it can, while its
         // passes hold what they drew (see `RenderCore::keep_root_damage`).
         d.placed = !d
@@ -208,8 +283,7 @@ impl RenderCore {
             }
         };
         // The instances written: by their own records alone, or by any they read.
-        let only_instances = [COLDS, CLIPS, XFORMS, STOPS].iter().all(|&s| r.by[s].is_empty());
-        if only_instances {
+        if only_instances(r) {
             for range in r.by[HOT].iter().chain(&r.by[COLORS]) {
                 let end = (range.end as usize).min(d.root.len());
                 for i in range.start as usize..end {
@@ -258,9 +332,42 @@ impl RenderCore {
                 _ => {}
             }
         }
-        let rects = (!whole).then(|| texels(&found, frame)).flatten();
+        // A few changes are drawn again where they are; for many, all of it may cost less.
+        let many = found.len() > CELLS * CELLS;
+        let rects = (!whole)
+            .then(|| texels(&found, frame))
+            .flatten()
+            .filter(|pieces| !many || !self.estimate(d, pieces, frame));
         d.found = found;
         rects
+    }
+
+    /// [`RenderCore::whole_costs_less`], as it was found for about as much while that holds.
+    fn estimate(&self, d: &mut RootDamage, pieces: &[[u32; 4]], frame: ((f32, f32), (u32, u32))) -> bool {
+        let kept = d.estimate.filter(|e| e.holds(pieces, frame));
+        let mut e = kept.unwrap_or_else(|| Estimate {
+            whole: self.whole_costs_less(d, pieces, frame),
+            pieces: pieces.len(),
+            filled: filled(pieces),
+            frame,
+            looks: 0,
+        });
+        e.looks += 1;
+        d.estimate = Some(e);
+        e.whole
+    }
+
+    /// Whether the root pass, its instances placed in `d`, costs less drawn whole than again in `pieces`.
+    fn whole_costs_less(&self, d: &RootDamage, pieces: &[[u32; 4]], frame: ((f32, f32), (u32, u32))) -> bool {
+        // What the target is cleared to isn't drawn either way.
+        let cleared = self.root_clear(frame.1).map(|(_, k)| k);
+        let boxes = root_instances(&d.items)
+            .filter(|&k| Some(k) != cleared)
+            .filter_map(|k| match d.places.get(k as usize) {
+                Some(Place::At(b)) => Some(*b),
+                _ => None,
+            });
+        whole_costs_less(boxes, pieces, frame)
     }
 
     /// Where instance `i` draws now.
@@ -361,6 +468,11 @@ impl RenderCore {
     }
 }
 
+/// Whether instances were written by their own records alone, and none of those they share.
+fn only_instances(r: &Reuse) -> bool {
+    [COLDS, CLIPS, XFORMS, STOPS].iter().all(|&s| r.by[s].is_empty())
+}
+
 /// The instances `items` draw.
 fn root_instances(items: &[PassItem]) -> impl Iterator<Item = u32> + '_ {
     items.iter().flat_map(|item| match *item {
@@ -368,6 +480,44 @@ fn root_instances(items: &[PassItem]) -> impl Iterator<Item = u32> + '_ {
         PassItem::Layer(_, k) | PassItem::Masked(_, _, k) | PassItem::Trimmed(k, _) => k..k + 1,
         PassItem::Host(_) | PassItem::Effect(_) | PassItem::Backdrop(_) => 0..0,
     })
+}
+
+/// Whether instances that draw in page rectangles `boxes`, in order, cost less drawn once, straight into a target at
+/// `frame`, than again in each of `pieces` (texels) of a kept frame that is then copied there. An estimate: what they
+/// shade, what's copied and filled, and the runs that leaving out what's outside a piece cuts them into.
+fn whole_costs_less(
+    boxes: impl Iterator<Item = [f32; 4]>,
+    pieces: &[[u32; 4]],
+    ((ox, oy), (w, h)): ((f32, f32), (u32, u32)),
+) -> bool {
+    let within = |b: &[f32; 4], [x, y, w, h]: [f32; 4]| {
+        let across = (b[2] - ox).min(x + w) - (b[0] - ox).max(x);
+        let down = (b[3] - oy).min(y + h) - (b[1] - oy).max(y);
+        f64::from(across.max(0.0)) * f64::from(down.max(0.0))
+    };
+    let all = [0.0, 0.0, w as f32, h as f32];
+    let mut again = COPY * (f64::from(w) * f64::from(h) + filled(pieces));
+    let mut whole = 0.0;
+    // By piece, whether the instance before draws in it.
+    let mut before = [false; RECTS];
+    for b in boxes {
+        whole += within(&b, all);
+        for (piece, before) in pieces.iter().zip(&mut before) {
+            let shaded = within(&b, piece.map(|v| v as f32));
+            let drawn = shaded > 0.0;
+            again += shaded;
+            if drawn && !*before {
+                again += RUN;
+            }
+            *before = drawn;
+        }
+    }
+    whole < again
+}
+
+/// How many texels `pieces` cover.
+fn filled(pieces: &[[u32; 4]]) -> f64 {
+    pieces.iter().map(|p| f64::from(p[2]) * f64::from(p[3])).sum()
 }
 
 /// Page rectangles `found` in the texels of a target at `frame`, padded, merged into a few, or `None` when they
@@ -488,72 +638,4 @@ fn merge(rects: &mut Vec<[f32; 4]>) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Whether `rects` (texels) cover page rectangle `b`'s texels in a target at the page's origin.
-    fn covers(rects: &[[u32; 4]], b: &[f32; 4]) -> bool {
-        let (x0, y0, x1, y1) = (
-            b[0].floor() as u32,
-            b[1].floor() as u32,
-            b[2].ceil() as u32,
-            b[3].ceil() as u32,
-        );
-        (y0..y1).all(|y| {
-            (x0..x1).all(|x| {
-                rects
-                    .iter()
-                    .any(|r| x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3])
-            })
-        })
-    }
-
-    #[test]
-    fn many_small_changes_merge_into_a_few_rectangles_that_cover_them() {
-        // Digits along a column of a wide target, and a few far apart: hundreds of rectangles.
-        let mut found = Vec::new();
-        for row in 0..40 {
-            for digit in 0..6 {
-                let x = 20.0 + digit as f32 * 9.0;
-                let y = 12.0 + row as f32 * 17.0;
-                found.push([x, y, x + 8.0, y + 12.0]);
-            }
-        }
-        found.push([1200.0, 30.0, 1210.0, 44.0]);
-        found.push([900.0, 600.0, 903.0, 640.0]);
-        let rects = texels(&found, ((0.0, 0.0), (1280, 720))).expect("a few rectangles");
-        assert!(rects.len() <= RECTS, "{rects:?}");
-        assert!(found.iter().all(|b| covers(&rects, b)), "{rects:?}");
-        let drawn: u64 = rects.iter().map(|r| u64::from(r[2]) * u64::from(r[3])).sum();
-        assert!(drawn < 1280 * 720 / 4, "{rects:?}");
-    }
-
-    #[test]
-    fn many_changes_over_most_of_the_target_are_all_of_it() {
-        let mut found = Vec::new();
-        for row in 0..16 {
-            for col in 0..8 {
-                for digit in 0..6 {
-                    let x = 16.0 + col as f32 * 156.0 + 50.0 + digit as f32 * 9.0;
-                    let y = 16.0 + row as f32 * 36.0;
-                    found.push([x - 50.0, y, x + 100.0, y + 30.0]);
-                }
-            }
-        }
-        assert_eq!(texels(&found, ((0.0, 0.0), (1280, 720))), None);
-    }
-
-    #[test]
-    fn a_rectangle_across_cells_comes_back_whole() {
-        let mut found = vec![[100.0, 100.0, 700.0, 500.0]];
-        // Enough far apart ones to gather.
-        for k in 0..CELLS * CELLS {
-            let x = 1000.0 + (k % 6) as f32 * 40.0;
-            let y = 560.0 + (k / 6) as f32 * 25.0;
-            found.push([x, y, x + 4.0, y + 4.0]);
-        }
-        let rects = texels(&found, ((0.0, 0.0), (1280, 720))).expect("a few rectangles");
-        assert!(found.iter().all(|b| covers(&rects, b)), "{rects:?}");
-        assert!(rects.contains(&[98, 98, 604, 404]), "{rects:?}");
-    }
-}
+mod tests;

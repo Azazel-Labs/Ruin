@@ -29,11 +29,11 @@ fn ruby_changes_draw_as_a_fresh_frame_does() {
     let over = rect(&doc, t);
     assert!(close(over.y, rect(&doc, r).y));
     for name in ["under", "start", "between", "merge", "auto", "block", "small"] {
-        step(&mut doc, |d| assert!(d.set_class(p, name, true)));
+        step(&mut doc, |d| assert!(d.set_class(p, name, true).changed()));
         if name == "under" {
             assert!(rect(&doc, t).y > over.y, "under");
         }
-        step(&mut doc, |d| assert!(d.set_class(p, name, false)));
+        step(&mut doc, |d| assert!(d.set_class(p, name, false).changed()));
         assert_eq!(rect(&doc, t), over, "{name} off");
     }
     let text = doc.tree().children(t).next().unwrap();

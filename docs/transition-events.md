@@ -1,6 +1,6 @@
 # Transition notifications
 
-Enable `Document::set_event_log(true)`, call `update`, then read `Document::transition_events()`.
+Call `update`, then read `Document::transition_events()`.
 Every reader sees the same list until the next update. Each `TransitionEvent` contains its target node,
 pseudo-element, property name, kind and active elapsed seconds:
 
@@ -20,17 +20,16 @@ the application log clears its notifications and cursor. Inspector observers rem
 discards its new records without replay on resume; clearing one does not clear another reader's history.
 
 Full stylesheet replacement reconciles running transitions against the previous frame, using the same logic
-as incremental edits. Hiding an ancestor cancels its descendants' transitions. Newly rendered elements do not
-transition from an old hidden style; `@starting-style` is not implemented. A removed target's cancellation keeps
+as incremental edits. Hiding an ancestor cancels its descendants' transitions, once its own `display` transition, if it has one, is over. Newly rendered elements do not
+transition from an old hidden style, only from what `@starting-style` gives them. A removed target's cancellation keeps
 its stale generational ID; check that a node still exists before inspecting it. Generated targets identify
 their authored owner and exact pseudo-element, including nested markers. Registered effect parameters use
 their custom-property names, such as `--glow-strength`; this typed effect behavior is a Ruin extension.
 
 The C API exposes `RuinTransitionEvent`, `ruin_document_transition_event_count` and
-`ruin_document_transition_event`. Enable the existing document event log first. The property string is UTF-8
-and NUL-terminated, borrowed until the next call on that document; copy it to retain it. Seconds are independent
-of pixel scale. The shared inspector's event history includes these notifications without enabling the
-application log.
+`ruin_document_transition_event`. The property string is UTF-8
+and NUL-terminated, borrowed until the next call on that document; copy it to retain it. The shared inspector's
+event history includes these notifications without enabling the application log.
 
 ## Scope and differences
 
@@ -48,8 +47,7 @@ lifecycle notifications. Completed tracks are retired; setting the clock backwar
 seek/replay API, particularly for readers attached after a transition started.
 
 With no application log or development observer, no transition snapshots are built. Enabled readers reuse
-their buffers and merge sorted tracks in linear time. The notification API itself adds no renderer records,
-GPU bindings or shader work. This is an implementation property, not a benchmark result.
+their buffers and merge sorted tracks in linear time. The renderer does nothing for them.
 
 ## Evidence
 
@@ -59,7 +57,7 @@ times. Open it in a browser and wait for the output, or evaluate `window.done` t
 positive/negative delays, zero duration, skipped intervals, cancellation during delay/active playback, hiding,
 removal and reversal. The document tests compare every recorded kind, property and elapsed value. Rust/C tests
 also cover late subscriptions, independent paused observers, full rebuilds, nested marker targets, effect
-parameters and incremental/fresh-frame equivalence. These are correctness checks, not timing benchmarks.
+parameters and incremental/fresh-frame equivalence.
 
 [The border-color fixture](fixtures/border-colors-oracle.html) and its
 [Chrome 158 output](fixtures/border-colors-oracle.txt) add five scenarios, 40 sampled sets of side colors and

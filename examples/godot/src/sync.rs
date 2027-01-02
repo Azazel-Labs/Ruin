@@ -15,7 +15,7 @@ impl Synced {
     /// them.
     pub fn new(max_texture: u32, blocks: bool) -> Synced {
         let mut core = RenderCore::new(max_texture);
-        core.set_blocks(blocks);
+        core.set_reads_blocks(blocks);
         Synced {
             core,
             list: ScaledList::new(),
@@ -38,7 +38,9 @@ impl Synced {
             self.list.forget();
         }
         match self.list.update(&frame.display_list, damage, scale) {
-            ListChange::Time(t) if moves => self.core.set_time(t),
+            ListChange::Time(t) if moves => {
+                self.core.set_time(t);
+            }
             ListChange::Time(_) => {}
             ListChange::Patch(list, ranges) => {
                 self.core.patch(list, ranges, engine);

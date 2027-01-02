@@ -1569,10 +1569,12 @@ dependencies = [
 name = "bevy_ruin"
 version = "0.0.0"
 dependencies = [
+ "accesskit",
  "bevy",
  "chacha20",
  "rand",
  "ruin",
+ "ruin-emoji",
  "wgpu",
 ]
 
@@ -2911,15 +2913,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "gif"
-version = "0.14.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ee8cfcc411d9adbbaba82fb72661cc1bcca13e8bba98b364e62b2dba8f960159"
-dependencies = [
- "weezl",
-]
-
-[[package]]
 name = "gilrs"
 version = "0.11.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3043,9 +3036,9 @@ dependencies = [
 
 [[package]]
 name = "glyphux"
-version = "0.17.0"
+version = "0.26.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4623c84501117ecb1810b5b1fa02a329e3f095840f50c907ade6e1b6ed8d5faf"
+checksum = "4dfccf0d38d134bffd78765ae138edda478753ac3f82dbabdb3ef1b42f7fac5d"
 dependencies = [
  "bytemuck",
  "ttf-parser",
@@ -3053,16 +3046,15 @@ dependencies = [
 
 [[package]]
 name = "glyphux-gpu"
-version = "0.17.0"
+version = "0.26.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41253f3622889a9ae84f2c8de1e810f9c17bc58dfe4138a6314a94543d68b913"
+checksum = "6657d79bf8a140bc020b9f2d9ac842c330730cc02c30d684f32a0b83369849e8"
 dependencies = [
  "bytemuck",
  "glyphux",
  "harfrust 0.14.0",
  "read-fonts 0.45.1",
  "unicode-bidi",
- "unicode-linebreak",
 ]
 
 [[package]]
@@ -4183,6 +4175,7 @@ checksum = "d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c"
 dependencies = [
  "bitflags 2.13.2",
  "objc2 0.6.5",
+ "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
 ]
@@ -4691,6 +4684,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "pixelsmelt"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e08ec2c641a363b28e82cd1737df4c02a45582dd0881fb33b4ccc1adebf73299"
+dependencies = [
+ "fdeflate",
+ "image-webp",
+ "png",
+ "ruzstd",
+ "zune-jpeg",
+]
+
+[[package]]
 name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4885,16 +4891,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rayon"
-version = "1.12.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fb39b166781f92d482534ef4b4b1b2568f42613b53e5b6c160e24cfbfa30926d"
-dependencies = [
- "either",
- "rayon-core",
-]
-
-[[package]]
 name = "rayon-core"
 version = "1.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5027,10 +5023,11 @@ dependencies = [
 
 [[package]]
 name = "ruin"
-version = "0.219.0"
+version = "0.222.0"
 dependencies = [
  "bytemuck",
  "image-webp",
+ "objc2-app-kit 0.3.2",
  "png",
  "profiling",
  "ruin-css",
@@ -5039,28 +5036,41 @@ dependencies = [
  "ruin-paint",
  "ruin-precompiled",
  "wgpu",
+ "windows",
 ]
 
 [[package]]
 name = "ruin-css"
-version = "0.219.0"
+version = "0.222.0"
+dependencies = [
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "ruin-emoji"
+version = "0.222.0"
+dependencies = [
+ "ruin",
+]
 
 [[package]]
 name = "ruin-layout"
-version = "0.219.0"
+version = "0.222.0"
 dependencies = [
  "brotli-decompressor",
  "bytemuck",
+ "fdeflate",
  "glyphux-gpu",
  "profiling",
- "rayon",
+ "rayon-core",
  "ruin-css",
  "smallvec",
+ "unicode-bidi",
 ]
 
 [[package]]
 name = "ruin-macros"
-version = "0.219.0"
+version = "0.222.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -5070,21 +5080,18 @@ dependencies = [
 
 [[package]]
 name = "ruin-paint"
-version = "0.219.0"
+version = "0.222.0"
 dependencies = [
- "gif",
- "image-webp",
- "png",
+ "pixelsmelt",
  "profiling",
  "ruin-css",
  "ruin-layout",
  "smallvec",
- "zune-jpeg",
 ]
 
 [[package]]
 name = "ruin-precompiled"
-version = "0.219.0"
+version = "0.222.0"
 dependencies = [
  "naga 31.0.1",
  "wgpu",
@@ -5786,12 +5793,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
-name = "unicode-linebreak"
-version = "0.1.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3b09c83c3c29d37506a3e260c08c03743a6bb66a9cd432c6934ab501a190571f"
-
-[[package]]
 name = "unicode-segmentation"
 version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6112,12 +6113,6 @@ dependencies = [
  "js-sys",
  "wasm-bindgen",
 ]
-
-[[package]]
-name = "weezl"
-version = "0.1.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
 
 [[package]]
 name = "wesl"

@@ -11,8 +11,9 @@
 //! the pointer pressed or dragged on it, the arrow keys by its `step`, Page Up and Down by a tenth of its range,
 //! and Home and End to its ends. Each change is a [`KeyOutcome::Edited`].
 
+use crate::Change;
 use crate::dom::{ElementState, NodeId};
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 
 use crate::document::Document;
 use crate::document::focus::{Key, KeyOutcome, User};
@@ -216,20 +217,20 @@ impl Document {
     }
 
     /// Makes a checkbox indeterminate, or not (`:indeterminate`), as a script's `indeterminate` does: a user
-    /// toggling it ends it. Returns whether it changed; false too when `node` isn't a checkbox.
-    pub fn set_indeterminate(&mut self, node: NodeId, on: bool) -> bool {
+    /// toggling it ends it. Fails when `node` isn't a checkbox.
+    pub fn set_indeterminate(&mut self, node: NodeId, on: bool) -> Change {
         let Some(i) = self
             .control_index(node)
             .filter(|&i| self.controls.list[i].kind == Kind::Check)
         else {
-            return false;
+            return Change::Failed(self.why_not(node));
         };
         if self.controls.list[i].indeterminate == on {
-            return false;
+            return Change::Unchanged;
         }
         self.controls.list[i].indeterminate = on;
         self.check_validity(node);
-        true
+        Change::Changed
     }
 
     /// Whether a checkbox is indeterminate (see [`Document::set_indeterminate`]); `None` when `node` isn't one.
@@ -353,7 +354,7 @@ impl Document {
     }
 
     /// Every radio button that has a name, with its group (its `form` and name) and whether it's checked.
-    pub(crate) fn grouped_radios(&self) -> FastMap<NodeId, ((Option<NodeId>, &str), bool)> {
+    pub(crate) fn grouped_radios(&self) -> SlimMap<NodeId, ((Option<NodeId>, &str), bool)> {
         (self.controls.list.iter())
             .filter(|c| c.kind == Kind::Radio)
             .filter_map(|c| {
@@ -420,10 +421,12 @@ impl Document {
     }
 
     /// Checks or unchecks a checkbox or radio button, as a script would; checking a radio button unchecks the
-    /// others of its group. Returns whether it changed.
-    pub fn set_checked(&mut self, node: NodeId, on: bool) -> bool {
-        self.control_index(node)
-            .is_some_and(|i| self.set_control_checked(i, on))
+    /// others of its group. Fails when `node` is neither.
+    pub fn set_checked(&mut self, node: NodeId, on: bool) -> Change {
+        match self.control_index(node) {
+            Some(i) if self.controls.list[i].kind != Kind::Range => Change::when(self.set_control_checked(i, on)),
+            _ => Change::Failed(self.why_not(node)),
+        }
     }
 
     /// A control's value: a slider's number as text, or a checkbox's or radio button's `value` (`on` without one).
@@ -436,9 +439,11 @@ impl Document {
     }
 
     /// Sets a control's value from text: see [`Document::set_value`].
-    pub(crate) fn set_control_value_of(&mut self, node: NodeId, value: &str) -> bool {
-        self.control_index(node)
-            .is_some_and(|i| self.set_control_value(i, value))
+    pub(crate) fn set_control_value_of(&mut self, node: NodeId, value: &str) -> Change {
+        match self.control_index(node) {
+            Some(i) => Change::when(self.set_control_value(i, value)),
+            None => Change::Failed(self.why_not(node)),
+        }
     }
 
     /// A slider's bounds and step, and its value, as numbers: `(min, max, step, value)`, with a step of 0 for
@@ -455,6 +460,9 @@ impl Document {
     /// What activating `node` does when it's a control, or a `<label>` for one: toggles a checkbox, checks a
     /// radio button. `None` when it's neither, for the caller to go on up the tree.
     pub(crate) fn activate_control(&mut self, node: NodeId) -> Option<KeyOutcome> {
+        if let Some(out) = self.activate_scroll_part(node) {
+            return Some(out);
+        }
         let target = match self.control_index(node) {
             Some(_) => node,
             None => self.label_target(node)?,
@@ -560,6 +568,30 @@ impl Document {
             .chain(self.tree.ancestors(node))
             .find(|&n| self.control_kind(n) == Some(Kind::Range))
             .filter(|&n| self.attr(n, "disabled").is_none())
+    }
+
+    /// Moves slider `node` by `share` of its range, as many of its steps as fit in that. Returns how much of the range
+    /// that was (all of `share` at its end) and whether its value changed. `None` when each step is over `most` of its
+    /// range.
+    pub(crate) fn range_by(&mut self, node: NodeId, share: f32, most: f32) -> Option<(f32, bool)> {
+        let i = self.control_index(node)?;
+        let s = self.controls.list[i].span;
+        let range = s.max - s.min;
+        if range <= 0.0 || s.step > f64::from(most) * range {
+            return None;
+        }
+        let mut by = f64::from(share) * range;
+        if s.step > 0.0 {
+            // A hair over, for a share that came out just under a whole step.
+            by = (by / s.step * (1.0 + 1e-6)).trunc() * s.step;
+        }
+        if by == 0.0 {
+            return Some((0.0, false));
+        }
+        let v = s.fit(s.value + by);
+        let ended = (v - s.value).abs() < by.abs() * 0.999;
+        let went = if ended { share } else { (by / range) as f32 };
+        Some((went, self.set_range(i, v)))
     }
 
     /// Moves slider `node` to where `user`'s pointer, at page point (`x`, `y`), is along its track. Returns whether

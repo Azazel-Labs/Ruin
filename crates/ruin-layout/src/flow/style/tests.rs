@@ -9,16 +9,16 @@ fn defaults_match() {
     let old_defaults: Style<DefaultCheapStr> = Style {
         dummy: core::marker::PhantomData,
         display: Default::default(),
-        item_is_table: false,
-        item_is_replaced: false,
-        item_is_compressible_replaced: false,
+        item: Default::default(),
         item_stretches_auto_width: false,
         line_baseline: Default::default(),
         box_sizing: Default::default(),
         direction: Default::default(),
         overflow: Default::default(),
-        scrollbar_width: 0.0,
+        scrollbars: Default::default(),
         contain: Default::default(),
+        contain_intrinsic: Size::ZERO,
+        clamp: None,
         position: Default::default(),
         flex_direction: Default::default(),
         flex_wrap: Default::default(),
@@ -53,6 +53,7 @@ fn defaults_match() {
         grid_auto_rows: Default::default(),
         grid_auto_columns: Default::default(),
         grid_auto_flow: Default::default(),
+        fit_tolerance: super::LengthPercentage::length(0.0),
         grid_row: Line {
             start: GridPlacement::Auto,
             end: GridPlacement::Auto,
@@ -139,11 +140,11 @@ fn style_sizes() {
     assert_type_size::<GridTemplateComponent<String>>(56);
     assert_type_size::<GridPlacement<String>>(32);
     assert_type_size::<Line<GridPlacement<String>>>(64);
-    assert_type_size::<Style<String>>(568);
+    assert_type_size::<Style<String>>(584);
 
     // String-type dependent (Arc<str>)
     assert_type_size::<GridTemplateComponent<Arc<str>>>(56);
     assert_type_size::<GridPlacement<Arc<str>>>(24);
     assert_type_size::<Line<GridPlacement<Arc<str>>>>(48);
-    assert_type_size::<Style<Arc<str>>>(536);
+    assert_type_size::<Style<Arc<str>>>(552);
 }

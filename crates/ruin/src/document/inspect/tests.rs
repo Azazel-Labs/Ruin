@@ -1,4 +1,5 @@
 use super::*;
+use crate::style::props::Decl;
 use crate::style::values::{Length, Size};
 
 pub(super) fn viewport() -> Viewport {
@@ -139,7 +140,7 @@ li::before::marker{color:green}
     );
     page.update(viewport());
     let owner = page.element_by_id("item").unwrap();
-    let [before, _, marker] = page.tree().generated(owner);
+    let [before, _, marker, ..] = page.tree().generated(owner);
     let nested = page.tree().generated(before.unwrap())[2].unwrap();
     for (node, kind) in [
         (before.unwrap(), PseudoElement::Before),

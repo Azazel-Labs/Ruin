@@ -7,7 +7,7 @@ fn sheet_text(tag: &str) -> String {
     for i in 0..12 {
         css.push_str(&format!(
             "@layer app {{ .card-{i} {{ color: red; padding: {i}px; &:hover {{ color: blue }} & > .icon {{ width: 1em }} }} }}\n\
-             div#main-{i}.panel[data-k=\"{i}\" i]:lang(fr):not(.off, span):is(.a, p > em):where(:has(> img.thumb)) {{ margin: 0 }}\n\
+             div#main-{i}.panel[data-k=\"{i}\" i]:lang(fr):not(.off, span):is(.a, p > em):where(:has(> img.thumb)):state(open-{i}) {{ margin: 0 }}\n\
              li:nth-child(2n+1 of .row-{i}, [hidden]) {{ unknown-prop-{i}: 1; color: var(--c-{i}) }}\n\
              @media (width > {i}00px) {{ .wide-{i} b {{ display: none }} }}\n\
              @supports selector(.probe-{i}) {{ .probe-{i} {{ gap: 2px }} }}\n\
@@ -51,7 +51,7 @@ fn each_document_gets_what_parsing_alone_gives() {
         for base in [0, 40] {
             let source = SourceId(n as u32 + 1);
             let (mut alone, mut alone_diags) = (page_atoms(names), Vec::new());
-            let fresh = parse_sheet(&text, source, base, Origin::Author, &mut alone, &mut alone_diags);
+            let fresh = crate::style::parse_sheet(&text, source, base, Origin::Author, &mut alone, &mut alone_diags);
             let (mut atoms, mut diags) = (
                 page_atoms(names),
                 vec![Diagnostic::error("earlier", SourceId(9), Default::default(), "kept")],
@@ -94,6 +94,23 @@ fn origins_are_shared_apart_and_short_sheets_not_at_all() {
 }
 
 #[test]
+fn a_page_of_the_webs_shares_with_its_own_kind() {
+    let text = sheet_text("web") + ".card-1::-webkit-scrollbar { width: 8px }";
+    let mut atoms = Atoms::default();
+    let mut parse = |web: bool| {
+        let place = Place::default().on_web(web);
+        let mut diags = Vec::new();
+        let (_, shared) = parse_sheet_in(&place, &text, SourceId(1), 0, Origin::Author, &mut atoms, &mut diags);
+        let told = diags.iter().any(|d| d.message.contains("-webkit-scrollbar"));
+        (shared.unwrap(), told)
+    };
+    let sheets = [false, true, false, true].map(&mut parse);
+    assert!(Arc::ptr_eq(&sheets[0].0, &sheets[2].0) && Arc::ptr_eq(&sheets[1].0, &sheets[3].0));
+    assert!(!Arc::ptr_eq(&sheets[0].0, &sheets[1].0));
+    assert_eq!(sheets.each_ref().map(|s| s.1), [true, false, true, false]);
+}
+
+#[test]
 fn a_sheet_no_document_keeps_is_parsed_afresh() {
     let text = sheet_text("forgotten");
     let mut atoms = Atoms::default();
@@ -103,4 +120,34 @@ fn a_sheet_no_document_keeps_is_parsed_afresh() {
     drop((first, second));
     let again = parse_sheet_shared(&text, SourceId(1), 0, Origin::Author, &mut atoms, &mut Vec::new()).1;
     assert!(again.unwrap().parsed.get().is_none(), "a new first use");
+}
+
+/// A style sheet has thousands of these: a value that would make them all larger goes in a box.
+#[test]
+fn declarations_stay_small() {
+    assert!(size_of::<crate::style::sheet::Declaration>() <= 56);
+}
+
+/// What's kept to share a sheet has no copy of its text.
+#[test]
+fn the_text_is_held_once() {
+    let page = SourceText::from(format!("<style>{}</style>", "a { color: red }\n".repeat(200)));
+    let text = SheetText::part(&page, 7..page.len() - 8);
+    let mut diags = Vec::new();
+    let atoms = &mut Atoms::default();
+    let (sheet, shared) = read_sheet_in(
+        None,
+        &Place::default(),
+        &text,
+        SourceId(0),
+        7,
+        Origin::Author,
+        atoms,
+        &mut diags,
+    );
+    assert_eq!(sheet.rules.len(), 200);
+    assert!(std::ptr::eq(
+        &*shared.expect("a long sheet is shared").text,
+        &page[7..page.len() - 8]
+    ));
 }

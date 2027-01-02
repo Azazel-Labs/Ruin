@@ -1,0 +1,1465 @@
+# player
+The secret life of a button => Kehidupan rahasia sebuah tombol
+{} minutes, drawn as you watch => {} menit, digambar selagi kamu menonton
+Play => Play
+Again => Lagi
+Loading the film => Memuat film
+Getting the film ready => Menyiapkan film
+Waiting for the connection => Menunggu sambungan
+There’s a newer film. Load the page again. => Ada film yang lebih baru. Muat ulang halaman ini.
+The secret life of a button, a film. Space plays and pauses, the arrow keys go back and forward, M is sound, C is subtitles, L is the language, F fills the screen. => Kehidupan rahasia sebuah tombol, sebuah film. Spasi memutar dan menjeda, tombol panah mundur dan maju, M untuk suara, C untuk takarir, L untuk bahasa, F memenuhi layar.
+Document => Dokumen
+Style => Gaya
+Layout => Tata letak
+Paint => Lukis
+Mirror => Cermin
+Draw => Gambar
+Show => Tampil
+After that => Setelahnya
+Elsewhere => Semesta lain
+the opening => pembukaan
+hatching => menetas
+the family tree => pohon keluarga
+style => gaya
+rules that disagree => aturan yang berselisih
+layout => tata letak
+the box => kotak
+who asks whom => siapa bertanya kepada siapa
+from text to letters => dari teks ke huruf
+letters that join => huruf yang bersambung
+words => kata-kata
+a row => sebuah baris
+a grid => sebuah kisi
+out of line => di luar barisan
+the memory => ingatan
+the queue => antrean
+the press => mesin cetak
+the mirror => cermin
+what’s in the box => isi kotaknya
+edges => tepi
+the pixels => piksel
+the distance to the edge => jarak ke tepi
+borders and shadows => bingkai dan bayangan
+gradients => gradasi
+the rectangles => persegi panjang
+layers => lapisan
+see-through color => warna tembus pandang
+clipping and glass => potongan dan kaca
+pictures => gambar
+frames cut in nine => bingkai yang dipotong sembilan
+pictures that move => gambar yang bergerak
+letters => huruf
+small text => teks kecil
+big text => teks besar
+emoji => emoji
+icons => ikon
+who does the sums => siapa yang menghitung
+drawing without a GPU => menggambar tanpa GPU
+the same picture => gambar yang sama
+from one to the other and back => dari yang satu ke yang lain, lalu kembali
+the last hop to the screen => lompatan terakhir ke layar
+the rest of its life => sisa hidupnya
+only what changed => hanya yang berubah
+the way back => jalan pulang
+input => masukan
+the focus => fokus
+events => kejadian
+data binding => pengikatan data
+something changes => ada yang berubah
+what the GPU keeps => apa yang disimpan GPU
+a fade => peralihan warna
+where a page lives => di mana halaman tinggal
+by post => lewat pos
+something big => sesuatu yang besar
+the whole way => seluruh perjalanan
+in another universe, Impeller => di semesta lain, Impeller
+in another universe, the system’s own => di semesta lain, milik sistem
+in another universe, the game engine’s => di semesta lain, milik mesin game
+in another universe, the browser => di semesta lain, browser
+in another universe, asked for every frame => di semesta lain, ditanya di setiap frame
+in another universe, painting it all again => di semesta lain, melukis semuanya lagi
+in another universe, Vello => di semesta lain, Vello
+why this way => mengapa begini
+a page inside a world => halaman di dalam sebuah dunia
+everywhere => di mana-mana
+
+# 0-button
+NATURE FILM => FILM ALAM
+Document => Dokumen
+Style => Gaya
+Layout => Tata letak
+Paint => Lukis
+Mirror => Cermin
+Draw => Gambar
+Show => Tampil
+This is a button. => Ini sebuah tombol.
+To reach your screen, it takes seven steps. => Untuk sampai ke layarmu, ia harus melewati tujuh langkah.
+Let’s take them one at a time. => Mari kita lihat satu per satu.
+<small>A <svg => <small><svg
+<h1><span>The</span> <span>secret</span> <span>life</span><br><span>of</span> <span>a</span> <span>button<i>.</i></span></h1> => <h1><span>Kehidupan</span> <span>rahasia</span><br><span>sebuah</span> <span>tombol<i>.</i></span></h1>
+
+# step-1
+Document => Dokumen
+Style => Gaya
+Layout => Tata letak
+Paint => Lukis
+Mirror => Cermin
+Draw => Gambar
+Show => Tampil
+what is on the page => apa saja yang ada di halaman
+
+# 1-hatch
+One <i>document</i> => Satu <i>dokumen</i>
+from HTML, immediate mode or widgets => dari HTML, mode langsung, atau widget
+Every button starts as a line of code. => Setiap tombol berawal dari sebaris kode.
+Some hatch from HTML. => Ada yang menetas dari HTML.
+Others, from Rust. => Ada juga yang dari Rust.
+Either way, out comes the same button. => Dari mana pun, yang keluar tombol yang sama.
+
+# 2-family
+Paused => Jeda
+a heading => sebuah judul
+a button => sebuah tombol
+Settings => Setelan
+Quit => Keluar
+no idea where I stand, though => tapi entah di mana tempatku
+SCENE GRAPH? => GRAF ADEGAN?
+A document => Dokumen
+says what each thing is => menyebut apa tiap hal itu
+A scene graph => Graf adegan
+says where each thing goes => menyebut di mana tiap hal itu
+It joins a family: the rest of the page. => Ia masuk ke sebuah keluarga: sisa halaman itu.
+Together, they make a tree. => Bersama-sama, mereka membentuk pohon.
+It looks a lot like a scene graph. => Ini mirip sekali dengan graf adegan.
+But a scene graph says where each thing goes. => Tapi graf adegan menyebut di mana tiap hal berada.
+A document says only what each thing is. => Dokumen hanya menyebut apa tiap hal itu.
+Where they go comes later. That is layout. => Di mana tempatnya, itu nanti. Itulah tata letak.
+
+# step-2
+Document => Dokumen
+Style => Gaya
+Layout => Tata letak
+Paint => Lukis
+Mirror => Cermin
+Draw => Gambar
+Show => Tampil
+how each thing looks => seperti apa rupa tiap hal
+
+# 3-dress
+Style => Gaya
+Paused => Jeda
+Settings => Setelan
+Quit => Keluar
+no match! => tidak cocok!
+each rule finds its match => tiap aturan menemukan pasangannya
+They all arrive plain and gray. => Semuanya datang polos dan kelabu.
+A style sheet is a list of rules. => Lembar gaya adalah daftar aturan.
+This one fits every button. => Yang ini cocok untuk semua tombol.
+This one, only Play. => Yang ini, hanya untuk Play.
+This one keeps trying, until it finds Quit. => Yang ini terus mencoba, sampai menemukan Keluar.
+And the heading has a rule of its own. => Dan judulnya punya aturan sendiri.
+
+# 3-rules
+Settings => Setelan
+Quit => Keluar
+by name => menurut nama
+by class => menurut kelas
+by kind => menurut jenis
+any button => tombol apa saja
+only this kind of button => hanya tombol jenis ini
+line 12 => baris 12
+line 40 => baris 40
+font: heavy => huruf: tebal
+Style, really => Gaya, sebenarnya
+each button finds its rules => tiap tombol menemukan aturannya
+In truth, the rules do not go looking for buttons. => Sebenarnya, aturan tidak pergi mencari tombol.
+Each button looks up its own. => Tiap tombol mencari aturannya sendiri.
+They are filed by name, by class and by kind, => Aturan disimpan menurut nama, kelas, dan jenis,
+so it opens only a few drawers. => jadi ia hanya membuka beberapa laci.
+Sometimes two of them disagree. One says gray. One says red. => Kadang dua aturan berselisih. Satu bilang abu-abu. Satu bilang merah.
+The more exact one wins: a rule for Play beats a rule for every button. => Yang lebih tepat menang: aturan untuk Play mengalahkan aturan untuk semua tombol.
+And if it is a tie, the later one wins. => Dan kalau seri, yang belakangan menang.
+Some things nobody has to say. => Ada hal yang tak perlu dikatakan siapa pun.
+The font can come down from the parent. => Font bisa turun dari induknya.
+
+# step-3
+Document => Dokumen
+Style => Gaya
+Layout => Tata letak
+Paint => Lukis
+Mirror => Cermin
+Draw => Gambar
+Show => Tampil
+where each thing goes => di mana tempat tiap hal
+
+# 4-territory
+Layout => Tata letak
+Paused => Jeda
+Settings => Setelan
+Quit => Keluar
+180 to spare => sisa 180
+FWEEP! => FWIIIP!
+Where the standard puts them => Tempat menurut standar
+BY THE RULES => SESUAI ATURAN
+of the web’s own standard => standar web itu sendiri
+flex, grid, floats, text => flex, kisi, float, teks
+a scene graph that lays itself out => graf adegan yang menata dirinya sendiri
+All dressed up, and nowhere to stand. => Sudah berdandan rapi, tapi tak ada tempat berdiri.
+First, each one is measured. => Pertama, masing-masing diukur.
+That leaves some space over, => Lalu tersisa sedikit ruang,
+which is shared out evenly. => yang dibagi rata.
+And that is just where the web’s own standard puts them. => Dan tepat di situlah standar web menempatkan mereka.
+If the window gets narrower, => Kalau jendelanya menyempit,
+it all happens again. => semuanya terulang lagi.
+
+# 4-box
+Settings => Setelan
+content: 236 by 92 => isi: 236 kali 92
+padding: 30 and 44 => bantalan: 30 dan 44
+border: 14 => bingkai: 14
+margin: 56 => jarak luar: 56
+sorry! => maaf!
+not 120 => bukan 120
+Play’s margin => jarak luar Play
+Settings’ margin => jarak luar Setelan
+The box => Kotak
+four of them, one round the other => ada empat, saling melingkupi
+How big is a button? Start with the word inside it. => Seberapa besar sebuah tombol? Mulailah dari kata di dalamnya.
+Around the word goes padding. That is room to breathe. => Di sekeliling kata ada bantalan. Itu ruang untuk bernapas.
+Around that, a border. => Di sekelilingnya lagi, ada bingkai.
+And outside it all, a margin, to keep the neighbors back. => Dan paling luar, ada jarak, supaya tetangga tidak terlalu dekat.
+But stack two, and their margins do not add up. => Tapi kalau dua ditumpuk, jarak luarnya tidak dijumlahkan.
+They overlap, and the bigger one wins. => Keduanya bertumpang tindih, dan yang lebih besar menang.
+
+# 4-ask
+Settings => Setelan
+Quit => Keluar
+widths => lebar
+heights => tinggi
+the page: 900 wide => halaman: lebar 900
+the menu: 560 wide => menu: lebar 560
+506 wide => lebar 506
+66 tall => tinggi 66
+284 tall => tinggi 284
+354 tall => tinggi 354
+The questions => Pertanyaan
+from parent to child, and back => dari induk ke anak, lalu kembali
+Nobody can be placed until everybody has a size. So they talk. => Tak ada yang bisa ditempatkan sebelum semua punya ukuran. Jadi mereka mengobrol.
+The page tells its menu how wide to be. => Halaman memberi tahu menunya harus selebar apa.
+The menu tells its buttons, and so on, down to the words. => Menu memberi tahu tombolnya, dan seterusnya, sampai ke kata-kata.
+Then the answers come back: if I am that wide, I am this tall. => Lalu jawabannya kembali: kalau lebarku segitu, tinggiku segini.
+And each parent grows, to hold its children. => Dan setiap induk membesar, supaya muat semua anaknya.
+Mostly, widths go down, and heights come back up. => Umumnya, lebar turun ke bawah, dan tinggi naik kembali.
+
+# 4-letters
+Paused => Jeda
+Settings => Setelan
+Quit => Keluar
+A b c 1 => A b c 1
+another font => font lain
+a little closer => sedikit lebih rapat
+the order it is typed in => urutan pengetikannya
+Start => Mulai
+Map => Peta
+From text to letters => Dari teks ke huruf
+before a word is measured => sebelum sebuah kata diukur
+But before a word can be measured, its letters need a font. => Tapi sebelum sebuah kata bisa diukur, huruf-hurufnya butuh font.
+If that font lacks one, another font lends it. => Kalau ada huruf yang tak ada di situ, font lain meminjamkannya.
+Some pairs look too far apart, so they move a little closer. => Beberapa pasangan tampak terlalu renggang, jadi mereka sedikit merapat.
+Arabic runs from right to left. => Tulisan Arab berjalan dari kanan ke kiri.
+Ruin puts it in order, even in the middle of an English line. => Ruin menatanya dengan urutan yang benar, bahkan di tengah baris bahasa Inggris.
+That is a lot of work for a word, so it is done once, and kept. => Itu kerja yang banyak untuk satu kata, jadi dilakukan sekali, lalu disimpan.
+The next time the word is needed, it is ready. => Lain kali kata itu dibutuhkan, ia sudah siap.
+
+# 14-join
+alone => sendiri
+first => di awal
+in the middle => di tengah
+last => di akhir
+its shapes => bentuknya
+its rules => aturannya
+nobody beside it => tak ada tetangga
+one after it => satu sesudahnya
+one on each side => satu di tiap sisi
+one before it => satu sebelumnya
+peace => damai
+Letters that join => Huruf yang bersambung
+a shape for each neighbor => satu bentuk untuk tiap tetangga
+So far, each letter has had one shape. => Sejauh ini, tiap huruf punya satu bentuk.
+In Arabic, a letter has up to four: => Dalam tulisan Arab, satu huruf bisa punya sampai empat:
+alone, first, in the middle, and last. => sendiri, di awal, di tengah, dan di akhir.
+That is so they can join, like handwriting. => Supaya bisa bersambung, seperti tulisan tangan.
+The font holds every shape, and the rules for where each one goes. => Font menyimpan setiap bentuk, dan aturan tempat masing-masing.
+Here are four letters, as they are typed. => Ini empat huruf, seperti saat diketik.
+Each one looks at its neighbors, and takes the shape that fits. => Tiap huruf melihat tetangganya, dan memakai bentuk yang pas.
+And these two, side by side, become one. => Dan dua yang ini, kalau berdampingan, menjadi satu.
+Salaam. It means peace. => Salam. Artinya damai.
+
+# 4-words
+no room! => tidak muat!
+Big => Besar
+or => atau
+small => kecil
+the baseline => garis dasar
+Every button has a word to say, and every word needs a place to stand. They come in from the left and fill the line, one after another, until the line is full. Then the next line starts. => Setiap tombol punya kata untuk diucapkan, dan setiap kata butuh tempat untuk berdiri. Mereka masuk dari kiri dan mengisi baris, satu demi satu, sampai baris itu penuh. Lalu baris berikutnya dimulai.
+Words => Kata-kata
+lines, a baseline, and floats => baris, garis dasar, dan float
+Words fill a line, one by one, until the next will not fit. => Kata-kata mengisi baris, satu demi satu, sampai yang berikutnya tidak muat.
+Then they start another. => Lalu mereka memulai baris baru.
+Big or small, they all stand on the same line: the baseline. => Besar atau kecil, semuanya berdiri di garis yang sama: garis dasar.
+Put a picture at the side, and the words go around it. => Taruh gambar di samping, dan kata-kata mengitarinya.
+Make the box narrower, and the lines break again. => Sempitkan kotaknya, dan baris-barisnya terpotong ulang.
+The paragraph gets taller, and pushes down whatever comes after. => Paragraf itu jadi lebih tinggi, dan mendorong turun apa pun sesudahnya.
+<p><span class="wd" style="--at: 1.00s">A</span> <span class="wd" style="--at: 1.38s">button</span> <span class="wd" style="--at: 1.76s">on</span> <span class="wd" style="--at: 2.14s">its</span> <span class="wd" style="--at: 2.52s">way</span> <span class="wd" style="--at: 2.90s">to</span> <span class="wd" style="--at: 3.28s">a</span> <span class="wd hop">screen</span> <span class="wd" style="--at: 6.70s">has</span> <span class="wd" style="--at: 7.08s">to</span> <span class="wd" style="--at: 7.46s">stop</span> <span class="wd" style="--at: 7.84s">and</span> <span class="wd" style="--at: 8.22s">find</span> <span class="wd" style="--at: 8.60s">its</span> <span class="wd" style="--at: 8.98s">place</span></p> => <p><span class="wd" style="--at: 1.00s">Tombol</span> <span class="wd" style="--at: 1.76s">yang</span> <span class="wd" style="--at: 2.52s">menuju</span> <span class="wd" style="--at: 3.28s">ke</span> <span class="wd hop">layar</span> <span class="wd" style="--at: 6.70s">harus</span> <span class="wd" style="--at: 7.08s">berhenti</span> <span class="wd" style="--at: 7.46s">dan</span> <span class="wd" style="--at: 7.84s">mencari</span> <span class="wd" style="--at: 8.22s">tempatnya</span></p>
+
+# 4-flex
+Settings => Setelan
+Quit => Keluar
+2 shares => 2 bagian
+1 share => 1 bagian
+no narrower! => jangan lebih sempit!
+no, thank you => tidak, terima kasih
+Load => Muat
+A row => Sebuah baris
+flex: give and take => flex: memberi dan menerima
+In a row, there is give and take. => Dalam satu baris, ada yang memberi dan ada yang menerima.
+If there is room to spare, some ask for more: => Kalau ada ruang lebih, ada yang minta tambahan:
+two shares, or one, or none. => dua bagian, satu, atau tidak sama sekali.
+If it is tight, they all give a little. => Kalau sempit, semua mengalah sedikit.
+But nobody gets narrower than their longest word. => Tapi tak ada yang lebih sempit dari kata terpanjangnya.
+Or a row may wrap. Then nobody has to squeeze. => Atau barisnya boleh turun. Jadi tak ada yang perlu berdesakan.
+Whoever does not fit starts a new line, just as words do. => Yang tidak muat memulai baris baru, persis seperti kata.
+
+# 4-grid
+Settings => Setelan
+Quit => Keluar
+2 shares => 2 bagian
+1 share => 1 bagian
+map => peta
+bag => tas
+bar => bilah
+A grid => Sebuah kisi
+rows and columns at once => baris dan kolom sekaligus
+A row goes one way. A grid goes both ways at once. => Baris berjalan ke satu arah. Kisi berjalan ke dua arah sekaligus.
+Some columns have a set size. The rest share what is left. => Beberapa kolom ukurannya tetap. Yang lain berbagi sisanya.
+One thing can take several squares, and the others fill in around it. => Satu hal bisa menempati beberapa petak, dan yang lain mengisi di sekitarnya.
+Or give each piece a name, and draw a little plan. => Atau beri nama tiap bagian, dan gambarlah denah kecil.
+If the box gets narrow, use another plan. => Kalau kotaknya menyempit, pakai denah lain.
+The same pieces, now arranged for a phone. => Bagian yang sama, kini ditata untuk ponsel.
+
+# 4-pin
+Settings => Setelan
+Quit => Keluar
+New! => Baru!
+Maps => Peta
+Friends => Teman
+Skills => Keahlian
+Quests => Misi
+Letters => Surat
+Shop => Toko
+Sound => Suara
+Credits => Kredit
+New game! => Game baru!
+Out of line => Di luar barisan
+pinned, or tied to another => disematkan, atau diikat ke yang lain
+Not everyone stands in line. Some step out, and the rest close up. => Tidak semua berdiri di barisan. Ada yang keluar, dan sisanya merapat.
+A badge is pinned to a corner of its button. => Lencana disematkan di sudut tombolnya.
+A health bar is pinned to the window, and the page scrolls under it. => Bilah nyawa disematkan ke jendela, dan halaman bergulir di bawahnya.
+And a tooltip is tied to its button. Where one goes, the other follows. => Dan keterangan alat diikat ke tombolnya. Ke mana yang satu pergi, yang lain ikut.
+No room above? Then it tries below. => Di atas tak ada ruang? Ia coba di bawah.
+And nobody in line has to move for any of them. => Dan tak seorang pun di barisan perlu bergeser demi mereka.
+
+# 4-keep
+Settings => Setelan
+Quit => Keluar
+Load => Muat
+Shop => Toko
+Sound => Suara
+&nbsp;again => &nbsp;lagi
+Exit => Usai
+It fits! => Muat!
+The memory => Ingatan
+answers, written down => jawaban, dicatat
+That is a lot of questions. So Ruin writes down the answers. => Pertanyaannya banyak sekali. Jadi Ruin mencatat jawabannya.
+Now one label changes. => Sekarang satu label berubah.
+Its button is asked again. Then the row, and the page. => Tombolnya ditanya lagi. Lalu barisnya, dan halamannya.
+Everyone else already has an answer, and nobody bothers them. => Yang lain sudah punya jawaban, dan tak ada yang mengganggu mereka.
+And if the new word fits where the old one was, => Dan kalau kata yang baru muat di tempat yang lama,
+not even the row is asked. => barisnya pun tidak ditanya.
+So on a page of thousands, a small change stays small. => Jadi di halaman berisi ribuan hal, perubahan kecil tetap kecil.
+
+# step-4
+Document => Dokumen
+Style => Gaya
+Layout => Tata letak
+Paint => Lukis
+Mirror => Cermin
+Draw => Gambar
+Show => Tampil
+what to draw, and in what order => apa yang digambar, dan urutannya
+
+# 5-queue
+Paused => Jeda
+Settings => Setelan
+Quit => Keluar
+New game! => Game baru!
+PAINT => LUKIS
+Paint, in order => Lukis, berurutan
+not always the order of the tree => tidak selalu sesuai urutan pohon
+Paint works from back to front. => Melukis berjalan dari belakang ke depan.
+Whoever is drawn last ends up on top. => Siapa yang digambar terakhir ada di paling atas.
+In this order, the tooltip gets covered. => Dengan urutan ini, keterangan alatnya tertutup.
+So it asks to go last. => Jadi ia minta giliran terakhir.
+And now nothing covers it. => Dan sekarang tak ada yang menutupinya.
+
+# 6-press
+Paint => Lukis
+PAINT => LUKIS
+SPLAT! => CEPROT!
+DISPLAY LIST => DAFTAR GAMBAR
+shadow => bayangan
+5 right, 5 down => 5 ke kanan, 5 ke bawah
+rectangle => persegi panjang
+corners of 16 => sudut 16
+border => bingkai
+3 wide => lebar 3
+4 glyphs => 4 glif
+shaped and placed => dibentuk dan ditempatkan
+4 commands => 4 perintah
+Ruin draws from the list, not the tree => Ruin menggambar dari daftar, bukan pohon
+Up close, a button is not one thing. => Dari dekat, tombol bukanlah satu benda.
+It is four simple shapes. => Ia empat bentuk sederhana.
+A shadow. => Sebuah bayangan.
+A rectangle. => Sebuah persegi panjang.
+A border. => Sebuah bingkai.
+And a word. => Dan sebuah kata.
+That list is all Ruin draws from. => Dari daftar itulah Ruin menggambar semuanya.
+
+# step-5
+Document => Dokumen
+Style => Gaya
+Layout => Tata letak
+Paint => Lukis
+Mirror => Cermin
+Draw => Gambar
+Show => Tampil
+a copy, kept up by its changes => salinan yang diperbarui oleh perubahannya
+
+# 7-mirror
+Mirror => Cermin
+DISPLAY LIST => DAFTAR GAMBAR
+shadow => bayangan
+rectangle => persegi panjang
+border => bingkai
+a copy, kept up by its changes => salinan yang diperbarui oleh perubahannya
+PAGE THREAD => THREAD HALAMAN
+RENDER THREAD => THREAD GAMBAR
+glyphs => glif
+1 change => 1 perubahan
+A computer can do several jobs at once, each on a thread. => Komputer bisa mengerjakan beberapa hal sekaligus, masing-masing di satu thread.
+The page works on one thread. => Halaman bekerja di satu thread.
+Drawing has its own copy of the list, on another. => Bagian gambar punya salinan daftar sendiri, di thread lain.
+When something changes, => Saat ada yang berubah,
+only the change makes the trip. => hanya perubahannya yang berangkat.
+And they match again. => Dan keduanya sama lagi.
+
+# 7-parcel
+PAGE THREAD => THREAD HALAMAN
+RENDER THREAD => THREAD GAMBAR
+What’s in the <i>box</i> => Apa isi <i>kotaknya</i>
+no box, no frame => tak ada kotak, tak ada bingkai gambar
+me first? => aku dulu?
+1, then 2 => 1, lalu 2
+tomato => tomat
+a shadow => sebuah bayangan
+boxes opened => kotak dibuka
+times drawn => kali digambar
+ITEM 2: RECTANGLE => ITEM 2: PERSEGI PANJANG
+ITEM 4: LETTERS => ITEM 4: HURUF
+THE TIME => WAKTU
+as Ruin’s own window sends it => seperti yang dikirim jendela Ruin sendiri
+So what is in that little parcel? => Jadi, apa isi paket kecil itu?
+Which items on the list changed, and what they are now. => Item mana di daftar yang berubah, dan jadi apa sekarang.
+If only the clock moved, the box is almost empty. => Kalau hanya jam yang bergerak, kotaknya hampir kosong.
+Each one builds on the last, so they go in order, and none may be lost. => Tiap kotak bertumpu pada yang sebelumnya, jadi harus berurutan, dan tak boleh ada yang hilang.
+If drawing falls behind, it opens what is waiting, and draws once. => Kalau bagian gambar tertinggal, ia membuka semua yang menunggu, lalu menggambar sekali.
+There are only two boxes. Empty ones go back, to be filled again. => Hanya ada dua kotak. Yang kosong kembali, untuk diisi lagi.
+So the page can never get too far ahead. => Jadi halaman tak akan pernah terlalu jauh di depan.
+content: "changes" => content: "perubahan"
+
+# step-6
+Document => Dokumen
+Style => Gaya
+Layout => Tata letak
+Paint => Lukis
+Mirror => Cermin
+Draw => Gambar
+Show => Tampil
+the color of every pixel => warna setiap piksel
+
+# 6-edges
+Document => Dokumen
+Style => Gaya
+Layout => Tata letak
+Paint => Lukis
+Mirror => Cermin
+Draw => Gambar
+Show => Tampil
+Edges => Tepi
+where a shape ends => tempat sebuah bentuk berakhir
+edges => tepi
+layers => lapisan
+pictures => gambar
+letters => huruf
+sums => hitungan
+
+# 8-pixels
+Draw => Gambar
+all => semua
+none => nihil
+half => separuh
+each pixel works out its own edge => tiap piksel menghitung tepinya sendiri
+A screen is a grid of tiny squares. => Layar adalah kisi berisi kotak-kotak mungil.
+Each one asks: how much of me does the button cover? => Masing-masing bertanya: seberapa banyak diriku ditutupi tombol?
+All of me? Then its color. => Semuanya? Berarti warnanya.
+None of me? Then I stay as I am. => Tidak sama sekali? Berarti aku tetap begini.
+Half of me? Then half its color. => Separuh? Berarti separuh warnanya.
+And from far away, the edge is smooth. => Dan dari jauh, tepinya tampak halus.
+
+# 9-ruler
+Draw => Gambar
+<b>6</b> of radius &minus; 4.6 = <i>1.4 pixels inside</i> => radius <b>6</b> &minus; 4,6 = <i>1,4 piksel di dalam</i>
+3.5 pixels => 3,5 piksel
+4.6 pixels to the middle => 4,6 piksel ke pusat
+the same sums for every box => hitungan yang sama untuk tiap kotak
+How does it know? It measures. => Bagaimana ia tahu? Ia mengukur.
+By a side, that is the distance to the side. => Di dekat sisi, itulah jarak ke sisi tersebut.
+In a corner, it measures to the middle of the curve, => Di sudut, ia mengukur ke pusat lengkungan,
+and takes that from the radius. => lalu mengurangkannya dari radius.
+There is no picture of a button in there. => Di situ tak ada gambar tombol sama sekali.
+Only sums, so it is sharp at any size. => Hanya hitungan, jadi ia tajam di ukuran apa pun.
+
+# 11-shadow
+Draw => Gambar
+borders and shadows => bingkai dan bayangan
+With that ruler, the rest comes easily. => Dengan penggaris itu, sisanya mudah.
+A border is a big box, minus a smaller one, => Bingkai adalah kotak besar, dikurangi kotak yang lebih kecil,
+and nobody visits the empty middle. => dan tak ada yang singgah di tengahnya yang kosong.
+A box’s soft shadow is that box, out of focus. => Bayangan lembut sebuah kotak adalah kotak itu sendiri, tidak fokus.
+To blur a picture, every pixel reads hundreds of others. => Untuk mengaburkan gambar, tiap piksel membaca ratusan piksel lain.
+But a box is simple, so there is a formula. => Tapi kotak itu sederhana, jadi ada rumusnya.
+Four samples are enough for each pixel, => Empat sampel sudah cukup untuk tiap piksel,
+and the shadow comes out finished. => dan bayangannya langsung jadi.
+
+# 12-color
+Draw => Gambar
+gradients => gradasi
+A gradient is a strip of colors. => Gradasi adalah pita warna.
+Each pixel asks: how far along am I? => Tiap piksel bertanya: sudah sejauh mana aku di pita ini?
+Across, out from the middle, or around. One strip does for all. => Melintang, dari tengah ke luar, atau melingkar. Satu pita cukup untuk semua.
+
+# 10-quads
+shadow => bayangan
+border => bingkai
+box => kotak
+4 letters => 4 huruf
+where, and how big => di mana, sebesar apa
+16 bytes => 16 bita
+what => apa
+4 bytes => 4 bita
+clip => potong
+moved => geser
+more => lagi
+color => warna
+Draw, on the GPU => Gambar, di GPU
+a small program, run everywhere at once => program kecil, jalan di mana-mana sekaligus
+A full HD screen has two million pixels. => Layar Full HD punya dua juta piksel.
+A GPU works on thousands of them at once. => GPU mengerjakan ribuan di antaranya sekaligus.
+And only where there is something to draw. => Dan hanya di tempat yang ada gambarnya.
+So everything on the list gets a rectangle, => Jadi semua yang ada di daftar mendapat persegi panjang,
+and every letter gets one, too. => dan setiap huruf juga mendapat satu.
+Each one is a tiny record. => Masing-masing adalah catatan mungil.
+A letter takes just 36 bytes. => Satu huruf hanya butuh 36 bita.
+
+# 6-layers
+Document => Dokumen
+Style => Gaya
+Layout => Tata letak
+Paint => Lukis
+Mirror => Cermin
+Draw => Gambar
+Show => Tampil
+edges => tepi
+layers => lapisan
+pictures => gambar
+letters => huruf
+sums => hitungan
+Layers => Lapisan
+what shows through what => apa yang tembus di balik apa
+
+# 12-through
+Draw => Gambar
+Quit => Keluar
+half new => separuh baru
+half old => separuh lama
+red over blue => merah di atas biru
+blue over red => biru di atas merah
+each fades by itself => memudar sendiri-sendiri
+drawn, then faded => digambar, lalu dipudarkan
+see-through things => hal-hal tembus pandang
+Some things are see-through. Then it matters what is behind them. => Ada hal yang tembus pandang. Maka apa yang di belakangnya jadi penting.
+Each pixel mixes the two: some of the new color, and some of the old. => Tiap piksel mencampur keduanya: sebagian warna baru, sebagian warna lama.
+So the order matters, too. => Jadi urutannya juga penting.
+Red over blue is not the same as blue over red. => Merah di atas biru tidak sama dengan biru di atas merah.
+Fade two at once, and where they cross, one shows through the other. => Pudarkan dua sekaligus, dan di persilangannya, yang satu tampak menembus yang lain.
+If they should fade as one, => Kalau keduanya harus memudar sebagai satu,
+Ruin draws them together first, and fades the result. => Ruin menggambarnya bersama dulu, lalu memudarkan hasilnya.
+That takes a little more work, so you have to ask for it. => Itu perlu sedikit kerja lebih, jadi kamu harus memintanya.
+
+# 16-window
+Draw => Gambar
+the row:<br>all of it => baris:<br>seluruhnya
+the window:<br>half => jendela:<br>separuh
+Honey => Madu
+Toast => Roti
+Cherry => Ceri
+Mint => Mint
+Figs => Ara
+Rice => Beras
+Beans => Kacang
+Limes => Limau
+Salt => Garam
+half its color => separuh warnanya
+Next train: 9:04 => Kereta berikutnya: 9:04
+Board => Naik
+windows and frosted glass => jendela dan kaca buram
+This list is longer than its window. => Daftar ini lebih panjang dari jendelanya.
+So every row is told where its window is. => Jadi tiap baris diberi tahu di mana jendelanya.
+A pixel works out the row, then the window, => Piksel menghitung barisnya, lalu jendelanya,
+and multiplies the two. => dan mengalikan keduanya.
+Frosted glass takes a copy of what is behind, => Kaca buram mengambil salinan dari apa yang ada di belakang,
+blurs it across, and then down, => mengaburkannya melintang, lalu ke bawah,
+and lays the pane on top. => dan meletakkan kacanya di atas.
+
+# 6-pictures
+Document => Dokumen
+Style => Gaya
+Layout => Tata letak
+Paint => Lukis
+Mirror => Cermin
+Draw => Gambar
+Show => Tampil
+edges => tepi
+layers => lapisan
+pictures => gambar
+letters => huruf
+sums => hitungan
+Pictures => Gambar
+photos, art and frames => foto, ilustrasi, dan bingkai
+
+# 12-picture
+Draw => Gambar
+16 bytes => 16 bita
+icons => ikon
+photos => foto
+packed => dimampatkan
+a game => sebuah game
+the GPU’s memory => memori GPU
+plain => biasa
+16 pixels => 16 piksel
+A GPU that can’t read BC7 gets it unpacked. => GPU yang tak bisa membaca BC7 menerimanya sudah dibuka.
+the game’s own texture => tekstur milik game itu
+light, from the game => cahaya, dari game
+color, for the page => warna, untuk halaman
+pictures, kind by kind => gambar, jenis demi jenis
+Pictures come in kinds, and each is kept its own way. => Gambar ada beberapa jenis, dan masing-masing disimpan dengan caranya.
+Tiny plain ones share one sheet. => Yang mungil dan biasa berbagi satu lembar.
+A photo gets a place of its own. => Foto mendapat tempat sendiri.
+Ruin halves it, and halves it again, => Ruin mengecilkannya jadi separuh, lalu separuh lagi,
+and sends only the size it needs. => dan hanya mengirim ukuran yang diperlukan.
+Game art often comes packed, => Gambar game sering datang dalam keadaan mampat,
+with its smaller copies already made. => dengan salinan kecilnya sudah jadi.
+It goes over still packed, in a quarter of the room. => Ia dikirim tetap mampat, dan hanya makan seperempat tempat.
+The GPU unpacks each square as it is read. => GPU membuka tiap petak saat membacanya.
+A game’s live picture is never copied. => Gambar langsung dari game tak pernah disalin.
+Pixels read it in place, new every frame, => Piksel membacanya di tempat, baru di tiap bingkai gambar,
+from the smaller copy that fits, if it has them. => dari salinan kecil yang pas, kalau ada.
+And if it holds light, each pixel turns that into color. => Dan kalau isinya cahaya, tiap piksel mengubahnya menjadi warna.
+Whatever the kind, a pixel mixes the four nearest colors. => Apa pun jenisnya, piksel mencampur empat warna terdekat.
+Once nothing draws a picture, its room is given back. => Begitu tak ada lagi yang menggambarnya, tempatnya dikembalikan.
+A few wait a while, in case they return. => Beberapa menunggu sebentar, siapa tahu mereka kembali.
+
+# 12-nine
+Draw => Gambar
+Sail => Berlayar
+corner => sudut
+side => sisi
+middle => tengah
+one picture => satu gambar
+still 9 => tetap 9
+frames, cut in nine => bingkai, dipotong sembilan
+And some buttons are made of a picture. => Dan ada tombol yang dibuat dari gambar.
+Brass, say, with a rivet in each corner. => Kuningan, misalnya, dengan paku keling di tiap sudut.
+Stretch it, and the rivets stretch too. => Tarik melebar, dan paku kelingnya ikut melebar.
+So the artist marks four cuts, and now it is nine pieces. => Jadi senimannya menandai empat potongan, dan kini ada sembilan bagian.
+The corners keep their size. => Sudut-sudutnya tetap seukuran semula.
+The sides grow one way. The middle grows both. => Sisinya tumbuh ke satu arah. Tengahnya ke dua arah.
+Or a side can repeat, so a rope stays a rope. => Atau sebuah sisi bisa berulang, jadi tali tetaplah tali.
+On the list, that is nine small records, at most, => Di daftar, itu paling banyak sembilan catatan kecil,
+and all nine read the same picture. => dan kesembilannya membaca gambar yang sama.
+Make the button as wide as a house, and it is still nine. => Buat tombolnya selebar rumah, dan tetap sembilan.
+
+# 12-moving
+Draw => Gambar
+Fly => Terbang
+bird.gif => burung.gif
+next page in 0.1 s => lembar baru: 0,1 dtk
+out of sight => tak terlihat
+pictures that move => gambar yang bergerak
+Not every picture sits still. => Tidak semua gambar diam di tempat.
+A GIF is a flip book, in a single file. => GIF adalah buku lembar balik, dalam satu berkas.
+Each page says how long it stays. => Setiap lembar menyebutkan berapa lama ia tampil.
+And a page can hold only what changed. => Dan satu lembar bisa berisi yang berubah saja.
+Ruin does not open the whole book. One page at a time is enough. => Ruin tidak membuka seluruh buku. Satu lembar setiap kali sudah cukup.
+Each becomes a picture, like any other. => Masing-masing menjadi gambar, seperti gambar lain.
+Then everybody rests, until the next page is due. => Lalu semuanya beristirahat, sampai tiba giliran lembar berikutnya.
+Out of sight, it stops, right where it was. => Saat tak terlihat, ia berhenti, tepat di tempatnya tadi.
+And back in sight, on it flies. => Dan saat terlihat lagi, ia terus terbang.
+
+# 6-letters
+Document => Dokumen
+Style => Gaya
+Layout => Tata letak
+Paint => Lukis
+Mirror => Cermin
+Draw => Gambar
+Show => Tampil
+Letters => Surat
+edges => tepi
+layers => lapisan
+pictures => gambar
+letters => huruf
+sums => hitungan
+text, emoji and icons => teks, emoji, dan ikon
+
+# 13-letter
+Draw => Gambar
+4 letters => 4 huruf
+3 pictures => 3 gambar
+small letters, from pictures => huruf kecil, dari gambar
+A letter is harder. It is all curves. => Huruf lebih sulit. Isinya lengkungan semua.
+Working those out in every pixel, every time, is slow. => Menghitungnya di tiap piksel, setiap kali, itu lambat.
+So Ruin does it once, for the size it needs, => Jadi Ruin melakukannya sekali, di ukuran yang diperlukan,
+and keeps the little picture on a sheet. => lalu menyimpan gambar kecilnya di selembar kertas.
+To write a word, each letter copies its picture, => Untuk menulis kata, tiap huruf menyalin gambarnya,
+in whatever color the word is. => dengan warna apa pun kata itu.
+A letter can also fall between two pixels, => Huruf juga bisa jatuh di antara dua piksel,
+so there are up to four of each, a quarter apart. => jadi masing-masing ada sampai empat, berjarak seperempat.
+And if letters join, it keeps a picture of each shape, not of each letter. => Dan jika huruf bersambung, ia menyimpan gambar tiap bentuk, bukan tiap huruf.
+
+# 14-field
+Draw => Gambar
+1.4 outside => 1,4 di luar
+1.5 inside => 1,5 di dalam
+3.5 inside => 3,5 di dalam
+2.1 outside => 2,1 di luar
+red => merah
+green => hijau
+blue => biru
+big letters, from distances => huruf besar, dari jarak
+Now make that picture bigger. => Sekarang perbesar gambar itu.
+It turns soft. It only knows one size. => Ia jadi kabur. Ia hanya kenal satu ukuran.
+So a letter that grows, or turns, is kept another way. => Jadi huruf yang membesar, atau berputar, disimpan dengan cara lain.
+It is called a multi-channel signed distance field. => Namanya medan jarak bertanda multisaluran.
+MSDF, for short. => Singkatnya, dari bahasa Inggris, MSDF.
+Every dot holds how far away the outline is, and on which side. => Tiap titik menyimpan seberapa jauh garis tepinya, dan di sisi mana.
+And it holds that three times, in red, green and blue, => Dan itu disimpan tiga kali, dalam merah, hijau, dan biru,
+to keep the corners sharp. => supaya sudut-sudutnya tetap tajam.
+So any pixel can find the edge, => Jadi piksel mana pun bisa menemukan tepinya,
+and one little picture is sharp at any size, => dan satu gambar kecil tajam di ukuran apa pun,
+turned, tilted, or right up close. => diputar, dimiringkan, atau dilihat dekat sekali.
+
+# 14-emoji
+Draw => Gambar
+the word’s font => font kata itu
+a font made for color => font yang dibuat untuk warna
+a finished picture => gambar jadi
+a recipe => sebuah resep
+painted at 160 => dilukis di ukuran 160
+text at 40 pixels, up close => teks 40 piksel, dari dekat
+emoji, from color fonts => emoji, dari font berwarna
+And then, there are emoji. => Lalu, ada emoji.
+The word can change its color. The face stays yellow. => Katanya bisa ganti warna. Wajahnya tetap kuning.
+The word’s font has no faces in it, => Font kata itu tak punya wajah,
+so this one comes from another font, made for color. => jadi yang ini datang dari font lain, yang dibuat untuk warna.
+Some of those hold a finished picture. This one holds a recipe: => Ada yang menyimpan gambar jadi. Yang ini menyimpan resep:
+ten shapes, one on top of another, each with its own paint. => sepuluh bentuk, bertumpuk, masing-masing dengan catnya sendiri.
+Ruin paints the face once, => Ruin melukis wajah itu sekali,
+up to four times bigger than it needs to be, => sampai empat kali lebih besar dari yang perlu,
+and shrinks that to fit. => lalu mengecilkannya supaya pas.
+So there is room to grow, and next time, it is ready. => Jadi ada ruang untuk membesar, dan lain kali, ia sudah siap.
+
+# 15-curves
+Draw => Gambar
+icons, charts and maps => ikon, bagan, dan peta
+Icons and charts are curves, too. => Ikon dan bagan juga lengkungan.
+Small, an icon gets a picture, like a letter. => Saat kecil, ikon mendapat gambar, seperti huruf.
+Zoomed in, a picture would go soft again, => Kalau diperbesar, gambarnya akan kabur lagi,
+so big, zoomed or changing shapes use their curves. => jadi bentuk yang besar, diperbesar, atau berubah memakai lengkungannya.
+Sorted into squares, so each pixel checks only a few. => Dipilah ke dalam petak, supaya tiap piksel hanya memeriksa beberapa.
+You can zoom in all the way. => Kamu bisa memperbesar sesukamu.
+
+# 6-sums
+Document => Dokumen
+Style => Gaya
+Layout => Tata letak
+Paint => Lukis
+Mirror => Cermin
+Draw => Gambar
+Show => Tampil
+edges => tepi
+layers => lapisan
+pictures => gambar
+letters => huruf
+sums => hitungan
+Who does the sums? => Siapa yang menghitung?
+many small workers, or a few quick ones => banyak pekerja kecil, atau beberapa yang cepat
+
+# 17-bands
+Breakfast => Sarapan
+Toast? => Roti?
+Yes => Ya
+Draw, on the CPU => Gambar, di CPU
+a few workers, and shortcuts => beberapa pekerja, dan jalan pintas
+No GPU? The processor can draw it all. => Tak ada GPU? Prosesor bisa menggambar semuanya.
+It has a few workers, not thousands, => Pekerjanya hanya beberapa, bukan ribuan,
+so each one takes a band of the screen, => jadi masing-masing mengambil satu jalur layar,
+small enough to fit its quick, nearby memory. => cukup kecil untuk muat di memori cepat di dekatnya.
+They do the sums only where there is an edge, => Mereka hanya menghitung di tempat yang ada tepinya,
+and fill the rest of the row in one go. => dan mengisi sisa barisnya sekaligus.
+And what a solid box covers up => Dan apa yang tertutup kotak padat
+is never drawn at all. The GPU skips it, too. => tidak digambar sama sekali. GPU juga melewatinya.
+
+# 18-match
+moved => geser
+Draw, on the CPU => Gambar, di CPU
+new => baru
+the same list => daftar yang sama
+the same edges => tepi yang sama
+the same shadows => bayangan yang sama
+the same letters => huruf yang sama
+the same picture, either way => gambar yang sama, dengan cara mana pun
+And when a page scrolls? => Dan saat halaman bergulir?
+It slides over the pixels it already has, => Ia menggeser piksel yang sudah ada,
+and draws only the new strip. => dan hanya menggambar jalur yang baru.
+Two ways to draw a button, => Dua cara menggambar tombol,
+but one list, and the same sums. => tapi satu daftar, dan hitungan yang sama.
+So the two pictures match, => Jadi kedua gambarnya cocok,
+on a gaming PC, or a tiny board with no GPU. => di PC gaming, atau papan mungil tanpa GPU.
+
+# 18-switch
+in a browser => di browser
+its programs => programnya
+the page => halaman
+a copy => salinan
+Are you back? => Sudah kembali?
+after 1 s => setelah 1 dtk
+after 2 s => setelah 2 dtk
+after 4 s => setelah 4 dtk
+Draw, by turns => Gambar, bergantian
+from one to the other, and back => dari yang satu ke yang lain, lalu kembali
+Two that match can also take turns. => Dua yang hasilnya cocok juga bisa bergantian.
+In a browser, the GPU’s programs have to be made first, => Di browser, program GPU harus dibuat dulu,
+and that takes a while. => dan itu perlu waktu.
+So the processor draws from the first moment, => Jadi prosesor menggambar sejak saat pertama,
+and hands over when they are ready. => lalu menyerahkannya begitu semuanya siap.
+And once in a while, a GPU just stops. => Dan sesekali, GPU berhenti begitu saja.
+Its driver crashes, or is updated, and everything on it is gone. => Drivernya macet, atau diperbarui, dan semua isinya hilang.
+But the page never lived there. The GPU only had a copy. => Tapi halaman tak pernah tinggal di sana. GPU hanya punya salinan.
+So Ruin opens it again, and sends the whole list once more. => Jadi Ruin membukanya lagi, dan mengirim seluruh daftar sekali lagi.
+If it stops again soon, the processor takes over. => Jika tak lama ia berhenti lagi, prosesor mengambil alih.
+It asks after a second: are you back? Then two. Then four. => Ia bertanya setelah satu detik: sudah kembali? Lalu dua. Lalu empat.
+And when it is, the page carries on, as if nothing had happened. => Dan saat GPU kembali, halaman lanjut, seolah tak terjadi apa-apa.
+
+# step-7
+Document => Dokumen
+Style => Gaya
+Layout => Tata letak
+Paint => Lukis
+Mirror => Cermin
+Draw => Gambar
+Show => Tampil
+from a picture to the screen => dari gambar ke layar
+
+# 18-wait
+Show => Tampil
+slowed down here => di sini diperlambat
+finished, but not seen yet => selesai, tapi belum terlihat
+a click => sebuah klik
+work it out => hitung
+draw => gambar
+wait => tunggu
+you see it => kamu melihatnya
+the engine => mesin game
+a finished picture waits for its beat => gambar yang sudah jadi menunggu ketukannya
+The picture is finished. But it is not on the screen yet. => Gambarnya selesai. Tapi belum ada di layar.
+Most screens change on a beat of their own: => Kebanyakan layar berganti dengan iramanya sendiri:
+sixty times a second, or more. => enam puluh kali sedetik, atau lebih.
+So a finished picture waits for the next beat. => Jadi gambar yang selesai menunggu ketukan berikutnya.
+And if another is ready early, it waits in line behind it. => Dan kalau ada lagi yang selesai lebih awal, ia mengantre di belakangnya.
+All that waiting is part of the time between a click, and seeing it. => Semua penantian itu bagian dari waktu antara klik dan melihatnya.
+So Ruin's window asks for a short line: two pictures, at most. => Jadi jendela Ruin meminta antrean pendek: paling banyak dua gambar.
+In a game, the engine keeps the beat. => Dalam game, mesin gamelah yang menjaga irama.
+
+# 18-loop
+And after that? => Lalu setelah itu?
+the rest of its life goes round => sisa hidupnya terus berputar
+It rests => Ia beristirahat
+You touch it => Kamu menyentuhnya
+Something changes => Ada yang berubah
+through the steps, again => lewat semua langkah, lagi
+
+# 19-hush
+Settings => Setelan
+Quit => Keluar
+Only what <i>changed</i> => Hanya yang <i>berubah</i>
+Inventory => Inventaris
+Player one => Pemain satu
+THIS FRAME => BINGKAI GAMBAR INI
+styled => diberi gaya
+laid out => ditata
+painted => dilukis
+an idle frame does next to nothing => bingkai yang diam hampir tak bekerja
+That was one frame. Now, the next. => Itu tadi satu bingkai gambar. Sekarang, yang berikutnya.
+Nothing has changed, so there is almost nothing to do. => Tak ada yang berubah, jadi hampir tak ada yang perlu dikerjakan.
+Touch one button… => Sentuh satu tombol…
+and Ruin works out that one again. => dan Ruin menghitung ulang yang satu itu saja.
+
+# 19-back
+Document => Dokumen
+Style => Gaya
+Layout => Tata letak
+Paint => Lukis
+Mirror => Cermin
+Draw => Gambar
+Show => Tampil
+The way back => Jalan pulang
+what you do, and what the page does about it => apa yang kamu lakukan, dan tanggapan halaman
+
+# 19-door
+Settings => Setelan
+Quit => Keluar
+the page => halaman
+Enter => Enter
+INPUT => MASUKAN
+400 across => 400 ke samping
+210 down => 210 ke bawah
+Press Enter => Tekan Enter
+the tooltip => keterangan alat
+the button => tombol
+the menu => menu
+not on me => bukan di aku
+yes, me! => ya, aku!
+about 4 mm around => sekitar 4 mm di sekelilingnya
+mine, then => berarti milikku
+Input => Masukan
+all of it by one door => semua lewat satu pintu
+A mouse, a finger, a key, a gamepad. => Tetikus, jari, tombol papan ketik, gamepad.
+They all come in by the same door. => Semuanya masuk lewat pintu yang sama.
+A pointer is just a spot: so far across, so far down. => Penunjuk hanyalah titik: sekian ke samping, sekian ke bawah.
+Ruin goes from the front to the back, and asks: is it on you? => Ruin berjalan dari depan ke belakang, dan bertanya: apakah ada di atasmu?
+The first to say yes has it. => Yang pertama bilang ya mendapatkannya.
+A finger is wide, so a near miss still finds the button. => Jari itu lebar, jadi meleset sedikit pun tetap kena tombolnya.
+And if nobody says yes, the game can have it. => Dan kalau tak ada yang bilang ya, game boleh mengambilnya.
+
+# 19-focus
+Map => Peta
+Skills => Keahlian
+Enter => Enter
+the focus => fokus
+for <i style="font-style: normal; color: var(--tomato)">keys</i> and <i style="font-style: normal; color: var(--tomato)">gamepads</i> => untuk <i style="font-style: normal; color: var(--tomato)">papan ketik</i> dan <i style="font-style: normal; color: var(--tomato)">gamepad</i>
+Items => Barang
+Back to the game => Kembali ke game
+back where it was => kembali ke tempat semula
+where to? => ke mana?
+Focus => Fokus
+A key has no spot, so it goes to whoever has the focus. => Papan ketik tak punya titik, jadi ia menuju siapa pun yang punya fokus.
+Press an arrow, or push a stick, => Tekan panah, atau dorong tuasnya,
+and the focus hops to the nearest that way. => dan fokus melompat ke yang terdekat di arah itu.
+Go back the other way, and it returns to where it came from. => Pergilah ke arah sebaliknya, dan ia kembali ke asalnya.
+And up to eight can play at one screen, each with a focus of their own. => Dan sampai delapan orang bisa main di satu layar, masing-masing dengan fokusnya.
+
+# 19-event
+Settings => Setelan
+Quit => Keluar
+the page => halaman
+the menu => menu
+down… => tekan…
+…and up => …lalu lepas
+a click! => sebuah klik!
+…up here => …lepas di sini
+not a click => bukan klik
+activated => diaktifkan
+I heard that => aku dengar itu
+Volume => Volume
+edited => diubah
+Name => Nama
+submitted => dikirim
+thank you! => terima kasih!
+Events => Kejadian
+what happened, and to whom => apa yang terjadi, dan pada siapa
+Down on Play, and up on Play: that is a click. => Tekan di Play, dan lepas di Play: itu klik.
+Slide off before letting go, and it is not. => Bergeser keluar sebelum melepas, itu bukan klik.
+By mouse, by key, or by gamepad, the news is the same: activated. => Lewat tetikus, papan ketik, atau gamepad, kabarnya sama: diaktifkan.
+The button is told first, then its parent, and on up the family. => Tombol diberi tahu dulu, lalu induknya, dan terus naik ke seluruh keluarga.
+Anyone on the way can be listening. => Siapa pun di jalurnya bisa mendengarkan.
+And it waits on a list, until the game is ready to read it. => Dan kabar itu menunggu di daftar, sampai game siap membacanya.
+
+# 19-names
+Document => Dokumen
+Style => Gaya
+Layout => Tata letak
+Paint => Lukis
+Mirror => Cermin
+Draw => Gambar
+Name => Nama
+10 changes, <b>1 visit</b> => 10 perubahan, <b>1 kunjungan</b>
+Gold <b>23</b>, for Ada => Emas <b>23</b>, untuk Ada
+<i>Data</i> binding => Pengikatan <i>data</i>
+THE GAME => GAME
+gold => emas
+name => nama
+The shop => Toko
+Gold => Emas
+Lamp, 12 => Lampu, 12
+you can => bisa beli
+Map, 40 => Peta, 40
+too dear => terlalu mahal
+noted, once => dicatat, sekali
+same => sama
+a value, and who reads it => sebuah nilai, dan siapa pembacanya
+The game knows how much gold you have. => Game tahu berapa emas yang kamu punya.
+The page only knows its name. => Halaman hanya tahu namanya.
+Once, at the start, Ruin notes who reads which name. => Sekali, di awal, Ruin mencatat siapa membaca nama yang mana.
+Buy a lamp, and the gold goes down. => Beli lampu, dan emasnya berkurang.
+Only the ones that read it get a visit. => Hanya yang membacanya yang dikunjungi.
+If the answer is the same as before, nothing on the page changes. => Kalau jawabannya sama seperti tadi, tak ada yang berubah di halaman.
+Change it ten times in one frame, and it is still one visit. => Ubah sepuluh kali dalam satu bingkai, tetap saja satu kunjungan.
+It works backwards, too. Type a name, and the game has it. => Arah sebaliknya juga bisa. Ketik sebuah nama, dan game menerimanya.
+And off go the changes, through the same steps again. => Dan berangkatlah perubahan itu, melewati langkah yang sama lagi.
+
+# 19-change
+It rests => Ia beristirahat
+You touch it => Kamu menyentuhnya
+Something changes => Ada yang berubah
+through the steps, again => lewat semua langkah, lagi
+and only that is worked out again => dan hanya itu yang dihitung ulang
+
+# 10-tables
+shadow => bayangan
+border => bingkai
+box => kotak
+what => apa
+4 bytes => 4 bita
+clip => potong
+color => warna
+the GPU’s memory => memori GPU
+What the GPU <i>keeps</i> => Yang <i>disimpan</i> GPU
+processor => prosesor
+where => di mana
+move => geser
+letter P => huruf P
+… and a hundred more => … dan seratus lagi
+row => baris
+shine => kilau
+clips => potongan
+the window => jendela
+the list => daftar
+moves => geseran
+stays put => diam di tempat
+0 px up => 0 px naik
+24 px up => 24 px naik
+48 px up => 48 px naik
+72 px up => 72 px naik
+96 px up => 96 px naik
+120 px up => 120 px naik
+144 px up => 144 px naik
+168 px up => 168 px naik
+drawn in order: => digambar berurutan:
+the processor’s copy => salinan prosesor
+1 color => 1 warna
+1 move => 1 geseran
+0 bytes => 0 bita
+the page, kept as tables => halaman, disimpan sebagai tabel
+You might think the GPU is sent the whole page again for every frame. => Mungkin kamu mengira GPU dikirimi seluruh halaman lagi di tiap bingkai gambar.
+It is not. => Tidak.
+It keeps the page, in a few long tables. => Ia menyimpan halaman itu, dalam beberapa tabel panjang.
+This is the scene, as the GPU knows it. => Inilah adegannya, seperti yang dikenal GPU.
+No tree, this time. Just rows. => Kali ini tanpa pohon. Hanya baris.
+One table says what there is, and where. => Satu tabel menyebut ada apa saja, dan di mana.
+One holds the colors. Others hold the clips, and the moves. => Satu menyimpan warna. Yang lain menyimpan potongan dan geseran.
+Each thing just gives the numbers of the rows it needs. => Tiap hal cukup menyebut nomor baris yang diperlukannya.
+So scroll a list, and one row says how far. => Gulirlah sebuah daftar, dan satu baris menyebut sejauh apa.
+A hundred things move with it. => Seratus hal ikut bergerak bersamanya.
+Change a color, and four bytes go over. => Ubah satu warna, dan empat bita pun menyeberang.
+Something new goes at the end, and is still drawn in its place. => Yang baru ditaruh di ujung, tapi tetap digambar di tempatnya.
+The processor keeps a copy of every table, => Prosesor menyimpan salinan setiap tabel,
+so it knows which rows to send. => jadi ia tahu baris mana yang harus dikirim.
+And if nothing has changed, it sends nothing at all. => Dan kalau tak ada yang berubah, ia tak mengirim apa pun.
+
+# 19-fade
+one note => satu catatan
+from => dari
+to => ke
+starting => mulai
+now => sekarang
+for => selama
+along => kurva
+four bytes => empat bita
+works out the shade => menghitung ronanya
+A fade => Peralihan warna
+all the shades in between => semua rona di antaranya
+Point at a button, and it can fade to a new color. => Tunjuk sebuah tombol, dan ia bisa beralih perlahan ke warna baru.
+Who works out all the shades in between? => Siapa yang menghitung semua rona di antaranya?
+Not the page. It writes one note: from this color, to that one, => Bukan halaman. Ia menulis satu catatan: dari warna ini, ke warna itu,
+starting now, for this long, along this curve. => mulai sekarang, selama ini, mengikuti kurva ini.
+The GPU keeps the note. After that, each frame tells it only the time. => GPU menyimpan catatan itu. Setelahnya, tiap bingkai hanya memberi tahu waktunya.
+That is four bytes. The rest, it works out by itself. => Itu empat bita. Sisanya, ia hitung sendiri.
+Move away halfway, and it turns around, from the shade it has reached. => Pergilah di tengah jalan, dan ia berbalik, dari rona yang sudah dicapainya.
+
+# 7-homes
+Where a page <i>lives</i> => Di mana halaman <i>tinggal</i>
+your turn => giliranmu
+listens => mendengarkan
+keeps the page => menyimpan halaman
+draws => menggambar
+one key, so one thread at a time => satu kunci, jadi satu thread setiap saat
+on the game’s thread, or its own => di thread game, atau miliknya sendiri
+Remember threads? A page lives on one, and the game says which. => Ingat thread? Halaman tinggal di salah satunya, dan game menentukan yang mana.
+It can share the game’s own. That is simple, but they take turns. => Ia bisa berbagi thread dengan game. Itu sederhana, tapi harus bergantian.
+Or it can have a thread to itself, and then both work at once. => Atau ia bisa punya thread sendiri, dan keduanya bekerja bersamaan.
+Ruin’s own window has three: => Jendela Ruin sendiri punya tiga:
+one listens, one keeps the page, one draws. => satu mendengarkan, satu menyimpan halaman, satu menggambar.
+A page can even move house. => Halaman bahkan bisa pindah rumah.
+But only one thread may touch it at a time. => Tapi hanya satu thread yang boleh menyentuhnya setiap saat.
+
+# 19-post
+PAGE THREAD => THREAD HALAMAN
+THE GAME => GAME
+gold => emas
+By <i>post</i> => Lewat <i>pos</i>
+GAME THREAD => THREAD GAME
+MY COPY => SALINANKU
+Buy => Beli
+gold 23 => emas 23
+gold 30 => emas 30
+gold 18 => emas 18
+gold 25 => emas 25
+Buy: activated => Beli: diaktifkan
+Map: activated => Peta: diaktifkan
+how does the gold get there? => bagaimana emasnya sampai ke sana?
+sold! => terjual!
+a thread each, and copies between => satu thread masing-masing, dan salinan di antaranya
+But what if the game and the page are on different threads? => Tapi bagaimana kalau game dan halaman ada di thread berbeda?
+The game does not reach across. It sends a copy of its numbers. => Game tidak menjangkau ke seberang. Ia mengirim salinan angka-angkanya.
+The page keeps that copy, and follows it. => Halaman menyimpan salinan itu, dan mengikutinya.
+And the clicks come back the same way. => Dan klik-kliknya kembali dengan cara yang sama.
+So neither has to stop and wait. => Jadi keduanya tak perlu berhenti dan menunggu.
+
+# 7-big
+Something <i>big</i> => Sesuatu yang <i>besar</i>
+a look => rupa
+a size => ukuran
+a place => tempat
+one thread => satu thread
+page: the inventory => halaman: inventaris
+hello? => halo?
+game thread => thread game
+page thread => thread halaman
+game => game
+done => selesai
+the inventory => inventaris
+the health bar => bilah nyawa
+its list => daftarnya
+its copy => salinannya
+on threads of their own => di thread masing-masing
+nearly there… => hampir selesai…
+the inventory opens => inventaris dibuka
+Now for something big. Somebody opens the inventory. => Sekarang sesuatu yang besar. Ada yang membuka inventaris.
+Hundreds of new things need a look, a size, and a place. => Ratusan hal baru butuh rupa, ukuran, dan tempat.
+That can take longer than one frame. => Itu bisa lebih lama dari satu bingkai gambar.
+If the page shares the game’s thread, the game has to wait. => Kalau halaman berbagi thread dengan game, game harus menunggu.
+On its own thread, the game plays on, and draws the copy it has. => Dengan thread sendiri, game terus berjalan, dan menggambar salinan yang ada.
+Then the whole change lands at once. Never half a page. => Lalu seluruh perubahan tiba sekaligus. Tak pernah setengah halaman.
+And pages can be kept apart, each with its own list, and its own copy. => Dan halaman bisa dipisah, masing-masing dengan daftar dan salinannya.
+So while the big one is busy, the health bar keeps up. => Jadi selagi yang besar sibuk, bilah nyawa tetap terbarui.
+
+# 20-again
+Document => Dokumen
+Style => Gaya
+Layout => Tata letak
+Paint => Lukis
+Mirror => Cermin
+Draw => Gambar
+Show => Tampil
+shadow => bayangan
+border => bingkai
+box => kotak
+the word Play => kata Play
+So, the whole way, once more. => Jadi, seluruh perjalanannya, sekali lagi.
+The document says what there is. => Dokumen menyebut ada apa saja.
+Style says how it looks. => Gaya menyebut seperti apa rupanya.
+Layout says where it goes. => Tata letak menyebut di mana tempatnya.
+Paint says what to draw, and in what order. => Lukis menyebut apa yang digambar, dan urutannya.
+The mirror takes only what changed. => Cermin hanya mengambil yang berubah.
+And every pixel does its own small sum. => Dan setiap piksel melakukan hitungan kecilnya sendiri.
+Show puts it on the screen, right on the beat. => Tampil menaruhnya di layar, tepat pada ketukannya.
+And there it is: a button. => Dan itulah dia: sebuah tombol.
+
+# 9-cut
+pictures => gambar
+letters => huruf
+<i>Meanwhile,</i> elsewhere => <i>Sementara itu,</i> di tempat lain
+34 triangles => 34 segitiga
+4 of 4 => 4 dari 4
+2 of 4 => 2 dari 4
+0 of 4 => 0 dari 4
+boxes => kotak
+blurs => kabur
+the app => aplikasi
+Impeller, on a desktop => Impeller, di komputer
+the same button, another way => tombol yang sama, cara yang lain
+This is not the only universe with a button in it. => Ini bukan satu-satunya semesta yang punya tombol.
+In another, it belongs to Impeller, => Di semesta lain, tombol itu milik Impeller,
+which draws the apps made with Flutter. => yang menggambar aplikasi buatan Flutter.
+On a phone, Impeller cuts a shape into triangles. => Di ponsel, Impeller memotong bentuk menjadi segitiga.
+GPUs were built for triangles. => GPU memang dibuat untuk segitiga.
+Then every pixel is tested in four places, to smooth the edge. => Lalu tiap piksel diuji di empat titik, untuk menghaluskan tepi.
+And its programs for the GPU are all made before the app ships, => Dan semua program GPU-nya dibuat sebelum aplikasinya dirilis,
+so none is still being made as you scroll. => jadi tak ada yang masih dibuat saat kamu menggulir.
+On a desktop, it measures distances too. => Di komputer, ia juga mengukur jarak.
+Some ideas turn up in every universe. => Ada gagasan yang muncul di setiap semesta.
+
+# 20-phone
+<i>Meanwhile,</i> elsewhere => <i>Sementara itu,</i> di tempat lain
+the same button, another way => tombol yang sama, cara yang lain
+an app => sebuah aplikasi
+a box => sebuah kotak
+system => sistem
+a phone => sebuah ponsel
+a game’s world => dunia game
+a tiny board => papan sirkuit mungil
+its pieces => bagian
+In some universes, an app does not draw its own button. => Di beberapa semesta, aplikasi tidak menggambar tombolnya sendiri.
+This one belongs to React Native. => Yang ini milik React Native.
+It asks the phone for pieces: a box here, and some words in it. => Ia meminta bagian ke ponsel: kotak di sini, dan beberapa kata di dalamnya.
+On Android, they are Android’s. On an iPhone, the iPhone’s. => Di Android, milik Android. Di iPhone, milik iPhone.
+So the app can look and feel at home on each. => Jadi aplikasinya bisa terasa di rumah sendiri di keduanya.
+But somebody has to be there to ask: a system, with pieces to lend. => Tapi harus ada yang bisa diminta: sebuah sistem, dengan bagian untuk dipinjamkan.
+Inside a game, or on a tiny board, there may be nobody. => Di dalam game, atau di papan sirkuit mungil, mungkin tak ada siapa-siapa.
+So Ruin brings its own. => Jadi Ruin membawa miliknya sendiri.
+
+# 20-engine
+Settings => Setelan
+the engine => mesin game
+<i>Meanwhile,</i> elsewhere => <i>Sementara itu,</i> di tempat lain
+the same button, another way => tombol yang sama, cara yang lain
+a widget => sebuah widget
+a page => sebuah halaman
+box => kotak
+border => bingkai
+text => teks
+Quit => Keluar
+the window => jendela
+a font atlas => atlas font
+one batch => satu kelompok
+only this one => hanya yang ini
+Game engines have universes, too. This one is Unreal’s. => Mesin game juga punya semesta. Yang ini milik Unreal.
+What draws its buttons is called Slate, and it keeps things simple. => Yang menggambar tombolnya bernama Slate, dan ia membuatnya tetap sederhana.
+Each widget hands over what to draw: boxes, borders, text. => Tiap widget menyerahkan apa yang perlu digambar: kotak, bingkai, teks.
+The letters come from a sheet, a font atlas, much like ours. => Hurufnya datang dari selembar atlas font, mirip sekali dengan milik kita.
+Things that are alike go to the GPU in one batch. => Yang serupa dikirim ke GPU dalam satu kelompok.
+And the whole window can remember, => Dan seluruh jendela bisa mengingat,
+so only what changed is worked out again. => jadi hanya yang berubah yang dihitung lagi.
+And it all lives in the engine, with the engine’s own tools. => Dan semuanya hidup di dalam mesin game, dengan alat milik mesin itu.
+A page from Ruin can live there, right beside it. => Halaman dari Ruin bisa tinggal di sana, tepat di sebelahnya.
+
+# 20-browser
+border => bingkai
+box => kotak
+a game => sebuah game
+<i>Meanwhile,</i> elsewhere => <i>Sementara itu,</i> di tempat lain
+the same button, another way => tombol yang sama, cara yang lain
+the browser => browser
+The Daily Button => Harian Tombol
+slides the tiles => menggeser ubin
+busy with the page => sibuk
+a bank => bank
+a stranger => orang asing
+text => teks
+forms => formulir
+video => video
+scripts => skrip
+printing => cetak
+fonts => font
+safety => keamanan
+old pages => halaman lama
+maps => peta
+And this universe, you visit every day. => Dan semesta ini, kamu kunjungi setiap hari.
+It is the browser. => Inilah browser.
+It draws a page onto tiles, and keeps them until they change. => Ia menggambar halaman di atas ubin, dan menyimpannya sampai berubah.
+In Chrome, a thread of its own slides them along when you scroll, => Di Chrome, sebuah thread khusus menggesernya saat kamu menggulir,
+even while the page is busy. => bahkan saat halamannya sibuk.
+And most sites get a process each, which keeps them apart. => Dan kebanyakan situs mendapat proses sendiri, sehingga saling terpisah.
+In Firefox, a page becomes a list, and the GPU draws it. Sound familiar? => Di Firefox, halaman menjadi daftar, dan GPU menggambarnya. Terdengar akrab?
+But a browser has to carry the whole web, and that is a lot to pack. => Tapi browser harus membawa seluruh web, dan itu bawaan yang banyak.
+A game’s menu can travel lighter. => Menu game bisa bepergian lebih ringan.
+
+# 20-asked
+<i>Meanwhile,</i> elsewhere => <i>Sementara itu,</i> di tempat lain
+the same button, another way => tombol yang sama, cara yang lain
+the program => program
+no => tidak
+frame 1 => frame 1
+frame 2 => frame 2
+frame 3 => frame 3
+frame 4 => frame 4
+yes! => ya!
+frame 5 => frame 5
+frame 6 => frame 6
+two for the box, two for each letter => dua untuk kotak, dua untuk tiap huruf
+a tool => sebuah alat
+Here, a button is not a thing at all. It is a question. => Di sini, tombol sama sekali bukan benda. Ia sebuah pertanyaan.
+This is Dear ImGui. => Inilah Dear ImGui.
+In every frame, the program says: a button here. Was it pressed? => Di setiap frame, program berkata: tombol di sini. Apakah ditekan?
+And the answer comes back at once. => Dan jawabannya langsung kembali.
+Out go triangles, for the game to draw. => Hasilnya segitiga, untuk digambar oleh game.
+That makes a tool quick to write, and it is never out of step. => Jadi sebuah alat cepat ditulis, dan tak pernah ketinggalan.
+It is meant for those who build a game, its makers say, more than those who play it. => Ini lebih untuk mereka yang membuat game, kata pembuatnya, daripada yang memainkannya.
+And if you like to ask that way, Ruin answers, too. => Dan kalau kamu suka bertanya begitu, Ruin juga menjawab.
+
+# 19-paint
+<i>Meanwhile,</i> elsewhere => <i>Sementara itu,</i> di tempat lain
+the same button, another way => tombol yang sama, cara yang lain
+<b>nothing</b>remembered => <b>tak ada</b>yang diingat
+frame => bingkai
+Ruin: already painted => Ruin: sudah dilukis
+In the plainest universe of all, a program just paints. => Di semesta yang paling sederhana, program cukup melukis.
+The background, then the box, then the letters. => Latar belakang, lalu kotak, lalu huruf.
+And for the next frame, it wipes the screen, and paints it all again. => Dan untuk bingkai berikutnya, ia menghapus layar, lalu melukis semuanya lagi.
+It is simple. Nothing is remembered, so nothing can be out of date. => Sederhana. Tak ada yang diingat, jadi tak ada yang bisa basi.
+Many games live here. Their world moves in every frame anyway. => Banyak game tinggal di sini. Dunianya memang bergerak di tiap bingkai.
+But when a page holds still, that is a lot of paint to change nothing. => Tapi saat halaman diam, itu banyak cat untuk tidak mengubah apa pun.
+So Ruin remembers. => Jadi Ruin mengingat.
+
+# 15-tiles
+a button => sebuah tombol
+Settings => Setelan
+Sound => Suara
+<i>Meanwhile,</i> elsewhere => <i>Sementara itu,</i> di tempat lain
+the same button, another way => tombol yang sama, cara yang lain
+a box => sebuah kotak
+a map => sebuah peta
+a tiger => seekor harimau
+one tile, 4 pixels by 4 => satu ubin, 4 kali 4 piksel
+nothing to work out in here => di sini tak ada yang perlu dihitung
+Change how the game looks, sounds and plays. => Ubah tampilan, suara, dan kendali game.
+Graphics => Grafis
+Back => Kembali
+measure the distance => ukur jaraknya
+a word => sebuah kata
+copy letters off a sheet => salin huruf dari lembar
+a curve => sebuah lengkungan
+only then, use the curves => barulah pakai lengkungannya
+One more universe. Here, everything can be a curve. => Satu semesta lagi. Di sini, semuanya bisa jadi lengkungan.
+This is Vello. It is made for shapes of every kind: => Ini Vello. Ia dibuat untuk segala macam bentuk:
+a button, a map, a tiger. => sebuah tombol, sebuah peta, seekor harimau.
+It covers each outline in tiles, four pixels by four. => Ia menutupi tiap garis tepi dengan ubin, empat kali empat piksel.
+Only the tiles along an edge need careful sums. => Hanya ubin di sepanjang tepi yang perlu hitungan teliti.
+Between them, it simply fills. => Di antaranya, ia tinggal mengisi.
+For a grand drawing that never stops changing, => Untuk gambar megah yang tak henti berubah,
+that is a fine place to live. => itu tempat tinggal yang bagus.
+But most of a page is boxes and words. => Tapi sebagian besar halaman adalah kotak dan kata.
+So Ruin keeps a short way for each. => Jadi Ruin punya jalan pintas untuk masing-masing.
+
+# 20-why
+Settings => Setelan
+Sound => Suara
+boxes => kotak
+Change how the game looks, sounds and plays. => Ubah tampilan, suara, dan kendali game.
+Graphics => Grafis
+Back => Kembali
+words => kata
+nothing has moved => tak ada yang bergerak
+with a GPU => dengan GPU
+without one => tanpa GPU
+Why this way? => Mengapa begini?
+every universe has its reasons => tiap semesta punya alasannya
+So why does our button live the way it does? => Jadi mengapa tombol kita hidup seperti itu?
+Because pages are mostly boxes and words, and mostly, they hold still. => Karena halaman sebagian besar kotak dan kata, dan kebanyakan diam saja.
+Because it should look the same with a GPU, or without one. => Karena rupanya harus sama, dengan GPU ataupun tanpanya.
+And because so many people can already write one. => Dan karena begitu banyak orang sudah bisa menulisnya.
+It is only HTML and CSS. => Ini hanya HTML dan CSS.
+In other universes, other choices are the right ones. => Di semesta lain, pilihan lainlah yang tepat.
+But this universe is called Ruin. => Tapi semesta yang ini bernama Ruin.
+
+# 16-world
+Mint => Mint
+Buy => Beli
+In a game’s <i>world</i> => Di <i>dunia</i> game
+Tea shop => Kedai teh
+Ginger => Jahe
+the camera => kamera
+your screen => layarmu
+the page, from the side => halaman, dari samping
+inside => di dalam
+outside => di luar
+a picture of it => gambar dari halaman itu
+drawn for your pixels => digambar untuk pikselmu
+what you see => yang kamu lihat
+how far away it is => seberapa jauh
+its boxes => kotaknya
+kept => disimpan
+its letters => hurufnya
+its pictures => gambarnya
+where the camera is => di mana kamera
+sent => dikirim
+a page you can walk up to => halaman yang bisa kamu datangi
+In a game, a page can stand inside the world. => Dalam game, halaman bisa berdiri di dalam dunianya.
+This shop is HTML and CSS, in a room made by Unreal Engine. => Toko ini HTML dan CSS, di ruangan buatan Unreal Engine.
+The usual way is to take a picture of the page, => Cara yang biasa adalah mengambil gambar halaman itu,
+and hang that in the room. => lalu menggantungnya di ruangan.
+But a picture has only so many dots. => Tapi titik dalam sebuah gambar ada batasnya.
+Walk up to it, and there they all are. => Mendekatlah, dan semuanya kelihatan.
+So Ruin takes no picture. => Jadi Ruin tidak mengambil gambar.
+It draws the page straight into the room. => Ia menggambar halaman itu langsung ke dalam ruangan.
+From the camera, a line goes out through every pixel of your screen. => Dari kamera, sebuah garis keluar melalui tiap piksel layarmu.
+Where it meets the page, Ruin asks what it always asks: => Di tempat garis itu mengenai halaman, Ruin bertanya seperti biasa:
+inside the shape, or outside? => di dalam bentuknya, atau di luar?
+So walk as close as you like. => Jadi mendekatlah sesukamu.
+The edges are worked out again, for the pixels you have. => Tepinya dihitung lagi, untuk piksel yang kamu punya.
+Each pixel also knows how far away the room is. => Tiap piksel juga tahu seberapa jauh ruangan itu.
+If something stands in front, the page stays hidden behind it. => Kalau ada yang berdiri di depan, halaman tetap tersembunyi di baliknya.
+And here, a page can have depth of its own. => Dan di sini, halaman bisa punya kedalamannya sendiri.
+One line of CSS lifts a button off it, => Satu baris CSS mengangkat tombol darinya,
+and another bends the whole page around you. => dan satu lagi melengkungkan seluruh halaman mengelilingimu.
+When you look around, nothing on the page is sent again. => Saat kamu melihat sekeliling, tak ada isi halaman yang dikirim lagi.
+All that changes is one small record: where the camera is. => Yang berubah hanya satu catatan kecil: di mana kameranya.
+So that is not a picture of a button, on a wall. => Jadi itu bukan gambar tombol di dinding.
+That is the button. => Itulah tombolnya.
+
+# 21-migrate
+Same page, <i>any screen</i> => Halaman yang sama, <i>layar apa pun</i>
+desktop => komputer
+browser => peramban
+phone => ponsel
+the smallest get theirs compiled ahead => yang terkecil menerimanya sudah dikompilasi
+UI for games, apps and gadgets. => UI untuk game, aplikasi, dan gawai.
+Every frame of this film is a page drawn by Ruin. => Setiap bingkai film ini adalah halaman yang digambar Ruin.
+And the same page goes almost anywhere: => Dan halaman yang sama bisa pergi hampir ke mana saja:
+to desktops, browsers, phones, game engines… => ke komputer, peramban, ponsel, mesin game…
+even a Game Boy Advance. => bahkan ke Game Boy Advance.
+Hold on. => Tunggu dulu.
+This film… there is no video! => Film ini… tidak ada videonya!
+Ruin is drawing it, right now, as you watch! => Ruin sedang menggambarnya, sekarang juga, selagi kamu menonton!
+Extraordinary. => Luar biasa.

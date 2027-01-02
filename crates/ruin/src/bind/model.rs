@@ -1,11 +1,17 @@
 //! Binding in markup: see [`Model`].
 
+mod blocks;
 mod calls;
 mod data;
 mod expr;
+mod markup;
+mod names;
+mod one_way;
 mod translation;
+use crate::Change;
+pub use blocks::{ComponentEvent, ComponentInfo, ComponentLibrary};
 pub use calls::{Answer, Argument, Function, Handler, Outcome};
-pub use data::Data;
+pub use data::{Data, find_row};
 pub use translation::{Translation, TranslationArg};
 
 use std::cell::{Cell, RefCell};
@@ -13,11 +19,15 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Write as _};
 use std::rc::Rc;
 
-use crate::document::{Document, EVENTS, NodeId, Template, is_event_name};
+use crate::document::{Document, EVENTS, NodeId, StyleError, is_event_name};
 
-use crate::bind::{Binding, Bindings, Var};
+use crate::bind::{AnyGame, Binding, Bindings, Var};
+use crate::style::{MOST_NUMBERS, NumberValue};
 use calls::{Calls, Memos, Named};
-use expr::{Expr, Names as _};
+use expr::{Expr, Name, Place};
+use names::{Slot, Source, Sources};
+
+const KEY: &str = "data-key";
 
 /// A value an expression in markup works with.
 #[derive(Clone, Debug, PartialEq)]
@@ -178,7 +188,7 @@ pub trait Record: 'static {
         None
     }
 
-    /// What the record itself shows (`{{item}}`): for a list of plain values, the value.
+    /// What the record itself shows (`{item}`): for a list of plain values, the value.
     fn value(&self) -> Value {
         Value::Str("".into())
     }
@@ -216,10 +226,10 @@ impl Record for bool {
 ///
 /// let mut doc = Document::from_html(
 ///     "hud.html",
-///     r#"<p>{{name}}: {{score}} points</p>
-///        <div class=bar data-class-low="health < 20"></div>
-///        <p data-if="score >= 100" data-t="high-score">High score!</p>
-///        <input data-value=name>"#,
+///     r#"<p>{name}: {score} points</p>
+///        <div class=bar class:low="{health < 20}"></div>
+///        {if score >= 100}<p>{t('high-score')}</p>{/if}
+///        <input value="{name}">"#,
 /// );
 /// let mut binds = Bindings::new();
 /// let (name, score, health) = (binds.var("Ada".to_owned()), binds.var(0u32), binds.var(100u8));
@@ -234,24 +244,28 @@ impl Record for bool {
 ///
 /// What markup can say:
 ///
-/// - `{{expr}}` in text: the text shows the expression.
-/// - `data-if="expr"`: the element is `hidden` unless the expression is true.
-/// - `data-class-NAME="expr"`: class `NAME` is on while the expression is true.
-/// - `data-attr-NAME="expr"`: attribute `NAME` is the expression; `false` leaves it off, `true` sets it empty.
-/// - `data-value="expr"`: a text field's, slider's, select's or text area's value. When the expression is just a
+/// - `{expr}` in text: the text shows the expression.
+/// - `{if expr}...{else if other}...{else}...{/if}` inserts the first matching branch.
+/// - `class:NAME="{expr}"`: class `NAME` is on while the expression is true.
+/// - `NAME="{expr}"`: attribute `NAME` is the expression; `false` leaves it off, `true` sets it empty.
+/// - `style:PROPERTY="{expr}"`: the CSS property in its `style` is the expression, `style:width="{health + '%'}"`;
+///   `false` or nothing leaves it to the page's CSS.
+/// - `value="{expr}"`: a text field's, slider's, select's or text area's value. When the expression is just a
 ///   name, the binding goes both ways: what the user types or picks is written to the value, given the
 ///   document's events with [`Bindings::take_events`].
-/// - `data-checked="expr"`: whether a checkbox or radio button is checked; both ways when it's just a name.
-/// - `data-on-EVENT="name(expr, ...)"`: the event (`activated`, `submitted` and the rest of
+/// - `checked="{expr}"`: whether a checkbox or radio button is checked; both ways when it's just a name.
+/// - `on:EVENT="{name(expr, ...)}"`: the event (`activated`, `submitted` and the rest of
 ///   [`EVENTS`](crate::document::EVENTS)) calls a handler of the app's own: see [`Model::handler`].
-/// - `data-t="key"`: the element's text is `key`'s translation (see [`Model::translate`]).
-/// - `data-for="item in items"` (or `"item, i in items"`): the element is a template, copied once for each record
-///   of the list `items`; inside it, `item` is the record and `i` its index. The copies go where the element was.
-///   A list inside another isn't bound yet, and controls inside a list bind one way.
+/// - `{t('key')}` inserts the translation of `key` (see [`Model::translate`]).
+/// - `{for item, i in items}...{/for}` repeats the body for each item. The zero-based index `i` is optional.
+/// - `<template name="shop-row">` defines a component. Use `<shop-row entry="{item}"/>` to pass a whole record.
+/// - `{for item in items key item.id}` keeps rows with their records. A record's copy stays its
+///   own when the list is sorted or something is put in or taken out before it: it moves, with its focus, its scrolling
+///   and what's typed in it. Without one, copies are matched with records by their place.
 ///
 /// Expressions read names and their fields (`score`, `item.name`), numbers, strings in quotes, `true` and
 /// `false`; they have `!` and `-`, `*`, `/`, `%`, `+` (which joins text), `-`, comparisons, `&&`, `||`,
-/// `a ? b : c` and parentheses, and the functions `t(key, name: value, ...)` (a translation),
+/// `name ?? 'default'` for absent or null values, `a ? b : c` and parentheses, and the functions `t(key, name: value, ...)` (a translation),
 /// `t_attr(key, attribute, name: value, ...)` (a message attribute), `fixed(x, digits)` and `round(x)`. The app adds
 /// functions of its own, `money(gold)`, with [`Model::function`].
 /// Translation arguments are named and typed; quoted names can include hyphens. Duplicate names and
@@ -261,16 +275,21 @@ impl Record for bool {
 /// setters skip what's unchanged, so a frame where nothing changed costs nothing. A list's copies are made and
 /// taken away at its end as it grows and shrinks; every copy's bindings run when the list changes.
 ///
-/// Cheap to clone: clones share their names, so one can be registered to after another binds (names are looked up
-/// when bindings run; [`Model::bind`] reports those it doesn't know yet).
+/// Cheap to clone: clones share their names, so one can be registered to after another binds, and what's bound finds
+/// the names it has by then ([`Model::bind`] reports those it doesn't know yet).
 #[derive(Clone)]
 pub struct Model {
     shared: Rc<Shared>,
+    props: Option<Rc<HashMap<String, blocks::Input>>>,
+    component: Option<Rc<blocks::Instance>>,
+    /// Compiling the host attribute of an input already read by a template.
+    reflecting: bool,
+    templates: Option<Rc<HashMap<String, NodeId>>>,
 }
 
 struct Shared {
-    names: RefCell<HashMap<String, Source>>,
-    /// Whether markup may read names the model doesn't have yet: see [`Model::accept_late_names`].
+    names: RefCell<Sources>,
+    /// Whether markup may read names the model doesn't have yet: see [`Model::set_accepts_late_names`].
     late: Cell<bool>,
     functions: RefCell<HashMap<String, Named<Value>>>,
     handlers: RefCell<HashMap<String, Named<()>>>,
@@ -279,39 +298,99 @@ struct Shared {
     /// Written when a name is added, so that bindings that didn't find theirs run again.
     added: Var<u64>,
     /// The names the markup bound so far reads.
-    read: RefCell<HashSet<String>>,
+    read: RefCell<HashMap<String, Reads>>,
+    /// Required names missing at a component call. Repeated reads warn once.
+    missing: RefCell<HashSet<(NodeId, String)>>,
+    /// Fields actually read by this region. A library instance has its own
+    /// model, even when it shares its compiled program with other hosts.
+    missing_fields: RefCell<HashSet<(NodeId, String)>>,
+    /// Every use of a name, while [`Model::uses`] reads markup for them.
+    uses: RefCell<Option<Vec<Use>>>,
+    /// Only hosts that need to copy edits out of Data opt in.
+    edits: RefCell<Option<Vec<Edit>>>,
     /// What went wrong while bindings ran, until [`Model::take_problems`], and every message there has been, so
     /// that each is told once.
     problems: RefCell<Vec<BindError>>,
     told: RefCell<HashSet<String>>,
     /// Those of the binding running now, which has no page to find their places in until it's done.
     found: RefCell<Vec<BindError>>,
+    /// Where the arguments of the handler that's running now are from.
+    origins: Origins,
+    /// Whether functions are told too.
+    function_origins: Cell<bool>,
     translate: RefCell<Option<Rc<Translate>>>,
     /// Written when the locale changes, so that translations run again.
     locale: Var<u64>,
 }
 
-type Translate = dyn Fn(Translation<'_>) -> Option<String>;
-
-/// Reads a record's field (`None`: the record itself).
-type Field = dyn Fn(Option<&str>) -> Value;
-
-#[derive(Clone)]
-enum Source {
-    Value {
-        get: Rc<dyn Fn() -> Value>,
-        set: Rc<dyn Fn(&Value)>,
-    },
-    Record(Rc<Field>),
-    List(Rc<dyn List>),
-    /// A value, a record or a list, whichever it holds now.
-    Data(Var<Data>, Rc<dyn List>),
+/// Which of the model's names an argument of a handler is from, and what it is of it.
+#[doc(hidden)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Origin {
+    pub name: Rc<str>,
+    /// For a list, its row.
+    pub row: usize,
+    pub part: Part,
+    /// For a handler in a list with a `data-key`, the fields of an item that the key reads, and an empty one for the item
+    /// itself.
+    pub key: Vec<Rc<str>>,
 }
+
+#[doc(hidden)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// Its number: `row` in `item, row in items`.
+    Row,
+    /// The item itself.
+    Item,
+    /// A field of it.
+    Field(Rc<str>),
+    /// What the name is itself, outside any list, or the field of it that isn't empty.
+    Value(Rc<str>),
+}
+
+/// The origin of each argument of the handler that's running now, for those that are a name's.
+#[doc(hidden)]
+pub type Origins = Rc<RefCell<Vec<Option<Origin>>>>;
+
+type Translate = dyn Fn(Translation<'_>) -> Option<String>;
 
 /// The most problems kept for a host that doesn't take them, and the most different ones told in all.
 const PROBLEMS: usize = 256;
 
+#[derive(Default)]
+struct Reads {
+    required: bool,
+    defaults: Vec<String>,
+}
+
 impl Shared {
+    fn report_fields<'a>(&self, doc: &Document, missing: impl Iterator<Item = &'a (NodeId, String)>) {
+        let mut missing: Vec<_> = missing.collect();
+        missing.sort_unstable_by_key(|(host, path)| (host.to_bits(), path));
+        let mut problems = self.problems.borrow_mut();
+        for (host, path) in missing {
+            if problems.len() >= PROBLEMS {
+                break;
+            }
+            let tag = doc.tag_name(*host).unwrap_or_default();
+            let message = format!("warning[missing-component-field]: missing required field `{path}` on `<{tag}>`");
+            problems.push(BindError::at(doc, *host, message));
+        }
+    }
+
+    fn record_read(&self, name: &str, default: Option<&str>) {
+        let mut names = self.read.borrow_mut();
+        let reads = names.entry(name.to_owned()).or_default();
+        if let Some(text) = default {
+            if !reads.defaults.iter().any(|s| s == text) {
+                reads.defaults.push(text.to_owned());
+            }
+        } else {
+            reads.required = true;
+        }
+    }
+
     /// Reports something wrong while a binding ran, unless it was told before.
     fn problem(&self, node: NodeId, message: String) {
         let mut told = self.told.borrow_mut();
@@ -329,41 +408,64 @@ impl Shared {
         }
     }
 
-    /// The source named `name`. Without one, the binding running now runs again when a name is added.
-    fn source(&self, name: &str, node: NodeId) -> Option<Source> {
-        let source = self.names.borrow().get(name).cloned();
+    /// The source at `slot`, `name`'s. Without one, the binding running now runs again when a name is added.
+    fn source(&self, slot: Slot, name: &str, node: NodeId) -> Option<Source> {
+        let source = self.names.borrow().at(slot).cloned();
         if source.is_none() {
             self.added.with(|_| ());
-            self.problem(node, format!("nothing has given the page a value named `{name}` yet"));
+            // A component's missing input has already been diagnosed at the
+            // call site. Hosts supplying late names get the runtime message.
+            if self.late.get() {
+                self.problem(node, format!("nothing has given the page a value named `{name}` yet"));
+            }
         }
         source
+    }
+
+    /// Whether every name `e` reads has been given a value. While one hasn't, what it makes says nothing.
+    fn knows(&self, e: &Expr) -> bool {
+        let names = self.names.borrow();
+        let mut all = true;
+        expr::walk(e, &mut |e| {
+            if let Expr::Name(name, _) = e
+                && let Place::Model(slot) = name.place.get()
+            {
+                all &= names.at(slot).is_some();
+            }
+        });
+        all
     }
 }
 
 /// A list's records, read for markup.
 trait List {
     fn len(&self) -> usize;
-    fn item(&self, i: usize, field: Option<&str>) -> Value;
+    fn item(&self, i: usize, field: Option<&str>, required: bool) -> Option<Value>;
+
+    /// Another for a list that has changed, and for another list.
+    fn stamp(&self) -> (u32, u64);
 
     /// The same, with a list or a record whole.
-    fn data(&self, i: usize, field: Option<&str>) -> Data {
-        self.item(i, field).into()
+    fn data(&self, i: usize, field: Option<&str>) -> Option<Data> {
+        self.item(i, field, false).map(Data::from)
     }
 }
 
 impl<T: Record> List for Var<Vec<T>> {
+    fn stamp(&self) -> (u32, u64) {
+        Var::stamp(self)
+    }
+
     fn len(&self) -> usize {
         self.with(Vec::len)
     }
 
-    fn item(&self, i: usize, field: Option<&str>) -> Value {
+    fn item(&self, i: usize, field: Option<&str>, _required: bool) -> Option<Value> {
         self.with(|v| {
-            v.get(i)
-                .and_then(|r| match field {
-                    Some(f) => r.field(f),
-                    None => Some(r.value()),
-                })
-                .unwrap_or_else(|| Value::Str("".into()))
+            v.get(i).and_then(|r| match field {
+                Some(f) => r.field(f),
+                None => Some(r.value()),
+            })
         })
     }
 }
@@ -371,8 +473,8 @@ impl<T: Record> List for Var<Vec<T>> {
 impl fmt::Debug for Model {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let names = self.shared.names.borrow();
-        let mut names: Vec<&String> = names.keys().collect();
-        names.sort();
+        let mut names: Vec<&String> = names.names().collect();
+        names.sort_unstable();
         f.debug_struct("Model").field("names", &names).finish_non_exhaustive()
     }
 }
@@ -405,6 +507,38 @@ impl fmt::Display for BindError {
 
 impl std::error::Error for BindError {}
 
+/// A name that markup uses, as [`Model::uses`] lists them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Use {
+    pub name: String,
+    pub what: Used,
+    /// The element or the text it's in, and its place in the page: `hud.html:12:5`, or nothing for markup made as the
+    /// program runs.
+    pub node: NodeId,
+    pub place: String,
+}
+
+/// What markup uses a name as.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Used {
+    /// `{gold}`
+    Value,
+    /// `{hero.name}`: this field of it.
+    Field(String),
+    /// `value="{gold}"` or `checked="{on}"`: a control that writes it too.
+    Edited,
+    /// `{for item in shop}`
+    List,
+    /// `{item}` in such a list: a record of it, whole.
+    Item,
+    /// `{item.price}` in such a list: this field of its records.
+    ItemField(String),
+    /// `{money(gold)}`: a function, called with this many arguments.
+    Function(usize),
+    /// `on:activated="{buy(item)}"`: a handler, called with this many arguments.
+    Handler(usize),
+}
+
 /// What [`Model::bind`] made: its bindings, to stop with [`Bindings::remove`], and what it couldn't bind.
 #[derive(Debug, Default)]
 pub struct Bound {
@@ -412,10 +546,22 @@ pub struct Bound {
     pub errors: Vec<BindError>,
 }
 
+/// Warns at a component's call of an input that its template needs, and gives back what it says.
+fn warn_missing(doc: &mut Document, call: NodeId, name: &str) -> String {
+    let tag = doc.tag_name(call).unwrap_or_default();
+    let message = format!("missing required input `{name}` on `<{tag}>`");
+    doc.warn_missing_input(call, name, &message);
+    message
+}
+
 impl Model {
     /// A model with no names, for values of `binds`.
     pub fn new(binds: &Bindings) -> Model {
         Model {
+            props: None,
+            component: None,
+            reflecting: false,
+            templates: None,
             shared: Rc::new(Shared {
                 names: RefCell::default(),
                 functions: RefCell::default(),
@@ -424,9 +570,15 @@ impl Model {
                 late: Cell::new(false),
                 added: binds.var(0),
                 read: RefCell::default(),
+                missing: RefCell::default(),
+                missing_fields: RefCell::default(),
+                uses: RefCell::default(),
+                edits: RefCell::default(),
                 problems: RefCell::default(),
                 told: RefCell::default(),
                 found: RefCell::default(),
+                origins: Origins::default(),
+                function_origins: Cell::new(false),
                 translate: RefCell::default(),
                 locale: binds.var(0),
             }),
@@ -434,7 +586,7 @@ impl Model {
     }
 
     fn name(&self, name: &str, source: Source) -> &Model {
-        if self.shared.names.borrow_mut().insert(name.to_owned(), source).is_none() {
+        if self.shared.names.borrow_mut().give(name, source) {
             self.shared.told.borrow_mut().clear();
             self.shared.added.update(|n| *n = n.wrapping_add(1));
         }
@@ -445,15 +597,52 @@ impl Model {
     /// after the page: it shows nothing for them until they're named, then what they hold, and a name still
     /// missing when a binding runs is a problem ([`Model::take_problems`]). Off, as at first, they're
     /// [`Bound::errors`], and that markup isn't bound.
-    pub fn accept_late_names(&self, on: bool) -> &Model {
-        self.shared.late.set(on);
-        self
+    pub fn set_accepts_late_names(&self, accepts: bool) -> Change {
+        Change::when(self.shared.late.replace(accepts) != accepts)
     }
 
     /// Whether markup bound by this model reads `name`: a host with values that take work to get, or a script's to
     /// convert, can pass over those nothing shows.
     pub fn is_read(&self, name: &str) -> bool {
-        self.shared.read.borrow().contains(name)
+        self.shared.read.borrow().contains_key(name)
+    }
+
+    /// Whether every use of this name supplies a fallback with `??`.
+    pub fn is_optional(&self, name: &str) -> bool {
+        self.shared.read.borrow().get(name).is_some_and(|r| !r.required)
+    }
+
+    /// Every name the markup of `root` and what's in it uses, in the page's order, known to the model or not: for a host
+    /// that finds its values by the names a page asks for, before it binds the page. A name is there once for each place
+    /// it's used in. Markup that can't be read is left to [`Model::bind`] to tell of.
+    ///
+    /// ```
+    /// use ruin::bind::{Bindings, Model, Used};
+    /// use ruin::document::Document;
+    ///
+    /// let doc = Document::from_html("shop.html", "<p>{gold}</p><button on:activated='{buy(3)}'>Buy</button>");
+    /// let uses = Model::new(&Bindings::new()).uses(&doc, doc.tree().root());
+    /// assert_eq!((uses[0].name.as_str(), &uses[0].what), ("gold", &Used::Value));
+    /// assert_eq!((uses[1].name.as_str(), &uses[1].what), ("buy", &Used::Handler(1)));
+    /// assert_eq!(uses[1].place, "shop.html:1:14");
+    /// ```
+    pub fn uses(&self, doc: &Document, root: NodeId) -> Vec<Use> {
+        *self.shared.uses.borrow_mut() = Some(Vec::new());
+        let late = self.shared.late.replace(true);
+        self.scan(doc, root, &mut Found::default());
+        self.shared.late.set(late);
+        self.shared.uses.take().unwrap_or_default()
+    }
+
+    fn used(&self, doc: &Document, node: NodeId, name: &str, what: Used) {
+        if let Some(uses) = self.shared.uses.borrow_mut().as_mut() {
+            uses.push(Use {
+                name: name.to_owned(),
+                what,
+                node,
+                place: doc.written_at(node).unwrap_or_default(),
+            });
+        }
     }
 
     /// What went wrong while bindings ran, since the last call: names nothing has given yet. Each is told once,
@@ -464,20 +653,20 @@ impl Model {
 
     /// Whether the model has `name`.
     pub fn has(&self, name: &str) -> bool {
-        self.shared.names.borrow().contains_key(name)
+        self.shared.names.borrow().get(name).is_some()
     }
 
     /// Whether the model has no names, of values, functions or handlers.
     #[cfg(feature = "script")]
     pub(crate) fn is_empty(&self) -> bool {
         let s = &self.shared;
-        s.names.borrow().is_empty() && s.functions.borrow().is_empty() && s.handlers.borrow().is_empty()
+        s.names.borrow().names().next().is_none() && s.functions.borrow().is_empty() && s.handlers.borrow().is_empty()
     }
 
     /// Takes `name` away. What read it runs again only if the caller marks it.
     #[cfg(feature = "script")]
     pub(crate) fn remove(&self, name: &str) {
-        self.shared.names.borrow_mut().remove(name);
+        self.shared.names.borrow_mut().take(name);
         self.shared.told.borrow_mut().clear();
     }
 
@@ -490,7 +679,7 @@ impl Model {
             && !matches!(name, "true" | "false")
     }
 
-    /// Names `var` `name`. A control bound to it with just its name (`data-value=name`) writes it when the type
+    /// Names `var` `name`. A control bound to it with just its name (`value="{name}"`) writes it when the type
     /// can be made from what the control holds (see [`ToValue::from_value`]).
     pub fn value<T: ToValue>(&self, name: &str, var: &Var<T>) -> &Model {
         let (read, write) = (var.clone(), var.clone());
@@ -517,12 +706,11 @@ impl Model {
                     Some(f) => r.field(f),
                     None => Some(r.value()),
                 })
-                .unwrap_or_else(|| Value::Str("".into()))
             })),
         )
     }
 
-    /// Names the list `var` `name`, for `data-for`.
+    /// Names the list `var` `name`, for `{for …}`.
     pub fn list<T: Record>(&self, name: &str, var: &Var<Vec<T>>) -> &Model {
         self.name(name, Source::List(Rc::new(var.clone())))
     }
@@ -534,7 +722,7 @@ impl Model {
     /// use ruin::bind::{Bindings, Data, Model};
     /// use ruin::document::Document;
     ///
-    /// let mut doc = Document::from_html("shop.html", "<ul><li data-for='item in shop'>{{item.name}}</li></ul>");
+    /// let mut doc = Document::from_html("shop.html", "<ul>{for item in shop}<li>{item.name}</li>{/for}</ul>");
     /// let mut binds = Bindings::new();
     /// let shop = binds.var(Data::List(vec![Data::map([("name", "Lamp".into())])]));
     /// let model = Model::new(&binds);
@@ -562,91 +750,50 @@ impl Model {
     }
 
     /// Binds `root` and what's in it to the model's values, as their markup says.
+    /// When `root` itself names a component, its definitions come from the whole
+    /// document. Binding keeps the host and expands the template inside it.
     pub fn bind(&self, binds: &mut Bindings, doc: &mut Document, root: NodeId) -> Bound {
+        self.bind_of(binds, doc, root, None)
+    }
+
+    pub(super) fn bind_of(&self, binds: &mut Bindings, doc: &mut Document, root: NodeId, game: AnyGame<'_>) -> Bound {
+        doc.note_bound();
         let mut found = Found::default();
-        let mut path = Vec::new();
-        self.walk(doc, root, &mut path, None, &mut found);
+        self.scan(doc, root, &mut found);
+        for (host, name) in self.take_missing() {
+            let message = warn_missing(doc, host, &name);
+            self.shared.found.borrow_mut().push(BindError {
+                node: host,
+                message: format!("warning[missing-component-input]: {message}"),
+            });
+        }
+        self.shared.keep_problems(doc);
         let mut bound = Bound {
             bindings: Vec::new(),
             errors: found.errors,
         };
 
-        // Each list's place: before the node after its element, or the copies of the list that was there.
-        let elements: Vec<NodeId> = found.lists.iter().map(|l| l.node).collect();
-        let places: Vec<(NodeId, Option<NodeId>)> = elements
-            .iter()
-            .map(|&n| {
-                let node = doc.tree().node(n);
-                (node.parent().unwrap_or(n), node.next_sibling())
-            })
-            .collect();
-        let mut lists: Vec<Rc<RefCell<ListCopies>>> = Vec::new();
-        for (l, (parent, _)) in found.lists.into_iter().zip(&places) {
-            doc.set_attr(l.node, "data-for", None);
-            let template = match doc.take_template(l.node) {
-                Ok(t) => t,
-                Err(e) => {
-                    let message = format!("`data-for` can't be on this element: {e}");
-                    bound.errors.push(BindError::at(doc, l.node, message));
-                    continue;
-                }
-            };
-            lists.push(Rc::new(RefCell::new(ListCopies {
-                parent: *parent,
-                anchor: Anchor::Node(None),
-                template,
-                steps: l.steps,
-                copies: Vec::new(),
-                scope: l.scope,
-                node: l.node,
-            })));
-        }
-        for (i, list) in lists.iter().enumerate() {
-            let next = places[elements.iter().position(|&e| e == list.borrow().node).unwrap_or(i)].1;
-            let anchor = match next.and_then(|n| lists.iter().find(|l| l.borrow().node == n)) {
-                Some(l) => Anchor::List(l.clone()),
-                None => Anchor::Node(next),
-            };
-            list.borrow_mut().anchor = anchor;
+        for region in found.regions {
+            bound.bindings.push(region.bind(self, binds, doc, game));
         }
 
-        // Lists first: a select's value is set once its options are there.
-        for list in lists {
-            let shared = self.shared.clone();
-            let copies = list.clone();
-            let b = binds.add(
-                doc,
-                Box::new(move |doc, buf| {
-                    copies.borrow_mut().update(doc, buf, &shared);
-                    shared.keep_problems(doc);
-                }),
-            );
-            bound.bindings.push(b);
-            for (i, (_, op)) in list.borrow().steps.iter().enumerate() {
-                let Op::On(calls) = op else { continue };
-                let (shared, list, calls) = (self.shared.clone(), list.clone(), calls.clone());
-                binds.add_listener(calls.event.clone(), b, move |doc, node| {
-                    let args = list.borrow().arguments(i, &calls, node, &shared);
-                    if let Some(args) = args {
-                        shared.handle(doc, &calls.handler, &args, node);
-                    }
-                });
-            }
-        }
-        for (node, _, op) in found.steps {
-            let Some(node) = resolve(doc, node, &op) else { continue };
+        for (node, op) in found.steps {
             if let Op::On(calls) = op {
-                let b = binds.add(doc, Box::new(|_, _| ()));
+                let b = binds.add(doc, Box::new(|_, _, _| ()));
                 let shared = self.shared.clone();
-                binds.add_listener(calls.event.clone(), b, move |doc, at| {
+                binds.add_listener(calls.event.clone(), b, move |doc, at, game| {
                     if at == node {
                         let args = calls.arguments(&Env {
                             shared: &shared,
                             node,
+                            host: node,
                             item: None,
                             memos: &Memos::default(),
+                            game,
                         });
+                        shared.origins.replace(calls.origins(&[]));
                         shared.handle(doc, &calls.handler, &args, node);
+                        shared.origins.borrow_mut().clear();
                     }
                 });
                 bound.bindings.push(b);
@@ -655,14 +802,17 @@ impl Model {
             let writer = self.writer(&op);
             let shared = self.shared.clone();
             let memos = Memos::default();
-            let b = binds.add(
+            let b = binds.add_of(
                 doc,
-                Box::new(move |doc, buf| {
+                game,
+                Box::new(move |doc, buf, game| {
                     let env = Env {
                         shared: &shared,
                         node,
+                        host: node,
                         item: None,
                         memos: &memos,
+                        game,
                     };
                     apply(&op, node, doc, buf, &env);
                     shared.keep_problems(doc);
@@ -679,15 +829,27 @@ impl Model {
         bound
     }
 
+    pub(super) fn read_edits(&self) -> Vec<Edit> {
+        self.shared.edits.replace(Some(vec![])).unwrap_or_default()
+    }
+
     /// What writes a two-way binding's control back to its value, if it's one: whether it runs for every edit, and
     /// the writer.
     fn writer(&self, op: &Op) -> Option<(bool, impl FnMut(&Document, NodeId) + 'static)> {
-        let (Op::Value(Expr::Name(name, None)) | Op::Checked(Expr::Name(name, None))) = op else {
+        let (Op::Value(Expr::Name(name, field)) | Op::Checked(Expr::Name(name, field))) = op else {
             return None;
         };
+        if field.is_some() && name.binding.is_none() {
+            return None;
+        }
+        let field = field.clone();
+        let input = name.to_string();
         let checked = matches!(op, Op::Checked(_));
         let shared = self.shared.clone();
-        let name = name.clone();
+        // A list's own names bind one way.
+        let Place::Model(slot) = name.place.get() else {
+            return None;
+        };
         Some((checked, move |doc: &Document, node| {
             let v = if checked {
                 doc.checked(node).map(Value::Bool)
@@ -695,204 +857,215 @@ impl Model {
                 doc.value(node).map(Value::from)
             };
             // Edits are taken outside any binding's run, so reading the value here makes no dependency.
-            let source = shared.names.borrow().get(&name).cloned();
+            let source = shared.names.borrow().at(slot).cloned();
             match (v, source) {
-                (Some(v), Some(Source::Value { set, get })) if get().to_string() != v.to_string() => set(&v),
-                (Some(v), Some(Source::Data(var, _))) if var.with(Record::value).to_string() != v.to_string() => {
-                    var.update(|d| d.take(&v));
+                (Some(v), Some(Source::Value { set, get }))
+                    if field.is_none() && get().to_string() != v.to_string() =>
+                {
+                    set(&v)
+                }
+                (Some(v), Some(Source::Data(var, _))) => {
+                    let old = var.with(|d| field.as_deref().map_or(Some(d), |p| d.at(p)).map(Record::value));
+                    if old.is_some_and(|old| old.to_string() != v.to_string()) {
+                        var.update(|data| {
+                            let target = match &field {
+                                Some(p) => data.at_mut(p),
+                                None => Some(data),
+                            };
+                            if let Some(d) = target {
+                                d.take(&v);
+                            }
+                        });
+                        if let Some(edits) = shared.edits.borrow_mut().as_mut() {
+                            edits.push((input.clone(), field.clone()));
+                        }
+                    }
                 }
                 _ => {}
             }
         }))
     }
 
-    /// Finds what's bound in `node` and below: `path` is where `node` is in the list template being read, if any.
-    fn walk(&self, doc: &Document, node: NodeId, path: &mut Vec<u32>, scope: Option<&Scope>, found: &mut Found) {
+    /// Bind ordinary nodes in place. Only structural blocks need a blueprint.
+    fn walk(&self, doc: &Document, node: NodeId, found: &mut Found) {
         let tree = doc.tree();
         let Some(n) = tree.get(node) else { return };
         if let Some(text) = n.text() {
-            if text.contains("{{") {
-                match self.segments(text, scope) {
-                    Ok(segs) => found.push(scope, node, path, Op::Text(segs)),
+            if text.contains('{') {
+                match self.segments(doc, node, text, None) {
+                    Ok(segs) => found.steps.push((node, Op::Text(segs))),
                     Err(message) => found.errors.push(BindError::at(doc, node, message)),
                 }
             }
             return;
         }
-        let Some(e) = n.element() else {
-            // The document itself.
-            self.element(doc, node, path, scope, found);
-            return;
-        };
-        let atoms = doc.atoms();
-        let tag = atoms.name(e.tag);
-        if let Some(a) = e.attrs.iter().find(|a| atoms.name(a.name) == "data-for") {
-            match (scope, self.scope_of(a.value.as_str())) {
-                (Some(_), _) => {
-                    let message = "a `data-for` inside another isn't bound: the inner list stays as written";
-                    found.errors.push(BindError::at(doc, node, message));
-                }
-                (None, Err(message)) => found.errors.push(BindError::at(doc, node, message)),
-                (None, Ok(s)) => {
-                    let mut inner = Found::default();
-                    self.element(doc, node, &mut Vec::new(), Some(&s), &mut inner);
-                    found.errors.append(&mut inner.errors);
-                    found.lists.push(ListFound {
-                        node,
-                        scope: s,
-                        steps: inner.steps.into_iter().map(|(_, p, op)| (p, op)).collect(),
-                    });
-                    return;
-                }
+        if let Some(e) = n.element() {
+            self.check_component(doc, node, &mut found.errors);
+            self.attrs(doc, node, None, None, found);
+            let tag = doc.atoms().name(e.tag);
+            if tag.starts_with("ruin-") || matches!(tag, "style" | "script" | "textarea" | "input" | "template") {
+                return;
             }
         }
-        // A control's own parts, and a text area's text, are its value's to show.
-        if tag.starts_with("ruin-") || tag == "textarea" {
-            self.attrs(doc, node, path, scope, found);
-            return;
-        }
-        self.element(doc, node, path, scope, found);
-    }
-
-    /// An element's own bindings and its children's.
-    fn element(&self, doc: &Document, node: NodeId, path: &mut Vec<u32>, scope: Option<&Scope>, found: &mut Found) {
-        self.attrs(doc, node, path, scope, found);
-        for (i, c) in doc.tree().children(node).enumerate() {
-            path.push(i as u32);
-            self.walk(doc, c, path, scope, found);
-            path.pop();
-        }
-    }
-
-    fn attrs(&self, doc: &Document, node: NodeId, path: &[u32], scope: Option<&Scope>, found: &mut Found) {
-        let atoms = doc.atoms();
-        let Some(e) = doc.tree().element(node) else { return };
-        for a in e.attrs.iter() {
-            let name = atoms.name(a.name);
-            let Some(what) = name.strip_prefix("data-") else {
-                continue;
-            };
-            let src = a.value.as_str();
-            let op = match what {
-                "t" => Ok(Op::T(src.into())),
-                "if" => self.expr(src, scope).map(Op::Show),
-                "value" => self.expr(src, scope).map(Op::Value),
-                "checked" => self.expr(src, scope).map(Op::Checked),
-                _ => {
-                    if let Some(class) = what.strip_prefix("class-") {
-                        self.expr(src, scope).map(|e| Op::Class(class.into(), e))
-                    } else if let Some(attr) = what.strip_prefix("attr-") {
-                        self.expr(src, scope).map(|e| Op::Attr(attr.into(), e))
-                    } else if let Some(event) = what.strip_prefix("on-") {
-                        self.calls(event, src, scope).map(Op::On)
-                    } else {
-                        continue;
-                    }
-                }
-            };
-            match op {
-                Ok(op) => found.push(scope, node, path, op),
-                Err(m) => {
-                    let message = format!("`{name}=\"{src}\"`: {m}");
-                    found.errors.push(BindError::at(doc, node, message));
-                }
+        if !self.blocks(doc, node, found) {
+            for c in tree.children(node) {
+                self.walk(doc, c, found);
             }
         }
-    }
-
-    /// The parts of text with `{{expr}}` in it.
-    fn segments(&self, text: &str, scope: Option<&Scope>) -> Result<Vec<Seg>, String> {
-        let mut segs = Vec::new();
-        let mut rest = text;
-        while let Some(open) = rest.find("{{") {
-            if open > 0 {
-                segs.push(Seg::Lit(rest[..open].into()));
-            }
-            let after = &rest[open + 2..];
-            let Some(close) = after.find("}}") else {
-                return Err(format!("`{{{{` with no `}}}}` in \"{}\"", text.trim()));
-            };
-            let e = self
-                .expr(&after[..close], scope)
-                .map_err(|m| format!("`{{{{{}}}}}`: {m}", &after[..close]))?;
-            segs.push(Seg::Expr(e));
-            rest = &after[close + 2..];
-        }
-        if !rest.is_empty() {
-            segs.push(Seg::Lit(rest.into()));
-        }
-        Ok(segs)
     }
 
     /// Parses an expression and checks the names it reads.
-    fn expr(&self, src: &str, scope: Option<&Scope>) -> Result<Expr, String> {
-        let e = expr::parse(src, &self.shared.sites).map_err(|e| e.to_string())?;
-        self.check(&e, scope)?;
+    fn expr(&self, doc: &Document, node: NodeId, src: &str, scope: Option<&Scope>) -> Result<Expr, String> {
+        let e = self.parse_local(src)?;
+        self.check(doc, node, &e, scope)?;
         Ok(e)
     }
 
-    /// Reads `data-on-EVENT`'s `handler(argument, ...)`.
-    fn calls(&self, event: &str, src: &str, scope: Option<&Scope>) -> Result<Rc<Calls>, String> {
+    /// Reads `on:EVENT`'s `handler(argument, ...)`.
+    fn calls(
+        &self,
+        doc: &Document,
+        node: NodeId,
+        event: &str,
+        src: &str,
+        scope: Option<&Scope>,
+    ) -> Result<Option<Rc<Calls>>, String> {
         if !is_event_name(event) {
             let known = EVENTS.join(", ");
             return Err(format!(
                 "there's no event `{event}`: there's {known}, and the app's own, whose names have a hyphen"
             ));
         }
-        let e = expr::parse(src, &self.shared.sites).map_err(|e| e.to_string())?;
+        let e = self.parse_local(src)?;
         let Expr::App { name, args, .. } = e else {
             return Err("write a handler's name and its arguments, as in `buy(item.id)`".into());
         };
+        if name == "emit"
+            && let Some(instance) = &self.component
+        {
+            if let Some(payload) = args.get(1) {
+                self.check(doc, node, payload, scope)?;
+            }
+            return instance.forward(doc, event, &args, scope);
+        }
+        self.used(doc, node, &name, Used::Handler(args.len()));
         self.shared.check_handler(&name, args.len())?;
-        args.iter().try_for_each(|a| self.check(a, scope))?;
-        Ok(Rc::new(Calls {
+        args.iter().try_for_each(|a| self.check(doc, node, a, scope))?;
+        Ok(Some(Rc::new(Calls {
             event: event.into(),
             handler: name.into(),
             args,
-        }))
+        })))
+    }
+
+    fn take_missing(&self) -> Vec<(NodeId, String)> {
+        let mut missing: Vec<_> = self.shared.missing.take().into_iter().collect();
+        missing.sort_unstable_by(|(a, x), (b, y)| a.to_bits().cmp(&b.to_bits()).then(x.cmp(y)));
+        missing
     }
 
     /// Checks the names an expression reads and the functions it calls.
-    fn check(&self, e: &Expr, scope: Option<&Scope>) -> Result<(), String> {
+    fn check(&self, doc: &Document, node: NodeId, e: &Expr, scope: Option<&Scope>) -> Result<(), String> {
         let mut names = Vec::new();
         let mut calls = Vec::new();
-        expr::walk(e, &mut |e| match e {
-            Expr::Name(n, f) => names.push((n.as_str(), f.as_deref())),
+        expr::walk_defaults(e, &mut |e, default, required_field| match e {
+            Expr::Name(n, f) => names.push((n, f.as_deref(), default, required_field)),
             Expr::App { name, args, .. } => calls.push((name.as_str(), args.len())),
             _ => {}
         });
         for (name, given) in calls {
+            self.used(doc, node, name, Used::Function(given));
             self.shared.check_function(name, given)?;
         }
-        let known = self.shared.names.borrow();
-        for (name, field) in names {
-            if let Some(s) = scope {
-                if *name == *s.item {
-                    continue;
+        'names: for (name, field, default, required_field) in names {
+            let optional = self.reflecting || default.is_some();
+            if self.component.is_some() && field.is_some() {
+                name.required_field.set(required_field && !self.reflecting);
+            }
+            // A template reads what its call gives it, whatever the page has.
+            if let Some(call) = name.not_given {
+                name.place.set(Place::Nowhere);
+                if !optional {
+                    self.shared.missing.borrow_mut().insert((call, name.to_string()));
                 }
-                if s.index.as_deref() == Some(name) {
+                continue;
+            }
+            let mut here = scope;
+            let mut depth = 0;
+            while let Some(s) = here {
+                if name.level == s.level && **name == *s.item {
+                    name.place.set(Place::Item(depth));
+                    // A nested list field was already recorded as a use of
+                    // the outer record, never as a separate top-level name.
+                    if s.slot == Slot::MAX {
+                        continue 'names;
+                    }
+                    let what = field.map_or(Used::Item, |f| Used::ItemField(f.to_owned()));
+                    self.used(doc, node, &s.list, what);
+                    let known = self.shared.names.borrow();
+                    if let (Some(f), Some(Source::List(_))) = (field, known.at(s.slot))
+                        && f.contains('.')
+                    {
+                        return Err(format!(
+                            "`{name}.{f}`: a field's own fields are read of a list that's `Data`, or a struct's with `PageOf`"
+                        ));
+                    }
+                    continue 'names;
+                }
+                if name.level == s.level && s.index.as_deref() == Some(&**name) {
+                    name.place.set(Place::Index(depth));
                     if field.is_some() {
                         return Err(format!("`{name}` is an index, with no fields"));
                     }
-                    continue;
+                    continue 'names;
                 }
+                here = s.outer.as_deref();
+                depth += 1;
             }
-            self.shared.read.borrow_mut().insert(name.to_owned());
-            match known.get(name) {
-                None if self.shared.late.get() => {}
-                None => return Err(format!("the model has no value named `{name}`")),
+            if !self.reflecting {
+                self.shared.record_read(name, default);
+            }
+            let what = field.map_or(Used::Value, |f| Used::Field(f.to_owned()));
+            self.used(doc, node, name, what);
+            let mut known = self.shared.names.borrow_mut();
+            let slot = known.slot(name);
+            name.place.set(if optional {
+                Place::Optional(slot)
+            } else {
+                Place::Model(slot)
+            });
+            match known.at(slot) {
+                None if optional || self.shared.late.get() => {}
+                None => {
+                    let Some(call) = &self.component else {
+                        return Err(format!("the model has no value named `{name}`"));
+                    };
+                    self.shared.missing.borrow_mut().insert((call.host(), name.to_string()));
+                    // A later registration must still wake this binding.
+                    name.place.set(Place::Optional(slot));
+                }
                 Some(Source::Value { .. }) if field.is_some() => {
                     return Err(format!(
                         "`{name}` is a value, with no fields: name it with `Model::record`"
                     ));
                 }
+                Some(Source::Record(_)) if field.is_some_and(|f| f.contains('.')) => {
+                    return Err(format!(
+                        "`{name}.{}`: a field's own fields are read of a record that's `Data`, or a struct's with `PageOf`",
+                        field.unwrap_or_default()
+                    ));
+                }
                 Some(Source::Data(var, _)) if field.is_some() => var.with(|d| match d {
                     Data::Null | Data::Map(_) => Ok(()),
-                    Data::List(_) => Err(format!("`{name}` is a list: its records are read with `data-for`")),
+                    Data::List(_) => Err(format!(
+                        "`{name}` is a list: its records are read with `{{for item in {name}}}`"
+                    )),
                     _ => Err(format!("`{name}` is a value, with no fields")),
                 })?,
                 Some(Source::List(_)) if field.is_some() => {
-                    return Err(format!("`{name}` is a list: its records are read with `data-for`"));
+                    return Err(format!(
+                        "`{name}` is a list: its records are read with `{{for item in {name}}}`"
+                    ));
                 }
                 _ => {}
             }
@@ -900,47 +1073,75 @@ impl Model {
         Ok(())
     }
 
-    /// Reads `data-for`'s `item in items` or `item, i in items`.
-    fn scope_of(&self, src: &str) -> Result<Scope, String> {
-        let bad = || format!("`data-for=\"{src}\"`: write `item in items` or `item, index in items`");
-        let (names, list) = src.split_once(" in ").ok_or_else(bad)?;
-        let (item, index) = match names.split_once(',') {
-            Some((i, x)) => (i.trim(), Some(x.trim())),
-            None => (names.trim(), None),
-        };
-        let word = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || c == '_');
-        if !word(item) || !index.is_none_or(word) || !word(list.trim()) {
-            return Err(bad());
-        }
-        let list = list.trim();
-        self.shared.read.borrow_mut().insert(list.to_owned());
-        match self.shared.names.borrow().get(list) {
+    fn list_slot(&self, doc: &Document, node: NodeId, list: &str) -> Result<Slot, String> {
+        self.shared.record_read(list, None);
+        self.used(doc, node, list, Used::List);
+        let mut known = self.shared.names.borrow_mut();
+        let slot = known.slot(list);
+        match known.at(slot) {
             Some(Source::List(_)) => {}
             Some(Source::Data(var, _)) if var.with(|d| matches!(d, Data::Null | Data::List(_))) => {}
             Some(Source::Data(..)) => return Err(format!("`{list}` isn't a list")),
             Some(_) => return Err(format!("`{list}` isn't a list: name it with `Model::list`")),
             None if self.shared.late.get() => {}
-            None => return Err(format!("the model has no list named `{list}`")),
+            None => {
+                let Some(call) = &self.component else {
+                    return Err(format!("the model has no list named `{list}`"));
+                };
+                self.shared.missing.borrow_mut().insert((call.host(), list.to_owned()));
+            }
         }
-        Ok(Scope {
-            item: item.into(),
-            index: index.map(Into::into),
-            list: list.into(),
-        })
+        Ok(slot)
     }
 }
+
+type Edit = (String, Option<String>);
 
 /// What a binding in markup does to its node.
 enum Op {
     Text(Vec<Seg>),
-    Show(Expr),
+    Interpolated(Rc<str>, Vec<Seg>),
     Class(Rc<str>, Expr),
     Attr(Rc<str>, Expr),
+    /// A CSS property in the element's `style`.
+    Style(Rc<Style>),
     Value(Expr),
     Checked(Expr),
-    T(Rc<str>),
     /// Nothing until its event: see [`Bindings::add_listener`].
     On(Rc<Calls>),
+}
+
+struct Style {
+    property: Box<str>,
+    value: Expr,
+    /// The value taken apart, `x + 'px'`, when all that can change in it is numbers.
+    numbers: Option<(NumberValue, Vec<Expr>)>,
+}
+
+impl Style {
+    fn new(property: &str, value: Expr) -> Style {
+        let (around, numbers) = expr::joined(&value);
+        Style {
+            property: property.into(),
+            numbers: NumberValue::new(property, around).map(|v| (v, numbers)),
+            value,
+        }
+    }
+
+    /// Gives the element's style the value's numbers as they are. Whether it could: not when one is text just now.
+    fn give_numbers(&self, node: NodeId, doc: &mut Document, env: &Env<'_>) -> bool {
+        let Some((value, exprs)) = &self.numbers else {
+            return false;
+        };
+        let mut numbers = [0.0; MOST_NUMBERS];
+        for (n, e) in numbers.iter_mut().zip(exprs) {
+            match env.eval(e) {
+                Value::Num(v) if (v as f32).is_finite() => *n = v as f32,
+                _ => return false,
+            }
+        }
+        doc.set_style_numbers(node, value, &numbers[..exprs.len()]).is_ok()
+    }
 }
 
 enum Seg {
@@ -949,158 +1150,21 @@ enum Seg {
 }
 
 /// A list's names inside its template (the record and its index), and its own.
+#[derive(Clone)]
 struct Scope {
+    outer: Option<Rc<Scope>>,
+    level: usize,
     item: Rc<str>,
     index: Option<Rc<str>>,
     list: Rc<str>,
+    slot: Slot,
 }
 
-/// What [`Model::walk`] found: bindings (each a node, where it is in its template, and what it does), lists and
-/// errors.
 #[derive(Default)]
 struct Found {
-    steps: Vec<(NodeId, Vec<u32>, Op)>,
-    lists: Vec<ListFound>,
+    steps: Vec<(NodeId, Op)>,
+    regions: Vec<blocks::Region>,
     errors: Vec<BindError>,
-}
-
-impl Found {
-    fn push(&mut self, scope: Option<&Scope>, node: NodeId, path: &[u32], op: Op) {
-        let path = if scope.is_some() { path.to_vec() } else { Vec::new() };
-        self.steps.push((node, path, op));
-    }
-}
-
-struct ListFound {
-    node: NodeId,
-    scope: Scope,
-    steps: Vec<(Vec<u32>, Op)>,
-}
-
-/// A list's copies in the page.
-struct ListCopies {
-    parent: NodeId,
-    /// Where copies go when there are none.
-    anchor: Anchor,
-    template: Template,
-    /// Its bindings: where each node is in a copy, and what it does.
-    steps: Vec<(Vec<u32>, Op)>,
-    copies: Vec<Copied>,
-    scope: Scope,
-    /// The element it was made from (now stale): for finding lists next to each other.
-    node: NodeId,
-}
-
-struct Copied {
-    root: NodeId,
-    /// The node of each step, if the copy has it.
-    nodes: Vec<Option<NodeId>>,
-    memos: Memos,
-}
-
-enum Anchor {
-    Node(Option<NodeId>),
-    /// Another list, which was next to this one: before its copies.
-    List(Rc<RefCell<ListCopies>>),
-}
-
-impl Anchor {
-    fn first(&self, doc: &Document, parent: NodeId) -> Option<NodeId> {
-        match self {
-            Anchor::Node(n) => n.filter(|&n| doc.tree().get(n).is_some_and(|n| n.parent() == Some(parent))),
-            Anchor::List(l) => {
-                let l = l.borrow();
-                match l.copies.first() {
-                    Some(c) => Some(c.root),
-                    None => l.anchor.first(doc, parent),
-                }
-            }
-        }
-    }
-}
-
-impl ListCopies {
-    fn update(&mut self, doc: &mut Document, buf: &mut String, shared: &Rc<Shared>) {
-        let list = match shared.source(&self.scope.list, self.parent) {
-            Some(Source::List(l) | Source::Data(_, l)) => Some(l),
-            _ => None,
-        };
-        let len = list.as_ref().map_or(0, |l| l.len());
-        while self.copies.len() > len {
-            let c = self.copies.pop().expect("more copies than records");
-            _ = doc.remove(c.root);
-        }
-        while self.copies.len() < len {
-            let before = match self.copies.last() {
-                Some(c) => doc.tree().node(c.root).next_sibling(),
-                None => self.anchor.first(doc, self.parent),
-            };
-            let Ok(root) = doc.insert_template(self.parent, before, &self.template) else {
-                break;
-            };
-            let nodes = self
-                .steps
-                .iter()
-                .map(|(path, op)| {
-                    let mut n = root;
-                    for &i in path {
-                        n = doc.tree().children(n).nth(i as usize)?;
-                    }
-                    resolve(doc, n, op)
-                })
-                .collect();
-            self.copies.push(Copied {
-                root,
-                nodes,
-                memos: Memos::default(),
-            });
-        }
-        let Some(list) = list else { return };
-        for (index, c) in self.copies.iter().enumerate() {
-            for ((_, op), node) in self.steps.iter().zip(&c.nodes) {
-                if let Some(node) = *node {
-                    let env = Env {
-                        shared,
-                        node,
-                        item: Some(Item {
-                            scope: &self.scope,
-                            list: &*list,
-                            index,
-                        }),
-                        memos: &c.memos,
-                    };
-                    apply(op, node, doc, buf, &env);
-                }
-            }
-        }
-    }
-
-    /// The arguments of the call step `step` makes for the copy whose element for it is `node`; `None` for a node
-    /// that's none's.
-    fn arguments(&self, step: usize, calls: &Calls, node: NodeId, shared: &Rc<Shared>) -> Option<Vec<Data>> {
-        let index = self.copies.iter().position(|c| c.nodes[step] == Some(node))?;
-        let (Source::List(list) | Source::Data(_, list)) = shared.source(&self.scope.list, node)? else {
-            return None;
-        };
-        Some(calls.arguments(&Env {
-            shared,
-            node,
-            item: Some(Item {
-                scope: &self.scope,
-                list: &*list,
-                index,
-            }),
-            memos: &Memos::default(),
-        }))
-    }
-}
-
-/// The node a binding writes: for a translation, the element's text.
-fn resolve(doc: &mut Document, node: NodeId, op: &Op) -> Option<NodeId> {
-    match op {
-        Op::T(_) => crate::bind::text_node(doc, node),
-        _ => doc.tree().get(node).map(|_| node),
-    }
 }
 
 /// What expressions read: the model, and a list's record.
@@ -1108,65 +1172,103 @@ struct Env<'a> {
     shared: &'a Rc<Shared>,
     /// The node the binding writes: where its problems are.
     node: NodeId,
+    /// The live component call, including inside a repeated row.
+    host: NodeId,
     item: Option<Item<'a>>,
     /// What the functions the binding calls answered before.
     memos: &'a Memos,
+    game: AnyGame<'a>,
 }
 
+#[derive(Clone, Copy)]
 struct Item<'a> {
-    scope: &'a Scope,
+    outer: Option<&'a Item<'a>>,
+    /// The list's.
+    name: &'a Rc<str>,
     list: &'a dyn List,
     index: usize,
 }
 
 impl Env<'_> {
+    fn row(&self, depth: usize) -> Option<&Item<'_>> {
+        let mut item = self.item.as_ref()?;
+        for _ in 0..depth {
+            item = item.outer?;
+        }
+        Some(item)
+    }
+
     fn eval(&self, e: &Expr) -> Value {
         expr::eval(e, self)
+    }
+
+    fn checked<T>(&self, name: &Name, field: Option<&str>, value: Option<T>) -> Option<T> {
+        if value.is_none()
+            && name.required_field.get()
+            && let Some(field) = field
+        {
+            let path = name
+                .input_path
+                .as_deref()
+                .map_or_else(|| format!("{name}.{field}"), str::to_owned);
+            self.shared.missing_fields.borrow_mut().insert((self.host, path));
+        }
+        value
     }
 }
 
 impl expr::Names for Env<'_> {
-    fn value(&self, name: &str, field: Option<&str>) -> Value {
-        if let Some(Item { scope, list, index }) = &self.item {
-            if *scope.item == *name {
-                return list.item(*index, field);
+    fn value(&self, name: &Name, field: Option<&str>) -> Option<Value> {
+        let source = match name.place.get() {
+            Place::Model(slot) => self.shared.source(slot, name, self.node),
+            Place::Optional(slot) => {
+                let source = self.shared.names.borrow().at(slot).cloned();
+                if source.is_none() {
+                    self.shared.added.with(|_| ());
+                }
+                source
             }
-            if scope.index.as_deref() == Some(name) {
-                return Value::Num(*index as f64);
+            Place::Item(depth) => {
+                let row = self.row(depth)?;
+                return self.checked(name, field, row.list.item(row.index, field, name.required_field.get()));
             }
-        }
-        match self.shared.source(name, self.node) {
-            Some(Source::Value { get, .. }) => get(),
-            Some(Source::Record(r)) => r(field),
-            Some(Source::List(l)) => Value::Num(l.len() as f64),
-            Some(Source::Data(var, _)) => var
-                .with(|d| match field {
-                    Some(f) => d.field(f),
-                    None => Some(d.value()),
-                })
-                .unwrap_or_else(|| Value::from("")),
-            None => Value::Str("".into()),
-        }
+            Place::Index(depth) => {
+                return Some(Value::Num(self.row(depth)?.index as f64));
+            }
+            Place::Nowhere => return None,
+        };
+        let value = match source? {
+            Source::Value { get, .. } => Some(get()),
+            Source::Record(r) => r(field),
+            Source::List(l) => Some(Value::Num(l.len() as f64)),
+            Source::Data(var, _) => var.with(|d| d.present(field, name.required_field.get())),
+        };
+        self.checked(name, field, value)
     }
 
-    fn data(&self, name: &str, field: Option<&str>) -> Data {
-        if let Some(Item { scope, list, index }) = &self.item
-            && *scope.item == *name
-        {
-            return list.data(*index, field);
-        }
-        let source = self.shared.names.borrow().get(name).cloned();
+    fn data(&self, name: &Name, field: Option<&str>) -> Data {
+        let source = match name.place.get() {
+            Place::Item(depth) => {
+                let Some(row) = self.row(depth) else { return Data::Null };
+                return self
+                    .checked(name, field, row.list.data(row.index, field))
+                    .unwrap_or_default();
+            }
+            Place::Model(slot) | Place::Optional(slot) => self.shared.names.borrow().at(slot).cloned(),
+            _ => None,
+        };
         match source {
-            Some(Source::Data(var, _)) => var.with(|d| match field {
-                Some(f) => d.get(f).cloned().unwrap_or_default(),
-                None => d.clone(),
+            Some(Source::Data(var, _)) => var.with(|d| {
+                self.checked(name, field, field.map_or(Some(d), |path| d.at(path)))
+                    .cloned()
+                    .unwrap_or_default()
             }),
-            _ => self.value(name, field).into(),
+            _ => self.value(name, field).map_or(Data::Null, Data::from),
         }
     }
 
-    fn call(&self, name: &str, site: u32, args: Vec<Data>) -> Value {
-        self.shared.call(name, site, args, self.node, self.memos)
+    fn call(&self, name: &str, site: u32, args: Vec<Data>, from: &[Expr]) -> Value {
+        self.shared.call(name, site, args, from, self)
     }
 
     fn translate(&self, request: Translation<'_>) -> String {
@@ -1179,7 +1281,7 @@ impl expr::Names for Env<'_> {
 
 fn apply(op: &Op, node: NodeId, doc: &mut Document, buf: &mut String, env: &Env<'_>) {
     match op {
-        Op::Text(segs) => {
+        Op::Text(segs) | Op::Interpolated(_, segs) => {
             buf.clear();
             for s in segs {
                 match s {
@@ -1187,11 +1289,11 @@ fn apply(op: &Op, node: NodeId, doc: &mut Document, buf: &mut String, env: &Env<
                     Seg::Expr(e) => _ = write!(buf, "{}", env.eval(e)),
                 }
             }
-            doc.set_text(node, buf);
-        }
-        Op::Show(e) => {
-            let show = env.eval(e).truthy();
-            doc.set_attr(node, "hidden", (!show).then_some(""));
+            if let Op::Interpolated(name, _) = op {
+                doc.set_attr(node, name, Some(buf));
+            } else {
+                doc.set_text(node, buf);
+            }
         }
         Op::Class(class, e) => {
             let on = env.eval(e).truthy();
@@ -1206,6 +1308,22 @@ fn apply(op: &Op, node: NodeId, doc: &mut Document, buf: &mut String, env: &Env<
                 doc.set_attr(node, name, Some(buf));
             }
         },
+        Op::Style(style) => {
+            if style.give_numbers(node, doc, env) {
+                return;
+            }
+            let Style { property, value, .. } = &**style;
+            let v = env.eval(value);
+            buf.clear();
+            if v != Value::Bool(false) {
+                _ = write!(buf, "{v}");
+            }
+            if let Change::Failed(StyleError::Invalid(why)) = doc.set_style(node, property, Some(buf))
+                && env.shared.knows(value)
+            {
+                env.shared.problem(node, format!("`style:{property}`: {why}"));
+            }
+        }
         Op::Value(e) => {
             buf.clear();
             _ = write!(buf, "{}", env.eval(e));
@@ -1216,14 +1334,6 @@ fn apply(op: &Op, node: NodeId, doc: &mut Document, buf: &mut String, env: &Env<
         Op::Checked(e) => {
             let on = env.eval(e).truthy();
             doc.set_checked(node, on);
-        }
-        Op::T(key) => {
-            let text = env.translate(Translation {
-                key,
-                attribute: None,
-                args: &[],
-            });
-            doc.set_text(node, &text);
         }
         Op::On(_) => {}
     }

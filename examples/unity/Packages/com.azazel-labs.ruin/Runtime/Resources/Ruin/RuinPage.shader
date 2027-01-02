@@ -20,9 +20,9 @@ Shader "Hidden/Ruin/Page"
     // WebGL 2 and OpenGL ES 3.0 have no buffers a shader can read: RuinOverlay draws on the CPU there.
     #pragma exclude_renderers gles3
 
-    // Direct3D 12 can take the DXC compiler, which is done with all of this in seconds; FXC, which Unity uses for the
-    // other graphics APIs, takes minutes.
-    #pragma use_dxc dx12
+    // Direct3D 12 and Vulkan can take the DXC compiler, which is done with all of this in seconds. FXC, which Unity uses for
+    // the other graphics APIs, takes minutes, and Unity can't make Vulkan's shaders of all that comes out of it.
+    #pragma use_dxc dx12 vulkan
 
     #include "Packages/com.azazel-labs.ruin/Runtime/RuinDraw.hlsl"
     ENDHLSL

@@ -45,7 +45,7 @@ pub(super) fn names(toks: &[Token<'_>], block: bool) -> Option<Vec<Vec<Arc<str>>
 
 pub(super) fn register(
     layers: &mut Vec<Layer>,
-    named: &mut crate::hash::FastMap<(Option<u32>, Arc<str>), u32>,
+    named: &mut crate::hash::SlimMap<(Option<u32>, Arc<str>), u32>,
     declarations: &mut Vec<LayerDeclaration>,
     mut parent: Option<u32>,
     media: Option<u32>,

@@ -1,5 +1,19 @@
 //! The attributes Ruin knows, and what each does: for diagnostics and the guide.
 
+/// What to do instead of sending a form.
+pub(super) const SENDS_NO_FORMS: &str =
+    "Ruin doesn't send forms: read the fields in your code when the button is activated";
+
+/// What to do instead of one of HTML's own form attributes, which Ruin leaves to the app.
+pub(super) fn instead(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "pattern" => "Ruin doesn't check a field against a pattern: check its value in your code",
+        "action" | "enctype" | "formaction" | "formenctype" => SENDS_NO_FORMS,
+        "autocomplete" => "there's no browser to fill the field in: set its value in your code to suggest one",
+        _ => return None,
+    })
+}
+
 /// Attributes Ruin knows, besides `data-*` and `on*`.
 pub const ATTRIBUTES: &[(&str, &str)] = &[
     (
@@ -7,13 +21,14 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "Unique name, for `#id` selectors, scripts and live-reload matching",
     ),
     ("class", "Space-separated classes, for `.class` selectors"),
+    ("slot", "The named slot this child fills in a bound component"),
     ("style", "Declarations for this element alone"),
     ("src", "Resource of a lottie, img or scene"),
     ("loop", "Repeats a lottie's animation instead of holding its last frame"),
     ("alt", "Text alternative of an img"),
     (
         "href",
-        "Target of a link or a stylesheet link; the svg element a use draws, or the gradient one starts from",
+        "Target of a link, style sheet or component file, the svg element a use draws, or the gradient one starts from",
     ),
     (
         "start",
@@ -23,7 +38,7 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "reversed",
         "An ordered list counts downward; without start it counts its list items",
     ),
-    ("rel", "Relation of a link element (`stylesheet`)"),
+    ("rel", "Relation of a link element (`stylesheet` or `components`)"),
     (
         "media",
         "Media query list controlling a style element or stylesheet link",
@@ -110,13 +125,52 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "Disables a control; matches `:disabled`, and can't be focused",
     ),
     (
+        "autofocus",
+        "The element in a `dialog` or popover that takes the focus as it opens, in place of the first that can",
+    ),
+    (
+        "open",
+        "Shows a `dialog`, without keeping the user in it (`Document::show_dialog`); matches `:open`",
+    ),
+    (
+        "closedby",
+        "What closes a `dialog` besides the app: `any` (Escape, or a press outside it), `closerequest` (Escape: what a modal one has) or `none`",
+    ),
+    (
+        "popover",
+        "Makes the element a popover, hidden until it's shown over everything (`:popover-open`): `auto` (Escape, a press outside and another popover close it), `hint` (it leaves `auto` ones open) or `manual` (only the app and its buttons close it)",
+    ),
+    ("popovertarget", "The `id` of the popover a button shows and hides"),
+    (
+        "popovertargetaction",
+        "What a `popovertarget` button does: `toggle`, `show` or `hide`",
+    ),
+    (
+        "commandfor",
+        "The `id` of the dialog or popover a button's `command` is for",
+    ),
+    (
+        "command",
+        "What a `commandfor` button does: `show-modal`, `close`, `request-close`, `show-popover`, `hide-popover`, `toggle-popover`, or a name of the app's own that starts with `--`",
+    ),
+    (
+        "method",
+        "`dialog` makes a form's submit buttons close the `dialog` it's in; Ruin sends no forms",
+    ),
+    ("formmethod", "A submit button's own `method`, in place of its form's"),
+    (
+        "novalidate",
+        "Lets a form's buttons close its `dialog` though a control in it is `:invalid`",
+    ),
+    ("formnovalidate", "`novalidate`, for one submit button"),
+    (
         "tabindex",
         "Makes an element focusable; 0 or more puts it in the Tab order too, positive values first in their order",
     ),
     ("hidden", "Removes the element from rendering, like `display: none`"),
     (
         "draggable",
-        "`true` lets the pointer drag the element onto a `dropzone`; it follows the pointer and matches `:dragging`",
+        "`true` lets the pointer drag the element onto a `dropzone`; it follows the pointer and matches `:-ruin-drag`",
     ),
     (
         "drag-type",
@@ -132,11 +186,15 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ),
     (
         "dropzone",
-        "Makes the element a drop target for what its list names: `files`, `text`, `url`, a MIME type, `.ext`, or a          `drag-type`; empty takes anything. Matches `:drop`, and `:drop(active)` under the drag",
+        "Makes the element a drop target for what its list names: `files`, `text`, `url`, a MIME type, `.ext`, or a          `drag-type`; empty takes anything. Matches `:-ruin-drop`, and `:-ruin-drop(active)` under the drag",
     ),
     (
         "drop-action",
         "`move` moves a page element dropped on this `dropzone` into it, placed where it was let go among the draggable children",
+    ),
+    (
+        "accesskey",
+        "The keys and gamepad buttons that press the element wherever the focus is, separated by spaces: a character (`m`), `pad:key/Tab` for a key that types nothing, `pad:select` for a gamepad's button",
     ),
     (
         "navkeys",
@@ -150,6 +208,36 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "player",
         "The player (1 to 8) the element and everything in it belongs to, as a split-screen game's view does: the host chooses what other players' input may do there (`Document::set_player_input`)",
     ),
+    (
+        "touch-control",
+        "Makes the element a game's control for fingers, by what it does: a stick (`left-stick`, `right-stick`), `dpad`, `look` (a camera's drag), `gestures` (taps, long presses, swipes, pinches), and any of the gamepad's buttons (`south`, `right-trigger`) or `button`, one of the game's own. Matches `:active` while it's held",
+    ),
+    (
+        "touch-origin",
+        "Where a stick's middle is: `fixed` (the element's), `floating` (where the finger goes down) or `follow` (that, pulled along past its edge)",
+    ),
+    (
+        "touch-dead-zone",
+        "How far from its middle a stick starts, from 0 to 0.9 of its way; `0.1` when it's left out",
+    ),
+    (
+        "touch-curve",
+        "What how far a stick is out is raised to, from 1 (as far as the thumb is) to 4: `2` moves finer near its middle",
+    ),
+    (
+        "touch-lock",
+        "A stick let go of far over its top stays there, straight up, until it's touched again: a run that needs no thumb",
+    ),
+    ("touch-axis", "`x` or `y`: a stick that goes one way only"),
+    ("touch-ways", "`4`: a d-pad without diagonals; `8` when it's left out"),
+    (
+        "touch-toggle",
+        "A tap holds the control's button down, and the next lets go",
+    ),
+    (
+        "touch-slide",
+        "A finger slides between the touch buttons in the element without lifting, and holds two when it's between them",
+    ),
     ("title", "Tooltip text"),
     (
         "type",
@@ -157,7 +245,7 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ),
     (
         "name",
-        "Name of a control or meta element; radio buttons with one name in one form are a group",
+        "Name of a control, meta element, component template or slot. Radio buttons with one name in one form are a group",
     ),
     ("lang", "Language of the content"),
     (
@@ -170,6 +258,10 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ),
     ("charset", "Encoding of a meta element (always UTF-8)"),
     ("content", "Value of a meta element"),
+    (
+        "http-equiv",
+        "What a meta element's `content` is: `content-language`, the language of a page without a `lang`, is used",
+    ),
     ("xmlns", "XML namespace of an svg or math; ignored"),
     ("version", "SVG version; ignored"),
     (
@@ -182,11 +274,11 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ),
     (
         "width",
-        "Width of an svg or lottie (when CSS leaves it auto), an svg rect, a nested svg, a use's symbol viewport, a mask's region, an `mspace` or an `mpadded`",
+        "Width of an svg or lottie (when CSS leaves it auto), a table, a cell or a column, an svg rect, a nested svg, a use's symbol viewport, a mask's region, an `mspace` or an `mpadded`",
     ),
     (
         "height",
-        "Height of an svg or lottie (when CSS leaves it auto), an svg rect, a nested svg, a use's symbol viewport, a mask's region, or how far an `mspace` or `mpadded` reaches above its line",
+        "Height of an svg or lottie (when CSS leaves it auto), a table, a row or a cell, an svg rect, a nested svg, a use's symbol viewport, a mask's region, or how far an `mspace` or `mpadded` reaches above its line",
     ),
     (
         "fill",
@@ -235,6 +327,10 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     (
         "transform",
         "Transform of an svg shape or group (`translate`, `scale`, `rotate`, `skewX`, `skewY`, `matrix`)",
+    ),
+    (
+        "transform-origin",
+        "Pivot of an svg transform in user units, lengths, percentages or keywords",
     ),
     ("d", "Path data of an svg path"),
     (
@@ -324,6 +420,18 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ("offset", "Where a gradient stop falls, 0 to 1 or a percentage"),
     ("stop-color", "Color of a gradient stop"),
     ("stop-opacity", "Opacity of a gradient stop"),
+    (
+        "patternunits",
+        "Units of an SVG pattern's tile: objectBoundingBox (default) or userSpaceOnUse",
+    ),
+    (
+        "patterncontentunits",
+        "Units of a pattern's children without a viewBox: userSpaceOnUse (default) or objectBoundingBox",
+    ),
+    (
+        "patterntransform",
+        "SVG transform applied to the pattern grid and its contents",
+    ),
     (
         "gradientunits",
         "`objectBoundingBox` (the default: fractions of the shape's bounds) or `userSpaceOnUse`",
@@ -416,7 +524,45 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ("depth", "How far an `mspace` or `mpadded` reaches below its line"),
     ("voffset", "How far an `mpadded`'s content is raised"),
     ("columnspan", "How many columns an `mtd` covers"),
-    ("rowspan", "How many rows an `mtd` covers"),
+    (
+        "rowspan",
+        "How many rows an `mtd`, `td` or `th` covers; `0` in a table for the rest of its row group",
+    ),
+    ("colspan", "How many columns a `td` or `th` covers"),
+    (
+        "cellpadding",
+        "The padding of a table's cells, in pixels: `padding` on them says it in CSS",
+    ),
+    (
+        "cellspacing",
+        "The space between a table's cells, in pixels: `border-spacing` says it in CSS",
+    ),
+    (
+        "border",
+        "How wide a table's border is, in pixels, with a thin one around each cell: `border` says it in CSS",
+    ),
+    (
+        "align",
+        "Where a table goes, or the text of its parts: `margin`, `float` and `text-align` say it in CSS",
+    ),
+    (
+        "valign",
+        "Where a cell's content goes in a taller row: `vertical-align` says it in CSS",
+    ),
+    (
+        "bgcolor",
+        "The background of `body`, a table or a part of one: `background-color` says it in CSS",
+    ),
+    ("text", "The color of `body`'s text: `color` says it in CSS"),
+    (
+        "clear",
+        "Which floats what's after a `br` goes under, `left`, `right` or `all`: `clear` says it in CSS",
+    ),
+    (
+        "nowrap",
+        "Keeps a cell's text on one line: `white-space: nowrap` says it in CSS",
+    ),
+    ("span", "How many columns a `col` or an empty `colgroup` stands for"),
     ("encoding", "Language of an `annotation`; ignored"),
     (
         "intent",
@@ -485,6 +631,18 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "aria-live",
         "How changes to the element's content are announced: `polite`, `assertive` or `off`",
     ),
+    (
+        "aria-atomic",
+        "`true`: a change in a live region is announced with the rest of the element, not on its own",
+    ),
+    (
+        "aria-relevant",
+        "Which changes in a live region are announced: `additions`, `removals`, `text` or `all`",
+    ),
+    (
+        "aria-owns",
+        "The `id`s of elements that belong in this one, though they're elsewhere on the page",
+    ),
     ("aria-level", "A heading's level, or a tree item's depth"),
     (
         "aria-valuenow",
@@ -522,6 +680,27 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "aria-setsize",
         "How many items its set has, when not all of it is on the page",
     ),
+    (
+        "aria-rowcount",
+        "How many rows a table or grid has, when not all are on the page (`-1` for not known)",
+    ),
+    (
+        "aria-colcount",
+        "How many columns a table or grid has, when not all are on the page (`-1` for not known)",
+    ),
+    (
+        "aria-rowindex",
+        "The row this is, counting from 1; the rows after it count on",
+    ),
+    (
+        "aria-colindex",
+        "The column this is, counting from 1; the cells after it count on",
+    ),
+    ("aria-rowspan", "How many rows a cell that isn't a `td` or `th` covers"),
+    (
+        "aria-colspan",
+        "How many columns a cell that isn't a `td` or `th` covers",
+    ),
     ("aria-controls", "The `id`s of the elements this one changes"),
     (
         "aria-activedescendant",
@@ -532,20 +711,11 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
 /// ARIA attributes Ruin knows of but its accessibility tree doesn't carry yet: each is a `planned-attribute`
 /// warning.
 pub const PLANNED_ARIA: &[&str] = &[
-    "aria-atomic",
-    "aria-relevant",
-    "aria-owns",
     "aria-flowto",
     "aria-details",
     "aria-errormessage",
-    "aria-colcount",
-    "aria-colindex",
     "aria-colindextext",
-    "aria-colspan",
-    "aria-rowcount",
-    "aria-rowindex",
     "aria-rowindextext",
-    "aria-rowspan",
     "aria-sort",
     "aria-autocomplete",
     "aria-multiline",

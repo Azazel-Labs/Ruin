@@ -27,8 +27,11 @@ The bundled host uses the same document and input path for both renderers. In Ru
 for a native CPU window with no wgpu dependency; add `window` to include the GPU renderer as well. Set
 `ruin::window::Options { renderer: ruin::window::Renderer::Software, event_driven: true, ..Default::default() }`
 to explicitly draw CPU pixels and sleep when idle. `Renderer::Auto` uses the GPU when compiled in and falls
-back to software on initialization error; `Renderer::Gpu` requires successful GPU initialization. A backend
-must be compiled in to select it. Runtime device-loss switching is not yet supported.
+back to software on initialization error; `Renderer::Gpu` requires successful GPU initialization. `Auto`
+also turns down a CPU standing in for a GPU (WARP, lavapipe); `Gpu` takes it, and the WARP in
+Windows then crashes on most pages, which [Microsoft's newer one](guide.md#controls-your-app-draws) doesn't. A backend
+must be compiled in to select it. When the GPU is lost while the window is open (its driver crashed or was updated), the
+CPU draws the page until the window has a GPU again (`Canvases::gpu_lost` and `AppFrame::gpu` say what an app does then).
 
 The CLI includes both: `ruin view page.html --renderer software --event-driven`. `--one-thread` keeps the
 page and rendering on the window thread; otherwise both backends use the page/render pipeline. Enable
@@ -37,13 +40,14 @@ clipboard continue through the same host logic; apps still supply their own call
 
 Software presentation uses softbuffer to put opaque SDR RGB pixels in the native window. No GPU API is
 initialized by explicit software selection. `vsync` and GPU atlas budgets configure the GPU backend only.
-A `<canvas>` host draw or an external texture without CPU reference pixels returns an error: give the host
-CPU-renderable image content for those views. There is no silent blank placeholder for unsupported content.
+A `<canvas>` is drawn there by `Canvases::paint`, as an image. A canvas in a window without `Options::canvases`, or an
+external texture without CPU reference pixels, is an error rather than a blank.
 
 ## What a response says
 
-- `taken`: the UI kept it. A pointer over an element (not just the page's background), a button down on one, a
-  key that did something, text going into a field. What isn't taken is the game's.
+- `taken`: the UI kept it. A pointer over an element, or anywhere on a page whose `html` or `body` has a background, a
+  button down there, a key that did something, text going into a field. What isn't taken is the game's.
+  [You can say otherwise](#what-a-page-keeps-from-whats-behind-it).
 - `outcome`: what happened that's yours to act on: `Activated` (a button or link), `Edited` and `Submitted`
   (a field), `Focused`, `Copied`, `Cut`, `Paste`, `Scrolled`, `Caret`, `Pressed`, and `Blocked` (an arrow
   with nowhere to go; see [Hitting a wall](#hitting-a-wall-blocked-navigation-and-ui-cues)). The enum is
@@ -62,7 +66,8 @@ never asks, a fling of the page ends by itself.
 
 A game can update its UI each frame; an unchanged document reuses its work and uploads nothing. A desktop app
 can instead sleep when idle, saving update, rendering and presentation work. Keep advancing the clock and
-drawing while `is_animating()` is true, including CSS animations, transitions and timed input. Wake for input,
+drawing while `is_animating()` is true, including CSS animations, transitions and timed input. When only animated
+pictures play, `next_frame_at()` says when the next frame is due, so the app can sleep until then. Wake for input,
 OS repaint/resize, host data changes and app-owned timers. Incremental updates alone do not make an event loop sleep.
 
 ### Waking the bundled window
@@ -95,6 +100,56 @@ after shutdown they return `false`. One handle attaches to one running window. B
 the existing window event loop's timer, with no extra timer thread. `run_app` has no file polling timer;
 live-reloaded markup still checks files every 100 ms.
 
+## What a page keeps from what's behind it
+
+A page over a game, or over another page, keeps the pointer from what's behind it where it shows something. That's usually
+right for a HUD and for a menu alike, as you can't click through what you can see. `Document::set_takes` is for the rest:
+
+| | A click on it | For |
+|---|---|---|
+| `Takes::Shown` | Stops at its elements, and all over it when its `html` or `body` has a background or a modal dialog is open. Goes through elsewhere. | A HUD, and most pages. It's so until you say otherwise. |
+| `Takes::Everywhere` | Stops anywhere on it, see-through or not. | A window: a dialog, a pause menu with the game showing around it. |
+| `Takes::Nothing` | Does what it does on the page, and goes through too. | A panel over the whole screen that only watches: a cursor's trail, a tutorial's hint that goes away on any key. |
+
+It's what `taken` says, so nothing else changes for the host. `Document::covers(x, y)` tells ahead whether the page would
+keep a pointer there, for an engine that looks for the topmost control under the mouse before it sends anything. With
+`Everywhere`, keys and gamepad buttons that the page had no use for are still yours, so Escape can close the window.
+
+**Beside the page is yours.** A page smaller than your window, a panel in its corner say, leaves you the pointer past its edges,
+whatever its background and with a modal dialog open too. Only a press that began on the page is the page's until it's let go,
+wherever the pointer goes with it. For a dialog that nothing in the window may be clicked beside, give its page the whole window.
+
+**A row of text takes clicks beside its words too,** as in a browser: a heading is a block, as wide as what it's in. In a HUD,
+put `pointer-events: none` on what's only looked at, or on `body`, and `pointer-events: auto` on the panels. For a page with a
+background that clicks should go through, put it on the element that has the background: on `html`, if that's the one.
+
+From C they're `ruin_document_set_takes(doc, RUIN_TAKES_EVERYWHERE)` and `ruin_document_covers`.
+
+## A key for a button: accesskey
+
+A button can have a key, a gamepad's button, or several of them, which press it wherever the focus is:
+
+```html
+<button accesskey="m pad:select"><img src="pad:select?key=M" alt=""> Map</button>
+<button accesskey="i pad:key/Tab pad:north">Bag</button>
+```
+
+They're separated by spaces. `m` is the key that types an m, with Shift or without. `pad:key/Tab` is a key that types
+nothing (`Escape`, `F1`, `Space`, `ArrowUp`), and `pad:select` a gamepad's button, both by the names
+[their pictures](#pictures-of-the-buttons) have. Pressing one is a click on the element: the same event, the same handler,
+and no focus, but for a text field, which gets it. What the page has another use for comes first: a letter goes into the
+field that's being typed in, and South presses what's focused. An element that's hidden, disabled or behind a modal dialog hears
+nothing, and the key goes to the next one with it, or to the game. One that's no key is an error with its fix (`access-key`).
+
+`accesskey` is HTML's own. A browser asks for Alt or Control with it, so as not to clash with its own keys, and leaves out
+the names longer than a letter.
+
+**A HUD made of several pages hears its keys as one.** Send what the player presses to the page that has the keyboard, if one
+does, and what that one doesn't take to each of the others with `Document::access_key(user, input)`, until one takes it. That's all
+a page without the keyboard hears, so a HUD can leave the arrow keys and the sticks to the game and have its keys still. A page
+that takes everything (`Takes::Everywhere`) is in front of the others for these too: don't ask those below it. The engine
+integrations do this. From C they're `ruin_document_access_key` and `ruin_document_access_pad_button`.
+
 ## Pointers: mouse, touch, pen
 
 `Pointer` carries a kind (`Mouse`, `Touch`, `Pen`, `Eraser`, `Other`), an id, the position, and what the device
@@ -104,7 +159,8 @@ document's clock). Send `PointerMove`, `PointerDown`, `PointerUp`, `PointerLeave
 
 - A mouse or pen hovers, presses what it goes down on (and focuses it), and clicks on release over the same
   element. In a field it drags a selection, and a double click selects a word, a triple click everything. On a
-  scrollbar it drags the thumb, and pressing the lane beside the thumb pages toward it.
+  scrollbar it drags the thumb, and pressing the lane beside the thumb pages toward it. When the page is laid out or
+  scrolled under a mouse that rests, the next update hovers what's under it now, unless it holds a button down.
 - A touch doesn't hover. It presses where it lands, and a tap focuses and clicks. Past a slop of 1/12 inch (8 px on a screen of CSS's inch; see
   [Screen density](#screen-density-inches-on-the-glass)) it scrolls the
   scroll container it landed in, when that element's `touch-action` allows the axis, and flings on when let go
@@ -145,6 +201,43 @@ click the whole paragraph; the cursor shows `text`. A drag that selects somethin
 over isn't followed. Outside a field, Ctrl+A selects all the selectable text and Ctrl+C copies it (`Copied`, with
 the element the text flows in). Each user has their own selection, drawn in their color. Read it with
 `doc.page_selection(user)` and take it away with `doc.clear_page_selection(user)`.
+
+<a id="finding-and-marking-text"></a>
+**Finding and marking text.** `doc.find_text("needle")` gives every place the page says that: in upper or lower case,
+over any white space and inline elements, but not from one block to the next, nor in what isn't shown or what
+`content-visibility` leaves out while it's far from the view. Each is a `TextRange`. Give them a name, and the page's CSS draws them:
+
+```rust
+let found = doc.find_text("needle");
+doc.set_highlight("found", &found);
+if let Some(first) = found.first() {
+    doc.scroll_text_into_view(first);
+}
+```
+
+```css
+::highlight(found) { background-color: gold; color: black }
+```
+
+The page itself stays as it is, and nothing is laid out again, so code in many colors or a log that follows a search
+costs no elements. No ranges take a highlight away. Where highlights overlap, the one of the higher
+`doc.set_highlight_priority("found", 1)` is on top, and of two alike the one highlighted later.
+
+A range is of the document's own text: `TextRange::new(node, 4..9)` is bytes 4 to 9 of a text node, or of all the text in
+an element. It stays at those places when the text changes, so set the highlight again when what it marks has moved.
+`doc.text_rects(&range)` says where it is on the page, for a popup beside it, and `doc.range_text(&range)` what it says.
+
+`doc.set_text_marks(TextMark::SpellingError, &ranges)` marks what a spelling checker found, and `TextMark::GrammarError`
+what a grammar checker did. They have a wavy red and a wavy green line under them, unless `::spelling-error` and
+`::grammar-error` say otherwise. Ruin checks neither itself.
+
+**Following a link into a page.** `doc.follow_fragment("rules")` goes where a link to `#rules` leads: the element with that
+`id` becomes `:target`, and what it's in scrolls to show it. A link can also quote text, as Chrome's "Copy link to
+highlight" makes them: `#:~:text=quick,fox` marks the first place that goes from "quick" to "fox", which `::target-text`
+styles, and `&text=` quotes more, up to 32. It returns where that is, for a host that scrolls the page itself. The browser component follows its links so.
+
+From C these are `ruin_document_find_text`, `ruin_document_set_highlight`, `ruin_document_set_text_marks`,
+`ruin_document_follow_fragment` and the others in `ruin.h` under the same names.
 
 **Selecting text with a finger.** A touch that lies still for half a second on such text, or in a text field, selects
 the word there, and dragged on takes in word after word. The selection then has a handle at each end to drag and a menu
@@ -220,7 +313,7 @@ not a claim that every platform's native select uses the same gestures or event 
 
 Send keys named as the web names them: `key` is what the key means on the user's layout ("a", "ф", "@",
 "Enter", "ArrowLeft", "Dead"), `code` where it is on the keyboard ("KeyA", "Digit2"). Most engines and windowing
-libraries already have both; the bundled window maps winit's. Then send what the key typed, if anything, as
+libraries already have both. With winit, `ruin::winit` [does all of this](guide.md#a-winit-window-of-your-own). Then send what the key typed, if anything, as
 `Input::Text`, unless it was a shortcut (`Modifiers::shortcut()`).
 
 - Shortcuts follow the letter's place when the layout's letter isn't Latin, so Ctrl+A is select-all on a Cyrillic
@@ -228,6 +321,10 @@ libraries already have both; the bundled window maps winit's. Then send what the
 - Ctrl or Alt (Option) with the arrows moves by word, Ctrl+Backspace deletes one; Command+Left and Right go to
   the ends. Ctrl+C, X and V, and Windows' Shift+Delete, Ctrl+Insert and Shift+Insert, copy, cut and paste.
 - A key named "Unidentified" is read by its `code`.
+- A name no key has, such as "enter" or "Return", does nothing, and is one of the page's problems (`unknown-key`), with
+  the right name.
+- From C, `ruin_key_name_glfw`, `ruin_key_name_sdl` and `ruin_key_name_win32` give the `key`, and `ruin_key_code_glfw`,
+  `ruin_key_code_sdl` (from the scancode) and `ruin_key_code_win32` (from the scan code) the `code`.
 - On a focused slider, the arrows move it by its `step`, Page Up and Down by a tenth of its range, Home and End
   to its ends; on a radio button they move the check, and the focus, through its group. Space toggles a checkbox
   as it presses a button: on the way up. Each change is `Edited`.
@@ -273,22 +370,22 @@ libraries already have both; the bundled window maps winit's. Then send what the
   toggles a checkbox or radio button too. A text area keeps its arrows.
 - Committed text inside `navkeys="app"` is logged as `EventKind::Text { text, time }` for the focused
   custom control, after native fields and selects have taken their input. The text is an owned `Arc<str>`;
-  cloned events remain valid after update or document destruction. `Event` and `EventKind` are `Clone`,
-  no longer `Copy`. The timestamp is the document clock at input, even if several inputs are read later.
+  cloned events remain valid after update or document destruction. The timestamp is the document
+  clock at input, even if several inputs are read later.
   Empty text, control characters and composition preedit do not produce custom text events. This does not
   enable an on-screen keyboard. [Menu controllers](menus.md) use it for type-ahead.
   C readers receive `RUIN_EVENT_TEXT`, `RUIN_EVENT_KEY` and `RUIN_EVENT_CONTEXT_MENU` through
   `ruin_document_event`; key operations use `RUIN_NAV_*`. `RuinEvent.text` is a length-delimited UTF-8
   view, without a NUL terminator, valid until document update, log disable or destruction. Copy it to retain
-  it. Recompile C hosts against the updated header: `RuinEvent` now has key/shift/text/time fields.
+  it.
 - The secondary button (a right click, a pen's barrel button) logs `EventKind::ContextMenu { x, y, keyboard: false }` on the
-  element under it, where a context menu opens. `Document::modifiers(user)` says which modifier keys the user
-  holds, for a click that adds to a selection. Context Menu and Shift+F10 log the same event with
+  element under it, where a context menu opens. Every event's `mods` says which modifier keys the user held then,
+  for a click that adds to a selection, and `Document::modifiers(user)` which they hold now. Context Menu and Shift+F10 log the same event with
   `keyboard: true` on the focused control, anchored to its drawn bottom-left corner after scrolling it into
   view, clamped to the viewport. This preserves pointer state, and lets menus suppress stationary hover
   while keyboard navigation is active. `Key::ContextMenu` is the equivalent semantic navigation operation.
   C exports the origin in `RuinEvent.keyboard`; `RUIN_NAV_CONTEXT_MENU` names the navigation key.
-  Use the regenerated header. The only built-in context menu is the one text fields have in the native style; the host/front end
+  The only built-in context menu is the one text fields have in the native style; the host/front end
   handles every other request. [Menu input](menus.md) describes focus restoration and modifier/repeat rules.
 
 If your engine has its own key names, `Input::Nav { key, down, shift }` takes Ruin's (`Key::Tab`,
@@ -417,6 +514,11 @@ button:nav-blocked { animation: shake 0.25s }
 <div id="inventory" navscope> <button>Sword</button> <button>Shield</button> </div>
 ```
 
+To keep the focus in a panel only while there's somewhere to go in it, use `-ruin-spatial-navigation-contain: contain`
+in its CSS. The arrows, the d-pad and the stick then look inside it first, past what's nearer but outside, and leave it
+once nothing inside lies that way. It isn't a wall. The property is `spatial-navigation-contain` from the draft of
+[CSS Spatial Navigation](https://drafts.csswg.org/css-spatial-nav-1/), with Ruin's prefix as no browser has it.
+
 Each new hit restarts the focused element's keyframe animations (and its `::before`'s and `::after`'s), so the
 shake plays again on every bump. `Document::restart_animations(node)` does the same for any element, such as a
 container styled with `:has(:nav-blocked)`.
@@ -447,8 +549,12 @@ From C, `ruin_document_set_cues`, `ruin_document_take_cue` (one `RuinCue` at a t
 ## Gamepads
 
 Send buttons as `Input::Pad { button, down }` and sticks as `Input::Axis { axis, value }` (-1 to 1, y down).
-`PadButton::standard(i)` and `PadAxis::standard(i)` read the W3C standard mapping's numbering, which SDL,
-browsers and most engines share.
+`PadButton::standard(i)` and `PadAxis::standard(i)` read the W3C standard mapping's numbering, which browsers share.
+From C they're `ruin_document_pad_button(doc, RUIN_PAD_BUTTON_SOUTH, down ? RUIN_PRESS_DOWN : RUIN_PRESS_UP)` and
+`ruin_document_pad_axis(doc, RUIN_PAD_AXIS_LEFT_Y, value)`, with a name for each.
+
+A stick pushed right or **down** is positive, as in browsers and SDL. Unity, Unreal, Bevy and XInput have up positive, so
+send the negation of their y, or up moves the focus down.
 
 - The d-pad and left stick move the focus, repeating while held. South (A, Cross) presses and activates; East (B,
   Circle) goes back, out of a field; West deletes and North types a space in a field; the bumpers step through
@@ -506,6 +612,44 @@ they're `ruin_pad_identify`, `ruin_document_set_pad`, `ruin_document_playing_wit
 `ruin_document_set_playing_with`. The window, the playground and the Bevy, Godot, Unity and Unreal integrations do all
 this for you.
 
+## Remotes
+
+A TV's remote is a keyboard with few keys, and some have a touch surface too, as an Apple TV's does. Send its buttons as
+keys, by the names the web has for them:
+
+| Button | Key |
+|---|---|
+| The arrows, or a ring that clicks four ways | `ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight` |
+| The middle | `Enter` |
+| Back | `BrowserBack` |
+| Play/pause, rewind, fast forward | `MediaPlayPause`, `MediaRewind`, `MediaFastForward` |
+
+Say when one goes down and when it comes up. While an arrow is held, say it again every 0.12 s or so, after a pause of
+0.4 s: Android does that by itself, and Apple TV doesn't. When nothing on the page has a use for Back, leave it to the
+system, which goes out of the app.
+
+A finger on the touch surface is `Input::Swipe`, for each move and once more when it's lifted. Its place is from the
+surface's middle, right and down positive, with the edge at 1:
+
+```rust
+doc.input(user, Input::Swipe(Swipe::at(x, y)));
+doc.input(user, Input::Swipe(Swipe::lifted()));
+```
+
+From C it's `ruin_document_swipe(doc, x, y)` and `ruin_document_swipe_end(doc)`. The page has to know the time
+(`set_time`), which says how fast the finger was.
+
+- **It moves the focus as the arrows do,** a step at a time, so a page that works with a d-pad works with this:
+  `navkeys`, focus routes and an app's own arrows too. Past a large element the finger goes further than past a small one.
+- **Let go fast, it goes on** for a few steps, slowing down. A finger, a key or a wall stops it.
+- **It scrolls where the arrows would,** with the finger, and flings.
+- **On a slider it moves the value** in proportion to how far the finger went, whatever the slider's step. A finger that
+  comes down on the surface's edge and goes round turns the slider as a knob, a step at a time.
+- **What's focused can lean the way the finger goes,** before it has gone far enough for a step.
+  `Document::swipe_lean(user)` says how far it is toward the next one, from -1 to 1 each way.
+
+The same goes for a gamepad's touchpad. A laptop's moves the mouse, and is a pointer.
+
 ## Drag and drop
 
 One system for both kinds of drag: an element dragged on the page, and the system's drag (files from the desktop,
@@ -529,8 +673,8 @@ text or a link from another program) coming over the window. Either way the page
   children that comes after the point it was let go, read across a row of them or down a column, or after the
   last of them. A board of cards, a list to reorder or an inventory works with no code; the drop is still
   reported, after the move. Any other value is an error.
-- CSS shows it: `:dragging` on the element dragged, `:drop` (or `:drop(valid)`) on every target that takes
-  what's dragged, while it's dragged, and `:drop(active)` on the one it would land on now.
+- CSS shows it: `:-ruin-drag` on the element dragged, `:-ruin-drop` (or `:-ruin-drop(valid)`) on every target that takes
+  what's dragged, while it's dragged, and `:-ruin-drop(active)` on the one it would land on now.
 - Events, in the log: `DragStart` and `DragEnd { dropped }` on the element dragged, `DragEnter` and `DragLeave`
   on targets as the pointer comes over and leaves them, and `Drop { x, y }` on the target it landed on.
   `Document::dropped(user)` has what was dropped and where, until the next update, and the drop's response is
@@ -594,8 +738,8 @@ and turn inches into CSS pixels with `doc.inches(0.15)` for a gesture of your ow
 - The winit window measures it and tells the document when it opens, when its scale changes and when it moves to
   another screen. On Windows it reads the monitor's EDID from the registry; on macOS it asks CoreGraphics for the
   display's size; on Linux it reads the EDID from `/sys/class/drm`. A size that disagrees with the screen's pixels
-  (a projector's, an EDID giving an aspect ratio where its millimeters go) is thrown away, leaving it unknown. The
-  window prints what it found; `Options::screen_density` overrides it.
+  (a projector's, an EDID giving an aspect ratio where its millimeters go) is thrown away, and the window guesses CSS's
+  inch. With `Options::log_events` it prints what it found; `Options::screen_density` overrides it.
 - The browser has no way to know: the playground guesses 150 on a coarse pointer (a phone or tablet) and 96
   otherwise. A `density` message (`ruin_web::protocol::Message::Density`) and `ruin_web::screen_density`
   take what a page knows better.
@@ -604,8 +748,8 @@ and turn inches into CSS pixels with `doc.inches(0.15)` for a gesture of your ow
   `ruin_edid_size_mm` reads a screen's size from EDID bytes an engine already has, and `edid_size_mm` and
   `ScreenDensity::of_size` (pixels, millimeters, scale) do the same in Rust.
 - On Android, `DisplayMetrics.xdpi` and `ydpi` are the panel's measured density in device pixels (divide by the
-  scale, `density`); on iOS there's no API, and a table of models is the usual answer. Ruin's own helpers for
-  them come with a mobile host; until then the host passes what it reads.
+  scale, `density`); on iOS there's no API, and a table of models is the usual answer. Ruin's own window guesses 160 on
+  both, which a phone's scale aims at.
 
 ## When the window loses the keyboard
 
@@ -673,9 +817,9 @@ assert_eq!(outliner.focused(User::FIRST), None); // taken at once
 
 ## Where to look
 
-- `crates/ruin/src/window/mod.rs` maps winit's events (mouse, touch, touchpad gestures, keys, its IME, files dragged
-  over the window) and keeps
-  the system's input method at the caret.
+- `crates/ruin/src/winit.rs` maps winit's events (mouse, touch, touchpad gestures, keys, its IME) for a window of your
+  own, and keeps the system's input method at the caret. `crates/ruin/src/window/mod.rs` is Ruin's own window, which
+  also takes files dragged over it.
 - `crates/ruin/src/bin/ruin/playground.html` maps a browser's: Pointer Events, the wheel and pinches, keys, a hidden
   text box over the field being typed into (for the input method and a phone's keyboard), the clipboard's
   events, the drag and drop events, and `navigator.getGamepads()`.

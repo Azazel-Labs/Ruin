@@ -1,6 +1,7 @@
 // The game's own textures as pictures on a page: a camera's render texture, a video, any 2D texture. The page draws from the
 // texture as it is, in place, so it's never copied, and what changes in it shows without the page being laid out again.
 
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
@@ -8,6 +9,26 @@ using UnityEngine.Rendering;
 
 namespace Ruin.Unity
 {
+    /// <summary>What a texture's alpha means where it's a picture on a page.</summary>
+    public enum RuinAlpha
+    {
+        /// <summary>Nothing: the picture covers what's behind it.</summary>
+        Opaque,
+        /// <summary>
+        /// What's behind shows through. The colors are premultiplied, as in a render texture that was cleared to nothing.
+        /// </summary>
+        Transparent,
+    }
+
+    /// <summary>Which end of a picture its texture's first row is.</summary>
+    public enum RuinFirstRow
+    {
+        /// <summary>As Unity's own textures have it.</summary>
+        Bottom,
+        /// <summary>As <see cref="RuinPainter.Texture"/> has it.</summary>
+        Top,
+    }
+
     /// <summary>
     /// One page's pictures that are the game's textures. <see cref="RuinOverlay"/> has one; with a <see cref="Document"/> of
     /// your own, make one for it, and call <see cref="Update"/> before each of its updates.
@@ -41,16 +62,12 @@ namespace Ruin.Unity
         /// Draws <paramref name="texture"/> wherever the page draws the picture <paramref name="src"/>: an <c>img</c>'s
         /// <c>src</c>, or a <c>url()</c> in its styles. A null one takes it back.
         /// </summary>
-        /// <param name="transparent">
-        /// For a render texture with alpha of its own, which is premultiplied, as what's blended over a clear one is.
-        /// </param>
-        /// <param name="topRowFirst">
-        /// For a texture whose first row is its top one, as <see cref="RuinPainter.Texture"/>'s is. Unity's have the bottom one
-        /// first.
-        /// </param>
+        /// <param name="alpha">Whether the texture has alpha of its own.</param>
+        /// <param name="firstRow">Which end of the picture the texture's first row is.</param>
         /// <returns>False for a texture that isn't 2D, or that has more than one sample a pixel.</returns>
-        public bool Set(string src, Texture texture, bool transparent = false, bool topRowFirst = false)
+        public bool Set(string src, Texture texture, RuinAlpha alpha = RuinAlpha.Opaque, RuinFirstRow firstRow = RuinFirstRow.Bottom)
         {
+            bool transparent = alpha == RuinAlpha.Transparent, topRowFirst = firstRow == RuinFirstRow.Top;
             if (given.TryGetValue(src, out Given had))
             {
                 Known was = known[had.key];
@@ -81,6 +98,10 @@ namespace Ruin.Unity
             known[lastKey] = new Known { texture = texture, topRowFirst = topRowFirst };
             return true;
         }
+
+        [Obsolete("Say RuinAlpha.Transparent for true, and RuinFirstRow.Top where the top row is first.")]
+        public bool Set(string src, Texture texture, bool transparent, bool topRowFirst = false) =>
+            Set(src, texture, transparent ? RuinAlpha.Transparent : RuinAlpha.Opaque, topRowFirst ? RuinFirstRow.Top : RuinFirstRow.Bottom);
 
         /// <summary>Tells the page of the textures that are new, gone or another size.</summary>
         public void Update(Document doc)

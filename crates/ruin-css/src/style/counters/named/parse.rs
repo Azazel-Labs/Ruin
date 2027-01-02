@@ -1,6 +1,7 @@
 //! Counter-style descriptors parse independently; invalid repetitions preserve the last valid value.
 use super::*;
 use crate::dom::{Diagnostic, SourceId, Span};
+use crate::sort::Sort as _;
 use crate::style::{
     token::{Tok, Token, lowercase, name_value, unescape},
     values::Input,
@@ -96,7 +97,7 @@ fn symbol(i: &mut Input<'_, '_>) -> Option<Arc<str>> {
             let s = name_value(s);
             if matches!(
                 s.to_ascii_lowercase().as_str(),
-                "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "default"
+                "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "revert-rule" | "default"
             ) {
                 return None;
             }
@@ -194,7 +195,7 @@ fn descriptor(name: &str, i: &mut Input<'_, '_>, out: &mut Descriptors) -> Resul
                         break;
                     }
                 }
-                ranges.sort_unstable();
+                ranges.order();
                 let mut merged: Vec<(i32, i32)> = Vec::new();
                 for (lo, hi) in ranges {
                     if let Some(last) = merged.last_mut()
@@ -208,7 +209,13 @@ fn descriptor(name: &str, i: &mut Input<'_, '_>, out: &mut Descriptors) -> Resul
                 Some(merged.into())
             });
         }
-        "pad" => return Err("counter-style pad needs grapheme-aware counting and is not implemented"),
+        "pad" => {
+            // The two in either order.
+            let first = i.integer();
+            let filler = symbol(i).ok_or(bad)?;
+            let least = first.or_else(|| i.integer()).ok_or(bad)?;
+            d.pad = Some((u32::try_from(least).map_err(|_| bad)?, filler));
+        }
         "speak-as" => return Err("counter-style speech synthesis is not implemented"),
         _ => return Err("unknown counter-style descriptor; this declaration is ignored"),
     }

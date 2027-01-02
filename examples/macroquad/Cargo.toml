@@ -11,18 +11,25 @@ publish = false
 [workspace]
 
 [features]
+default = ["derive", "emoji"]
+# A struct of the game's as what a page shows and calls: `macroquad_ruin::bind`.
+derive = ["ruin/derive"]
+# Google's Noto Color Emoji in every page: 5 MB, under the SIL Open Font License (crates/ruin-emoji/OFL.txt).
+emoji = ["dep:ruin-emoji"]
 # Ruin's inspector, over the page under the mouse on Ctrl+Shift+W (Alt+Shift+W on the web): for development, not for a
 # game you ship.
 inspector = ["ruin/reflector"]
 
 [dependencies]
-# No features: with none, Ruin needs nothing of the browser, so it goes beside macroquad's own JavaScript.
-ruin = { path = "../../crates/ruin", default-features = false }
+# Only what reads pictures and animations: with no more, Ruin needs nothing of the browser, so it goes beside macroquad's own JavaScript.
+# From crates.io, but for this repository's own when it's built here (.cargo/config.toml). Each release moves the version.
+ruin = { version = "0.222.0", default-features = false, features = ["jpeg", "lottie"] }
+ruin-emoji = { path = "../../crates/ruin-emoji", optional = true }
 macroquad = "0.4.16"
 
 # A big drawing is split across threads, where there are any.
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
-ruin = { path = "../../crates/ruin", default-features = false, features = ["threads"] }
+ruin = { version = "0.222.0", default-features = false, features = ["threads"] }
 
 # Ruin draws on the CPU, so a build without optimizations is slow to look at.
 [profile.dev.package."*"]

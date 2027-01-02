@@ -8,25 +8,30 @@ pub(crate) const USAGE: &str = "\
 ruin: render, check and inspect Ruin pages
 
 usage:
-  ruin render <page.html | editor.rs | ...> [-o out.png] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--hdr] [--overdraw] [--paper COLORS] [--system-fonts] [--browser]
+  ruin render <page.html | editor.rs | ...> [-o out.png|out.svg] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--hdr] [--overdraw] [--paper COLORS] [--system-fonts] [--browser]
   ruin view   <page.html | im.rs | widgets.rs | both.rs | editor.rs | gallery.rs | table.rs | hud.rs | servers.rs> [--size WxH] [--system-fonts] [--on-screen-keyboard]
                [--keyboard-layout NAME] [--one-thread] [--event-driven] [--renderer auto|gpu|software] [--fps] [--gpu-passes] [--perf-overlay] [--no-vsync] [--hdr] [--inspector-in-page]
+               [--cast | --cast-network CODE] [--remote | --remote-network] [--port N]
   ruin record <page.html | im.rs | ...> [-o clip.webp | -o frames/] [--size WxH] [--scale N] [--fps N] [--seconds S]
                [--script steps.txt] [--do \"move #play; click\"] [--quality N] [--no-cursor] [--gpu]
                [--encoder auto|ffmpeg|builtin] [--system-fonts] [--on-screen-keyboard] [--keyboard-layout NAME]
-  ruin capture <page.html | hud.rs | ... | frame.ruincap> [-o frame.ruincap] [--frames N] [--size WxH] [--scale N]
-               [--time S] [--top N] [--draw N] [--pixel X Y] [--png out.png] [--heat out.png] [--gpu-time]
+  ruin capture <page.html | hud.rs | ... | frame.ruincap> [-o frame.ruincap] [--frames N] [--frame N] [--size WxH]
+               [--scale N] [--time S] [--top N] [--draw N] [--pixel X Y] [--png out.png] [--heat out.png] [--gpu-time]
                [--orbit DEG] [--orbit-frames N] [--orbit-cpu] [--orbit-change same|moved|recolored|added]
+  ruin capture --from ADDRESS[:PORT] [--code CODE] [--page NAME] [-o frame.ruincap] [the rest as above]
+  ruin inspect ADDRESS[:PORT] [--code CODE] [--page NAME] [--size WxH]
   ruin check  <page.html> [--json] [--access] [--deck] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
   ruin dump   <page.html> [--json] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
+  ruin cook   <page.html | folder> [-o DIR]
+  ruin upgrade [folder] [--from VERSION] [--write]
   ruin playground [--port N] [--no-open] [--export DIR]
   ruin spec
   ruin --version
   (render, view, record, capture, check and dump also take --platform NAME and --color-scheme light|dark, and all of
   those but view --pad KIND)
 
-render   draws the page with the CPU reference renderer and writes a PNG (default: next to the page); a
-         sample built from Rust runs a few frames first
+render   writes a PNG next to the page by default. Use -o out.svg for a scalable frame with outlined
+         text and the page's transparency. A sample built from Rust runs a few frames first.
 view     opens the page in a window, drawn on the GPU, and reloads it when its files change; im.rs,
          widgets.rs, both.rs, editor.rs, gallery.rs, table.rs, hud.rs and servers.rs run the samples built from Rust, as an
          app would run them
@@ -41,7 +46,8 @@ record   plays the page over time, doing what a script says (glide the pointer t
 capture  runs the page (a sample with its app) for --frames updates (default 30), captures the next frame and
          prints what it cost and why: the update's stage times, its paint path and the named reason for any
          fallback, what was restyled and why, the GPU work estimated, the findings (what to change, costliest
-         first), and the costliest draws. -o saves the capture to open later in place of a page. --draw N
+         first), and the costliest draws. -o saves the capture to open later in place of a page. A saved
+         recording lists its frames, and --frame N tells the same of the one it lists as frame N. --draw N
          describes draw N (and --png replays the frame up to it, outlined); --pixel X Y lists every draw that
          shaded that device pixel, bottom to top; --heat writes the overdraw heat map; --gpu-time times the
          frame on this machine's GPU against a fixed reference drawn with it, each render pass apart, and
@@ -52,10 +58,23 @@ capture  runs the page (a sample with its app) for --frames updates (default 30)
          the update and the GPU renderer's prepare and draw (and with --orbit-cpu the CPU renderer's).
          --orbit-change keeps the cameras still and instead changes the first view's shapes each frame: records
          them again unchanged, moves or recolors one, or adds one
+inspect  shows the pages an app on another device (or in another program here) draws: the app's last captured
+         frame to point at, beside the inspector. The app has to listen for it: `ruin view --remote`, or a
+         `ruin::remote::Device` of its own. Connects again when the app starts again. `ruin capture --from` prints
+         a frame of such a page instead of showing it
 check    reports every problem in the markup and styles; exits 1 if any is an error. --access adds what a
          screen reader or a finger can't use: controls with no name, faint text, small targets. --deck lays the page out
          on a Steam Deck's screen (1280x800) and adds text under the 9 pixels high Valve asks for there
 dump     prints the laid-out boxes and text with their positions
+cook     parses each page now, for a game to open it without doing so: writes page.html.cooked beside it, or into -o's
+         folder, where Document::open and Ruin's plugins find it. Ship it with the page and its style sheets, which
+         are parsed as ever when they or Ruin changed since: cook again with each build of the game. Prints what's
+         wrong with the pages, and exits 1 if any of it is an error
+upgrade  changes a project's files where a newer Ruin has another name for something: its pages, style sheets, the CSS
+         and markup in its code, calls of the C API, and the version in Cargo.toml. Without --write it only shows
+         what it would change, line by line. It changes nothing but the names, and lists what it can't be sure of,
+         with what to do there. The folder is this one unless you name another, and in one that git keeps it
+         leaves out what git ignores
 playground  serves a page on this machine to edit markup in and see Ruin draw it as you type
 spec     prints the supported HTML and CSS subset as JSON
 
@@ -65,9 +84,9 @@ spec     prints the supported HTML and CSS subset as JSON
 --gpu    render and record with the GPU renderer instead (the same pixels, to within rounding)
 --hdr    keep colors brighter than white (color(srgb-linear 4 2 1)), on the GPU: render shows them as a glow
          around them, and view as they are on an HDR display, with a weaker glow
---overdraw  render a heat map of how many times the GPU renderer shades each pixel instead (black none, blue
-         1 to 2, cyan 4, green 6, yellow 8, orange 12, red 16, magenta 24, white 32 or more), and print what
-         the frame asks of the GPU: render passes, draws, instances and fragments by kind, and the overdraw
+--overdraw  render a heat map of how many times the GPU renderer shades each pixel instead (black none, deep
+         red 1 to 2, red 4, orange 8 to 12, yellow 16 to 24, white 32 or more), and print what the frame asks of
+         the GPU: render passes, draws, instances and fragments by kind, and the overdraw
 --paper  the page on electronic paper, in the panel's colors: bw (black and white), grays (four of them), red,
          yellow, red-yellow (those with black and white) or six (Spectra 6). Other colors become patterns of
          dots, and `@media (update: slow)`, and `(monochrome)` without colors, match
@@ -108,7 +127,20 @@ spec     prints the supported HTML and CSS subset as JSON
 --no-cursor  record without drawing the pointer
 --encoder  what writes record's WebP: ffmpeg (its libwebp, a clip a fraction of the size), builtin (Ruin's
          own, no other program needed), or auto, ffmpeg when it's on the path (default)
---port   the playground's port on 127.0.0.1; 0 picks a free one (default 8642)
+--remote  view lets `ruin inspect` and `ruin capture --from` on this computer look into the page
+--remote-network  view lets other computers do so too, with a code it prints. What's sent isn't encrypted: use it
+         on a network you trust
+--cast   view shows the page in browsers on this computer as well, as it runs: add the address it prints to OBS as a
+         browser source, and `?delay=4` to it to show the page four seconds late
+--cast-network  the same for other computers, whose address ends in this code: eight characters or more, that nobody
+         guesses. What's sent isn't encrypted
+--from   the device to capture a frame from: an address, and its port when that isn't 7878. For upgrade, the Ruin
+         that the project is for, such as 0.220 (default: what its Cargo.toml or its engine plugin says)
+--write  upgrade writes the changes to the files
+--code   the code the device shows, when it shows one
+--page   which of the device's pages, by its name (default: the first)
+--port   the playground's port on 127.0.0.1 (default 8642), or the one view listens at for --remote (default
+         7878) or --cast (default 7979); 0 picks a free one
 --no-open  don't open the playground in a browser
 --export   write the playground as a static site to DIR instead, drawing in the browser with ruin-web
 ";
@@ -118,8 +150,11 @@ const COMMANDS: &[&str] = &[
     "view",
     "record",
     "capture",
+    "inspect",
     "check",
     "dump",
+    "cook",
+    "upgrade",
     "playground",
     "spec",
 ];
@@ -152,7 +187,7 @@ pub(crate) fn command(name: &str) -> Result<String, String> {
     if usage.is_empty() {
         return Ok(USAGE.into());
     }
-    let look: &[&str] = if matches!(name, "playground" | "spec") {
+    let look: &[&str] = if matches!(name, "playground" | "spec" | "inspect") {
         &[]
     } else {
         LOOK
@@ -215,6 +250,22 @@ mod tests {
 
     fn parse(line: &str) -> Result<crate::Args, String> {
         parse_args(line.split_whitespace().map(str::to_owned))
+    }
+
+    /// Windows gives the main thread 1 MB of stack, and `ruin view` opens the window and the GPU's driver from there: in an
+    /// unoptimized build what the command holds till then leaves them most of it. More than this and the test ends with
+    /// an overflowed stack.
+    #[test]
+    fn the_command_leaves_the_stack_to_the_window() {
+        let ran = std::thread::Builder::new()
+            .name("a quarter of a main thread".into())
+            .stack_size(256 << 10)
+            .spawn(|| {
+                assert!(crate::run(parse("--version").unwrap()).is_ok());
+                // It has all of its stack from the start, and stops for want of a page.
+                assert!(crate::run(parse("view").unwrap()).is_err());
+            });
+        ran.unwrap().join().unwrap();
     }
 
     /// `ruin <command> --help` is asked for, not a mistake, and describes that command and its options alone.

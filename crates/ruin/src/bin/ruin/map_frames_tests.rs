@@ -1,8 +1,8 @@
 //! The world map's frames as a renderer gets them: opening a zone eases the map and every marker toward it each
 //! frame, and the renderer patches those frames rather than building them again.
 
-use ruin::render::{RenderCore, RenderFallback, RenderPath};
-use ruin::{Damage, ListChange, ScaledList};
+use ruin::render::{CostSource, RenderCore, RenderFallback, RenderPath};
+use ruin::{Damage, ListChange, ScaledList, Toward};
 use std::time::{Duration, Instant};
 
 use crate::samples3d_tests::Page;
@@ -29,7 +29,7 @@ impl Drawn {
         let frame = page.doc.current().unwrap().display_list.clone();
         let start = Instant::now();
         match self.list.update(&frame, &damage, 1.0) {
-            ListChange::Time(t) => self.core.set_time(t),
+            ListChange::Time(t) => _ = self.core.set_time(t),
             ListChange::Patch(list, ranges) => {
                 self.core.patch(list, ranges, page.doc.engine_mut());
             }
@@ -157,6 +157,9 @@ fn opening_a_zone_patches_the_frames_that_ease_the_map_and_its_markers_there() {
         .iter()
         .filter(|f| f.1 == Some(RenderFallback::TransformZoomed))
         .count();
+    // The player's cone, masked, comes back into view with the continent: a mask out of view has no passes.
+    let shown = |f: &&Frame| f.1 == Some(RenderFallback::MaskResized) && f.2.contains("cone");
+    let shown = frames.iter().filter(shown).count();
     // The card shown for another zone moves there, resized for what it says, with its backdrop's passes, which keep
     // their size while they hold it: it patches.
     let moved = frames
@@ -168,16 +171,16 @@ fn opening_a_zone_patches_the_frames_that_ease_the_map_and_its_markers_there() {
         .count();
     // 0.208.0 built 12 of them whole, 5 for the player's marker; 0.211.0 built 9, 8 for the zoom, its paths' programs
     // made for a power of two's scales; 0.214.0 built 5, 1 for the card moved to another zone. Now the card's fading
-    // and moving patch, and the zoom builds whole only the two frames that learn it's zoomed: the map's cut, picked for
+    // and moving patch, and the zoom builds whole only the frame that learns it's zoomed: the map's cut, picked for
     // where its ease is going, holds from the continent to a zone and back.
     assert!(
-        built <= 4 && zoomed <= 2,
+        built <= 4 && zoomed <= 1 && shown <= 1,
         "{built} frames built whole:\n{}",
         whole.join("\n")
     );
     assert_eq!(
         moved,
-        0,
+        shown,
         "frames built whole for more than the zoom:\n{}",
         whole.join("\n")
     );
@@ -212,7 +215,10 @@ fn a_recording_of_a_zone_opening_steps_back_to_the_frame_built_again() {
         page.doc.note_render(drawn.core.last_update().note());
         let list = drawn.list.get().unwrap().0;
         let costs = drawn.core.costs(list);
-        assert!(recorder.record(&page.doc, &costs, true, 40), "each frame recorded once");
+        assert!(
+            recorder.record(&page.doc, &costs, CostSource::Renderer, 40),
+            "each frame recorded once"
+        );
     };
     let at = page.middle("pin-4");
     for down in [true, false] {
@@ -225,9 +231,11 @@ fn a_recording_of_a_zone_opening_steps_back_to_the_frame_built_again() {
     }
     let frames = recorder.frames();
     assert_eq!(frames.len(), 22);
-    let hitch = recorder.step_rebuilt(None, false).expect("the zoom was built again");
+    let hitch = recorder
+        .step_rebuilt(None, Toward::Previous)
+        .expect("the zoom was built again");
     let first = recorder
-        .step_rebuilt(Some(0), true)
+        .step_rebuilt(Some(0), Toward::Next)
         .or(frames[0].rebuilt.is_some().then_some(0));
     let why = frames[hitch].rebuilt.as_ref().unwrap();
     assert!(why.render.is_some(), "{why:?}");

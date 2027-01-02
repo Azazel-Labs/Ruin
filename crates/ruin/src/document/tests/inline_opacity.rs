@@ -4,9 +4,10 @@
 
 use super::*;
 
+// The border isn't quite opaque, as a background isn't filled to the edges of one that is.
 const PAGE: &str = r#"<html><head><style>
     body { margin: 8px; width: 260px; font-size: 20px; background: white; color: black }
-    .f { background: #c00; border: 2px solid #00c; text-decoration: underline; text-shadow: 2px 2px 0 #0a0;
+    .f { background: #c00; border: 2px solid rgba(0,0,204,0.9); text-decoration: underline; text-shadow: 2px 2px 0 #0a0;
          outline: 2px solid #f80 }
     .ib { display: inline-block; width: 30px; height: 14px; background: #0a0 }
     .on { opacity: 0.3 }
@@ -23,7 +24,7 @@ const PAGE: &str = r#"<html><head><style>
 fn alpha(page: &str, a: f32) -> String {
     // The same page drawn with each color's alpha scaled: what fading every draw by `a` draws.
     page.replace("#c00", &format!("rgba(204,0,0,{a})"))
-        .replace("#00c", &format!("rgba(0,0,204,{a})"))
+        .replace("rgba(0,0,204,0.9)", &format!("rgba(0,0,204,{})", 0.9 * a))
         .replace("#0a0", &format!("rgba(0,170,0,{a})"))
         .replace("#f80", &format!("rgba(255,136,0,{a})"))
         .replace(
@@ -195,7 +196,7 @@ fn boxes_faded_by_ancestors_that_change_display_match_a_fresh_frame() {
     step(&mut doc, |doc| _ = doc.set_class(db, "none", false));
 }
 
-/// What a plain inline element sets but doesn't use (a transform, a size, a filter, relative insets) is
+/// What a plain inline element sets but doesn't use (a transform, a size, a filter) is
 /// reported at its declaration; the same on an inline-block, a flex item or an image isn't.
 #[test]
 fn unused_inline_properties_warn() {
@@ -213,8 +214,8 @@ fn unused_inline_properties_warn() {
     doc.update(viewport());
     let d = &doc.current().unwrap().diagnostics;
     let codes: Vec<_> = d.iter().map(|d| (d.code, d.message.as_str())).collect();
-    assert_eq!(d.len(), 5, "{codes:?}");
-    for m in ["transform", "width", "filter", "insets", "clip-path"] {
+    assert_eq!(d.len(), 4, "{codes:?}");
+    for m in ["transform", "width", "filter", "clip-path"] {
         assert!(d.iter().any(|d| d.message.contains(m)), "no {m}: {codes:?}");
     }
 }

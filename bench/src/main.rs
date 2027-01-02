@@ -24,11 +24,15 @@ extern crate ruin as sprig;
 mod app_sheet;
 mod compat;
 mod egui_scenes;
+#[cfg(ruin_gizmos)]
+mod gizmos;
 #[cfg(ruin_hud)]
 mod hud;
 #[cfg(ruin_im)]
 mod im_scenes;
 mod imgui_scenes;
+#[cfg(ruin_layers)]
+mod layers;
 mod rendered;
 mod ruin_scenes;
 mod scenes;
@@ -54,6 +58,9 @@ static TRACK: AtomicBool = AtomicBool::new(false);
 static TIMING: AtomicBool = AtomicBool::new(false);
 static LIVE: AtomicI64 = AtomicI64::new(0);
 static PEAK: AtomicI64 = AtomicI64::new(0);
+/// The most held since the scene's renderer was made ([`renderer_made`]), and until then.
+static RUNNING: AtomicI64 = AtomicI64::new(0);
+static STARTING: AtomicI64 = AtomicI64::new(0);
 
 /// Counts `delta` bytes more held (or fewer).
 #[inline]
@@ -62,8 +69,16 @@ fn held(delta: i64) {
         let now = LIVE.fetch_add(delta, Ordering::Relaxed) + delta;
         if delta > 0 {
             PEAK.fetch_max(now, Ordering::Relaxed);
+            RUNNING.fetch_max(now, Ordering::Relaxed);
         }
     }
+}
+
+/// Counts the most a scene holds from here on, with its renderer made. Making one compiles shaders on several threads
+/// at once, and which of them overlap is chance: a quarter more or less from run to run, and more than most scenes need.
+pub fn renderer_made() {
+    STARTING.store(RUNNING.load(Ordering::Relaxed), Ordering::Relaxed);
+    RUNNING.store(LIVE.load(Ordering::Relaxed), Ordering::Relaxed);
 }
 
 // SAFETY: forwards to the system allocator unchanged.
@@ -123,6 +138,9 @@ pub struct Stats {
     /// from before the scene was set up (see [`main`]).
     pub held: i64,
     pub peak: i64,
+    /// The most held while the scene's renderer was made, and from then on ([`renderer_made`]).
+    pub starting: i64,
+    pub running: i64,
 }
 
 /// Runs `frame` for `frames` and summarizes it. `frame` gets the frame number and returns the bytes it produced.
@@ -171,6 +189,8 @@ pub fn measure_with(frames: Frames, mut frame: impl FnMut(usize) -> u64, mut aft
     Stats {
         held,
         peak,
+        starting: STARTING.load(Ordering::Relaxed),
+        running: RUNNING.load(Ordering::Relaxed),
         median_us: times.get(n / 2).copied().unwrap_or(0.0),
         p99_us: times.get((n * 99 / 100).min(n - 1)).copied().unwrap_or(0.0),
         allocations: allocations as f64 / n as f64,
@@ -179,6 +199,19 @@ pub fn measure_with(frames: Frames, mut frame: impl FnMut(usize) -> u64, mut aft
 }
 
 fn main() {
+    // Windows gives the main thread 1 MB of stack, less than an unoptimized build needs: it keeps room for all that a
+    // function's branches hold. Only there: elsewhere another thread would allocate from another heap than the main one.
+    if cfg!(all(windows, debug_assertions)) {
+        let all = std::thread::Builder::new().stack_size(8 << 20).spawn(run);
+        if let Err(panic) = all.expect("a thread to run the scenes on").join() {
+            std::panic::resume_unwind(panic);
+        }
+        return;
+    }
+    run();
+}
+
+fn run() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let smoke = args.iter().any(|a| a == "--smoke");
     let json = args
@@ -283,7 +316,9 @@ fn main() {
                 );
             }
             let base = LIVE.load(Ordering::Relaxed);
-            PEAK.store(base, Ordering::Relaxed);
+            for most in [&PEAK, &STARTING, &RUNNING] {
+                most.store(base, Ordering::Relaxed);
+            }
             let run = compat::guarded(|| match library {
                 Library::Ruin => ruin.run(scene, frames),
                 #[cfg(ruin_im)]
@@ -305,7 +340,14 @@ fn main() {
                     continue;
                 }
             };
-            (stats.held, stats.peak) = (stats.held - base, stats.peak - base);
+            for held in [
+                &mut stats.held,
+                &mut stats.peak,
+                &mut stats.starting,
+                &mut stats.running,
+            ] {
+                *held -= base;
+            }
             if video_dir.is_some() {
                 let frames = video::end();
                 eprintln!("{}: {frames} video frames", scene.title());
@@ -313,6 +355,7 @@ fn main() {
             }
             eprintln!("{} / {}: done", scene.title(), library.title());
             if stages::on() {
+                eprint!("{}", stages::slowest());
                 staged.push((scene, library, stages::take()));
             }
             results.push((scene, library, stats));
@@ -540,11 +583,13 @@ fn to_json(results: &[(Scene, Library, Stats)], memory: bool) -> String {
         .map(|(scene, library, s)| {
             if memory {
                 return format!(
-                    "{{\"scene\":\"{}\",\"library\":\"{}\",\"held\":{},\"peak\":{}}}",
+                    "{{\"scene\":\"{}\",\"library\":\"{}\",\"held\":{},\"peak\":{},\"starting\":{},\"running\":{}}}",
                     scene.key(),
                     library.key(),
                     s.held,
-                    s.peak
+                    s.peak,
+                    s.starting,
+                    s.running
                 );
             }
             // A scene this version does another way says so (see [`compat::adapted`]).

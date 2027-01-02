@@ -17,9 +17,12 @@ mod display_tests;
 #[cfg(test)]
 mod tests;
 
+use crate::style::container::{ScrollState, StateFeature};
 use crate::style::sheet::components;
 use crate::style::token::{Tok, Token, lowercase, name_eq};
 use feature::Feature;
+pub(crate) use resolution::parse as resolution;
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Truth {
@@ -29,21 +32,21 @@ pub(crate) enum Truth {
 }
 
 impl Truth {
-    fn not(self) -> Self {
+    pub(crate) fn not(self) -> Self {
         match self {
             Self::False => Self::True,
             Self::True => Self::False,
             Self::Unknown => Self::Unknown,
         }
     }
-    fn and(self, rhs: Self) -> Self {
+    pub(crate) fn and(self, rhs: Self) -> Self {
         match (self, rhs) {
             (Self::False, _) | (_, Self::False) => Self::False,
             (Self::True, Self::True) => Self::True,
             _ => Self::Unknown,
         }
     }
-    fn or(self, rhs: Self) -> Self {
+    pub(crate) fn or(self, rhs: Self) -> Self {
         match (self, rhs) {
             (Self::True, _) | (_, Self::True) => Self::True,
             (Self::False, Self::False) => Self::False,
@@ -56,16 +59,18 @@ impl Truth {
 enum Node {
     Constant(Truth),
     Feature(Feature),
+    State(StateFeature),
     Not(usize),
     And(usize, usize),
     Or(usize, usize),
 }
 
-/// A parsed media-query list, kept as an arena so nesting never recurses during evaluation or drop.
+/// A parsed media-query list, kept as an arena so nesting never recurses during evaluation or drop. Copies share it: a
+/// sheet's are around all it imports.
 #[derive(Clone, Debug, Default)]
 pub struct QueryList {
-    nodes: Vec<Node>,
-    roots: Vec<usize>,
+    nodes: Arc<Vec<Node>>,
+    roots: Arc<Vec<usize>>,
     /// Number of malformed comma-separated queries, each replaced with `not all`.
     pub invalid: usize,
     /// Whether a query contains unsupported or invalid feature syntax.
@@ -75,6 +80,9 @@ pub struct QueryList {
     /// Whether a container query reads the block axis (`height`, `block-size`, `aspect-ratio`, `orientation`),
     /// which only `container-type: size` answers.
     pub(crate) block: bool,
+    /// Whether a container query reads a size, and whether it reads a scroll state.
+    pub(crate) size: bool,
+    pub(crate) state: bool,
 }
 
 impl QueryList {
@@ -113,7 +121,7 @@ impl QueryList {
         let mut result = Self::default();
         if trim(toks).is_empty() {
             let root = result.push(Node::Constant(Truth::True));
-            result.roots.push(root);
+            Arc::make_mut(&mut result.roots).push(root);
             return result;
         }
         let mut start = 0;
@@ -122,11 +130,11 @@ impl QueryList {
             if i == toks.len() || (depth == 0 && toks[i].tok == Tok::Comma) {
                 let before = result.nodes.len();
                 let root = result.query(trim(&toks[start..i])).unwrap_or_else(|| {
-                    result.nodes.truncate(before);
+                    Arc::make_mut(&mut result.nodes).truncate(before);
                     result.invalid += 1;
                     result.push(Node::Constant(Truth::False))
                 });
-                result.roots.push(root);
+                Arc::make_mut(&mut result.roots).push(root);
                 start = i + 1;
             } else {
                 match toks[i].tok {
@@ -143,7 +151,7 @@ impl QueryList {
     /// Notes whether a query has an unknown part: only reachable ones matter, since failed grammar may have left
     /// unused partial expressions.
     fn mark_unknown(&mut self) {
-        let mut stack = self.roots.clone();
+        let mut stack = self.roots.to_vec();
         while let Some(i) = stack.pop() {
             match self.nodes[i] {
                 Node::Constant(Truth::Unknown) => self.unknown = true,
@@ -155,7 +163,7 @@ impl QueryList {
     }
 
     /// A container query's condition (`@container`'s, after its name): size features combined with `not`, `and`
-    /// and `or`. `None` when it isn't one; `style()` and other queries that aren't of size are unknown.
+    /// and `or`, and scroll-state queries. `None` when it isn't one; `style()` and others are unknown.
     pub(crate) fn parse_container(toks: &[Token<'_>]) -> Option<Self> {
         let mut result = Self {
             container: true,
@@ -164,14 +172,14 @@ impl QueryList {
         let toks = trim(toks);
         let (ends, values) = result.parenthesized(toks)?;
         let root = result.condition(toks, 0, toks.len(), &ends, &values, true)?;
-        result.roots.push(root);
+        Arc::make_mut(&mut result.roots).push(root);
         result.mark_unknown();
         Some(result)
     }
 
-    /// Whether a container query holds for a container's content box size.
-    pub(crate) fn matches_size(&self, size: (f32, f32), scratch: &mut Vec<Truth>) -> bool {
-        self.evaluate(Environment::from(size), scratch)
+    /// Whether a container query holds for a container's content box size and scroll state.
+    pub(crate) fn matches_container(&self, size: (f32, f32), state: ScrollState, scratch: &mut Vec<Truth>) -> bool {
+        self.evaluate_in(Environment::from(size), state, scratch)
     }
 
     /// Evaluate for a host environment, or a viewport tuple with default preferences.
@@ -181,17 +189,17 @@ impl QueryList {
     }
 
     fn evaluate(&self, environment: Environment, scratch: &mut Vec<Truth>) -> bool {
+        self.evaluate_in(environment, ScrollState::default(), scratch)
+    }
+
+    fn evaluate_in(&self, environment: Environment, state: ScrollState, scratch: &mut Vec<Truth>) -> bool {
+        let truth = |holds| if holds { Truth::True } else { Truth::False };
         scratch.clear();
-        for node in &self.nodes {
+        for node in &*self.nodes {
             let value = match *node {
                 Node::Constant(v) => v,
-                Node::Feature(f) => {
-                    if f.matches(environment) {
-                        Truth::True
-                    } else {
-                        Truth::False
-                    }
-                }
+                Node::Feature(f) => truth(f.matches(environment)),
+                Node::State(f) => truth(f.matches(state)),
                 Node::Not(a) => scratch[a].not(),
                 Node::And(a, b) => scratch[a].and(scratch[b]),
                 Node::Or(a, b) => scratch[a].or(scratch[b]),
@@ -203,7 +211,7 @@ impl QueryList {
 
     fn push(&mut self, node: Node) -> usize {
         let i = self.nodes.len();
-        self.nodes.push(node);
+        Arc::make_mut(&mut self.nodes).push(node);
         i
     }
 
@@ -211,23 +219,38 @@ impl QueryList {
     fn parenthesized(&mut self, toks: &[Token<'_>]) -> Option<(Vec<usize>, Vec<Option<usize>>)> {
         let ends = components::ends(toks)?;
         let mut values = vec![None; toks.len()];
+        // Where a scroll-state query's own condition is: `scroll-state((snapped: x) and (scrollable: left))`.
+        let states: Vec<(usize, usize)> = (0..toks.len())
+            .filter(|&i| self.container && matches!(toks[i].tok, Tok::Function(n) if name_eq(n, "scroll-state")))
+            .map(|i| (i, ends[i]))
+            .collect();
         for i in (0..toks.len()).rev() {
             if !matches!(toks[i].tok, Tok::LParen | Tok::Function(_)) {
                 continue;
             }
             let inner = &toks[i + 1..ends[i]];
-            values[i] = Some(if toks[i].tok == Tok::LParen {
-                self.condition(toks, i + 1, ends[i], &ends, &values, true)
-                    .unwrap_or_else(|| {
-                        let feature = Feature::parse(inner, self.container);
-                        if let Some(f) = feature {
-                            self.block |= f.reads_block();
-                        }
-                        self.push(feature.map_or(Node::Constant(Truth::Unknown), Node::Feature))
-                    })
-            } else {
-                self.push(Node::Constant(Truth::Unknown))
-            });
+            let state = states.iter().any(|&(a, b)| (a..b).contains(&i));
+            values[i] = Some(
+                if state && (toks[i].tok == Tok::LParen || states.iter().any(|&(a, _)| a == i)) {
+                    self.condition(toks, i + 1, ends[i], &ends, &values, true)
+                        .unwrap_or_else(|| {
+                            self.state = true;
+                            self.push(StateFeature::parse(inner).map_or(Node::Constant(Truth::Unknown), Node::State))
+                        })
+                } else if toks[i].tok == Tok::LParen {
+                    self.condition(toks, i + 1, ends[i], &ends, &values, true)
+                        .unwrap_or_else(|| {
+                            let feature = Feature::parse(inner, self.container);
+                            if let Some(f) = feature {
+                                self.size = true;
+                                self.block |= f.reads_block();
+                            }
+                            self.push(feature.map_or(Node::Constant(Truth::Unknown), Node::Feature))
+                        })
+                } else {
+                    self.push(Node::Constant(Truth::Unknown))
+                },
+            );
         }
         Some((ends, values))
     }
@@ -345,6 +368,25 @@ pub struct Group {
     pub query: QueryList,
 }
 
+/// A font under a condition such as `not all` can never enter the document's font set.
+/// Leave environment-dependent queries intact for the cascade.
+pub(crate) fn can_match(groups: &[Group], mut at: Option<u32>) -> bool {
+    while let Some(i) = at {
+        let group = &groups[i as usize];
+        let query = &group.query;
+        if !query
+            .nodes
+            .iter()
+            .any(|n| matches!(n, Node::Feature(_) | Node::State(_)))
+            && !query.matches(Environment::default())
+        {
+            return false;
+        }
+        at = group.parent;
+    }
+    true
+}
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Matches {
     pub sheets: Vec<Vec<bool>>,
@@ -402,4 +444,10 @@ impl Matches {
     pub fn invalidate(&mut self) {
         self.environment = None;
     }
+}
+
+crate::cook::wire::wire! {
+    enum Truth { False, True, Unknown }
+    enum Node { Constant(a), Feature(a), State(a), Not(a), And(a, b), Or(a, b) }
+    struct QueryList { nodes, roots, invalid, unknown, container, block, size, state }
 }

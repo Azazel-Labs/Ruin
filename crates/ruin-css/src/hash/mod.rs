@@ -6,15 +6,23 @@
 
 mod few;
 pub use few::Few;
+pub mod map;
+mod names;
+pub(crate) use names::Names;
 mod packed;
 pub use packed::Packed;
+mod rare;
+pub use rare::Rare;
 mod small_string;
 pub use small_string::SmallString;
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 
-/// A [`HashMap`] with [`FastHasher`].
+/// A map with [`FastHasher`] that takes little code: see [`map`].
+pub type SlimMap<K, V> = map::Map<K, V>;
+/// A [`HashMap`] with [`FastHasher`]: for the few maps that are looked in for every element or widget, and for those that
+/// are in public fields.
 pub type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FastHasher>>;
 /// A [`HashSet`] with [`FastHasher`].
 pub type FastSet<K> = HashSet<K, BuildHasherDefault<FastHasher>>;
@@ -83,28 +91,4 @@ impl Hasher for FastHasher {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::hash::{BuildHasher, Hash};
-
-    fn hash<T: Hash>(t: T) -> u64 {
-        BuildHasherDefault::<FastHasher>::default().hash_one(t)
-    }
-
-    #[test]
-    fn keys_that_differ_hash_apart() {
-        assert_ne!(hash("ab"), hash("ab\0"));
-        assert_ne!(hash((1u32, 2u32)), hash((2u32, 1u32)));
-        assert_ne!(hash(0u64), hash(1u64));
-        assert_eq!(hash("same"), hash("same"));
-    }
-
-    #[test]
-    fn maps_work() {
-        let mut m: FastMap<String, usize> = FastMap::default();
-        for i in 0..1000 {
-            m.insert(format!("key{i}"), i);
-        }
-        assert!((0..1000).all(|i| m[&format!("key{i}")] == i));
-    }
-}
+mod tests;

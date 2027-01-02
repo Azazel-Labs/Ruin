@@ -1,15 +1,27 @@
 //! Fields of tool UIs: toggles, number fields dragged to scrub them, vectors, pickers and search boxes.
 
+use crate::components::combo::{self, Combo};
+use crate::components::menu::Focus;
+use crate::components::slider;
 use crate::components::{DRAG_THRESHOLD, DragSpec, PopupSide, SEARCH_FROM, contains_folded};
 use crate::document::{FocusFrom, Key};
 
-use crate::im::{Kind, Response, Ui, mix, shown_part};
+use crate::im::{Kind, Response, Selected, Ui, shown_part};
 
 /// The class of each of a vector's fields, which colors its axis.
 const AXES: [&str; 4] = ["x", "y", "z", "w"];
 
 impl Ui<'_> {
     /// A switch for `value`, which a click turns over.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # let mut snap = true;
+    /// # im.frame(&mut doc, |ui| {
+    /// ui.toggle("Snap to grid", &mut snap);
+    /// # });
+    /// ```
     #[track_caller]
     pub fn toggle(&mut self, label: &str, value: &mut bool) -> Response {
         let s = self.widget(Kind::Toggle, Some(label));
@@ -25,6 +37,16 @@ impl Ui<'_> {
     /// A number field for `value`: dragged sideways, it scrubs the value by `spec.speed` a pixel (Shift ten times
     /// as fast, Alt a tenth); clicked, or Enter on it, it's a text field to type a value in, which Enter or
     /// leaving it sets and Escape drops.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # use ruin::im::DragSpec;
+    /// # let mut speed = 4.5;
+    /// # im.frame(&mut doc, |ui| {
+    /// ui.drag("Speed", &mut speed, DragSpec::default().range(0.0, 20.0).speed(0.1).decimals(1));
+    /// # });
+    /// ```
     #[track_caller]
     pub fn drag(&mut self, label: &str, value: &mut f32, spec: DragSpec) -> Response {
         let (r, v) = self.drag_field(label, f64::from(*value), spec, None);
@@ -52,6 +74,16 @@ impl Ui<'_> {
     }
 
     /// Three number fields side by side, x, y and z.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # use ruin::im::DragSpec;
+    /// # let mut position = [0.0, 1.8, -4.0];
+    /// # im.frame(&mut doc, |ui| {
+    /// ui.vec3("Position", &mut position, DragSpec::default());
+    /// # });
+    /// ```
     #[track_caller]
     pub fn vec3(&mut self, label: &str, value: &mut [f32; 3], spec: DragSpec) -> Response {
         self.vector(label, value, spec)
@@ -119,7 +151,7 @@ impl Ui<'_> {
             let dx = x - x0;
             if st.moved || dx.abs() > DRAG_THRESHOLD {
                 st.moved = true;
-                let nv = spec.scrub(st.value, dx, mods.shift, mods.alt);
+                let nv = spec.scrub(st.value, dx, mods);
                 if nv != v {
                     v = nv;
                     changed = true;
@@ -173,6 +205,23 @@ impl Ui<'_> {
 
     /// A picker showing `preview`, which a click opens: `build` builds its popup's choices (with [`Ui::option`])
     /// while it's open. Choosing one, a press outside or Escape closes it. Returns what `build` did, if it ran.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # use ruin::im::Selected;
+    /// # let mut size = 12;
+    /// # im.frame(&mut doc, |ui| {
+    /// let preview = format!("{size} px");
+    /// ui.combo_with("Text size", &preview, |ui| {
+    ///     for option in [10, 12, 14, 18] {
+    ///         if ui.option(&format!("{option} px"), Selected::when(option == size)).clicked() {
+    ///             size = option;
+    ///         }
+    ///     }
+    /// });
+    /// # });
+    /// ```
     #[track_caller]
     pub fn combo_with<R>(&mut self, label: &str, preview: &str, build: impl FnOnce(&mut Self) -> R) -> Option<R> {
         self.popup_inner(Kind::Combo, label, preview, build).1
@@ -180,12 +229,33 @@ impl Ui<'_> {
 
     /// A picker of `items`, setting `current` to the index of the one chosen. Past [`SEARCH_FROM`] items, its
     /// popup starts with a search box that filters them.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # let mut screen = 0;
+    /// # im.frame(&mut doc, |ui| {
+    /// let screens = ["Main screen", "TV", "Projector"];
+    /// ui.combo("Show on", &mut screen, &screens); // `screen` is the index of the one chosen
+    /// # });
+    /// ```
     #[track_caller]
     pub fn combo<S: AsRef<str>>(&mut self, label: &str, current: &mut usize, items: &[S]) -> Response {
         self.combo_items(label, current, items.len(), |i| items[i].as_ref())
     }
 
     /// A picker of an enum's values (or any `Copy` values), each with its name in `options`.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # im.frame(&mut doc, |ui| {
+    /// #[derive(Clone, Copy, PartialEq)]
+    /// enum Mode { Windowed, Fullscreen }
+    /// let mut mode = Mode::Windowed; // kept by your app between frames
+    /// ui.combo_enum("Mode", &mut mode, &[(Mode::Windowed, "Windowed"), (Mode::Fullscreen, "Fullscreen")]);
+    /// # });
+    /// ```
     #[track_caller]
     pub fn combo_enum<T: Copy + PartialEq>(&mut self, label: &str, value: &mut T, options: &[(T, &str)]) -> Response {
         let mut i = options.iter().position(|(v, _)| v == value).unwrap_or(usize::MAX);
@@ -213,15 +283,7 @@ impl Ui<'_> {
                 let id = ui.cx.slots[ui.cx.stack.last().expect("a container is open").slot as usize].id;
                 let mut filter = ui.cx.filters.remove(&id).unwrap_or_default();
                 if len >= SEARCH_FROM {
-                    let search = ui.search_box("Search", &mut filter).0;
-                    let st = ui.cx.state.entry(mix(id, 1)).or_default();
-                    // Typing goes to the search box as the popup opens.
-                    if !st.open {
-                        st.open = true;
-                        if let Some(field) = ui.slot(search).body {
-                            ui.focus_now(field, FocusFrom::Script, false);
-                        }
-                    }
+                    ui.search_box("Search", &mut filter);
                 }
                 for i in 0..len {
                     let item = name(i);
@@ -229,7 +291,7 @@ impl Ui<'_> {
                         continue;
                     }
                     ui.id(i);
-                    if ui.option(item, i == *current).clicked() {
+                    if ui.option(item, Selected::when(i == *current)).clicked() {
                         changed |= *current != i;
                         *current = i;
                     }
@@ -241,9 +303,6 @@ impl Ui<'_> {
         if !self.cx.state.get(&id).is_some_and(|st| st.open) {
             // Closed: the search starts over next time.
             self.cx.filters.remove(&id);
-            if let Some(st) = self.cx.state.get_mut(&mix(id, 1)) {
-                st.open = false;
-            }
         }
         self.response(s, false, changed)
     }
@@ -269,13 +328,32 @@ impl Ui<'_> {
         }
         let close = self.cx.escape || self.pressed_outside(node);
         let st = self.stored(s);
+        let was = st.open;
         if clicks % 2 == 1 {
             st.open = !st.open;
         } else if st.open && close {
             st.open = false;
         }
         let open = st.open;
-        self.doc.set_class(popup, "open", open);
+        self.cx.popup_open |= open;
+        if kind == Kind::Combo {
+            slider::name(self.doc, handle, shown_part(label));
+            let combo = Combo {
+                node,
+                button: handle,
+                popup,
+            };
+            combo.show(self.doc, open);
+            if open && !was {
+                self.cx.menu_nav.defer(self.cx.user, combo.enter(false));
+            }
+        } else {
+            self.doc.set_class(popup, "open", open);
+            let user = self.cx.user;
+            if was && !open && self.cx.escape && self.doc.focused(user).is_some_and(|f| self.contains(popup, f)) {
+                self.cx.menu_nav.defer(user, Focus::Restore(Some(handle)));
+            }
+        }
         if open && let Some(r) = self.doc.drawn_rect(handle) {
             self.place_popup(popup, r, PopupSide::Below, 2.0);
             let width = r.w.round();
@@ -301,13 +379,14 @@ impl Ui<'_> {
         (s, r)
     }
 
-    /// A choice in a picker's popup or a list, shown chosen while `selected`. Clicking it closes the popup it's in.
+    /// A choice in a picker's popup or a list, shown chosen when `selected` says so. Clicking it closes the popup it's in.
     #[track_caller]
-    pub fn option(&mut self, label: &str, selected: bool) -> Response {
+    pub fn option(&mut self, label: &str, selected: Selected) -> Response {
         let s = self.widget(Kind::Option, Some(label));
         self.set_label(s, shown_part(label));
         let node = self.slot(s).node;
-        self.doc.set_class(node, "on", selected);
+        self.doc.set_class(node, "on", selected == Selected::Yes);
+        combo::choice(self.doc, node, selected == Selected::Yes);
         let clicked = self.slot(s).input.clicks > 0;
         if clicked && self.cx.popups > 0 {
             self.cx.closing = true;
@@ -316,6 +395,20 @@ impl Ui<'_> {
     }
 
     /// A search or filter box for `value`, showing `hint` while it's empty.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # let mut find = String::new();
+    /// # im.frame(&mut doc, |ui| {
+    /// ui.search("Find an item", &mut find);
+    /// for item in ["Sword", "Shield", "Potion"] {
+    ///     if item.to_lowercase().contains(&find.to_lowercase()) {
+    ///         ui.text(item);
+    ///     }
+    /// }
+    /// # });
+    /// ```
     #[track_caller]
     pub fn search(&mut self, hint: &str, value: &mut String) -> Response {
         let (s, changed) = self.search_box(hint, value);

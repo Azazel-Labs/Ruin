@@ -52,7 +52,9 @@ fn patched_as_fresh(doc: &Document, mut fresh: Document, what: &str) {
     for y in (40..170).step_by(6) {
         for x in (40..170).step_by(6) {
             let (x, y) = (x as f32 + 0.5, y as f32 + 0.5);
-            assert_eq!(doc.hit_test(x, y), fresh.hit_test(x, y), "{what}: ({x}, {y})");
+            // Each page's own nodes, at the same places in it.
+            let hit = |d: &Document| d.hit_test(x, y).map(NodeId::index);
+            assert_eq!(hit(doc), hit(&fresh), "{what}: ({x}, {y})");
         }
     }
 }
@@ -77,6 +79,31 @@ fn crossing_planes_are_drawn_and_hit_in_the_order_they_are_seen() {
     assert!((0.0..50.0).contains(&px), "{px}");
     let r = doc.drawn_rect(red).unwrap();
     assert!(r.x < 70.0 && r.right() > 100.0, "{r:?}");
+}
+
+#[test]
+fn a_scene_whose_box_has_no_transform_is_seen_in_perspective() {
+    let mut doc = Document::from_html(
+        "cube.html",
+        &page(
+            "transform-style: preserve-3d",
+            "#red { transform: translateZ(100px) } #blue { display: none }",
+        ),
+    );
+    doc.update(viewport());
+    // 100 px across, 300 px from an eye that sees it 400 away.
+    let red = doc.element_by_id("red").unwrap();
+    let r = doc.drawn_rect(red).unwrap();
+    assert!((r.x - 33.3).abs() < 0.1 && (r.w - 133.3).abs() < 0.1, "{r:?}");
+    for (x, color, hit) in [
+        (31, WHITE, false),
+        (36, RED, true),
+        (164, RED, true),
+        (169, WHITE, false),
+    ] {
+        assert_eq!(pixel(&mut doc, x, 100), color, "({x}, 100)");
+        assert_eq!(doc.hit_test(x as f32 + 0.5, 100.5) == Some(red), hit, "({x}, 100)");
+    }
 }
 
 #[test]

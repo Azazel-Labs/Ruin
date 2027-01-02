@@ -10,7 +10,7 @@
 
 use std::fmt::Write as _;
 
-use ruin::{Button, PointerKind};
+use ruin::{Button, ColorScheme, Contrast, PointerKind};
 
 /// What separates a message's fields.
 const SEP: char = '\u{1f}';
@@ -84,15 +84,38 @@ pub enum Message {
     OnScreenKeyboard(bool),
     /// How many CSS pixels make an inch, and how sure that is (see [`crate::screen_density`]).
     Density { css_px_per_inch: f32, source: String },
+    /// What the user set in their system, as the browser's media queries have it: whether things should move less
+    /// (`prefers-reduced-motion`), the contrast they want (`prefers-contrast`), and light or dark
+    /// (`prefers-color-scheme`), which only a page with the native style follows.
+    Prefers {
+        reduced_motion: bool,
+        contrast: Contrast,
+        color_scheme: ColorScheme,
+    },
     /// A change to the document. The answer names `seq` (0: answer only if it fails), and for an insert, the
     /// handle of what it made.
     Edit { seq: u32, edit: Edit },
     /// Opens the inspector over the page (`true`) or closes it, as its shortcut does (see [`crate::inspector`]).
     Inspector(bool),
+    /// Opens the inspector at Record to fix and records the page's frames there (`true`), or stops and has it say
+    /// what was slow and what to change (see [`ruin::reflector::InspectorPanel::record_to_fix`]).
+    Record(bool),
     /// Shows the perf overlay over the page (`true`) or hides it (see [`ruin::render::PerfOverlay`]).
     PerfOverlay(bool),
-    /// How far the pane showing the page is scrolled, in CSS pixels: where the inspector's overlay is on the page.
-    Scroll { x: f32, y: f32 },
+    /// Whether the page is mirrored into the browser's for screen readers (see [`crate::Session::access_changes`]).
+    /// Turned on again, it's mirrored whole.
+    Access(bool),
+    /// What a screen reader asked of a node of that mirror, by its handle: `focus`, `click`, `increment`, `decrement`
+    /// or `set`, which gives it `value`.
+    AccessAction {
+        user: u8,
+        node: u64,
+        action: String,
+        value: String,
+    },
+    /// How far the pane showing the page is scrolled, in CSS pixels: where the inspector's overlay is on the page. And
+    /// how much of that the pane scrolled because a drawing's `shift` said to (see [`crate::drawn_json`]).
+    Scroll { x: f32, y: f32, shifted: f32 },
     /// What the pane couldn't scroll by of what a drawing gave it, in CSS pixels: the page is at its end that way
     /// (see [`ruin::Document::page_stopped`]).
     Stopped { x: f32, y: f32 },
@@ -266,13 +289,38 @@ impl Message {
             Message::ActAs { user, player } => w.tag("act").num(user).num(player),
             Message::OnScreenKeyboard(on) => w.tag("osk").flag(*on),
             Message::Inspector(on) => w.tag("inspector").flag(*on),
+            Message::Record(on) => w.tag("record").flag(*on),
             Message::PerfOverlay(on) => w.tag("perf").flag(*on),
-            Message::Scroll { x, y } => w.tag("scroll").num(x).num(y),
+            Message::Access(on) => w.tag("access").flag(*on),
+            Message::AccessAction {
+                user,
+                node,
+                action,
+                value,
+            } => w.tag("accessdo").num(user).num(node).text(action).text(value),
+            Message::Scroll { x, y, shifted } => w.tag("scroll").num(x).num(y).num(shifted),
             Message::Stopped { x, y } => w.tag("stopped").num(x).num(y),
             Message::Density {
                 css_px_per_inch,
                 source,
             } => w.tag("density").num(css_px_per_inch).text(source),
+            Message::Prefers {
+                reduced_motion,
+                contrast,
+                color_scheme,
+            } => w
+                .tag("prefers")
+                .flag(*reduced_motion)
+                .word(match contrast {
+                    Contrast::NoPreference => "no-preference",
+                    Contrast::More => "more",
+                    Contrast::Less => "less",
+                    Contrast::Custom => "custom",
+                })
+                .word(match color_scheme {
+                    ColorScheme::Light => "light",
+                    ColorScheme::Dark => "dark",
+                }),
             Message::Edit { seq, edit } => {
                 let w = w.tag("edit").num(seq);
                 match edit {
@@ -402,10 +450,19 @@ impl Message {
             },
             "osk" => Message::OnScreenKeyboard(r.flag()?),
             "inspector" => Message::Inspector(r.flag()?),
+            "record" => Message::Record(r.flag()?),
             "perf" => Message::PerfOverlay(r.flag()?),
+            "access" => Message::Access(r.flag()?),
+            "accessdo" => Message::AccessAction {
+                user: r.num()?,
+                node: r.num()?,
+                action: r.text()?,
+                value: r.text()?,
+            },
             "scroll" => Message::Scroll {
                 x: r.num()?,
                 y: r.num()?,
+                shifted: r.num()?,
             },
             "stopped" => Message::Stopped {
                 x: r.num()?,
@@ -414,6 +471,21 @@ impl Message {
             "density" => Message::Density {
                 css_px_per_inch: r.num()?,
                 source: r.text()?,
+            },
+            "prefers" => Message::Prefers {
+                reduced_motion: r.flag()?,
+                contrast: match r.word()? {
+                    "no-preference" => Contrast::NoPreference,
+                    "more" => Contrast::More,
+                    "less" => Contrast::Less,
+                    "custom" => Contrast::Custom,
+                    _ => return Err(r.bad("contrast (no-preference, more, less or custom)")),
+                },
+                color_scheme: match r.word()? {
+                    "light" => ColorScheme::Light,
+                    "dark" => ColorScheme::Dark,
+                    _ => return Err(r.bad("color scheme (light or dark)")),
+                },
             },
             "edit" => {
                 let seq = r.num()?;

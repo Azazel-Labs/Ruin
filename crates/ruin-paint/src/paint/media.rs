@@ -1,6 +1,9 @@
 //! What a page draws from outside its markup: the clock, scroll offsets, offsets set from code, and the tracks that animate commands.
 
 use super::*;
+use crate::style::HighlightStyle;
+use crate::style::transition::AnimatedValue;
+use ruin_css::sort::Sort as _;
 
 /// How far a host moves a box, as CSS's `translate` property with lengths and percentages: pixels, plus shares of
 /// the box's own width and height. Painted alone, with nothing restyled or laid out (see
@@ -43,9 +46,21 @@ impl Translate {
     }
 }
 
+/// What a page is drawn into.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DrawnIn {
+    /// A picture of the page, seen head-on.
+    Page,
+    /// A 3D scene, straight into it ([`Media::in_world`]).
+    World,
+}
+
+ruin_css::when!(DrawnIn: World else Page);
+
 /// What a page draws that isn't in its markup: loaded Lottie animations by their `src`, the time they're
 /// drawn at, how far its scroll containers are scrolled, and how far the host moved boxes.
 #[derive(Clone, Debug, Default)]
+#[non_exhaustive]
 pub struct Media {
     pub animations: FastMap<String, Arc<lottie::Animation>>,
     /// The `lottie` elements whose `src` is loaded, with what they play: what's drawn. Kept up to date with
@@ -64,6 +79,12 @@ pub struct Media {
     /// How many samples a pixel 3D views are drawn with unless a view says otherwise
     /// ([`view3d::View3d::set_samples`]); 0 for [`view3d::SAMPLES`].
     pub samples3d: u8,
+    /// Whether the page is drawn straight into a 3D scene, where what a transform lifts off the page stands off it:
+    /// one that's flat as the page alone shows it (`translateZ` seen head-on, which only scales) is then still drawn
+    /// through its projection, which says how far off it is.
+    pub in_world: bool,
+    /// Which text is drawn from its letters' distance fields rather than from masks, and how fine the fields are.
+    pub text_fields: TextFields,
     /// Seconds since the animations started.
     pub time: f64,
     /// Each scrolled scroll container's offset, `(x, y)`: how far its content is moved left and up. Those
@@ -78,6 +99,9 @@ pub struct Media {
     /// How much of the scrollbars that come and go shows, the vertical one's and the horizontal one's, by scroll
     /// container; by the root element for the page's own. Those missing don't show.
     pub bars_shown: FastMap<NodeId, [ScrollbarShown; 2]>,
+    /// What the mice are over, or press, of the scrollbars that a page of the web's styles
+    /// ([`ComputedStyle::web_bars`](crate::style::ComputedStyle::web_bars)).
+    pub web_bars: Vec<WebBarUse>,
     /// The page's own scrollbar, where the host scrolls its view of the page and has Ruin draw one.
     pub page_bar: Option<PageBar>,
     /// Boxes the host moves, by a translate before their `transform` (see [`element_transform`]).
@@ -95,8 +119,8 @@ pub struct Media {
     /// evaluate them, and paint keeps what they change drawn (a box fading in from `opacity: 0`, a background
     /// fading to transparent) while they run.
     pub tracks: Vec<Track>,
-    /// The selected text, drawn under its glyphs, in order of text. Kept up to date with the layout by whoever
-    /// keeps the selection.
+    /// The marked text (selected, found, misspelled), in order of text, and in each from the lowest to the topmost.
+    /// Kept up to date with the layout and the styles by whoever keeps what's marked.
     pub highlights: Vec<Highlight>,
     /// The effects elements can name with `effect`, registered by the host.
     pub effects: crate::fx::effect::Effects,
@@ -109,6 +133,10 @@ pub struct Media {
     /// at most for each. They aren't drawn by the renderers: their values restyle their elements each update, so
     /// what reads them with `var()` follows.
     pub properties: Vec<crate::style::property::Track>,
+    /// The running view transition, if there's one.
+    pub view_transition: Option<Arc<ViewTransition>>,
+    /// What was taken out of the page and is still on its way out, as it was drawn, by the box that shows it.
+    pub leaving: FastMap<NodeId, Arc<Snapshot>>,
 }
 
 /// A host value that takes precedence over an effect's CSS input and its transition.
@@ -129,15 +157,15 @@ pub struct ParamRamp {
     pub ramp: crate::fx::effect::Ramp,
 }
 
-/// Text selected on the page: bytes of one of the layout's texts, drawn under in a color. Only the glyphs of
-/// elements whose `user-select` is `text` are covered.
+/// Text marked on the page (selected, found, misspelled): bytes of one of the layout's texts, and how they're drawn
+/// over how the text is. Where highlights overlap, the later is on top.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Highlight {
     /// The text, an index into the layout's texts.
     pub text: u32,
-    /// The bytes selected.
+    /// The bytes marked.
     pub range: Range<u32>,
-    pub color: Color,
+    pub style: HighlightStyle,
 }
 
 /// An image, or the region of one that an address's `#xywh=` fragment names: a sprite on a sheet. Drawn, it's as
@@ -173,6 +201,14 @@ impl Sprite {
         }
     }
 
+    /// What it says of its size, in its own pixels.
+    pub fn natural(&self) -> NaturalSize {
+        match &self.picture {
+            Some(p) => p.natural,
+            None => NaturalSize::of(self.region[2] as f32, self.region[3] as f32),
+        }
+    }
+
     /// Its natural size in CSS pixels where `room` stands in for what a picture doesn't give: see
     /// [`Picture::size_in`].
     pub fn natural_size_in(&self, room: (f32, f32)) -> Option<(f32, f32)> {
@@ -180,6 +216,15 @@ impl Sprite {
             Some(p) => p.size_in(room),
             None => Some(self.natural_size()),
         }
+    }
+
+    /// [`Sprite::natural_size_in`] where the image has `density` of its own pixels for each CSS pixel.
+    pub fn size_at(&self, density: f32, room: (f32, f32)) -> Option<(f32, f32)> {
+        if density == 1.0 {
+            return self.natural_size_in(room);
+        }
+        let (w, h) = self.natural_size_in((room.0 * density, room.1 * density))?;
+        Some((w / density, h / density))
     }
 
     /// The sprite as `image-orientation` `o` shows it: as it is (its image turned upright, as decoded), or with
@@ -270,7 +315,7 @@ fn xywh(fragment: &str, w: u32, h: u32) -> Option<[u32; 4]> {
 #[derive(Clone, Debug)]
 pub struct Playing {
     pub animation: Arc<lottie::Animation>,
-    pub looping: bool,
+    pub repeat: lottie::Repeat,
     pub playback: lottie::Playback,
 }
 
@@ -328,21 +373,84 @@ impl Media {
         self.scroll.get(&node).copied().unwrap_or_default()
     }
 
-    /// How far the host moved a box `w` by `h`, in pixels, if it did.
+    /// How far a box `w` by `h` is moved, in pixels, if it is: by the host, with its anchor, and on its way to where
+    /// it's laid out ([`Media::place`]).
     #[inline]
     pub fn translate(&self, node: NodeId, w: f32, h: f32) -> Option<(f32, f32)> {
         let host = self.translate.get(&node).map(|t| t.resolve(w, h));
-        match (host, self.follow.get(&node)) {
-            (host, None) => host,
-            (None, Some(&f)) => Some(f),
-            (Some((x, y)), Some(&(fx, fy))) => Some((x + fx, y + fy)),
+        let follow = self.follow.get(&node).copied();
+        let place = self.place(node).map(|[x, y, ..]| (x, y));
+        [host, follow, place]
+            .into_iter()
+            .flatten()
+            .reduce(|(x, y), (dx, dy)| (x + dx, y + dy))
+    }
+
+    /// Whether the host moves, hides or fills no box at all: [`Media::sets`] is false of every one.
+    pub(crate) fn sets_none(&self) -> bool {
+        self.translate.is_empty()
+            && self.follow.is_empty()
+            && self.hidden.is_empty()
+            && self.images.is_empty()
+            && self.playing.is_empty()
+            && self.views.is_empty()
+            && self.leaving.is_empty()
+    }
+
+    /// Whether the host moves box `node` or hides it, or it draws an image, an animation, a 3D view or what left the page.
+    pub(crate) fn sets(&self, node: NodeId) -> bool {
+        self.translated(node)
+            || self.hides(node)
+            || self.images.contains_key(&node)
+            || self.playing.contains_key(&node)
+            || self.views.contains_key(&node)
+            || self.leaving.contains_key(&node)
+    }
+
+    /// Whether element `node`, styled `style`, shows an image in its content box: an `img`'s, or its `content`'s.
+    #[inline]
+    pub(crate) fn shows_image(&self, node: NodeId, style: &ComputedStyle) -> bool {
+        style.content.replacement().is_some() || (!self.images.is_empty() && self.images.contains_key(&node))
+    }
+
+    /// Whether the host moves a box, or it follows its anchor, or is on its way to where it's laid out.
+    #[inline]
+    pub fn translated(&self, node: NodeId) -> bool {
+        (!self.translate.is_empty() && self.translate.contains_key(&node))
+            || (!self.follow.is_empty() && self.follow.contains_key(&node))
+            || self.track(node, Animatable::Place).is_some()
+    }
+
+    /// Whether every box is where it's laid out, and as big, but for its style's own transform and what scrolled:
+    /// [`Media::translated`] is false of every one, and none has a transform in transition.
+    pub fn moves_none(&self) -> bool {
+        let moves = |t: &Track| matches!(t.property, Animatable::Transform | Animatable::Place);
+        self.translate.is_empty() && self.follow.is_empty() && !self.tracks.iter().any(moves)
+    }
+
+    /// How far from where it's laid out a box with a running transition of `-ruin-move` is drawn, across and down, and how
+    /// much wider and taller than it's laid out.
+    #[inline]
+    pub fn place(&self, node: NodeId) -> Option<[f32; 4]> {
+        match self.tracks[self.track(node, Animatable::Place)?].at(self.time) {
+            AnimatedValue::Place(p) => Some(p),
+            _ => None,
         }
     }
 
-    /// Whether the host moves a box, or it follows its anchor.
+    /// The border box of `b` as big as it's drawn: on its way to the size it's laid out at ([`Media::place`]), the
+    /// size it has now, at the least its borders. What it holds is as it's laid out.
     #[inline]
-    pub fn translated(&self, node: NodeId) -> bool {
-        self.translate.contains_key(&node) || (!self.follow.is_empty() && self.follow.contains_key(&node))
+    pub fn drawn_size(&self, b: &BoxLayout) -> Rect {
+        match self.place(b.node) {
+            Some([_, _, w, h]) => Rect::new(
+                b.rect.x,
+                b.rect.y,
+                (b.rect.w + w).max(b.border[1] + b.border[3]),
+                (b.rect.h + h).max(b.border[0] + b.border[2]),
+            ),
+            None => b.rect,
+        }
     }
 
     /// Whether `position-visibility` hides a box.
@@ -355,6 +463,13 @@ impl Media {
     #[inline]
     pub fn host_draws(&self, style: &ComputedStyle) -> bool {
         !self.looks.is_empty() && style.look().is_some_and(|name| self.looks.contains(name))
+    }
+
+    /// Whether any transition of `node`'s is in `tracks`.
+    #[inline]
+    pub(crate) fn has_tracks(&self, node: NodeId) -> bool {
+        let at = self.tracks.partition_point(|t| t.node < node);
+        self.tracks.get(at).is_some_and(|t| t.node == node)
     }
 
     /// Where `node`'s transition of `p` is in `tracks`, if it has one running.
@@ -480,18 +595,30 @@ pub(crate) fn attach_tracks(
             .take_while(move |&&(n, _)| n == node)
             .map(|&(_, t)| t as usize)
     };
+    let shapes = Shapes::of(media);
     for (k, t) in media.tracks.iter().enumerate() {
         if t.property.discrete()
             || matches!(
                 t.property,
-                Animatable::Color | Animatable::TextFillColor | Animatable::TextStrokeColor | Animatable::TextShadow
+                Animatable::Place
+                    | Animatable::Color
+                    | Animatable::TextFillColor
+                    | Animatable::TextStrokeColor
+                    | Animatable::TextShadow
             )
         {
             continue;
         }
         let Some(style) = styles.get(t.node) else { continue };
+        // Drawn at its value now, and again as the clock moves.
+        if samples_corners(|| Some(style), media, shapes, t.node, t.property) {
+            continue;
+        }
+        // The canvas is drawn by the root element, whoever's background it is.
+        let on_canvas = t.property == Animatable::BackgroundColor && index.canvas.from == Some(t.node);
+        let drawn_by = index.canvas.root.filter(|_| on_canvas).unwrap_or(t.node);
         let bc = layout
-            .box_index(t.node)
+            .box_index(drawn_by)
             .and_then(|i| index.boxes.get(i))
             .filter(|bc| bc.is_painted());
         if t.property == Animatable::Opacity {
@@ -587,7 +714,9 @@ pub(crate) fn attach_tracks(
             let ctx = style.length_ctx(styles.root, viewport);
             let baseline = |size| style.corners(size, &ctx);
             if let Some(i) = layout.box_index(t.node) {
-                let o = PaintIndex::origin(layout, index.boxes[i].space);
+                // A box that's a group draws itself in its own coordinates too.
+                let own = index.boxes[i].group().is_some();
+                let o = PaintIndex::origin(layout, if own { i as u32 } else { index.boxes[i].space });
                 let r = layout.boxes[i].rect;
                 list.tracks[k] = crate::style::transition::radius::for_box(
                     t,
@@ -618,15 +747,9 @@ pub(crate) fn attach_tracks(
                     let Some(runs) = index.run_ranges.get(text).filter(|r| **r != STALE_RUNS) else {
                         continue;
                     };
-                    for run in &index.text_runs[runs.start as usize..runs.end as usize] {
-                        let &TextRun::Fragment {
-                            node,
-                            start,
-                            end,
-                            rect,
-                            mask,
-                        } = run
-                        else {
+                    let runs = &index.text_runs[runs.start as usize..runs.end as usize];
+                    for pair in runs.windows(2) {
+                        let &[TextRun::Fragment { node, start, end, mask }, TextRun::Area(rect)] = pair else {
                             continue;
                         };
                         if node != t.node || start == end {
@@ -662,24 +785,37 @@ pub(crate) fn attach_tracks(
             .into_iter()
             .chain(
                 bc.filter(|_| t.property.radius_corner().is_some())
-                    .into_iter()
-                    .map(|bc| bc.outline.range()),
+                    .map(|bc| bc.outline.range())
+                    // (No corner's: one more link in this chain would cost every track.)
+                    .or_else(|| on_canvas.then(|| index.canvas_ahead.clone())),
             )
             .chain(
                 // SVG and Lottie content has its own geometry and viewport clips. Only an
                 // img's content follows the CSS content edge, as image_content constructs it.
-                bc.filter(|_| t.property.radius_corner().is_some() && media.images.contains_key(&t.node))
+                bc.filter(|_| t.property.radius_corner().is_some() && media.shows_image(t.node, style))
                     .into_iter()
                     .map(|bc| bc.content().range()),
             )
             .chain(
                 texts_of(t.node)
-                    .filter(|_| t.property.radius_corner().is_none())
+                    .filter(|_| t.property == Animatable::BoxShadow)
                     .filter_map(|i| index.text_cmds(i)),
+            )
+            // Its own box on each line, not the text's others, which may be of the same color.
+            .chain(
+                texts_of(t.node)
+                    .filter(|_| t.property != Animatable::BoxShadow && t.property.radius_corner().is_none())
+                    .flat_map(|i| index.fragments_of(i, t.node)),
             );
         // One lowered track per shadow slot, shared by its inline fragments and inset/outset draws.
         // Visit the animated node's ranges only; other animations must not scan the entire display list.
         let mut shadow_tracks = Vec::new();
+        let cells_apart = layout.box_index(t.node).is_some_and(|i| {
+            matches!(
+                layout.table_mark(i),
+                Some(crate::layout::TableMark::Part { cells: Some(_) })
+            )
+        });
         for r in ranges {
             for c in r {
                 match (&cmds[c], t.property) {
@@ -705,7 +841,10 @@ pub(crate) fn attach_tracks(
                         Animatable::BackgroundColor,
                     ) if *color == style.background_color.resolve(style.color) => {
                         tie(&mut now, c, k);
-                        break;
+                        // Behind each of a table row's cells, one after another.
+                        if !cells_apart {
+                            break;
+                        }
                     }
                     (Cmd::Border { .. }, p) if p.border_side().is_some() && plain_border(style) => tie(&mut now, c, k),
                     _ => {}
@@ -799,7 +938,7 @@ pub(crate) fn attach_tracks(
         now.iter()
             .filter_map(|&(c, k)| (old_tracks.get(k as usize) != list.tracks.get(k as usize)).then_some(c as usize)),
     );
-    now.sort_unstable();
+    now.order();
     now.dedup();
     if old_track_count != list.tracks.len() {
         // Linked binding records follow the tracks, so their addresses change with the track count.

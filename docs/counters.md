@@ -32,10 +32,31 @@ and both bounds; fractional/exponent number tokens are invalid integer syntax. M
 by the given string. Both default to decimal and accept a final counter-style argument. Reading an unknown
 counter instantiates it at zero. Strings, attributes, counters and quote tokens can share a content list.
 
-Instances nest at descendant resets. A new counter name can carry to later siblings, but an ancestor's
-same-named instance takes precedence over a sibling's nested reset. Descendants can update an ancestor's
-value without replacing its identity. This follows the [published Lists Level 3 inheritance rules](https://www.w3.org/TR/css-lists-3/#inheriting-counters)
-and the captured Chrome oracle. The April 2026 editor draft's inheritance steps differ from that definition.
+Instances nest at descendant resets. An element has its preceding sibling's counters, or its parent's when it's the
+first child: after `<li style="counter-reset: n 98">` the items that follow go on from 98, in a nested instance when the
+parent has `n` too. Descendants can update an ancestor's value without replacing its identity. This follows CSS 2's tests
+and the [newest draft of Lists Level 3](https://drafts.csswg.org/css-lists-3/#inheriting-counters). The
+[published one](https://www.w3.org/TR/css-lists-3/#inheriting-counters) and Chrome 158 go back to the parent's instance.
+So does Ruin for `list-item`, the counter of lists: HTML numbers each list by its own items, also after a list directly
+inside it. One web-platform-test, `css/css-lists/counter-list-item-2.html`, follows the draft there and wants the item after
+such a list to go on from it, so it doesn't pass.
+
+So a reset that is only for what's inside an element shouldn't have a sibling that counts with the same name. Give each
+level a name of its own, or put what belongs together in an element, where the reset ends:
+
+```html
+<style>
+main, .sub { counter-reset: s }
+h2, h3 { counter-increment: s }
+h2::before, h3::before { content: counters(s, ".") " " }
+</style>
+<main>
+  <section><h2>Tools</h2><div class="sub"><h3>Saw</h3><h3>Drill</h3></div></section>
+  <section><h2>Parts</h2><div class="sub"><h3>Legs</h3></div></section>
+</main>
+```
+
+This displays 1, 1.1, 1.2, 2 and 2.1. Without the `section`s, "Parts" is 1.3: it goes on from the `div` before it.
 
 Generated boxes participate as first/last children. `content:none` or `display:none` does not change counters;
 an empty content string still generates a box and can change them. `visibility:hidden` also counts.
@@ -53,8 +74,7 @@ This also applies through `contain:content`.
 
 Three rows display `3`, `2`, `1`. `reversed(step) 20` starts explicitly at 20, so the first decrement displays
 19. Ordinary `counter-increment:step` still defaults to positive one; reversal does not change that property's
-default. Native list items use separate implicit increments; see [native lists](lists.md) for the local
-implementation and its release gate.
+default. List items use separate implicit increments; see [lists](lists.md).
 
 For an automatic start, Ruin counts applicable increments in the instance's scope, including pseudo-elements,
 and stops at the first set, following the [draft automatic-start algorithm](https://drafts.csswg.org/css-lists-3/#instantiating-counters).
@@ -64,14 +84,15 @@ check the draft algorithm and live/fresh equality independently of the Chrome or
 
 ## Representations and remaining limits
 
-The local checkout supports the 55 predefined names in the published Counter Styles Level 3 specification,
+Ruin supports the 55 predefined names in the published Counter Styles Level 3 specification,
 including Arabic/Indic digits, Armenian, Georgian, Hebrew, Japanese, Korean, Chinese and Ethiopic numbering.
+Another 134 ready-made styles work the same way, including through author overrides and `extends`.
 See [predefined counter styles](predefined-counters.md) for the complete names, ranges and browser differences.
 `none` suppresses a representation. Representations omit marker prefixes/suffixes; put punctuation in the
 content string. Decimal-leading-zero counts the minus sign toward its two-character width: -5 stays -5,
 while 5 becomes 05.
 
-The local development checkout also accepts anonymous string counter styles through
+Ruin also accepts anonymous string counter styles through
 [`symbols()`](https://www.w3.org/TR/css-counter-styles-3/#symbols-function):
 
 ```css
@@ -90,10 +111,8 @@ including the negative sign in that bound. Empty symbols do not allocate repeate
 permits this bound (its minimum is 60); browsers can choose a different limit.
 
 The [Chrome oracle](../crates/ruin/src/document/tests/data/symbols-browser.md) checks 200 generated strings.
-Live changes match independently rebuilt serial/worker documents; C markup and CPU/GPU rendering use the
-same formatter. Native list integration still needs a reproducible Glyphux dependency before release.
 
-The checkout also implements named `@counter-style` rules. Rules can define `cyclic`, `numeric`,
+Named `@counter-style` rules work too. Rules can define `cyclic`, `numeric`,
 `alphabetic`, `symbolic`, `fixed <integer>?`, `additive`, or `extends <name>` systems:
 
 ```css
@@ -119,8 +138,7 @@ while retaining their name in the computed style. Authors may redefine the suppo
 except the protected decimal and bullet names. Aliases such as `lower-alpha` and `lower-latin` can be
 redefined separately. Predefined aliases and fallback references participate in the same definition
 graph; replacing a referenced style updates its dependents. Chrome keeps some built-in references pinned
-to their original definitions; the [override capture](../crates/ruin/src/document/tests/data/predefined-override-browser.tsv) records that difference. Unregistered names use the standard decimal fallback. Newer draft names and the broader ready-made
-style collection remain separate work.
+to their original definitions; the [override capture](../crates/ruin/src/document/tests/data/predefined-override-browser.tsv) records that difference. Unregistered names use the standard decimal fallback. The newer short CJK names remain unsupported.
 
 Definitions follow origin, layer and source order, including active media/supports groups and style/link
 media conditions. A winning rule replaces the entire earlier rule. Invalid descriptors preserve the last
@@ -136,10 +154,11 @@ increase the cost of a failed lookup. Marker punctuation remains that of the ori
 emits empty output in constant work; Chrome uses decimal at those extreme values even though the output
 would fit Ruin's code-point bound. Live origin/layer/media and rule changes match fresh documents.
 
-`pad` still needs shared grapheme segmentation; `speak-as` needs a speech/accessibility consumer. Both
-report diagnostics rather than claiming support. Image symbols, counter-property animation and discrete
-content animation also remain unimplemented. Native `list-item` counters,
-`::marker`, list-style properties and HTML numbering are implemented locally; see [lists](lists.md).
-Generated text does not provide platform screen-reader support, which also remains open.
+`pad` counts characters as people do (an emoji, or a letter with its accents, is one), a negative number's signs too. A
+number it would make longer than 256 code points is written as the fallback writes it.
+
+The descriptor `speak-as` and image symbols aren't supported, and say so in a diagnostic. Counter
+properties and `content` don't animate. For `list-item` counters, `::marker`, the list-style properties and HTML
+numbering see [lists](lists.md). Screen readers don't get generated text.
 
 See [the example](../examples/counters.html) and [browser oracle notes](../crates/ruin/src/document/tests/data/counters-browser.md).

@@ -1,0 +1,292 @@
+//! Move old bindings to single braces. Work in byte ranges of the original
+//! file, so escaped quotes in a host language survive without re-encoding it.
+use std::ops::Range;
+
+use ruin::dom::markup::binding_name;
+
+use super::css::{Found, What};
+use super::markup::{Attribute, Piece, pieces};
+use super::rules::{BRACE_BINDINGS, Kind, Rule};
+
+pub fn enabled(rules: &[Rule]) -> bool {
+    rules.iter().any(|r| r.kind == Kind::With && r.old == BRACE_BINDINGS)
+}
+
+pub fn find(text: &str, raw: &str, at: usize, delimiter: Option<char>, out: &mut Vec<Found>) {
+    if !text.contains("{{") && !text.contains("data-") {
+        return;
+    }
+    let parts = pieces(text);
+    let binds = |name: &Range<usize>, a: &Attribute| {
+        let old = text[a.name.clone()].to_ascii_lowercase();
+        matches!(old.as_str(), "data-for" | "data-if")
+            || binding_name(&text[name.clone()].to_ascii_lowercase(), &old).is_some()
+            || text[a.value.clone()].contains("{{")
+    };
+    let mut page = Page {
+        text,
+        raw,
+        at,
+        delimiter,
+        bound: parts.iter().any(|p| match p {
+            Piece::Tag { name, attributes, .. } => attributes.iter().any(|a| binds(name, a)),
+            Piece::Text(r) => text[r.clone()].contains("{{"),
+            Piece::Style(_) | Piece::Script(_) => false,
+        }),
+        out,
+    };
+    for part in parts {
+        match part {
+            Piece::Tag {
+                name,
+                attributes,
+                end,
+                close,
+            } => page.tag(name, &attributes, end, close),
+            Piece::Text(range) => {
+                page.own_braces(range.clone(), '\'');
+                page.braces(range);
+            }
+            Piece::Style(_) | Piece::Script(_) => {}
+        }
+    }
+}
+
+struct Page<'a> {
+    text: &'a str,
+    raw: &'a str,
+    at: usize,
+    delimiter: Option<char>,
+    /// It has bindings as they were written before single braces, so a single brace in it is text. In a page without,
+    /// it may be a binding as they're written now.
+    bound: bool,
+    out: &'a mut Vec<Found>,
+}
+
+/// Whether `body`, in single braces, can't be a binding as they're written now: JSON, code, `{0}`.
+fn is_own(body: &str) -> bool {
+    let body = body.trim();
+    let first = body.trim_start_matches(|c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '-'));
+    let first = match body.chars().next() {
+        Some(q @ ('"' | '\'')) => body[1..].split_once(q).map_or("", |(_, rest)| rest),
+        Some(c) if c.is_alphabetic() || matches!(c, '_' | '!' | '(' | '/') => first,
+        _ => return true,
+    };
+    first.trim_start().starts_with(':') || body.contains(';')
+}
+
+impl Page<'_> {
+    fn push(&mut self, r: Range<usize>, what: What) {
+        self.out.push(Found {
+            span: self.at + r.start..self.at + r.end,
+            what,
+        });
+    }
+
+    fn braces(&mut self, range: Range<usize>) {
+        let mut i = range.start;
+        while let Some(begin) = self.text[i..range.end].find("{{") {
+            let start = i + begin;
+            let mut quote = None;
+            let mut close = None;
+            for (j, c) in self.text[start + 2..range.end].char_indices() {
+                if let Some(q) = quote {
+                    if q == c {
+                        quote = None;
+                    }
+                } else if matches!(c, '\'' | '"') {
+                    quote = Some(c);
+                } else if matches!(c, '{' | '}') {
+                    let end = start + 2 + j;
+                    if self.text[end..range.end].starts_with("}}") && end > start + 2 {
+                        close = Some(end);
+                    }
+                    break;
+                }
+            }
+            let Some(end) = close else {
+                self.push(
+                    start..start + 2,
+                    What::Left("check this incomplete or nested double-brace expression".into()),
+                );
+                break;
+            };
+            i = end + 2;
+            self.push(start..i, What::Change(self.raw[start + 1..i - 1].into()));
+        }
+    }
+
+    /// The braces that are the page's own text, in `range`: they'd be read as bindings now. `quote` is one that can be
+    /// written there.
+    fn own_braces(&mut self, range: Range<usize>, quote: char) {
+        if !self.bound {
+            return;
+        }
+        let mut i = range.start;
+        while let Some(begin) = self.text[i..range.end].find(['{', '}']) {
+            let start = i + begin;
+            let rest = &self.text[start..range.end];
+            i = start + 1;
+            if rest.starts_with("{{") {
+                // An old binding, to its end.
+                i = rest.find("}}").map_or(range.end, |end| start + end + 2);
+                continue;
+            }
+            if let Some(kept) = ["{'{'}", "{'}'}", "{\"{\"}", "{\"}\"}"]
+                .iter()
+                .find(|k| rest.starts_with(**k))
+            {
+                i = start + kept.len();
+                continue;
+            }
+            let body = rest[1..].find(['{', '}']).map(|end| &rest[1..1 + end]);
+            let whole = rest.starts_with('{') && body.is_some_and(|b| rest[1 + b.len()..].starts_with('}'));
+            if let Some(body) = body.filter(|b| whole && !is_own(b)) {
+                i = start + body.len() + 2;
+                self.push(
+                    start..i,
+                    What::Left(format!(
+                        "`{{{body}}}` was text and is a binding now. To show it as it is, write `{{'{{'}}{body}{{'}}'}}`"
+                    )),
+                );
+            } else if self.delimiter.is_some() {
+                // The string's own quotes and escapes would have to be minded too.
+                self.push(
+                    start..i,
+                    What::Left("braces are read as bindings now. To show one, write `{'{'}` or `{'}'}`".into()),
+                );
+                return;
+            } else {
+                let brace = &rest[..1];
+                self.push(start..i, What::Change(format!("{{{quote}{brace}{quote}}}")));
+            }
+        }
+    }
+
+    // An escaped closing quote contributes a space to the lexical view.
+    // Exclude its backslash from the expression in the original.
+    fn value<'a>(&'a self, a: &Attribute) -> &'a str {
+        let mut r = a.value.clone();
+        if r.end < a.end && self.raw[r.clone()].ends_with('\\') && self.text[r.clone()].ends_with(' ') {
+            r.end -= 1;
+        }
+        &self.raw[r]
+    }
+
+    fn remove(&mut self, a: &Attribute) {
+        let start = self.text[..a.name.start].trim_end_matches([' ', '\t']).len();
+        self.push(start..a.end, What::Change(String::new()));
+    }
+
+    fn tag(&mut self, name: Range<usize>, attrs: &[Attribute], end: usize, close: Option<Range<usize>>) {
+        let tag = self.text[name.clone()].to_ascii_lowercase();
+        let get = |key: &str| {
+            attrs
+                .iter()
+                .find(|a| self.text[a.name.clone()].eq_ignore_ascii_case(key))
+        };
+        let mut open = String::new();
+        let mut shut = String::new();
+        for kind in ["data-for", "data-if"] {
+            let Some(a) = get(kind) else { continue };
+            let value = self.value(a).trim().replace('<', "&lt;");
+            if close.is_none() || value.is_empty() {
+                self.push(
+                    a.name.clone(),
+                    What::Left(format!("wrap the complete element in a {} block", &kind[5..])),
+                );
+                continue;
+            }
+            if kind == "data-for" {
+                open = format!("{{for {value}");
+                if let Some(key) = get("data-key") {
+                    open += " key ";
+                    open += &self.value(key).replace('<', "&lt;");
+                    self.remove(key);
+                }
+                open.push('}');
+                shut.push_str("{/for}");
+            } else {
+                open += &format!("{{if {value}}}");
+                shut.insert_str(0, "{/if}");
+                self.push(
+                    a.name.clone(),
+                    What::Note("a false branch removes its controls. Bind hidden instead to keep their state".into()),
+                );
+            }
+            self.remove(a);
+        }
+        if !open.is_empty()
+            && let Some(r) = &close
+        {
+            let start = name.start - 1;
+            self.push(start..start, What::Change(open));
+            self.push(r.end..r.end, What::Change(shut));
+        }
+
+        for a in attrs {
+            let old = self.text[a.name.clone()].to_ascii_lowercase();
+            if matches!(old.as_str(), "data-for" | "data-if") {
+                continue;
+            }
+            let Some(new) = binding_name(&tag, &old) else {
+                // What an `on...` attribute says isn't read for braces.
+                if !old.starts_with("on") {
+                    let single = self.text[..a.value.start].ends_with('\'');
+                    self.own_braces(a.value.clone(), if single { '"' } else { '\'' });
+                }
+                self.braces(a.value.clone());
+                continue;
+            };
+            let value = self.value(a);
+            if value.is_empty() || value.contains("{{") || self.text.as_bytes().get(end - 1) != Some(&b'>') {
+                self.push(a.name.clone(), What::Left(format!("check the expression for {old}")));
+                continue;
+            }
+            if old == "data-t" {
+                if let Some(r) = &close
+                    && !r.is_empty()
+                    && !self.text[end..r.start].contains(['<', '{'])
+                    && !value.contains(['\'', '"'])
+                {
+                    let q = if self.delimiter == Some('\'') { '"' } else { '\'' };
+                    self.push(end..r.start, What::Change(format!("{{t({q}{value}{q})}}")));
+                    self.remove(a);
+                } else {
+                    self.push(
+                        a.name.clone(),
+                        What::Left("replace the element's content with {t('key')} and remove data-t".into()),
+                    );
+                }
+                continue;
+            }
+            if get(&new).is_some()
+                || attrs.iter().any(|other| {
+                    other.name != a.name && binding_name(&tag, &self.text[other.name.clone()]).as_deref() == Some(&new)
+                })
+            {
+                self.push(
+                    a.name.clone(),
+                    What::Left(format!("combine {old} with the other {new} attribute")),
+                );
+                continue;
+            }
+            let before = &self.raw[a.name.end..a.value.start];
+            let quote = if before.ends_with("\\\"") {
+                "\\\""
+            } else if before.ends_with("\\'") {
+                "\\'"
+            } else if before.ends_with('"') {
+                "\""
+            } else if before.ends_with('\'') || self.delimiter == Some('"') {
+                "'"
+            } else {
+                "\""
+            };
+            self.push(
+                a.name.start..a.end,
+                What::Change(format!("{new}={quote}{{{value}}}{quote}")),
+            );
+        }
+    }
+}

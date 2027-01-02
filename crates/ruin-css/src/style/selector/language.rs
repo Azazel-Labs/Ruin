@@ -1,7 +1,7 @@
 //! Inherited content languages and Selectors 4 extended language-range matching, and inherited directions
 //! (`:dir()`).
 use super::*;
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 
 pub(crate) mod canonical;
 mod registry;
@@ -27,8 +27,8 @@ enum Inherited {
 
 #[derive(Debug, Default)]
 pub(super) struct Cache {
-    owners: FastMap<NodeId, Option<NodeId>>,
-    tags: FastMap<NodeId, String>,
+    owners: SlimMap<NodeId, Option<NodeId>>,
+    tags: SlimMap<NodeId, String>,
     path: Vec<NodeId>,
     #[cfg(test)]
     visits: usize,
@@ -84,7 +84,13 @@ impl Language {
         };
         let mut cache = ma.languages.borrow_mut();
         let Some(owner) = cache.owner(tree, node, self.attribute, |_| true) else {
-            return ranges.iter().any(String::is_empty);
+            return match tree.language() {
+                Some(tag) => {
+                    let tag = canonical::extlang(tag);
+                    ranges.iter().any(|range| extended(range, &tag))
+                }
+                None => ranges.iter().any(String::is_empty),
+            };
         };
         let tag = cache.tags.entry(owner).or_insert_with(|| {
             canonical::extlang(
@@ -185,4 +191,9 @@ pub(super) fn parse_dir(toks: &[Token<'_>], span: Span, atoms: &mut Atoms) -> Re
         attribute: atoms.intern("dir"),
         test: Inherited::Direction(rtl),
     })
+}
+
+crate::cook::wire::wire! {
+    struct Language { attribute, test }
+    enum Inherited { Ranges(a), Direction(a) }
 }

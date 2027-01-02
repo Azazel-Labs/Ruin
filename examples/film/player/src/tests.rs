@@ -1,15 +1,46 @@
+use crate::controls::{Controls, Trouble};
 use crate::film::{self, Cue, Film, SCENES, SIZE};
 use crate::layout::{Layout, Safe};
-use crate::{controls::Controls, sound, voice};
+use crate::words::LANGS;
+use crate::{sound, voice};
 
 /// Every scene opens with nothing to complain of, from the files packed with it.
 #[test]
 fn every_scene_opens_cleanly() {
     for (i, (name, ..)) in SCENES.iter().enumerate() {
-        let doc = film::open(i);
+        let doc = film::open(i, 0);
         let mut wrong = doc.diagnostics();
         wrong.extend(doc.current().unwrap().diagnostics.iter().cloned());
         assert!(wrong.is_empty(), "{name}:\n{}", doc.render_diagnostics(&wrong));
+    }
+}
+
+/// The emoji scene's text is drawn with the font packed for it: its face is yellow.
+#[test]
+fn a_scene_brings_its_own_font() {
+    let scene = SCENES.iter().position(|s| s.0 == "14-emoji").unwrap();
+    let mut film = Film::new();
+    film.draw(film::start(scene) + 4.0, 0.5, &mut Vec::new());
+    let yellow = |p: &&[u8]| p[0] > 230 && (150..235).contains(&p[1]) && p[2] < 90;
+    let face = film.image().pixels.chunks(4).filter(yellow).count();
+    assert!(face > 500, "{face} pixels of a face");
+}
+
+/// The Arabic word put together in the lettering scene is one stroke where its letters join: each reaches under the next,
+/// past the box it's drawn in.
+#[test]
+fn arabic_letters_join() {
+    let scene = SCENES.iter().position(|s| s.0 == "4-letters").unwrap();
+    let mut film = Film::new();
+    film.draw(film::start(scene) + 19.6, 3.0, &mut Vec::new());
+    // Where beh meets ain, and ain lam, from a little over the line they stand on to near the stroke's top.
+    for join in [594.2f32, 646.1] {
+        for y in 276 * 3..284 * 3 {
+            for x in (join * 3.0) as u32 - 4..=(join * 3.0) as u32 + 4 {
+                let pixel = film.image().pixel(x, y);
+                assert!(pixel[0] < 60, "a gap at {x}, {y}: {pixel:?}");
+            }
+        }
     }
 }
 
@@ -47,14 +78,14 @@ fn a_moment_looks_the_same_however_it_was_reached() {
     assert!(wrong.is_empty(), "not as in a film opened there:\n{wrong}");
 }
 
-/// The names of the animations that start in the whole film, played at `fps` frames a second.
-fn animations_played(fps: u32) -> Vec<String> {
+/// The animations that start in the whole film, each with its scene, played at `fps` frames a second.
+fn animations_played(fps: u32) -> Vec<(usize, String)> {
     let (mut film, mut names) = (Film::new(), Vec::new());
     for frame in 0..(film::length() * f64::from(fps)) as u32 {
         let mut cues = Vec::new();
         film.draw(f64::from(frame) / f64::from(fps), 0.05, &mut cues);
         names.extend(cues.into_iter().filter_map(|c| match c {
-            Cue::Animation(name) => Some(name),
+            Cue::Animation(scene, _, name) => Some((scene, name)),
             Cue::Moment(..) => None,
         }));
     }
@@ -66,11 +97,32 @@ fn animations_played(fps: u32) -> Vec<String> {
 fn every_cue_is_in_the_film() {
     assert!(sound::read(include_str!("sounds.txt")).unwrap() > 0);
     let played = animations_played(20);
-    for name in sound::animations() {
-        assert!(played.contains(&name), "no animation is named {name}");
+    for (scene, name) in sound::animations() {
+        let there = played.iter().any(|p| p.1 == name && scene.is_none_or(|s| s == p.0));
+        assert!(
+            there,
+            "no animation is named {name} in {}",
+            scene.map_or("the film", |s| SCENES[s].0)
+        );
     }
     assert!(sound::read("nowhere 1 pop").is_err());
     assert!(sound::read("0-button 1 nothing").is_err());
+    assert!(sound::read("0-button @slide 2-1 pop").is_err());
+}
+
+/// A scene's own rule for an animation is heard instead of the film's, and only while it says.
+#[test]
+fn a_scene_has_sounds_of_its_own() {
+    let mut sounds = sound::Sounds::read("@step step\n1-hatch @step 2-3 tick 0.5\n2-family @step none").unwrap();
+    let mut heard = |scene, at| {
+        let plays = sounds.of(&[Cue::Animation(scene, at, "step".into())]);
+        plays.iter().map(|p| sound::SOUNDS[p.sound].0).collect::<Vec<_>>()
+    };
+    let scene = |name| SCENES.iter().position(|s| s.0 == name).unwrap();
+    assert_eq!(heard(scene("0-button"), 1.0), ["step"]);
+    assert_eq!(heard(scene("1-hatch"), 1.0), [""; 0]);
+    assert_eq!(heard(scene("1-hatch"), 2.5), ["tick"]);
+    assert_eq!(heard(scene("2-family"), 2.5), [""; 0]);
 }
 
 #[test]
@@ -185,6 +237,30 @@ fn the_subtitles_stay_clear_of_the_bar() {
     assert_eq!(c.captions(), None);
 }
 
+/// The logo in the film's corner makes way for the bar as well, and for a phone's round corner.
+#[test]
+fn the_logo_stays_clear_of_the_bar() {
+    let mut c = Controls::new(true);
+    c.lay_out(SIZE);
+    c.play_pause();
+    assert_eq!(c.corner(), (0, 48));
+    // With the subtitles off too.
+    c.key("c");
+    assert_eq!((c.captions(), c.corner()), (None, (0, 48)));
+    c.advance(4.0);
+    assert_eq!(c.corner(), (0, 0));
+    let safe = Safe {
+        right: 59.0,
+        ..Safe::default()
+    };
+    c.lay_out_within((932.0, 430.0), safe);
+    assert_eq!(c.corner(), (49, 0));
+    // Upright, the bar is in the panel.
+    c.lay_out((390.0, 760.0));
+    c.play_pause();
+    assert_eq!(c.corner(), (0, 0));
+}
+
 /// What's said to be drawn again is all that changed: the page copies nothing else to its canvas.
 #[test]
 fn what_changed_is_drawn_again() {
@@ -223,6 +299,32 @@ fn what_changed_is_drawn_again() {
     assert_eq!(show(&mut c, "sought"), 0);
 }
 
+/// The film stands still for what isn't here, says so once that takes a moment, and goes on from there.
+#[test]
+fn the_film_waits_and_says_why() {
+    let mut c = Controls::new(true);
+    c.lay_out((1280.0, 720.0));
+    c.seek(100.0);
+    c.state.playing = true;
+    let mut frame = |waits: bool, trouble: Trouble| {
+        c.wait(waits, trouble);
+        c.advance(0.1);
+        c.draw((1280.0, 720.0), 1.0);
+        ((c.state.time * 10.0).round() as u32, c.shows("wait"), c.why())
+    };
+    assert_eq!(frame(false, Trouble::None), (1001, false, None));
+    for _ in 0..3 {
+        assert_eq!(frame(true, Trouble::None), (1001, false, None));
+    }
+    frame(true, Trouble::None);
+    assert_eq!(frame(true, Trouble::None), (1001, true, Some("Loading the film")));
+    let lost = frame(true, Trouble::Connection);
+    assert_eq!(lost, (1001, true, Some("Waiting for the connection")));
+    assert_eq!(frame(false, Trouble::None), (1002, false, None));
+    let complaints = c.complaints();
+    assert!(complaints.is_empty(), "{complaints}");
+}
+
 /// The narrator says one line at a time, all of them in the film, and each is an MP3.
 #[test]
 fn the_narrator_says_a_line_at_a_time() {
@@ -236,7 +338,9 @@ fn the_narrator_says_a_line_at_a_time() {
         assert!(voice::under(&lines, line.at - 0.1) && voice::under(&lines, line.at));
         // An MP3 starts with its tags, or with eleven set bits.
         assert!(
-            line.mp3.starts_with(b"ID3") || line.mp3[0] == 0xff,
+            line.mp3
+                .get()
+                .is_none_or(|mp3| mp3.starts_with(b"ID3") || mp3[0] == 0xff),
             "line {i} isn't an MP3"
         );
     }
@@ -254,7 +358,7 @@ fn the_narrator_says_a_line_at_a_time() {
 #[test]
 fn the_film_uses_the_whole_screen() {
     let phone = Safe {
-        top: 0.0,
+        top: 78.0,
         right: 47.0,
         bottom: 21.0,
         left: 47.0,
@@ -273,7 +377,7 @@ fn the_film_uses_the_whole_screen() {
     assert_eq!((film.top, film.height, film.panel), (40.0, 720.0, false));
 }
 
-/// Under the film, the panel has the words and the six steps, and a press on one goes there.
+/// Under the film, the panel has the words and the film's parts, and a press on one goes there.
 #[test]
 fn the_panel_goes_to_a_step() {
     let mut c = Controls::new(false);
@@ -282,8 +386,8 @@ fn the_panel_goes_to_a_step() {
     c.draw(size, 1.0);
     c.play_pause();
     c.draw(size, 1.0);
-    assert_eq!(film::steps().count(), 6);
-    for (i, scene) in film::steps().enumerate() {
+    assert_eq!(film::parts().count(), film::STEPS + 2);
+    for (i, scene) in film::parts().enumerate() {
         let (x, y) = c.middle(&format!("step-{i}"));
         c.pointer_down(true, 3, x, y);
         c.pointer_up(true, 3, x, y);
@@ -311,10 +415,103 @@ fn the_panel_goes_to_a_step() {
     c.key("c");
     c.draw(size, 1.0);
     assert_eq!(ink(&c), 0, "without subtitles there are none");
-    assert_eq!(film::words(0.0), "");
-    assert_eq!(film::words(4.5), "This is a button.");
+    assert_eq!(film::words(0.0, 0), "");
+    assert_eq!(film::words(4.5, 0), "This is a button.");
     assert!((0..SCENES.len()).all(|i| film::backdrop(film::start(i)).starts_with('#')));
     assert_eq!(film::backdrop(film::length()), "#f3ede2", "the last card's own");
+}
+
+/// The menu puts the film in another language, by press and by key, and a press beside it only closes it.
+#[test]
+fn the_menu_changes_the_language() {
+    if LANGS.len() == 1 {
+        return;
+    }
+    let mut c = Controls::new(false);
+    c.lay_out(SIZE);
+    c.draw(SIZE, 1.0);
+    let french = LANGS.iter().position(|l| l.0 == "fr").unwrap();
+    let press = |c: &mut Controls, id: &str| {
+        let at = c.middle(id);
+        tap(c, at);
+    };
+    // On the cover.
+    press(&mut c, "cover-language");
+    press(&mut c, &format!("language-{french}"));
+    assert_eq!((c.lang(), c.film_shows()), (french, false));
+    assert_eq!(film::words(4.5, c.lang()), "Voici un bouton.");
+    // Over the film, which goes on.
+    c.play_pause();
+    c.draw(SIZE, 1.0);
+    press(&mut c, "language");
+    c.advance(60.0);
+    tap(&mut c, (200.0, 200.0));
+    assert!(c.state.playing, "a press beside the menu pauses nothing");
+    tap(&mut c, (200.0, 200.0));
+    assert!(!c.state.playing, "and the next one does");
+    for (keys, lang) in [
+        (&["l", "Home", "ArrowLeft", "Enter"][..], french - 1),
+        (&["l", "ArrowRight", "Escape"], french - 1),
+        (
+            &["l", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowDown", " "],
+            french - 1,
+        ),
+    ] {
+        for key in keys {
+            c.key(key);
+            c.draw(SIZE, 1.0);
+        }
+        assert_eq!(c.lang(), lang, "{keys:?}");
+        c.draw(SIZE, 1.0);
+    }
+}
+
+/// In every language the controls have nothing to complain of, and their words fit: on the steps' buttons, in the menu,
+/// and the film's name on the cover.
+#[test]
+fn the_controls_fit_in_every_language() {
+    for (lang, (code, _)) in LANGS.iter().enumerate() {
+        for size in [(360.0, 700.0), (932.0, 430.0), (640.0, 360.0)] {
+            let mut c = Controls::new(true);
+            c.set_lang(lang);
+            c.lay_out(size);
+            c.draw(size, 1.0);
+            let what = format!("{code} at {size:?}");
+            assert_eq!(c.complaints(), "", "{what}");
+            c.fits("name", "cover", 4.0, &what);
+            c.fits("about", "cover", 4.0, &what);
+            c.fits("start-text", "start", 6.0, &what);
+            c.play_pause();
+            c.draw(size, 1.0);
+            if size.1 > size.0 {
+                for i in 0..film::parts().count() {
+                    if i < film::STEPS {
+                        c.fits(&format!("step-number-{i}"), &format!("step-{i}"), 4.0, &what);
+                    }
+                    c.fits(&format!("step-name-{i}"), &format!("step-{i}"), 4.0, &what);
+                }
+            }
+            c.key("l");
+            c.draw(size, 1.0);
+            c.fits("languages", "stage", 2.0, &what);
+        }
+    }
+}
+
+/// A scene opened again in another language makes no sound of what's behind it, and looks as it does in a fresh film.
+#[test]
+fn another_language_goes_on_from_the_same_moment() {
+    let last = LANGS.len() - 1;
+    let time = film::start(8) + 9.0;
+    let (mut film, mut cues) = (Film::new(), Vec::new());
+    film.draw(time, 0.5, &mut cues);
+    film.set_lang(last);
+    film.draw(time + 0.03, 0.5, &mut cues);
+    assert!(cues.is_empty() || last == 0, "{cues:?}");
+    let mut fresh = Film::new();
+    fresh.set_lang(last);
+    fresh.draw(time + 0.03, 0.5, &mut Vec::new());
+    assert_eq!(differ(film.image(), fresh.image()), (0, None));
 }
 
 /// `room.css` changes animations and elements that its scenes still have, and only the picture around the stage.
@@ -338,6 +535,19 @@ fn a_wider_screen_shows_more_of_the_same_scenes() {
     }
     let (mut film, mut wide) = (Film::new(), Film::new());
     wide.set_room(300.0);
+    // The logo is in the screen's own corner, which is looked at first.
+    film.draw(4.5, 0.5, &mut Vec::new());
+    wide.draw(4.5, 0.5, &mut Vec::new());
+    // How many pixels are as dark as its outline.
+    let logo = |film: &Film, right: u32| {
+        let image = film.image();
+        let at = |x, y| image.pixel(image.width - right - 70 + x, image.height - 42 + y);
+        (0..24 * 56).filter(|i| at(i % 56, i / 56)[0] < 60).count()
+    };
+    assert!(logo(&film, 0) > 50 && logo(&wide, 0) > 50);
+    assert_eq!(logo(&wide, 150), 0);
+    // For the rest it's put back in the stage's.
+    wide.set_corner((300, 0));
     for time in [4.5, 60.0, 120.0] {
         film.draw(time, 0.5, &mut Vec::new());
         wide.draw(time, 0.5, &mut Vec::new());

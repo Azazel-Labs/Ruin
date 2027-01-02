@@ -1,5 +1,7 @@
 # LF everywhere, whatever core.autocrlf says.
 * text=auto eol=lf
+# But for cmd.exe, which loses its place in a file without CRLF.
+*.bat text eol=crlf
 
 # Fixtures and rendered output stay byte-for-byte.
 *.png binary
@@ -7,3 +9,5 @@
 *.ttf binary
 *.otf binary
 *.pvs binary
+# Made by `cargo xtask own-sheets`: never merged, but made again.
+crates/ruin-css/src/cook/own.bin binary

@@ -3,8 +3,9 @@
 //! A core draws them clipped to white, or, asked to, keeps them for a float target
 //! ([HDR and glow](https://github.com/Azazel-Labs/Ruin/blob/main/docs/hdr.md)).
 
-use crate::ffi::{RuinStatus, put, with, with_status};
+use crate::ffi::{RuinChange, put, with, with_change};
 use crate::render::RuinCore;
+use ruin::Change;
 
 /// A color of the palette a core that keeps light past white has ([`ruin_core_lights`]): straight alpha, sRGB-encoded, on
 /// past 1 along its curve.
@@ -30,19 +31,21 @@ const _: () = assert!(size_of::<RuinLight>() == 16);
 ///
 /// `core` is null or a live core.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_core_keep_light(core: *mut RuinCore, on: bool) -> RuinStatus {
+pub unsafe extern "C" fn ruin_core_set_keeps_light(core: *mut RuinCore, on: bool) -> RuinChange {
     // SAFETY: the caller promises `core` is null or live.
     unsafe {
-        with_status(core, |c| {
-            c.core.keep_light(on);
-            c.start_again();
-            Ok(())
+        with_change(core, |c| {
+            let change = c.core.set_keeps_light(on);
+            if change == Change::Changed {
+                c.start_again();
+            }
+            Ok(change)
         })
     }
 }
 
 /// Whether anything drawn is brighter than white, so there's something to bloom: only a core that keeps light says so
-/// ([`ruin_core_keep_light`]). A host's own canvases and textures may be all the same.
+/// ([`ruin_core_set_keeps_light`]). A host's own canvases and textures may be all the same.
 ///
 /// # Safety
 ///

@@ -1,9 +1,12 @@
 //! Every tool control, in whichever flavor is picked at the top: buttons and fields, pickers, menus, trees,
-//! tabs, splitters, property grids, logs, colors, list boxes and tables. Each section is built with immediate mode, from plain Rust values.
+//! tabs, splitters, property grids, logs, colors, list boxes, tables and toasts. Each section is built with immediate mode,
+//! from plain Rust values.
 
 use ruin::Document;
 use ruin::components::icons;
-use ruin::im::{Column, Context, DragSpec, Flavor, Level, Prop, Sort, SpinSpec, Ui, set_flavor};
+use ruin::im::{
+    Column, Context, DragSpec, Flavor, Level, Prop, Selected, Sort, SpinSpec, Toast, Toasts, TreeNode, Ui, set_flavor,
+};
 
 const FLAVORS: &[(Flavor, &str)] = &[
     (Flavor::Editor, "Editor"),
@@ -111,6 +114,7 @@ struct Gallery {
     sort: Sort,
     assets: Vec<(String, &'static str, u32)>,
     asset: Option<usize>,
+    toasts: Toasts,
 }
 
 impl GalleryDemo {
@@ -165,6 +169,7 @@ impl GalleryDemo {
                 })
                 .collect(),
             asset: None,
+            toasts: Toasts::new(),
         };
         GalleryDemo { im, g }
     }
@@ -212,14 +217,14 @@ impl Gallery {
                 .into_iter()
                 .enumerate()
                 {
-                    let r = ui.icon(icon).tool(&format!("##{name}"), self.tool == i);
+                    let r = ui.icon(icon).tool(&format!("##{name}"), Selected::when(self.tool == i));
                     if r.clicked() {
                         self.tool = i;
                     }
                     ui.tooltip(&r, name);
                 }
                 ui.tool_separator();
-                ui.tool("Text tool", false);
+                ui.tool("Text tool", Selected::No);
                 ui.tool_separator();
                 ui.combo_enum("Flavor", &mut self.flavor, FLAVORS);
             });
@@ -237,6 +242,15 @@ impl Gallery {
                         ui.radio("Three", &mut self.radio, 2);
                     });
                     ui.progress(self.slider);
+                    ui.row(|ui| {
+                        if ui.button("Toast").clicked() {
+                            self.toasts.show("Saved");
+                        }
+                        if ui.button("One that stays").clicked() {
+                            let lost = Toast::new("The connection was lost").level(Level::Error);
+                            self.toasts.show(lost.stays());
+                        }
+                    });
                 });
                 ui.panel("Numbers", |ui| {
                     ui.slider("Slider", &mut self.slider, 0.0..=1.0);
@@ -272,13 +286,26 @@ impl Gallery {
                         let names = ["Assets", "Textures", "Brick", "Grass", "Sounds", "Steps", "Scripts"];
                         let mut row = |ui: &mut Ui<'_>, i: usize, leaf: bool, kids: &[usize]| {
                             ui.default_open();
-                            let r = ui.tree_item(names[i], self.selected == i, leaf, |ui| {
-                                for &k in kids {
-                                    if ui.tree_item(names[k], self.selected == k, true, |_| {}).clicked() {
-                                        self.selected = k;
+                            let r = ui.tree_item(
+                                names[i],
+                                Selected::when(self.selected == i),
+                                TreeNode::when(leaf),
+                                |ui| {
+                                    for &k in kids {
+                                        if ui
+                                            .tree_item(
+                                                names[k],
+                                                Selected::when(self.selected == k),
+                                                TreeNode::Leaf,
+                                                |_| {},
+                                            )
+                                            .clicked()
+                                        {
+                                            self.selected = k;
+                                        }
                                     }
-                                }
-                            });
+                                },
+                            );
                             if r.clicked() {
                                 self.selected = i;
                             }
@@ -369,6 +396,7 @@ impl Gallery {
                 ui.text(format_args!("Flavor: {}", self.flavor.name()));
                 ui.text("Every control, one style sheet of tokens");
             });
+            ui.toasts(&mut self.toasts);
         });
     }
 }

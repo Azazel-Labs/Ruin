@@ -303,11 +303,27 @@ impl Voxels {
 
     /// Changes the corners in the box from `lo` to `hi`: `f` is given where each is and what's there. Only the chunks
     /// round those it changes are drawn again. To shape the surface smoothly, give what's just outside it a depth too,
-    /// a cell or two into the air. An `f` that only looks reads them out, to save.
+    /// a cell or two into the air. An `f` that only looks reads them out, to save. They come in order: along x first, then
+    /// y, then z.
     pub fn edit(&mut self, lo: Vec3, hi: Vec3, f: impl FnMut(Vec3, &mut Voxel)) {
         if let Some(corners) = self.corners(lo, hi) {
             self.change(corners, f);
         }
+    }
+
+    /// Changes `size` corners along each axis from corner `first`, as [`Voxels::edit`] does those in a box, and says
+    /// whether it has them all. With none along an axis, or some that aren't there, it changes nothing.
+    #[doc(hidden)]
+    pub fn edit_corners(&mut self, first: [usize; 3], size: [usize; 3], f: impl FnMut(Vec3, &mut Voxel)) -> bool {
+        let mut last = first;
+        for k in 0..3 {
+            match first[k].checked_add(size[k]) {
+                Some(end) if size[k] > 0 && end <= self.cells[k] + 1 => last[k] = end - 1,
+                _ => return false,
+            }
+        }
+        self.change([first, last], f);
+        true
     }
 
     /// The first and the last corner in the box from `lo` to `hi`.

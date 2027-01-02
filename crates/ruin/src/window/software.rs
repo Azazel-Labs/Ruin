@@ -36,12 +36,21 @@ impl Surface {
         }
     }
 
-    /// Shows what `fill` draws in `window`: a pixel each, 0RGB, rows top to bottom.
-    fn draw(&mut self, window: &Window, fill: impl FnOnce(&mut [u32])) -> Result<(), String> {
+    /// Shows what `fill` draws in `window`: a pixel each, 0RGB, rows top to bottom. Not if it's too `late` for it by
+    /// then, and it returns whether it did.
+    fn draw(
+        &mut self,
+        window: &Window,
+        fill: impl FnOnce(&mut [u32]),
+        late: impl Fn() -> bool,
+    ) -> Result<bool, String> {
         match self {
             Surface::Window(surface) => {
                 let mut buffer = surface.buffer_mut().map_err(|e| format!("software buffer: {e}"))?;
                 fill(&mut buffer);
+                if late() {
+                    return Ok(false);
+                }
                 window.pre_present_notify();
                 buffer.present().map_err(|e| format!("software present: {e}"))?;
                 // On X11 the picture waits in softbuffer's connection until something else is asked of the server, which
@@ -52,10 +61,10 @@ impl Surface {
                 if x11 {
                     surface.buffer_mut().map_err(|e| format!("software buffer: {e}"))?;
                 }
-                Ok(())
+                Ok(true)
             }
             #[cfg(feature = "window")]
-            Surface::Copied(copied) => copied.draw(window, fill),
+            Surface::Copied(copied) => copied.draw(window, fill).map(|()| true),
         }
     }
 }
@@ -433,14 +442,16 @@ impl Software {
         self.layers.prepare_inspector(frame)
     }
 
+    /// Draws the page and shows it. Not if it's too `late` for it by then, and it returns whether it did.
     pub(crate) fn present(
         &mut self,
         list: &DisplayList,
         glyphs: &mut dyn GlyphSource,
         view: View,
-    ) -> Result<(), String> {
+        late: impl Fn() -> bool,
+    ) -> Result<bool, String> {
         let Some(surface) = &mut self.surface else {
-            return Ok(());
+            return Ok(true);
         };
         let size = (view.0.0.max(1), view.0.1.max(1));
         if self.size != size {
@@ -449,13 +460,14 @@ impl Software {
         }
         let scale = self.window.scale_factor() as f32;
         let layers = &mut self.layers;
-        surface.draw(&self.window, |buffer| {
+        let fill = |buffer: &mut [u32]| {
             let image = layers.draw(list, glyphs, (size, view.1), scale);
             for (dest, rgba) in buffer.iter_mut().zip(image.pixels.as_chunks::<4>().0) {
                 *dest = (u32::from(rgba[0]) << 16) | (u32::from(rgba[1]) << 8) | u32::from(rgba[2]);
             }
             layers.cover(buffer, size);
-        })
+        };
+        surface.draw(&self.window, fill, late)
     }
 }
 

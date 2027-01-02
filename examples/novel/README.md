@@ -70,5 +70,5 @@ horns, orange wings, back spikes and tail tip, amber eyes. Sitting, facing us.
 ## Adding to the cast's faces
 
 A face is an `<img data-face="...">` of its actor in `visual-novel.html`; the story names it with `face="..."`. A
-picture that's new, not replaced, also goes in `FILES` in `crates/ruin/src/bin/ruin/sample_files.rs`, for the
+picture that's new, not replaced, also goes in `PICTURES` in `crates/ruin/src/bin/ruin/sample_files.rs`, for the
 playground.

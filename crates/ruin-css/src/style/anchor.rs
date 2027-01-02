@@ -1,4 +1,4 @@
-//! CSS Anchor Positioning's values ([docs/anchor.md](../../../docs/anchor.md)): anchor names, and the
+//! CSS Anchor Positioning's values (`docs/anchor.md`): anchor names, and the
 //! `anchor()` and `anchor-size()` functions, which are lengths that only layout can resolve.
 //!
 //! Names and functions are interned for the life of the process, as math functions are, so the lengths that hold
@@ -7,7 +7,7 @@
 use std::cell::Cell;
 use std::sync::{Arc, LazyLock, Mutex, RwLock};
 
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 
 use crate::style::token::{Tok, lowercase};
 use crate::style::values::{Input, Length};
@@ -17,7 +17,7 @@ use crate::style::values::{Input, Length};
 pub struct AnchorName(u32);
 
 /// The names interned, by name and by number.
-type Names = (FastMap<Box<str>, u32>, Vec<&'static str>);
+type Names = (SlimMap<Box<str>, u32>, Vec<&'static str>);
 
 static NAMES: LazyLock<Mutex<Names>> = LazyLock::new(Mutex::default);
 
@@ -480,6 +480,26 @@ fn physical(f: AnchorFn, prop: AnchorProp, rtl: bool) -> Option<AnchorFn> {
         (AnchorWhat::At { .. }, _) => f.what,
     };
     Some(AnchorFn { what, ..f })
+}
+
+/// Interned again by whoever reads it.
+impl crate::cook::wire::Wire for AnchorName {
+    fn write(&self, w: &mut crate::cook::wire::Writer<'_>) {
+        w.str(self.as_str());
+    }
+    fn read(r: &mut crate::cook::wire::Reader<'_>) -> Option<Self> {
+        Some(AnchorName::new(r.str()?))
+    }
+}
+
+/// As the function it is, interned again by whoever reads it.
+impl crate::cook::wire::Wire for AnchorRef {
+    fn write(&self, w: &mut crate::cook::wire::Writer<'_>) {
+        self.get().write(w);
+    }
+    fn read(r: &mut crate::cook::wire::Reader<'_>) -> Option<Self> {
+        Some(AnchorRef::new(AnchorFn::read(r)?))
+    }
 }
 
 mod tries;

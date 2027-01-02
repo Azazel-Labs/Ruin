@@ -14,11 +14,13 @@
 #[path = "common/mod.rs"]
 mod common;
 
+use ruin::Toward;
 use std::path::Path;
 
 use ruin::document::{
     Button, CueKind, Document, Event, EventKind, FallbackFont, FocusFrom, Image, Input, Key, KeyEvent, KeyOutcome,
-    KeyboardLayout, KeyboardMode, LookChange, NodeId, PadButton, Pointer, Pointing, Rect, User, Viewport,
+    KeyboardLayout, KeyboardMode, LookChange, NodeId, PadAxis, PadButton, Pointer, Pointing, Rect, Swipe, TextMark,
+    User, Viewport,
 };
 
 const USER: User = User::FIRST;
@@ -143,6 +145,8 @@ fn immediate_mode() {
     let mut im = ruin::im::Context::new(&mut doc);
     let (mut clicks, mut vsync, mut volume, mut name) = (0, true, 0.25f32, String::from("smoke"));
     let mut at = [1.0f32, 2.0, 3.0];
+    let mut toasts = ruin::im::Toasts::new();
+    toasts.show(ruin::im::Toast::new("No signal").level(ruin::im::Level::Error));
     let mut build = |doc: &mut Document, im: &mut ruin::im::Context| {
         im.frame(doc, |ui| {
             let mut button = None;
@@ -167,6 +171,7 @@ fn immediate_mode() {
                     });
                 });
             });
+            ui.toasts(&mut toasts);
             button.expect("the window was built")
         })
     };
@@ -179,6 +184,8 @@ fn immediate_mode() {
     doc.update(viewport);
     let r = doc.drawn_rect(button).expect("the button is drawn");
     click(&mut doc, (r.x + r.w / 2.0, r.y + r.h / 2.0));
+    // The toast has come in.
+    doc.set_time(1.0);
     build(&mut doc, &mut im);
     doc.update(viewport);
     let problems = im.problems();
@@ -195,6 +202,12 @@ fn immediate_mode() {
         .map(|&n| doc.drawn_rect(n).expect("the divider is drawn").x)
         .collect();
     assert!(parts.len() == 3 && parts.iter().all(|&x| x == parts[0]), "{parts:?}");
+    let toast = doc.drawn_rect(named("ru-toast")[0]).expect("the toast is drawn");
+    assert_eq!(
+        (toast.x + toast.w, toast.y + toast.h),
+        (468.0, 348.0),
+        "the toast's corner"
+    );
     let (rows, striped) = (named("ru-prop"), named("alt"));
     assert_eq!(striped, [rows[1], rows[3]], "the stripes of {rows:?}");
 
@@ -222,16 +235,22 @@ fn immediate_mode() {
 #[cfg(feature = "bind")]
 #[test]
 fn values_in_markup() {
-    use ruin::bind::{Bindings, Model};
+    use ruin::bind::{Bindings, ComponentLibrary, Model};
 
     let mut doc = Document::from_html(
         "values.html",
         "<style>html { background: #fff } .t { height: 24px; margin: 8px; display: flex; gap: 4px }
+         #frontend check-mark { display: flex; gap: 4px }
          i { display: block; width: 20px; height: 20px; background: #f00 } i.ok { background: #0a0 }</style>
-         <div class=t id=text>{{word(count)}} of {{steps}}</div>
-         <div class=t id=if><div data-if='count > 3'><i></i></div><i class=ok></i></div>
-         <div class=t id=list><i data-for='step, at in steps' data-class-ok='step == at * 2'></i></div>
-         <div class=t id=handler><button data-on-activated='add(1)'>+</button><i data-class-ok='count == 2'></i></div>",
+         <template name='check-mark'><slot></slot><i class:ok='{good}'></i></template>
+         <link rel='components' href='step.html'>
+         <main id=markup>
+         <div class=t id=text>{word(count)} of {steps}</div>
+         <div class=t id=if>{if count > 3}<i></i>{else if count == 2}<i class=ok></i>{else}<i></i>{/if}</div>
+         <div class=t id=list>{for step, at in steps}<check-mark good='{step == at * 2}'/>{/for}</div>
+         <div class=t id=handler><step-button bind:amount='{initial}' on:increment='{add($event)}'><span slot='label'>+</span></step-button><i class:ok='{count == 2 && initial == 5}'></i></div>
+         <div class=t id=style><i style:background='{count == 2 && \"#0a0\"}' style:width='{count * 10 + \"px\"}'></i></div>
+         </main><div class=t id=frontend></div>",
     );
     let viewport = Viewport {
         width: 300.0,
@@ -239,23 +258,51 @@ fn values_in_markup() {
         auto_height: false,
     };
     let mut binds = Bindings::new();
+    doc.load_components("step.html", include_str!("smoke/step.html"));
     let (count, steps) = (binds.var(1u32), binds.var(vec![0u32, 5]));
     let model = Model::new(&binds);
-    model.value("count", &count).list("steps", &steps);
+    model
+        .value("count", &count)
+        .list("steps", &steps)
+        .value("initial", &binds.var(0u32));
     model.function("word", |n: usize| ["none", "one", "two"][n]);
     let counter = count.clone();
     model.handler("add", move |n: u32| counter.update(|c| *c += n));
-    let root = doc.tree().root();
-    let errors = model.bind(&mut binds, &mut doc, root).errors;
+    let mut components = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
+    let root = id(&doc, "markup");
+    let errors = components.bind(&model, &mut binds, &mut doc, root).errors;
     assert!(errors.is_empty(), "{errors:?}");
+    let host = doc
+        .create_element(id(&doc, "frontend"), None, "check-mark", &[])
+        .unwrap();
+    components.show(&mut doc, host, &[("good", false.into())]).unwrap();
+    let mark = doc.tree().node(host).last_child().unwrap();
     doc.update(viewport);
 
-    let button = first_child(&doc, id(&doc, "handler"));
+    let button = id(&doc, "step");
+    let initial = id(&doc, "initial");
+    doc.set_value(initial, "5");
+    binds.take_events(&doc, &[Event::new(User::FIRST, initial, EventKind::Edited)]);
+    assert_eq!(doc.text_content(button), "+");
     let at = center(&doc, button);
     click(&mut doc, at);
     binds.take_events(&doc, doc.events());
     steps.set(vec![0, 2, 4]);
     binds.flush(&mut doc);
+    components
+        .show_with(
+            &mut doc,
+            host,
+            &[("good", true.into()), ("title", "Ready".into())],
+            &[""],
+            |_, doc, _, ui| {
+                ui.text(doc, "+")?;
+                Ok(())
+            },
+        )
+        .unwrap();
+    assert_eq!(doc.tree().node(host).last_child(), Some(mark));
+    assert_eq!(doc.text_content(host), "+");
     doc.update(viewport);
     let text = first_text(&doc, id(&doc, "text"));
     assert_eq!(text, "two of 3");
@@ -266,13 +313,75 @@ fn values_in_markup() {
     let mut failures = Vec::new();
     no_red(&doc, &cpu, "CPU", &mut failures);
     let green = cpu.pixels.chunks(4).filter(|p| p[..3] == [0, 0xaa, 0]).count();
-    if green < 5 * 20 * 20 {
-        failures.push(format!("{green} green pixels, fewer than five boxes of them"));
+    if green < 7 * 20 * 20 {
+        failures.push(format!("{green} green pixels, fewer than seven boxes of them"));
     }
     report(failures);
     if let Some(mut gpu) = common::gpu() {
         common::compare("smoke-values", &mut doc, &mut gpu, viewport, 1.0);
     }
+}
+
+/// Keep the interaction of slots, forwarded defaults and event payloads in
+/// the hopper's quick checks as well as the more extensive binding tests.
+#[cfg(feature = "bind")]
+#[test]
+fn components_keep_the_shown_player_and_the_action_together() {
+    use ruin::bind::{ComponentLibrary, Data};
+
+    let mut doc = Document::from_html(
+        "picker.html",
+        r#"
+        <template name="x-badge">{nickname ?? '---'}</template>
+        <template name="x-choice"><button id="pick" on:activated="{emit('pick', player)}"><slot>{caption ?? 'Pick'}</slot> {player.name}</button><x-badge nickname="{player.nickname}"/></template>
+        <template name="x-picker">
+            <x-choice player="{active ?? guest}" caption="{label}" on:pick="{emit('choose', $event.id)}">
+                <slot></slot>
+            </x-choice>
+        </template>
+        <x-picker id="picker"></x-picker>
+    "#,
+    );
+    let mut components = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
+    let host = id(&doc, "picker");
+    let info = components.describe(&doc, "x-picker").unwrap();
+    assert_eq!(info.required, ["guest"]);
+    assert_eq!(info.optional, ["active", "label"]);
+    let guest = Data::map([("id", 1.into()), ("name", "Guest".into())]);
+    let active = Data::map([("id", 2.into()), ("name", "Ada".into())]);
+    let mut button = None;
+    for (selected, fill, text, chosen) in [
+        (None, false, "Pick Guest", 1),
+        (Some(active), true, "Use Ada", 2),
+        (Some(Data::Null), false, "Pick Guest", 1),
+    ] {
+        let mut inputs = vec![("guest", guest.clone())];
+        if let Some(player) = selected {
+            inputs.push(("active", player));
+        }
+        let slots: &[&str] = if fill { &[""] } else { &[] };
+        components
+            .show_with(&mut doc, host, &inputs, slots, |_, doc, _, out| {
+                out.text(doc, "Use")?;
+                Ok(())
+            })
+            .unwrap();
+        let pick = id(&doc, "pick");
+        assert_eq!(*button.get_or_insert(pick), pick);
+        assert_eq!(
+            doc.text_content(pick).split_whitespace().collect::<Vec<_>>().join(" "),
+            text
+        );
+        assert!(components.missing_inputs(host).is_empty());
+        assert!(components.missing_fields(host).is_empty());
+        let event = Event::new(USER, pick, EventKind::Activated);
+        let actions = components.take_events_with_payload(&doc, &[event]);
+        assert_eq!(actions.len(), 1);
+        assert_eq!(actions[0].0.host, host);
+        assert_eq!(actions[0].0.name, "choose");
+        assert_eq!(actions[0].1, Some(Data::from(chosen)));
+    }
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
 }
 
 #[cfg(feature = "bind")]
@@ -366,6 +475,8 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     // Typing into a text field.
     models(doc);
     voxels(doc);
+    gizmo(doc);
+    orbit(doc, &mut fail);
     let name = id(doc, "name");
     doc.focus(USER, Some(name), FocusFrom::Keyboard);
     doc.input(USER, Input::Text("smoke"));
@@ -444,6 +555,13 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
         fail("#dot: hit testing outside the circle found it".into());
     }
 
+    // A title bar the page draws moves its window, and the button on it doesn't.
+    let bar = doc.element_rect(id(doc, "title-bar")).expect("the bar is laid out");
+    let (x, y) = center(doc, id(doc, "window-button"));
+    if !doc.window_drag_at(bar.x + 12.0, bar.y + 12.0) || doc.window_drag_at(x, y) {
+        fail("#title-bar: `window-drag` doesn't move the window by the bar alone".into());
+    }
+
     // A wheel over a snapping scroller settles on the next item.
     let scroller = id(doc, "scroller");
     let (x, y) = center(doc, scroller);
@@ -457,6 +575,29 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     if (sy - 48.0).abs() > 0.5 {
         fail(format!("#scroller: a 30px wheel should snap to 48, it's at {sy}"));
     }
+
+    // A click on a carousel's ::scroll-button(right) goes on to the item after the one it starts at.
+    let carousel = doc.element_rect(id(doc, "carousel")).expect("drawn");
+    click(doc, (carousel.x + 56.0, carousel.y + 50.0));
+    t += 0.05;
+    tick(doc, t);
+
+    // A click that animations wait for (event-trigger).
+    click(doc, center(doc, id(doc, "event-triggers")));
+    t += 0.05;
+    tick(doc, t);
+
+    // A key and a gamepad's button that press an element wherever the focus is (accesskey).
+    doc.input(USER, Input::Key(KeyEvent::down("j", "KeyJ")));
+    doc.access_key(
+        USER,
+        Input::Pad {
+            button: PadButton::Select,
+            down: true,
+        },
+    );
+    t += 0.05;
+    tick(doc, t);
 
     // A wheel over a scroller whose background scrolls with its content (background-attachment: local).
     let local = id(doc, "bg-local");
@@ -513,6 +654,38 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
         }
     }
 
+    // Text that's found and highlighted, and text marked as misspelled: the tile's text is red until it is.
+    let found = doc.find_text("MMMM");
+    if !doc.set_highlight("smoke-found", &found).changed() {
+        fail(format!("#marked: {found:?} aren't highlighted"));
+    }
+    let misspelled = doc.find_text("iiiiiiiii");
+    if !doc.set_text_marks(TextMark::SpellingError, &misspelled).changed() {
+        fail(format!("#marked: {misspelled:?} aren't marked"));
+    }
+
+    // Selected text in a field, and a placeholder, in the page's colors.
+    let chooser = User::new(5).unwrap();
+    let chosen = id(doc, "chosen-field");
+    doc.focus(chooser, Some(chosen), FocusFrom::Keyboard);
+    doc.select(chooser, 0, 4);
+    tick(doc, t);
+    for field in [chosen, id(doc, "empty-field")] {
+        let r = doc.drawn_rect(field).expect("the field is drawn");
+        let frame = doc.frame(viewport());
+        let image = doc.render(&frame, 1.0);
+        let green = (r.x as u32..(r.x + r.w) as u32).filter(|&x| {
+            let [red, green, blue, _] = image.pixel(x, (r.y + r.h / 2.0) as u32);
+            green > 0x90 && red < 0x20 && blue < 0x20
+        });
+        let green = green.count();
+        if green < 30 {
+            fail(format!(
+                "#chosen: only {green} px of the field at {r:?} are in the page's color"
+            ));
+        }
+    }
+
     // A second player's on-screen keyboard, laid out for a d-pad: South opens it, South types `e`, where it
     // starts, and East closes it. The tile turns green from the layout's name on the keyboard.
     let player = User::new(2).unwrap();
@@ -558,6 +731,51 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     doc.input(finger, Input::Key(KeyEvent::down("Escape", "Escape")));
     tick(doc, t);
 
+    // Two fingers on touch controls: one takes the stick to its right edge, the other holds a button. A fifth user, who
+    // keeps them there for the drawing.
+    let thumbs = User::new(5).unwrap();
+    let (stick, south) = (
+        center(doc, id(doc, "touch-stick")),
+        center(doc, id(doc, "touch-button")),
+    );
+    for (finger, (x, y)) in [(1, stick), (2, south)] {
+        let pointer = Pointer::touch(finger, x, y);
+        doc.input(thumbs, Input::PointerDown { pointer, button });
+    }
+    doc.input(thumbs, Input::PointerMove(Pointer::touch(1, stick.0 + 30.0, stick.1)));
+    tick(doc, t);
+    let pad = doc.touch_pad(thumbs);
+    if !pad.is_down(PadButton::South) || pad.axis(PadAxis::LeftX) != 1.0 {
+        fail(format!("#touch-controls: two fingers made the gamepad {pad:?}"));
+    }
+
+    // A finger on a remote takes a slider from its middle to its end, then goes down from the first button to the last,
+    // where it stays for the drawing. A seventh user.
+    let couch = User::new(7).unwrap();
+    let range = id(doc, "swipe-range");
+    for (on, along) in [(range, true), (id(doc, "swipe-first"), false)] {
+        doc.focus(couch, Some(on), FocusFrom::Keyboard);
+        for k in 0..=20 {
+            let to = -0.9 + 0.09 * k as f32;
+            let at = if along { Swipe::at(to, 0.0) } else { Swipe::at(0.0, to) };
+            doc.input(couch, Input::Swipe(at.with_time(f64::from(k))));
+            if !along && doc.focused(couch) == Some(id(doc, "swipe-last")) {
+                break;
+            }
+        }
+        doc.input(couch, Input::Swipe(Swipe::lifted().with_time(30.0)));
+        tick(doc, t);
+    }
+    if doc.focused(couch) != Some(id(doc, "swipe-last"))
+        || doc.value(range).is_none_or(|v| v.parse::<f32>().unwrap() < 90.0)
+    {
+        fail(format!(
+            "#swiped: swipes focused {:?} and set the slider to {:?}",
+            doc.focused(couch),
+            doc.value(range)
+        ));
+    }
+
     // Right from inside a navscope hits its wall: the focus stays, and :nav-blocked(right) shows it (checked on
     // the drawing), with one cue for the hit. A third user, whose focus nothing after moves.
     let waller = User::new(3).unwrap();
@@ -598,11 +816,41 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     let (first, second) = (id(doc, "first"), id(doc, "second"));
     doc.focus(USER, Some(first), FocusFrom::Keyboard);
     tick(doc, t);
-    let next = doc.focus_next(USER, false);
+    let next = doc.focus_next(USER, Toward::Next);
     tick(doc, t);
     if next != Some(second) || doc.focused(USER) != Some(second) {
         fail(format!("#first: Tab went to {next:?}, not #second"));
     }
+
+    // A popover, over the tile that would clip it. After every press and Escape: one outside it closes it.
+    let pop = id(doc, "pop");
+    if !doc.show_popover(User::new(8).unwrap(), pop, None).changed() {
+        fail("#pop: the popover didn't open".into());
+    }
+
+    // A box laid out elsewhere is drawn where it was as it sets off to glide there, and so is what a view transition
+    // carries, which it shows as it was (checked on the drawing).
+    let (glides, travels) = (id(doc, "glides"), id(doc, "travels"));
+    doc.set_class(glides, "moved", true);
+    tick(doc, t);
+    if !doc.start_view_transition(&[]) {
+        fail("#travels: no view transition started".into());
+    }
+    doc.set_class(travels, "moved", true);
+    tick(doc, t);
+    if !doc.in_view_transition() {
+        fail("#travels: the view transition isn't running".into());
+    }
+
+    // What's hidden waits for its transition, and what's taken out leaves a picture of itself to go by its
+    // `@-ruin-exit-style` (checked on the drawing).
+    let leaves = id(doc, "leaves");
+    let removed = doc.tree().children(leaves).nth(1).unwrap();
+    doc.set_class(leaves, "gone", true);
+    if doc.remove(removed).is_err() || doc.tree().get(removed).is_some() {
+        fail("#leaves: what was removed is still in the page".into());
+    }
+    tick(doc, t);
 }
 
 /// The attributes that are checks: see the comment at the top of the page.
@@ -622,7 +870,7 @@ fn models(doc: &mut Document) {
     let model = Model3d::record(|d| {
         d.no_stroke().fill(Color::WHITE).mesh(&mesh);
     });
-    doc.set_camera(view, Camera::look_at([0.0, 0.0, 5.0], [0.0; 3]).fov_deg(90.0));
+    doc.set_camera3d(view, Camera::look_at([0.0, 0.0, 5.0], [0.0; 3]).fov_deg(90.0));
     doc.draw3d(view, |d| {
         d.model(&model).stretch([2.0, 2.0, 1.0]).turn([0.0, 0.0, 1.0], 180.0);
     });
@@ -631,7 +879,7 @@ fn models(doc: &mut Document) {
         .collect();
     for (n, rank) in names.into_iter().zip([1, 2]) {
         doc.pin3d(n, view, [0.0; 3], (0.5, 0.5));
-        doc.rank_pin(n, Some(rank), 0.0);
+        doc.rank_pin3d(n, Some(rank), 0.0);
     }
 }
 
@@ -642,7 +890,7 @@ fn voxels(doc: &mut Document) {
     let [green, blue, yellow] = [0x00aa00, 0x0000ff, 0xffcc00].map(Color::from_hex);
     let mut ground = Voxels::new([40, 40, 2], 0.5).at([-10.0, -10.0, -1.0]).walls(true);
     ground.fill(|p| Voxel::new(9.0, if p[1] > 0.0 { green } else { blue }));
-    doc.set_camera(view, Camera::look_at([0.0, 0.0, 5.0], [0.0; 3]).fov_deg(90.0));
+    doc.set_camera3d(view, Camera::look_at([0.0, 0.0, 5.0], [0.0; 3]).fov_deg(90.0));
     let r = doc.element_rect(view).unwrap();
     let [eye, way] = doc.ray3d(view, r.x + r.w / 2.0, r.y + r.h / 2.0).unwrap();
     if let Some(hit) = ground.hit(eye, way) {
@@ -652,6 +900,84 @@ fn voxels(doc: &mut Document) {
         d.light([0.0, 0.0, 1.0]);
         d.no_stroke().fill(yellow).block([0.0, 0.0, -3.0], [30.0, 30.0, 1.0]);
         d.voxels(&ground);
+    });
+}
+
+/// Draws a handle on top of the wall in front of it, and drags it 30 pixels right, a frame at a time.
+fn gizmo(doc: &mut Document) {
+    use ruin::document::view3d::gizmo::{GizmoInput, Gizmos, HandleStyle};
+    use ruin::document::view3d::{Camera, Color, Mesh};
+    let view = id(doc, "gizmo");
+    let camera = Camera::look_at([0.0, 0.0, 5.0], [0.0; 3]).fov_deg(90.0);
+    doc.set_camera3d(view, camera);
+    let (mut gizmos, mut at) = (Gizmos::default(), [0.0; 3]);
+    let style = HandleStyle {
+        size: 24.0,
+        color: Color::from_hex(0x0000ff),
+        ..HandleStyle::default()
+    };
+    let input = GizmoInput::new(camera, [112.0, 96.0]);
+    // A mesh with no normals isn't lit: a light's highlight is where the two renderers differ.
+    let corners = vec![
+        [-15.0, -15.0, 2.0],
+        [15.0, -15.0, 2.0],
+        [15.0, 15.0, 2.0],
+        [-15.0, 15.0, 2.0],
+    ];
+    let wall = std::sync::Arc::new(Mesh::new(corners, vec![[0, 1, 2], [0, 2, 3]]));
+    for (x, down) in [
+        (56.0, false),
+        (56.0, true),
+        (86.0, true),
+        (86.0, false),
+        (0.0, false),
+        (0.0, false),
+    ] {
+        doc.draw3d(view, |d| {
+            d.no_stroke().fill(Color::from_hex(0x00aa00)).mesh(&wall);
+            let _ = (gizmos.frame(d, &input.at([x, 48.0]).down(down))).axis(1, &mut at, [1.0, 0.0, 0.0], &style);
+        });
+    }
+}
+
+/// Turns a camera a quarter round with a drag, from the edge of a heat map to its face.
+fn orbit(doc: &mut Document, fail: &mut dyn FnMut(String)) {
+    use ruin::document::view3d::show::{ColorScale, Ramp, Slice};
+    use ruin::document::view3d::{Color, Orbit};
+    let view = id(doc, "orbit");
+    let mut orbit = Orbit::new([0.0; 3], 0.0, 0.0, 5.0);
+    orbit.speed = 1.0;
+    let _ = doc.orbit3d(view, USER, &mut orbit);
+    let button = Button::Primary;
+    let (x, y) = center(doc, view);
+    let to = |dx: f32| Pointer::mouse(x + dx, y);
+    for input in [
+        Input::PointerMove(to(0.0)),
+        Input::PointerDown {
+            pointer: to(0.0),
+            button,
+        },
+        Input::PointerMove(to(30.0)),
+        Input::PointerMove(to(90.0)),
+        Input::PointerUp {
+            pointer: to(90.0),
+            button,
+        },
+    ] {
+        doc.input(USER, input);
+        let _ = doc.orbit3d(view, USER, &mut orbit);
+    }
+    if orbit.yaw_deg.abs() != 90.0 {
+        fail(format!(
+            "#orbit: a drag of 90 pixels turned the camera to {} degrees",
+            orbit.yaw_deg
+        ));
+    }
+    // Colors of its own: red is what a tile shows when it fails, and hot metal is red on its way.
+    let heat = ColorScale::new([-0.1, 0.1]).ramp(Ramp::new([Color::BLACK, Color::WHITE]));
+    let cut = Slice::new([[-4.0; 3], [4.0; 3]], 0);
+    doc.draw3d(view, |d| {
+        d.no_stroke().slice(&cut, &heat, |at| at[1]);
     });
 }
 

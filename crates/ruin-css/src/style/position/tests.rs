@@ -8,7 +8,11 @@ use crate::style::{
 fn parse_value(value: &str, background: bool) -> Option<(Length, Length)> {
     let tokens = tokenize(value);
     let mut input = Input::new(&tokens);
-    let value = parse(&mut input, background)?;
+    let value = if background {
+        background_position(&mut input)?
+    } else {
+        position(&mut input)?
+    };
     input.at_end().then_some(value)
 }
 fn context() -> LengthCtx {
@@ -146,5 +150,29 @@ fn all_position_consumers_use_their_standard_grammar() {
             &tokenize("radial-gradient(at left circle, red, blue)")
         )
         .is_err()
+    );
+}
+
+#[test]
+fn transform_origins_keep_lengths_positional_and_unitless_lengths_in_svg() {
+    use crate::style::props::{parse, parse_presentation};
+
+    for value in [
+        "left right",
+        "top top",
+        "top 100%",
+        "2px left",
+        "top 150",
+        "left 4px top 1px",
+    ] {
+        let t = tokenize(value);
+        assert!(parse("transform-origin", &t).is_err(), "{value}");
+        assert!(parse_presentation("transform-origin", &t).is_err(), "{value}");
+    }
+    let t = tokenize("-75 center");
+    assert!(parse("transform-origin", &t).is_err());
+    assert_eq!(
+        parse_presentation("transform-origin", &t).unwrap(),
+        parse("transform-origin", &tokenize("-75px 50%")).unwrap()
     );
 }

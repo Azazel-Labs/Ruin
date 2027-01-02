@@ -7,6 +7,8 @@ renderer draws the page into an image, and SwiftUI shows it.
 
 - [`App/RuinPage.swift`](App/RuinPage.swift) is the part to copy into an app of your own: it draws a page through
   [Ruin's C API](../../crates/ruin-capi/include/ruin.h), only when it changed, and gives it fingers and the crown.
+- [`RuinElement.swift`](../../crates/ruin-capi/bindings/swift/Sources/Ruin/RuinElement.swift) is
+  [an element of a page in Swift](../../docs/swift.md), which the clock changes the page with. Copy it too.
 - [`App/Clock.swift`](App/Clock.swift) is the clock, and [`App/WorldClock.swift`](App/WorldClock.swift) the app around it.
 - When the watch dims its screen, the page takes its `@media (update: slow)` look and is drawn once a minute.
 

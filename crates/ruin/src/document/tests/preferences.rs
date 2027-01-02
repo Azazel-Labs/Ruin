@@ -243,6 +243,32 @@ fn screen_and_contrast_preferences_answer_media_queries() {
     assert_eq!(d.element_rect(c).unwrap().h, 12.0);
 }
 
+/// Only a page on a character grid has the styles for one, and it can come and go.
+#[test]
+fn a_grids_own_styles_come_with_the_grid() {
+    let html = "<body><div id='c'>text</div></body>";
+    let left = |d: &mut Document| {
+        d.update(viewport());
+        let c = d.element_by_id("c").unwrap();
+        let live = d.element_rect(c).unwrap();
+        assert_eq!(d.frame(viewport()).layout.box_of(c).unwrap().rect.x, live.x);
+        live.x
+    };
+    let mut d = Document::from_html("grid.html", html);
+    let sheets = d.sheets.len();
+    assert_eq!(left(&mut d), 8.0);
+    for _ in 0..2 {
+        d.set_media_screen(MediaScreen {
+            grid: true,
+            ..MediaScreen::default()
+        });
+        assert_eq!((left(&mut d), d.sheets.len()), (0.0, sheets + 1));
+        d.set_media_screen(MediaScreen::default());
+        assert_eq!(left(&mut d), 8.0);
+    }
+    assert!(d.diagnostics().is_empty(), "{:?}", d.diagnostics());
+}
+
 #[test]
 fn accent_color_tints_controls_and_their_marks_stand_out() {
     let mut d = Document::from_html(

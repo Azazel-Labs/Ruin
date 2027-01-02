@@ -1,6 +1,6 @@
 // The sample's game side: it puts StreamingAssets/Ruin/hud.html over whatever scene is open, counts the Play
 // button's clicks into the page, and greets the name typed into its field. Press Play in any scene, an empty one
-// included: if the scene has no RuinOverlay, this makes one.
+// included: if the scene has no RuinOverlay, this makes one. PanelDemo.unity has a page in its world instead.
 
 using Ruin;
 using Ruin.Unity;
@@ -15,7 +15,7 @@ public sealed class RuinDemo : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Bootstrap()
     {
-        if (FindAnyObjectByType<RuinOverlay>() != null)
+        if (FindAnyObjectByType<RuinOverlay>() != null || FindAnyObjectByType<PanelDemo>() != null)
         {
             return;
         }
@@ -44,9 +44,9 @@ public sealed class RuinDemo : MonoBehaviour
         if (e.kind == RuinNative.RUIN_EVENT_ACTIVATED && e.node == doc.Element("play"))
         {
             plays++;
-            string name = doc.Value(doc.Element("name"));
+            string name = doc.Element("name").Value;
             string who = name.Length > 0 ? name : "you";
-            doc.SetText(doc.Element("clicks"), plays == 1 ? $"Played once, {who}" : $"Played {plays} times, {who}");
+            doc.Element("clicks").Text = plays == 1 ? $"Played once, {who}" : $"Played {plays} times, {who}";
         }
     }
 

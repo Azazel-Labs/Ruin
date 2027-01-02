@@ -115,7 +115,8 @@ impl Inspectors {
         if let Some(open) = live.inspect.take() {
             i.over.set_open(&mut live.doc, open);
         }
-        i.over.follow(&mut live.doc, PageFrame::new(changed, place.scale));
+        i.over
+            .follow(&mut live.doc, PageFrame::new(place.scale).with_changed(changed));
         if let Some(site) = i.over.panel_mut().and_then(|p| p.take_open_request())
             && let Err(e) = open_in_editor(&site)
         {

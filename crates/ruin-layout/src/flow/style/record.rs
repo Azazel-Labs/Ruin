@@ -1,6 +1,7 @@
 //! The style record: every property a box has, and the style traits it implements.
 
 use super::*;
+use crate::flow::geometry::AbsoluteAxis;
 
 /// A typed representation of the CSS style information for a single node.
 ///
@@ -18,20 +19,12 @@ use super::*;
 /// If the behavior does not match the flexbox layout algorithm on the web, please file a bug!
 #[derive(Clone, PartialEq, Debug)]
 pub struct Style<S: CheapCloneStr = DefaultCheapStr> {
-    /// This is a dummy field which is necessary to make Taffy compile with the `grid` feature disabled
-    /// It should always be set to `core::marker::PhantomData`.
+    /// Always `core::marker::PhantomData`.
     pub dummy: core::marker::PhantomData<S>,
     /// What layout strategy should be used?
     pub display: Display,
-    /// Whether a child is display:table or not. This affects children of block layouts.
-    /// This should really be part of `Display`, but it is currently seperate because table layout isn't implemented
-    pub item_is_table: bool,
-    /// Is it a replaced element like an image or video? Implies `is_compressible_replaced`.
-    /// <https://html.spec.whatwg.org/multipage/rendering.html#replaced-elements>
-    pub item_is_replaced: bool,
-    /// Is it a compressible replaced element that is not a replaced element (a form control with
-    /// an intrinsic size)? <https://drafts.csswg.org/css-sizing-3/#compressible>
-    pub item_is_compressible_replaced: bool,
+    /// What it is to the box that lays it out
+    pub item: ItemKind,
     /// Is its width a form control's own, standing in for `auto` (see
     /// [`CoreStyle::stretches_auto_width`])?
     pub item_stretches_auto_width: bool,
@@ -45,10 +38,15 @@ pub struct Style<S: CheapCloneStr = DefaultCheapStr> {
     // Overflow properties
     /// How children overflowing their container should affect layout
     pub overflow: Point<Overflow>,
-    /// How much space (in points) should be reserved for the scrollbars of `Overflow::Scroll` and `Overflow::Auto` nodes.
-    pub scrollbar_width: f32,
+    /// How much space should be reserved for the scrollbars of `Overflow::Scroll` nodes.
+    pub scrollbars: Scrollbars,
     /// The layout-affecting parts of the CSS `contain` property
     pub contain: Contain,
+    /// The size size containment takes the box's content for, in the axes it's contained in (CSS
+    /// `contain-intrinsic-size`). A replaced element's own size, too ([`ItemKind::Replaced`])
+    pub contain_intrinsic: Size<f32>,
+    /// What its content is clamped to (CSS `continue`)
+    pub clamp: Option<crate::flow::Clamp>,
 
     // Position properties
     /// What should the `position` value of this struct use as a base offset?
@@ -141,6 +139,9 @@ pub struct Style<S: CheapCloneStr = DefaultCheapStr> {
     pub grid_auto_columns: GridTrackVec<TrackSizingFunction>,
     /// Controls how items get placed into the grid for auto-placed items
     pub grid_auto_flow: GridAutoFlow,
+    /// How much further along than the emptiest a lane can be and still take the next item in turn, in
+    /// [`Display::GridLanes`]
+    pub fit_tolerance: LengthPercentage,
 
     // Grid container named properties
     /// Defines the rectangular grid areas
@@ -162,9 +163,7 @@ impl<S: CheapCloneStr> Style<S> {
     pub const DEFAULT: Style<S> = Style {
         dummy: core::marker::PhantomData,
         display: Display::DEFAULT,
-        item_is_table: false,
-        item_is_replaced: false,
-        item_is_compressible_replaced: false,
+        item: ItemKind::Plain,
         item_stretches_auto_width: false,
         line_baseline: LineBaseline::Content,
         box_sizing: BoxSizing::BorderBox,
@@ -173,8 +172,10 @@ impl<S: CheapCloneStr> Style<S> {
             x: Overflow::Visible,
             y: Overflow::Visible,
         },
-        scrollbar_width: 0.0,
+        scrollbars: Scrollbars::NONE,
         contain: Contain::NONE,
+        contain_intrinsic: Size::ZERO,
+        clamp: None,
         position: Position::Static,
         inset: Rect::auto(),
         margin: Rect::zero(),
@@ -213,6 +214,7 @@ impl<S: CheapCloneStr> Style<S> {
         grid_auto_rows: GridTrackVec::new(),
         grid_auto_columns: GridTrackVec::new(),
         grid_auto_flow: GridAutoFlow::Row,
+        fit_tolerance: LengthPercentage::length(0.0),
         grid_row: Line {
             start: GridPlacement::<S>::Auto,
             end: GridPlacement::<S>::Auto,
@@ -222,6 +224,19 @@ impl<S: CheapCloneStr> Style<S> {
             end: GridPlacement::<S>::Auto,
         },
     };
+}
+
+impl<S: CheapCloneStr> Style<S> {
+    /// Whether it's a grid that takes its tracks from the one it's an item of (`subgrid`), in either axis, if it is an
+    /// item of one. Layout and paint containment keep them apart, as does being out of the flow.
+    #[inline]
+    pub fn is_subgrid(&self) -> bool {
+        (GridTemplateComponent::subgrid(&self.grid_template_columns).is_some()
+            || GridTemplateComponent::subgrid(&self.grid_template_rows).is_some())
+            && matches!(self.display, Display::Grid | Display::GridLanes)
+            && !self.position.is_out_of_flow()
+            && !self.contain.intersects(Contain::CONTENT)
+    }
 }
 
 impl<S: CheapCloneStr> Default for Style<S> {
@@ -246,11 +261,11 @@ impl<S: CheapCloneStr> CoreStyle for Style<S> {
     }
     #[inline(always)]
     fn is_compressible_replaced(&self) -> bool {
-        self.item_is_replaced || self.item_is_compressible_replaced
+        matches!(self.item, ItemKind::Compressible | ItemKind::Replaced)
     }
     #[inline(always)]
     fn is_replaced(&self) -> bool {
-        self.item_is_replaced
+        self.item == ItemKind::Replaced
     }
     #[inline(always)]
     fn stretches_auto_width(&self) -> bool {
@@ -274,7 +289,11 @@ impl<S: CheapCloneStr> CoreStyle for Style<S> {
     }
     #[inline(always)]
     fn scrollbar_width(&self) -> f32 {
-        self.scrollbar_width
+        self.scrollbars.width()
+    }
+    #[inline(always)]
+    fn scrollbar_height(&self) -> f32 {
+        self.scrollbars.height()
     }
     #[inline(always)]
     fn position(&self) -> Position {
@@ -291,8 +310,9 @@ impl<S: CheapCloneStr> CoreStyle for Style<S> {
             .contain
             .intersects(Contain::LAYOUT.union(Contain::PAINT).union(Contain::POSITIONED));
         ContainingBlockClaims {
-            absolute: all || self.position.is_positioned(),
+            absolute: all || self.position.is_positioned() || self.contain.intersects(Contain::HOLDS_ABSOLUTE),
             fixed: all,
+            top_layer: false,
         }
     }
     #[inline(always)]
@@ -327,6 +347,10 @@ impl<S: CheapCloneStr> CoreStyle for Style<S> {
     fn contain(&self) -> Contain {
         self.contain
     }
+    #[inline(always)]
+    fn contain_intrinsic(&self) -> Size<f32> {
+        self.contain_intrinsic
+    }
 }
 
 impl<S: CheapCloneStr> OofItemStyle for Style<S> {
@@ -340,7 +364,7 @@ impl<S: CheapCloneStr> OofItemStyle for Style<S> {
     }
     #[inline(always)]
     fn is_table(&self) -> bool {
-        self.item_is_table
+        self.item == ItemKind::Table
     }
     #[inline(always)]
     fn grid_row(&self) -> Line<GridPlacement<S>> {
@@ -398,6 +422,10 @@ impl<T: CoreStyle> CoreStyle for &'_ T {
         (*self).scrollbar_width()
     }
     #[inline(always)]
+    fn scrollbar_height(&self) -> f32 {
+        (*self).scrollbar_height()
+    }
+    #[inline(always)]
     fn position(&self) -> Position {
         (*self).position()
     }
@@ -441,6 +469,10 @@ impl<T: CoreStyle> CoreStyle for &'_ T {
     fn contain(&self) -> Contain {
         (*self).contain()
     }
+    #[inline(always)]
+    fn contain_intrinsic(&self) -> Size<f32> {
+        (*self).contain_intrinsic()
+    }
 }
 
 impl<T: OofItemStyle> OofItemStyle for &'_ T {
@@ -481,6 +513,11 @@ impl<S: CheapCloneStr> BlockContainerStyle for Style<S> {
     fn justify_items(&self) -> AlignItems {
         self.justify_items
     }
+
+    #[inline(always)]
+    fn clamp(&self) -> Option<crate::flow::Clamp> {
+        self.clamp
+    }
 }
 
 impl<T: BlockContainerStyle> BlockContainerStyle for &'_ T {
@@ -498,12 +535,17 @@ impl<T: BlockContainerStyle> BlockContainerStyle for &'_ T {
     fn justify_items(&self) -> AlignItems {
         (*self).justify_items()
     }
+
+    #[inline(always)]
+    fn clamp(&self) -> Option<crate::flow::Clamp> {
+        (*self).clamp()
+    }
 }
 
 impl<S: CheapCloneStr> BlockItemStyle for Style<S> {
     #[inline(always)]
     fn is_table(&self) -> bool {
-        self.item_is_table
+        self.item == ItemKind::Table
     }
 
     #[inline(always)]
@@ -694,11 +736,17 @@ impl<S: CheapCloneStr> GridContainerStyle for Style<S> {
 
     #[inline(always)]
     fn grid_template_rows(&self) -> Option<Self::TemplateTrackList<'_>> {
-        Some(self.grid_template_rows.iter().map(|c| c.as_component_ref()))
+        match self.grid_template_rows.first() {
+            Some(GridTemplateComponent::Subgrid(_)) => None,
+            _ => Some(self.grid_template_rows.iter().map(|c| c.as_component_ref())),
+        }
     }
     #[inline(always)]
     fn grid_template_columns(&self) -> Option<Self::TemplateTrackList<'_>> {
-        Some(self.grid_template_columns.iter().map(|c| c.as_component_ref()))
+        match self.grid_template_columns.first() {
+            Some(GridTemplateComponent::Subgrid(_)) => None,
+            _ => Some(self.grid_template_columns.iter().map(|c| c.as_component_ref())),
+        }
     }
     #[inline(always)]
     fn grid_auto_rows(&self) -> Self::AutoTrackList<'_> {
@@ -711,6 +759,10 @@ impl<S: CheapCloneStr> GridContainerStyle for Style<S> {
     #[inline(always)]
     fn grid_auto_flow(&self) -> GridAutoFlow {
         self.grid_auto_flow
+    }
+    #[inline(always)]
+    fn fit_tolerance(&self) -> LengthPercentage {
+        self.fit_tolerance
     }
     #[inline(always)]
     fn gap(&self) -> Size<LengthPercentage> {
@@ -762,6 +814,19 @@ impl<S: CheapCloneStr> GridContainerStyle for Style<S> {
     #[inline(always)]
     fn grid_template_row_names(&self) -> Option<Self::TemplateLineNames<'_>> {
         Some(self.grid_template_row_names.iter().map(|names| names.iter()))
+    }
+
+    #[inline(always)]
+    fn is_grid_lanes(&self) -> bool {
+        self.display == Display::GridLanes
+    }
+
+    #[inline(always)]
+    fn subgrid_lines(&self, axis: AbsoluteAxis) -> Option<&SubgridLines<S>> {
+        GridTemplateComponent::subgrid(match axis {
+            AbsoluteAxis::Horizontal => &self.grid_template_columns,
+            AbsoluteAxis::Vertical => &self.grid_template_rows,
+        })
     }
 }
 
@@ -828,8 +893,20 @@ impl<T: GridContainerStyle> GridContainerStyle for &'_ T {
         (*self).grid_template_row_names()
     }
     #[inline(always)]
+    fn subgrid_lines(&self, axis: AbsoluteAxis) -> Option<&SubgridLines<Self::CustomIdent>> {
+        (*self).subgrid_lines(axis)
+    }
+    #[inline(always)]
+    fn is_grid_lanes(&self) -> bool {
+        (*self).is_grid_lanes()
+    }
+    #[inline(always)]
     fn grid_auto_flow(&self) -> GridAutoFlow {
         (*self).grid_auto_flow()
+    }
+    #[inline(always)]
+    fn fit_tolerance(&self) -> LengthPercentage {
+        (*self).fit_tolerance()
     }
     #[inline(always)]
     fn gap(&self) -> Size<LengthPercentage> {
@@ -872,6 +949,13 @@ impl<S: CheapCloneStr> GridItemStyle for Style<S> {
     fn justify_self(&self) -> Option<AlignSelf> {
         self.justify_self
     }
+    #[inline]
+    fn subgrid_span(&self, axis: AbsoluteAxis) -> Option<u16> {
+        let lines = self.subgrid_lines(axis)?;
+        // Where its items stack, a grid lanes container has no tracks.
+        let has_tracks = !self.is_grid_lanes() || self.lanes_axis() == axis;
+        (has_tracks && self.is_subgrid()).then(|| lines.automatic_span())
+    }
 }
 
 impl<T: GridItemStyle> GridItemStyle for &'_ T {
@@ -890,5 +974,9 @@ impl<T: GridItemStyle> GridItemStyle for &'_ T {
     #[inline(always)]
     fn justify_self(&self) -> Option<AlignSelf> {
         (*self).justify_self()
+    }
+    #[inline(always)]
+    fn subgrid_span(&self, axis: AbsoluteAxis) -> Option<u16> {
+        (*self).subgrid_span(axis)
     }
 }

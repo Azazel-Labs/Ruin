@@ -217,3 +217,87 @@ body{{margin:0;padding:60px;font-size:20px;line-height:30px}}
         assert_eq!(event.elapsed, 1.);
     }
 }
+
+/// A list directly in another, not in one of its items, takes none of the other's numbers: each counts its own items, as
+/// HTML says, however the lists are written, and as items come and go.
+#[test]
+fn a_list_directly_in_a_list_leaves_the_outer_lists_numbers_alone() {
+    let marks = |d: &Document, names: &[&str]| names.iter().map(|n| mark(d, n)).collect::<String>();
+    let inner = "<li id=x>x</li><li id=y>y</li><li id=z>z</li>";
+    for (open, close, own) in [
+        ("<ol>", "</ol>", "1. 2. 3. "),
+        ("<ul style='list-style:decimal'>", "</ul>", "1. 2. 3. "),
+        ("<ol reversed>", "</ol>", "3. 2. 1. "),
+        ("<ol start=7>", "</ol>", "7. 8. 9. "),
+        ("<ol><ol><li>w</li></ol>", "</ol>", "1. 2. 3. "),
+    ] {
+        for (outer, want) in [("<ol>", "1. 2. 3. 4. "), ("<ol reversed>", "4. 3. 2. 1. ")] {
+            let html = format!(
+                "{outer}<li id=a>One</li><li id=b>Two</li>{open}{inner}{close}<li id=c>Three</li><li id=d>Four</li></ol>"
+            );
+            let mut d = Document::from_html("nested.html", &html);
+            step(&mut d, |_| {});
+            assert_eq!(marks(&d, &["a", "b", "c", "d"]), want, "{html}");
+            assert_eq!(marks(&d, &["x", "y", "z"]), own, "{html}");
+            // `step` compares each with a document opened afresh.
+            for gone in ["y", "a", "z"] {
+                let n = id(&d, gone);
+                step(&mut d, |d| {
+                    d.remove(n).unwrap();
+                });
+            }
+            let left = if outer == "<ol>" { "1. 2. 3. " } else { "3. 2. 1. " };
+            assert_eq!(marks(&d, &["b", "c", "d"]), left, "{html}");
+        }
+    }
+    // An item's own number, after a list between the items.
+    let mut d = Document::from_html(
+        "nested.html",
+        "<ol><li id=a>One</li><li id=b>Two</li><ul><li>x</li></ul><li id=c value=7>Seven</li><li id=d>Eight</li></ol>",
+    );
+    step(&mut d, |_| {});
+    assert_eq!(marks(&d, &["a", "b", "c", "d"]), "1. 2. 7. 8. ");
+}
+
+/// A `<menu>` is an unordered list as `<ul>` is, says HTML: marks, numbers, indents and margins, wherever each is in the
+/// other or in an `<ol>`.
+#[test]
+fn a_menu_is_a_list_as_ul_is() {
+    let page = "<LIST><li id='a'>Cut</li><li id='b'>Copy<LIST id='in'><li id='c'>Text</li><li id='d'>Style<ul><li id='e'>One</li></ul>\
+                </li></LIST></li></LIST><ol><li id='f'>First<LIST><li id='g'>x</li></LIST></li><li id='h'>Next</li></ol>\
+                <LIST id='n' style='list-style:decimal'><li id='i'>1</li><li id='j'>2</li></LIST><p id='p'>After</p>";
+    let of = |list: &str| {
+        let mut d = Document::from_html("menu.html", &page.replace("LIST", list));
+        step(&mut d, |_| {});
+        assert!(d.diagnostics().is_empty(), "{:?}", d.diagnostics());
+        d
+    };
+    let (menu, ul) = (of("menu"), of("ul"));
+    for n in ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"] {
+        assert_eq!(mark(&menu, n), mark(&ul, n), "{n}");
+    }
+    for n in ["a", "in", "e", "g", "n", "j", "p"] {
+        assert_eq!(menu.element_rect(id(&menu, n)), ul.element_rect(id(&ul, n)), "{n}");
+    }
+    assert_eq!(["a", "c", "e", "j"].map(|n| mark(&menu, n)), ["• ", "◦ ", "▪ ", "2. "]);
+}
+
+/// Only the outermost list has margins over and under it, says HTML: one in another, however deep, starts where the item's
+/// text ends. A page's own margins win.
+#[test]
+fn a_list_in_a_list_has_no_margins_of_its_own() {
+    let mut d = Document::from_html(
+        "margins.html",
+        "<style>.page { font-size: 10px; line-height: 20px } .far { margin-block: 5px }</style><div class='page'>\
+         <ul id='a'><li>One<ol id='b'><li>Two<menu id='c'><li>Three</li></menu></li></ol></li>\
+         <li><dl id='d'><dt>Term</dt><dd>Text<ul id='e' class='far'><li>Four</li></ul></dd></dl></li></ul>\
+         <dl id='f'><dt>Five</dt></dl></div>",
+    );
+    step(&mut d, |_| {});
+    assert!(d.diagnostics().is_empty(), "{:?}", d.diagnostics());
+    let y = |n: &str| d.element_rect(id(&d, n)).unwrap().y;
+    assert_eq!(
+        ["a", "b", "c", "d", "e", "f"].map(y),
+        [10.0, 30.0, 50.0, 70.0, 115.0, 145.0]
+    );
+}

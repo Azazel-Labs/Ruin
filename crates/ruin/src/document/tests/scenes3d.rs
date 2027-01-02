@@ -17,7 +17,7 @@ fn a_scene_is_drawn_into_its_view_at_each_update_it_changed_as_a_fresh_frame_dra
     let a = doc.element_by_id("a").unwrap();
     let mut dot = None;
     step(&mut doc, |d| {
-        d.set_camera(a, Camera::look_at([0.0, 0.0, 10.0], [0.0; 3]));
+        d.set_camera3d(a, Camera::look_at([0.0, 0.0, 10.0], [0.0; 3]));
         let scene = d.scene3d_mut(a).unwrap();
         let group = scene.add(Shape::group());
         scene.set_property(group, "stroke", "none").unwrap();
@@ -50,7 +50,7 @@ fn a_scene_is_drawn_into_its_view_at_each_update_it_changed_as_a_fresh_frame_dra
     });
     assert_eq!(fills(&doc, a)[0], Some(Color::WHITE.with_alpha(0.5)));
     step(&mut doc, |d| {
-        assert!(d.remove_scene3d(a));
+        assert!(d.remove_scene3d(a).changed());
     });
     assert_eq!(fills(&doc, a), [Some(Color::WHITE)]);
 }
@@ -63,7 +63,7 @@ fn a_click_picks_a_scene_node_and_a_label_follows_one() {
     let tag = doc.element_by_id("tag").unwrap();
     let mut ids = None;
     step(&mut doc, |d| {
-        d.set_camera(a, Camera::look_at([0.0, 0.0, 10.0], [0.0; 3]));
+        d.set_camera3d(a, Camera::look_at([0.0, 0.0, 10.0], [0.0; 3]));
         let scene = d.scene3d_mut(a).unwrap();
         let arm = scene.add(Shape::group());
         let ball = scene.add_to(arm, Shape::sphere([0.0; 3], World(0.6))).unwrap();
@@ -72,7 +72,7 @@ fn a_click_picks_a_scene_node_and_a_label_follows_one() {
     });
     let (arm, ball) = ids.unwrap();
     step(&mut doc, |d| {
-        assert!(d.pin3d_to(tag, a, ball, [0.0, 0.6, 0.0], (0.5, 1.0)));
+        assert!(d.pin3d_to(tag, a, ball, [0.0, 0.6, 0.0], (0.5, 1.0)).changed());
     });
     let v = doc.drawn_rect(a).unwrap();
     let mid = (v.x + v.w / 2.0, v.y + v.h / 2.0);
@@ -118,7 +118,7 @@ fn pointers_hover_press_and_click_scene_nodes_and_their_groups() {
     let a = doc.element_by_id("a").unwrap();
     let mut ids = None;
     step(&mut doc, |d| {
-        d.set_camera(a, Camera::look_at([0.0, 0.0, 10.0], [0.0; 3]));
+        d.set_camera3d(a, Camera::look_at([0.0, 0.0, 10.0], [0.0; 3]));
         let scene = d.scene3d_mut(a).unwrap();
         let arm = scene.add(Shape::group());
         let ball = scene.add_to(arm, Shape::sphere([0.0; 3], World(0.6))).unwrap();
@@ -232,4 +232,50 @@ fn pointers_hover_press_and_click_scene_nodes_and_their_groups() {
         },
     );
     assert_eq!(scene_events(&doc), []);
+}
+
+#[test]
+fn a_scene_file_is_shown_and_read_again_in_its_place() {
+    let mut doc = Document::from_html("scene file", PAGE);
+    step(&mut doc, |_| {});
+    let a = doc.element_by_id("a").unwrap();
+    let file = |fill: &str| {
+        format!("<scene><camera eye='0 0 10' /><disc name='dot' center='0 0 0' radius='1' fill='{fill}' /></scene>")
+    };
+    step(&mut doc, |d| {
+        assert!(d.load_scene3d(a, "dot.scene", &file("var(--ink)")).changed())
+    });
+    assert_eq!(fills(&doc, a), [Some(Color::from_hex(0x3dd6c6))]);
+    assert_eq!(
+        doc.view3d(a).unwrap().camera,
+        Camera::look_at([0.0, 0.0, 10.0], [0.0; 3])
+    );
+    assert!(doc.diagnostics().is_empty());
+
+    step(&mut doc, |d| {
+        assert!(d.load_scene3d(a, "dot.scene", &file("nothing")).changed())
+    });
+    let wrong = doc.diagnostics();
+    assert_eq!(wrong.iter().map(|d| d.code).collect::<Vec<_>>(), ["invalid-value"]);
+    assert!(doc.render_diagnostics(&wrong).starts_with("dot.scene:1:"));
+    // Put right, nothing is wrong any more.
+    step(&mut doc, |d| {
+        assert!(d.load_scene3d(a, "dot.scene", &file("white")).changed())
+    });
+    assert_eq!(fills(&doc, a), [Some(Color::WHITE)]);
+    assert!(doc.diagnostics().is_empty());
+}
+
+#[test]
+fn a_scene_file_in_a_view_with_no_camera_is_a_warning() {
+    let mut doc = Document::from_html("blind", PAGE);
+    let a = doc.element_by_id("a").unwrap();
+    let ball = "\n<sphere name='planet' center='0 0 0' radius='1' fill='#7aa2ff'/>";
+    assert!(doc.load_scene3d(a, "ball.scene", ball).changed());
+    let wrong = doc.diagnostics();
+    assert_eq!(wrong.iter().map(|d| d.code).collect::<Vec<_>>(), ["no-camera"]);
+    assert!(doc.render_diagnostics(&wrong).starts_with("ball.scene:2:1:"));
+    // The app's own camera will do.
+    doc.set_camera3d(a, Camera::look_at([0.0, 0.0, 10.0], [0.0; 3]));
+    assert!(doc.diagnostics().is_empty());
 }

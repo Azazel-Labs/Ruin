@@ -5,7 +5,20 @@
 //! A crate of its own so that they compile once, beside the rest of Ruin and for `ruin-macros`, which checks what
 //! it's given with them.
 
+#[doc(hidden)]
+pub mod atomic;
+mod change;
+pub mod cook;
 pub mod dom;
 #[doc(hidden)]
+pub mod grapheme;
+#[doc(hidden)]
 pub mod hash;
+#[doc(hidden)]
+pub mod packed;
+#[doc(hidden)]
+pub mod sort;
 pub mod style;
+mod when;
+
+pub use change::{Change, SetError};

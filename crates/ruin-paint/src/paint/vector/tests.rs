@@ -40,7 +40,7 @@ fn path_data_draws_up_to_an_error() {
 fn arcs_end_where_asked_and_bulge_the_right_way() {
     let mut b = PathBuilder::new();
     b.move_to([0.0, 0.0]);
-    b.arc_to(5.0, 5.0, 0.0, false, true, [10.0, 0.0]);
+    b.arc_to(5.0, 5.0, 0.0, ArcSize::Small, ArcTurn::Clockwise, [10.0, 0.0]);
     let p = b.finish();
     let mut lines = Polylines::default();
     flatten(&p, &IDENTITY, &IDENTITY, &mut lines);
@@ -60,6 +60,8 @@ fn transforms_compose_left_to_right() {
     assert!(close(p[0], 10.0) && close(p[1], 20.0), "{p:?}");
     assert!(close(max_scale(&t), 2.0));
     assert!(parse_transform("spin(3)").is_none());
+    assert_eq!(parse_transform("rotate(360)"), Some(IDENTITY));
+    assert_eq!(parse_transform("rotate(-270)"), Some([0., 1., -1., 0., 0., 0.]));
 }
 
 #[test]
@@ -175,7 +177,7 @@ fn spans(out: &Polylines) -> Vec<(f32, f32)> {
 fn runs(lines: &[(&[Point], bool)]) -> Polylines {
     let mut out = Polylines::default();
     for &(l, closed) in lines {
-        out.push_run(l.iter().copied(), closed);
+        out.push_run(l.iter().copied(), Polyline::when(closed));
     }
     out
 }
@@ -287,5 +289,34 @@ fn what_perspective_shows_is_the_same_far_down_a_page() {
         assert!(close(n.unwrap(), near.unwrap()), "{down}: {n:?} {near:?}");
         assert!((0..4).all(|i| close(b[i], bounds[i])), "{down}: {b:?} {bounds:?}");
         assert!((q - reach).abs() < 0.05 * reach, "{down}: {q} {reach}");
+    }
+}
+
+#[test]
+fn a_whole_number_is_one_as_rounding_has_it() {
+    let near = |v: f32| (v - v.round()).abs() <= 1.0 / 256.0;
+    // Every 4099th float from 0 up: small and big, whole and not, infinity and NaN.
+    for bits in (0..=0x7fc0_0000u32)
+        .step_by(4099)
+        .chain([0x7f80_0000, 0x7fc0_0000, 0x4b00_0000, 0x4aff_ffff])
+    {
+        let v = f32::from_bits(bits);
+        assert_eq!(whole(v), near(v), "{v}");
+    }
+    for n in 0..5000 {
+        for off in [
+            -0.5,
+            -1.0 / 255.0,
+            -1.0 / 256.0,
+            -1.0 / 257.0,
+            0.0,
+            1.0 / 257.0,
+            1.0 / 256.0,
+            1.0 / 255.0,
+            0.5,
+        ] {
+            let v = (n as f32 + off).abs();
+            assert_eq!(whole(v), near(v), "{v}");
+        }
     }
 }

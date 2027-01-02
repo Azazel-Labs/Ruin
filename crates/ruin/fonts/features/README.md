@@ -1,6 +1,6 @@
 # Feature test font
 
-`Features.ttf` is an original, synthetic font under the repository's MIT license.
+`Features.ttf` is an original, synthetic font under the repository's MIT-0 license.
 Its rectangular glyphs have known GSUB substitutions and one GPOS kerning pair.
 Each substitution's output also has a private-use character, starting at U+E000
 in `build.py`'s table order. Tests render those characters without feature settings

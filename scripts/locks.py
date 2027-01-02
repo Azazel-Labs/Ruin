@@ -3,21 +3,21 @@
 
 The samples with a workspace of their own have a Cargo.lock of their own, which goes stale when Ruin's crates change
 what they depend on: git merges that without a word, and only a build of the sample with `--locked` fails. `--fix`
-brings the stale ones up to date, changing no more than it has to. The Unreal plugin's can only
-be checked where Ferreal is checked out beside Ruin.
+brings the stale ones up to date, changing no more than it has to. Each is read from its own folder, whose
+.cargo/config.toml gives the engine integrations this repository's Ruin in place of crates.io's.
 """
+import concurrent.futures
 import os
 import re
 import subprocess
 import sys
 
-UNREAL = "examples/unreal/Plugins/RuinUnreal/Rust/Cargo.lock"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def read(manifest, *args):
-    """What Cargo says when it can't read `manifest` with its lock file as it is, or None."""
-    run = subprocess.run(["cargo", "metadata", "--format-version", "1", "--manifest-path", manifest, *args], cwd=ROOT,
+def read(folder, *args):
+    """What Cargo says when it can't read the Cargo.toml in `folder` with its lock file as it is, or None."""
+    run = subprocess.run(["cargo", "metadata", "--format-version", "1", *args], cwd=os.path.join(ROOT, folder),
                          stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, encoding="utf-8")
     return re.sub(r"(?s)^.*?(?=error:)|\nhelp:.*", "", run.stderr).strip() if run.returncode else None
 
@@ -26,14 +26,12 @@ def main():
     fix = "--fix" in sys.argv[1:]
     locks = subprocess.run(["git", "ls-files", "Cargo.lock", "*/Cargo.lock"], cwd=ROOT, check=True, capture_output=True,
                            text=True).stdout.split()
-    if not os.path.isdir(os.path.join(ROOT, "../Ferreal")):
-        locks.remove(UNREAL)
-        print(f"{UNREAL}: not checked, as Ferreal isn't beside Ruin")
     stale = []
-    for lock in locks:
-        why = read(lock.replace("Cargo.lock", "Cargo.toml"), "--locked")
+    with concurrent.futures.ThreadPoolExecutor(6) as pool:
+        found = list(pool.map(lambda lock: read(os.path.dirname(lock), "--locked"), locks))
+    for lock, why in zip(locks, found):
         if why and fix:
-            why = read(lock.replace("Cargo.lock", "Cargo.toml"))
+            why = read(os.path.dirname(lock))
             print(f"{lock}: {'still fails' if why else 'brought up to date'}")
         if why:
             stale.append(lock)

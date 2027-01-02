@@ -354,7 +354,6 @@ impl<M: Measure> View<'_, M> {
         let baseline = Some(out.baseline);
         let mut output = LayoutOutput::from_sizes_and_baselines(
             out.size,
-            crate::flow::ScrollableOverflow::ZERO,
             Baselines {
                 first: baseline,
                 last: baseline,
@@ -586,6 +585,7 @@ impl<M: Measure> View<'_, M> {
                     node: k,
                     order: order as u32,
                     position: self.boxes.style_at(k).position,
+                    top_layer: self.boxes.top_layer(k),
                     static_position: Point {
                         x: AxisStaticPosition::from_edge(left, AxisStaticEdge::Start),
                         y: AxisStaticPosition::from_edge(top, AxisStaticEdge::Start),

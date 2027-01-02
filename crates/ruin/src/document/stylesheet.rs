@@ -1,8 +1,11 @@
 //! Stylesheet occurrences retain their markup owner, condition and source order through host edits.
 
 use super::*;
+use crate::dom::SourceText;
 use crate::style::media::QueryList;
 use crate::style::token::tokenize;
+use crate::style::{GRID_CSS, SheetText, read_sheet_in};
+use ruin_css::sort::Sort as _;
 
 pub(crate) fn condition(
     tree: &Tree,
@@ -18,19 +21,49 @@ pub(crate) fn condition(
 
 impl Document {
     /// Insert a distinct link occurrence, or replace every occurrence of a named source.
-    pub(crate) fn put_stylesheet(&mut self, name: &str, css: &str, linked: Option<NodeId>, origin: Origin) {
+    pub(crate) fn put_stylesheet(&mut self, name: &str, css: SourceText, linked: Option<&StyleLink>, origin: Origin) {
+        if linked.is_none() {
+            let named = self.sheet_info.iter().filter(|s| s.name == name);
+            let named: Vec<u32> = named.map(|s| s.id).collect();
+            if !named.is_empty() {
+                let source = self.sources.add(name, css);
+                for id in named {
+                    self.replace_sheet(id, source, origin);
+                }
+                return;
+            }
+        }
         let source = self.sources.add(name, css);
         let mut diagnostics = Vec::new();
-        let (sheet, shared) = parse_sheet_shared(css, source, 0, origin, &mut self.atoms, &mut diagnostics);
-        if let Some(owner) = linked {
-            let order: FastMap<_, _> = self
+        let place = linked
+            .map_or_else(Place::default, |l| Place::at(&l.href))
+            .on_web(self.imports.web);
+        let (mut sheet, shared) = read_sheet_in(
+            self.imports.cooked(),
+            &place,
+            &SheetText::whole(&self.sources.get(source).text),
+            source,
+            0,
+            origin,
+            &mut self.atoms,
+            &mut diagnostics,
+        );
+        let id = self.imports.id();
+        let mut info = SheetInfo {
+            place: Arc::new(place),
+            ..SheetInfo::new(id, name, diagnostics, shared)
+        };
+        let mut at = self.sheets.len();
+        if let Some(link) = linked {
+            let owner = link.node;
+            let order: SlimMap<_, _> = self
                 .tree
                 .descendants(self.tree.root())
                 .enumerate()
                 .map(|(i, n)| (n, i))
                 .collect();
             let position = order[&owner];
-            let at = self
+            at = self
                 .sheet_info
                 .iter()
                 .position(|s| s.owner.is_some_and(|n| order[&n] > position))
@@ -39,60 +72,58 @@ impl Document {
                         .iter()
                         .rposition(|s| s.owner.is_some())
                         .map_or(1, |i| i + 1)
-                });
-            let (condition, media_diagnostics) = self.current_media_condition(owner, name);
-            let mut sheet = sheet;
-            sheet.condition = condition;
-            let at = at.min(self.sheets.len());
-            self.sheets.insert(at, sheet);
-            self.sheet_info.insert(
-                at,
-                SheetInfo {
-                    name: name.into(),
-                    owner: Some(owner),
-                    diagnostics,
-                    media_diagnostics,
-                    shared,
-                },
-            );
-        } else {
-            let mut replaced = false;
-            for (old, info) in self
-                .sheets
-                .iter_mut()
-                .zip(&mut self.sheet_info)
-                .filter(|(_, info)| info.name == name)
-            {
-                let mut replacement = sheet.clone();
-                replacement.condition = old.condition.clone();
-                *old = replacement;
-                info.diagnostics = diagnostics.clone();
-                info.shared = shared.clone();
-                replaced = true;
-            }
-            if !replaced {
-                self.sheets.push(sheet);
-                self.sheet_info.push(SheetInfo {
-                    name: name.into(),
-                    owner: None,
-                    diagnostics,
-                    media_diagnostics: Vec::new(),
-                    shared,
-                });
-            }
+                })
+                .min(at);
+            (sheet.condition, info.media_diagnostics) = self.current_media_condition(owner, name);
+            sheet.owner = Some(owner);
+            info.owner = Some(owner);
         }
+        self.sheets.insert(at, sheet);
+        self.sheet_info.insert(at, info);
+        self.index = None;
+        self.follow_imports(id, &SlimMap::default());
+    }
+
+    /// Installs what the user agent's sheet has besides on a character grid, right after it.
+    pub(crate) fn add_grid_styles(&mut self) {
+        const NAME: &str = "<user-agent-grid>";
+        if self.has_stylesheet(NAME) {
+            return;
+        }
+        let source = self.sources.add(NAME, SourceText::BuiltIn(GRID_CSS));
+        let mut diagnostics = Vec::new();
+        let (sheet, shared) = read_sheet_in(
+            crate::cook::own(),
+            &Place::default(),
+            &SheetText::whole(&self.sources.get(source).text),
+            source,
+            0,
+            Origin::UserAgent,
+            &mut self.atoms,
+            &mut diagnostics,
+        );
+        debug_assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        self.sheets.insert(1, sheet);
+        let id = self.imports.id();
+        self.sheet_info.insert(1, SheetInfo::new(id, NAME, diagnostics, shared));
         self.index = None;
     }
 
     /// Attribute changes keep the old effective mask so the next update starts transitions normally.
     pub(crate) fn stylesheet_media_changed(&mut self, owner: NodeId) {
-        let Some(i) = self.sheet_info.iter().position(|s| s.owner == Some(owner)) else {
+        let own = |s: &SheetInfo| s.owner == Some(owner) && s.import.is_none();
+        let Some(i) = self.sheet_info.iter().position(own) else {
             return;
         };
         let name = self.sheet_info[i].name.clone();
         let (query, diagnostics) = self.current_media_condition(owner, &name);
-        self.sheets[i].condition = query;
         self.sheet_info[i].media_diagnostics = diagnostics;
+        // And those it imports.
+        for (sheet, info) in self.sheets.iter_mut().zip(&self.sheet_info) {
+            if info.owner == Some(owner) {
+                sheet.condition.clone_from(&query);
+            }
+        }
         if let Some(index) = &mut self.index {
             index.invalidate_media();
         }
@@ -124,10 +155,16 @@ impl Document {
             }
         }
         self.pending_links.retain(|l| self.tree.get(l.node).is_some());
+        self.prune_imports();
     }
 
     /// Reorder markup-owned sheets among their slots, leaving host-installed sheets in place.
     pub(crate) fn reorder_stylesheets(&mut self) {
+        // An `@scope` without a selector is of the element its sheet is in, which may be another now.
+        let implicit = |s: &StyleSheet| s.owner.is_some() && s.scopes.iter().any(|s| s.start.is_none());
+        if self.sheets.iter().any(implicit) {
+            self.index = None;
+        }
         let slots: Vec<_> = self
             .sheet_info
             .iter()
@@ -137,14 +174,14 @@ impl Document {
         if slots.len() < 2 {
             return;
         }
-        let order: FastMap<_, _> = self
+        let order: SlimMap<_, _> = self
             .tree
             .descendants(self.tree.root())
             .enumerate()
             .map(|(i, n)| (n, i))
             .collect();
         let mut sorted = slots.clone();
-        sorted.sort_by_key(|&i| {
+        sorted.order_by_key(|&i| {
             self.sheet_info[i]
                 .owner
                 .and_then(|n| order.get(&n))

@@ -1,8 +1,9 @@
 //! Menus: a menu bar, its menus and submenus, their items, and context menus.
 
 use crate::components::PopupSide;
+use crate::components::combo::{self, Combo};
 use crate::components::menu::{self, Focus};
-use crate::document::{Document, EventKind, FocusFrom, Key, NodeId, Rect};
+use crate::document::{Document, EventKind, FocusFrom, Key, Modifiers, NodeId, Rect};
 
 use crate::im::{Context, Kind, Response, Ui, mix, shown_part};
 
@@ -12,6 +13,22 @@ const CONTEXT: u64 = 0xc0_7e_c7;
 impl Ui<'_> {
     /// A menu bar: its [`Ui::menu`]s side by side. One opens with a click, and while it's open, moving the pointer
     /// over another opens that one instead; choosing an item, a press outside or Escape closes it.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # let (mut grid, mut quit) = (true, false);
+    /// # im.frame(&mut doc, |ui| {
+    /// ui.menu_bar(|ui| {
+    ///     ui.menu("File", |ui| {
+    ///         ui.menu("Open recent", |ui| ui.menu_item("harbor.map", "")); // a submenu
+    ///         ui.separator();
+    ///         quit = ui.menu_item("Quit", "Ctrl+Q").clicked();
+    ///     });
+    ///     ui.menu("View", |ui| ui.menu_check("Grid", "Ctrl+G", &mut grid));
+    /// });
+    /// # });
+    /// ```
     #[track_caller]
     pub fn menu_bar<R>(&mut self, build: impl FnOnce(&mut Self) -> R) -> R {
         let s = self.widget(Kind::MenuBar, None);
@@ -72,6 +89,7 @@ impl Ui<'_> {
         }
         st.pick = pick;
         let open = pick == id;
+        self.cx.popup_open |= open;
         self.doc.set_class(node, "open", open);
         menu::tab_stop(self.doc, node);
         if open && clicks > 0 {
@@ -159,6 +177,20 @@ impl Ui<'_> {
 
     /// A menu requested by right click, Context Menu or Shift+F10 on element `on`, a widget's
     /// ([`Response::node`]): `build` builds its items while it's open. Returns what `build` did, if it ran.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # let mut dropped = false;
+    /// # im.frame(&mut doc, |ui| {
+    /// let sword = ui.button("Sword");
+    /// ui.context_menu(sword.node(), |ui| {
+    ///     if ui.menu_item("Drop", "").clicked() {
+    ///         dropped = true;
+    ///     }
+    /// });
+    /// # });
+    /// ```
     #[track_caller]
     pub fn context_menu<R>(&mut self, on: NodeId, build: impl FnOnce(&mut Self) -> R) -> Option<R> {
         let target = self.cx.by_node.get(&on).map(|&(s, _)| s);
@@ -192,6 +224,7 @@ impl Ui<'_> {
             );
         }
         let (open, at) = (st.open, st.pos);
+        self.cx.popup_open |= open;
         self.doc.set_class(popup, "open", open);
         if open {
             let (x, y) = at;
@@ -242,6 +275,12 @@ impl Context {
                 state.pick = 0;
             }
         } else {
+            if slot.kind == Kind::Combo
+                && let Some(combo) = Combo::of(doc, node)
+            {
+                self.state.entry(id).or_default().open = open;
+                combo.show(doc, open);
+            }
             return;
         }
         doc.set_class(node, "open", open);
@@ -262,7 +301,7 @@ impl Context {
             }
             let Some(s) = slot else { continue };
             let slot = &self.slots[s as usize];
-            let node = if slot.kind == Kind::Menu {
+            let node = if matches!(slot.kind, Kind::Menu | Kind::Combo) {
                 slot.handle.unwrap_or(slot.node)
             } else {
                 slot.node
@@ -273,15 +312,24 @@ impl Context {
             let command = match event.kind {
                 EventKind::Key { key, shift } => {
                     self.menu_nav.reset_search(user);
-                    menu::key(doc, node, key, shift)
+                    menu::key(doc, node, key, Modifiers::NONE.with_shift(shift))
+                        .or_else(|| combo::key(doc, user, node, key, shift))
                 }
                 EventKind::Text { ref text, time } => self.menu_nav.text(doc, user, node, text, time),
                 _ => None,
             };
             let Some(mut command) = command else {
+                // Enter in a picker's search box chooses the first option found.
                 if enter
+                    && let Some(found) = combo::found(doc, node)
+                    && let Some(&(to, _)) = self.by_node.get(&found)
+                {
+                    self.menu_nav.cancel(user);
+                    self.slots[to as usize].input.clicks += 1;
+                    self.touched.push(to);
+                } else if enter
                     && node != original
-                    && menu::has_class(doc, node, "ru-mitem")
+                    && (menu::has_class(doc, node, "ru-mitem") || menu::has_class(doc, node, "ru-option"))
                     && let Some(&(to, _)) = self.by_node.get(&node)
                     && self.slots[s as usize].input.clicks > 0
                 {

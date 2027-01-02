@@ -1,17 +1,19 @@
 //! CSS Multi-column Layout's properties and CSS Fragmentation's breaks: how many columns a box lays its content
 //! out in and how wide (`column-count`, `column-width`), how they're filled (`column-fill`), what spans them
-//! (`column-span`), the rules drawn between them (`column-rule-*`), and where their content may break between
-//! columns (`break-before`, `break-after`, `break-inside`, `orphans`, `widows`). Rare, so kept together in one
-//! group that most styles don't have.
+//! (`column-span`), and where their content may break between columns (`break-before`, `break-after`,
+//! `break-inside`, `orphans`, `widows`). Rare, so kept together in one group that most styles don't have. The lines
+//! drawn between them are in it too, as [`super::GapRules`], and so is `fit-tolerance`, of the boxes that stack their
+//! items in lanes.
 
 use std::sync::{Arc, LazyLock};
 
-use super::{BorderStyle, ComputedStyle};
-use crate::style::values::{ColorValue, Length};
+use super::{ComputedStyle, GapRules};
+use crate::style::values::Length;
 
 /// The multi-column and break properties an element has; [`ComputedStyle::columns`] has them, initial where
 /// unset.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct Columns {
     /// `column-count`: `None` for `auto`.
     pub count: Option<u32>,
@@ -20,11 +22,6 @@ pub struct Columns {
     pub fill: ColumnFill,
     /// `column-span: all`: the box spans every column of the multi-column box it's in.
     pub span: bool,
-    /// `column-rule-width`, `column-rule-style` and `column-rule-color`: the line drawn in each gap between two
-    /// columns that have content, as a border's side is drawn.
-    pub rule_width: Length,
-    pub rule_style: BorderStyle,
-    pub rule_color: ColorValue,
     pub break_before: Break,
     pub break_after: Break,
     pub break_inside: BreakInside,
@@ -32,6 +29,12 @@ pub struct Columns {
     /// break, and carried to the start of the next one.
     pub orphans: u32,
     pub widows: u32,
+    /// `fit-tolerance`: how much longer than the shortest a lane of `display: grid-lanes` may be and still take the next
+    /// item in turn. `None` is `normal`, and an infinite length `infinite`.
+    pub fit_tolerance: Option<Length>,
+    /// The lines in its gaps, which grids and flex boxes have too; `None` when all of that is initial. See
+    /// [`ComputedStyle::gap_rules`].
+    pub rules: Option<Arc<GapRules>>,
 }
 
 impl Default for Columns {
@@ -41,14 +44,13 @@ impl Default for Columns {
             width: None,
             fill: ColumnFill::Balance,
             span: false,
-            rule_width: Length::Px(3.0),
-            rule_style: BorderStyle::None,
-            rule_color: ColorValue::CurrentColor,
             break_before: Break::Auto,
             break_after: Break::Auto,
             break_inside: BreakInside::Auto,
             orphans: 2,
             widows: 2,
+            fit_tolerance: None,
+            rules: None,
         }
     }
 }
@@ -124,6 +126,16 @@ impl ComputedStyle {
     pub fn columns(&self) -> &Columns {
         static INITIAL: LazyLock<Columns> = LazyLock::new(Columns::default);
         self.multicol.as_deref().unwrap_or(&INITIAL)
+    }
+
+    /// Whether its content is laid out in columns as `other`'s is, and its gaps are noted for their lines as its are:
+    /// the lines themselves are drawn over a layout.
+    pub(super) fn same_columns(&self, other: &ComputedStyle) -> bool {
+        let of = |s: &ComputedStyle| Columns {
+            rules: None,
+            ..s.columns().clone()
+        };
+        self.multicol == other.multicol || (of(self) == of(other) && self.has_gap_rules() == other.has_gap_rules())
     }
 
     /// Whether it lays its content out in columns (see [`Columns::multicol`]).

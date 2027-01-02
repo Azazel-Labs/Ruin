@@ -70,7 +70,7 @@ pub struct Rayon;
 #[cfg(feature = "threads")]
 impl Jobs for Rayon {
     fn threads(&self) -> usize {
-        rayon::current_num_threads()
+        rayon_core::current_num_threads()
     }
 
     fn run(&self, count: usize, task: &(dyn Fn(usize) + Sync)) {
@@ -82,7 +82,7 @@ impl Jobs for Rayon {
         // done, then waits a moment for the rest without sleeping: being put to sleep and woken again costs more
         // than a short batch takes.
         let left = AtomicUsize::new(count - 1);
-        rayon::in_place_scope(|s| {
+        rayon_core::in_place_scope(|s| {
             for i in 1..count {
                 let left = &left;
                 s.spawn(move |_| {
@@ -101,7 +101,7 @@ impl Jobs for Rayon {
     }
 }
 
-/// The [`Jobs`] a document splits its work with, shared: rayon's global pool by default when the `rayon`
+/// The [`Jobs`] a document splits its work with, shared: rayon's global pool by default when the `threads`
 /// feature is on, the calling thread alone otherwise.
 #[derive(Clone)]
 pub struct Pool(Arc<dyn Jobs>);
@@ -142,6 +142,52 @@ impl Deref for Pool {
 impl fmt::Debug for Pool {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Pool").field("threads", &self.threads()).finish()
+    }
+}
+
+/// How many elements deep a page is before [`with_room_for`] uses another thread, and the stack it has there for each.
+/// Laying out a grid in a grid takes the most: 11 KB in a release build, and 85 KB in a debug build. Some threads have
+/// 512 KB, and the main one has 1 MB on Windows.
+const SHALLOW: (u16, usize) = match cfg!(debug_assertions) {
+    true => (8, 128 << 10),
+    false => (32, 16 << 10),
+};
+
+thread_local! {
+    /// How many levels this thread has the stack for, when [`with_room_for`] started it.
+    static ROOM: std::cell::Cell<u16> = const { std::cell::Cell::new(0) };
+}
+
+/// Runs `work`, which calls itself for each of the `deepest` levels elements are inside each other: here for most pages,
+/// and on a thread with the stack that takes for a deep one, waiting until it's done. Where there are no threads, it's
+/// here for them all.
+#[doc(hidden)]
+pub fn with_room_for<R: Send>(deepest: u16, work: impl FnOnce() -> R + Send) -> R {
+    let (shallow, level) = SHALLOW;
+    if deepest <= shallow || deepest <= ROOM.get() || cfg!(target_family = "wasm") {
+        return work();
+    }
+    on_a_thread((usize::from(deepest) + 32) * level, move || {
+        ROOM.set(deepest);
+        work()
+    })
+}
+
+fn on_a_thread<R: Send>(stack: usize, work: impl FnOnce() -> R + Send) -> R {
+    let mut work = Some(work);
+    let done = std::thread::scope(|s| {
+        let work = &mut work;
+        let thread = std::thread::Builder::new()
+            .name("ruin deep page".into())
+            .stack_size(stack)
+            .spawn_scoped(s, move || work.take().map(|work| work()));
+        thread.ok().map(std::thread::ScopedJoinHandle::join)
+    });
+    match done {
+        Some(Ok(done)) => done.expect("run once"),
+        Some(Err(panic)) => std::panic::resume_unwind(panic),
+        // It couldn't start one.
+        None => work.take().expect("not run yet")(),
     }
 }
 
@@ -191,115 +237,4 @@ pub fn split<T: Send, W: Send>(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A split with one run to give doesn't ask how many threads there are, which would start rayon's pool.
-    #[test]
-    fn one_run_never_asks_for_threads() {
-        struct Unasked;
-        impl Jobs for Unasked {
-            fn threads(&self) -> usize {
-                panic!("asked for threads")
-            }
-            fn run(&self, _: usize, _: &(dyn Fn(usize) + Sync)) {
-                panic!("ran on threads")
-            }
-        }
-        let mut items = [1, 2, 3];
-        assert_eq!(
-            split(&Unasked, &mut items, &mut [(); 4], 2, |_, _, run| run
-                .iter_mut()
-                .for_each(|i| *i *= 2)),
-            1
-        );
-        assert_eq!(
-            split(&Unasked, &mut items, &mut [()], 1, |_, _, run| run
-                .iter_mut()
-                .for_each(|i| *i += 1)),
-            1
-        );
-        assert_eq!(items, [3, 5, 7]);
-    }
-
-    fn doubled(jobs: &dyn Jobs, len: usize, least: usize, workers: usize) -> (Vec<usize>, Vec<usize>, usize) {
-        let mut items: Vec<usize> = (0..len).collect();
-        let mut seen = vec![0; workers];
-        let runs = split(jobs, &mut items, &mut seen, least, |w, start, run| {
-            for (k, item) in run.iter_mut().enumerate() {
-                assert_eq!(*item, start + k);
-                *item *= 2;
-                *w += 1;
-            }
-        });
-        (items, seen, runs)
-    }
-
-    #[test]
-    fn every_item_once_in_its_place() {
-        let pool = Pool::default();
-        for jobs in [&Serial as &dyn Jobs, &Scoped(4), &Scoped(3), &*pool] {
-            for (len, least, workers) in [(0, 8, 4), (5, 8, 4), (100, 8, 4), (101, 1, 3), (64, 16, 8), (7, 1, 1)] {
-                let (items, seen, runs) = doubled(jobs, len, least, workers);
-                assert_eq!(items, (0..len).map(|i| i * 2).collect::<Vec<_>>());
-                assert_eq!(seen.iter().sum::<usize>(), len);
-                assert!(runs >= 1 && runs <= workers.min(jobs.threads()).max(1));
-                assert!(runs == 1 || len / runs >= least);
-            }
-        }
-    }
-
-    #[test]
-    fn few_items_stay_on_the_calling_thread() {
-        let caller = std::thread::current().id();
-        let mut items = [0u8; 10];
-        let runs = split(&Scoped(4), &mut items, &mut [(); 4], 8, |_, _, _| {
-            assert_eq!(std::thread::current().id(), caller);
-        });
-        assert_eq!(runs, 1);
-    }
-
-    /// Every task runs once, however many there are against the threads, the calling thread taking part.
-    #[test]
-    fn every_task_once() {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        let pool = Pool::default();
-        for jobs in [&Serial as &dyn Jobs, &Scoped(3), &*pool] {
-            for count in [0, 1, 2, 3, 7, 40] {
-                let runs: Vec<AtomicUsize> = (0..count).map(|_| AtomicUsize::new(0)).collect();
-                jobs.run(count, &|i| {
-                    runs[i].fetch_add(1, Ordering::Relaxed);
-                });
-                assert!(runs.iter().all(|r| r.load(Ordering::Relaxed) == 1), "{count} tasks");
-            }
-        }
-    }
-
-    /// A task that panics on the pool, the first (on the calling thread) or another, panics the caller once the
-    /// rest are done.
-    #[cfg(feature = "threads")]
-    #[test]
-    fn a_task_that_panics_on_rayon_panics_the_caller() {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        for bad in [0, 3] {
-            let done = AtomicUsize::new(0);
-            let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                Rayon.run(6, &|i| {
-                    assert!(i != bad, "task {i}");
-                    done.fetch_add(1, Ordering::Relaxed);
-                });
-            }));
-            assert!(caught.is_err(), "task {bad}'s panic");
-            assert_eq!(done.load(Ordering::Relaxed), 5, "the other tasks ran");
-        }
-    }
-
-    #[test]
-    #[should_panic]
-    fn a_task_that_panics_panics_the_caller() {
-        let mut items = [0u8; 64];
-        split(&Scoped(4), &mut items, &mut [(); 4], 1, |_, start, _| {
-            assert!(start != 0, "a task");
-        });
-    }
-}
+mod tests;

@@ -10,9 +10,11 @@ publish = false
 
 [dependencies]
 # `inspect` tells which elements are positioned, for measuring each box from its offset parent.
-ruin = { workspace = true, features = ["threads", "inspect", "math"] }
+ruin = { workspace = true, features = ["threads", "inspect", "math", "word-breaks", "jpeg", "lottie", "browser"] }
 # Reads and writes the Lottie suite's reference images.
 png.workspace = true
+# What a browser reads the tests' files with, which aren't all UTF-8.
+encoding_rs = "0.8.42"
 
 [lints]
 workspace = true

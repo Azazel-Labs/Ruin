@@ -47,7 +47,7 @@ fn inset_shadows_leave_their_middles_clear() {
             let frame = doc.current().unwrap().clone();
             let list = frame.display_list.scaled(scale);
             match damage {
-                Damage::None => gpu.renderer.set_time(time),
+                Damage::None => _ = gpu.renderer.set_time(time),
                 Damage::Paint(ranges) => {
                     gpu.renderer
                         .patch(&gpu.device, &gpu.queue, &list, &ranges, doc.engine_mut());

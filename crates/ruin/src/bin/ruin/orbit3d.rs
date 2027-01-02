@@ -156,7 +156,7 @@ pub(crate) fn run(doc: &mut Document, viewport: Viewport, scale: f32, orbit: Orb
             None => {
                 for &v in &views {
                     if let Some(camera) = doc.view3d(v).map(|v| v.camera) {
-                        doc.set_camera(v, turned(camera, orbit.degrees));
+                        doc.set_camera3d(v, turned(camera, orbit.degrees));
                     }
                 }
             }
@@ -177,7 +177,7 @@ pub(crate) fn run(doc: &mut Document, viewport: Viewport, scale: f32, orbit: Orb
             Some((device, queue, renderer)) => {
                 let engine = doc.engine_mut();
                 match change {
-                    ListChange::Time(t) => renderer.set_time(t),
+                    ListChange::Time(t) => _ = renderer.set_time(t),
                     ListChange::Full(l) => renderer.prepare(device, queue, l, engine),
                     ListChange::Patch(l, ranges) => {
                         renderer.patch(device, queue, l, ranges, engine);

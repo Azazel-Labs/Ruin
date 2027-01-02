@@ -19,6 +19,13 @@ Under the element's size, the details say what it is right now, in words: `focus
 `drawn by the app` for a control whose `appearance: host(<name>)` the app claimed (`Details::state`). Its computed
 properties then have the look's name and the value the app is told; where no app draws the look, they say that.
 
+Then comes its box as rings: its margin around its border around its padding, each side with its pixels, and its content's
+width and height in the middle. They're the sizes layout gave it, so `margin: auto` and percentages show what they came to
+(`Details::sizes`). A width or height its style sets is bold and underlined; the others come from what's in it or around it.
+A ring the element can't have isn't there: a table's row has none, a cell has no margin, and a table whose cells share
+borders has no padding. An inline element's margins above and below do nothing, so they show as a dash. The computed
+properties below list a `margin`, `padding` or `border-width` only where it says more than the rings, such as `auto` or `10%`.
+
 The outline is a tree. A row's arrow closes and opens what's in it, and picking an element opens the rows it's
 in. The arrow keys walk it: Up and Down move the selection, Left closes a row or goes out to the one it's in,
 and Right opens a row or goes into it. The filter box above it keeps the rows whose element or code line holds
@@ -49,17 +56,18 @@ see [transition notifications](transition-events.md) for timing, removal and the
 ## In a game engine
 
 The same inspector opens over a page in an engine, with everything on this page: **Ctrl+Shift+W** (Alt+Shift+W on the web)
-over the page the mouse is on, and the same keys, Escape or **Close** to close it. The page's input goes to it first, and
+over the page the mouse is on (in Unreal, the one with the keyboard's focus, and in Godot that one or the one in front), and the same keys, Escape or
+**Close** to close it. The page's input goes to it first, and
 none of what it takes reaches the page or the game.
 
 | | It's there | Opened from code |
 |---|---|---|
 | [Bevy](../examples/bevy/README.md) | With the crate's `inspector` feature | `RuinPage::show_inspector` |
-| [Godot](../examples/godot/README.md) | In the sample's default build; `--no-default-features` leaves it out | `RuinView.show_inspector` |
+| [Godot](../examples/godot/README.md) | In a game run from the editor and in debug exports; the setup's `--no-inspector` leaves it out | `RuinView.show_inspector` |
 | [macroquad](../examples/macroquad/README.md) | With the crate's `inspector` feature | `RuinPage::show_inspector` |
 | [Unity](../examples/unity/README.md) | In the editor and development builds, with the library `sync.py` builds | `RuinOverlay.InspectorShown` |
 | [Unreal](../examples/unreal/README.md) | In every build but Shipping | |
-| The C API | With `ruin-capi`'s `inspector` feature, once `ruin_document_enable_inspector` allows it | `ruin_document_open_inspector` |
+| The C API | With `ruin-capi`'s `inspector` feature, once `ruin_document_enable_inspector` allows it | `ruin_document_show_inspector` |
 
 An engine of your own, in Rust, keeps a `ruin::reflector::PageInspector` beside its page (feature `reflector`): offer it
 each input before the page (`input` says whether it took it), call `follow` after the page's update, then update and draw
@@ -84,6 +92,9 @@ around it with their lines: `In nav.ru-menubar (editor.rs:242:12) › div.ru-app
   reads one back. A widget built from C without a site records none (not the binding's line in Rust), and shows
   as part of the nearest container that has one.
 
+What's wrong with an element code made, such as a misspelled attribute or a property in its inline style that Ruin
+doesn't know, is reported at its site too (`Document::diagnostics`, `ruin_document_diagnostics`).
+
 Sites cost nothing on pages that don't set them. A site is kept once however many nodes it built, and copies
 keep their original's.
 
@@ -97,7 +108,7 @@ way of their own; C hosts call `ruin_document_inspector_take_source` after each 
 
 ## Explaining the base cascade
 
-Open **Cascade** after selecting an element. It stays inactive while collapsed. The view shows matched,
+Open **Cascade** after selecting an element. It stays inactive while it isn't shown. The view shows matched,
 expanded longhands, including the typed value produced after `var()` substitution. Each declaration says:
 
 - **Selected:** the last surviving declaration for that longhand in this element's base cascade.
@@ -131,7 +142,7 @@ the report API returns every record and step.
 ## Inspecting live motion
 
 Open **Motion** to see the selected box's named animation clocks, retained property tracks and custom-effect
-parameter transitions. It stays inactive while collapsed. The view refreshes at the page clock, including
+parameter transitions. It stays inactive while it isn't shown. The view refreshes at the page clock, including
 frames that need no style/layout/paint update, and has an explicit **Refresh motion** button.
 
 Named clocks show delay, elapsed time, iteration, direction, pause/fill state and easing. Property tracks show
@@ -159,7 +170,7 @@ Clock-only updates reuse the base snapshot. Applied restyles replay the selected
 
 ## Why a frame cost what it did
 
-Open **Frame** and press **Capture frame**: the page's next update records what it touched, and the frame it makes
+Open **Draw** and press **Capture frame**: the page's next update records what it touched, and the frame it makes
 is captured. The capture is the frame by value: its display list with glyph outlines and images, the element each
 command draws for (its `tag#id.class` label, path, the line that made it, and the declarations that styled what
 it draws, with their sites), the frame history, and every instance the GPU renderer draws, in order. Nothing in it
@@ -169,13 +180,35 @@ points into the page, so it explains the frame after the page has moved on, and 
 
 The section shows, top down:
 
-- **What the CPU did and why.** The update's stage times; its paint path (none, scroll, patch, splice, reshape,
-  rebuild or full) and the named reason for a fallback, with what avoids it where something does (`the
-  viewport changed size and styles depend on it (vw, vh, a media query)`), and the element it fell back for
-  when paint can tell (the one that opened a layer a renderer can't splice in, for `layer-spliced`); how many elements were restyled and by
-  what (a class, a state, other), laid out, repainted, scrolled and moved, and each restyle's cause; what the
-  renderer did (patched, spliced, rebuilt and why, the bytes uploaded) when the host reports it; and the frame
-  history's paths with its slowest update.
+- **Watch it draw.** The frame painted again from the capture alone, a step at a time: the page's color, a background, a
+  border, a run of text, a filter. **Play** goes through them in nine seconds, and stays longest on what costs most. The
+  track over the picture has a piece for each step, as wide as its part of the painting work (**Even steps** makes them
+  all alike), colored by that part, from black through red, orange and yellow to white at 30% or more, under the names
+  of the page's parts: press or drag on it, step with **Previous** and **Next** or the arrow keys, or go back to the
+  **Whole frame**. The picture is the page just after the step, with the step outlined in magenta (and on the page).
+  **This step only** dims what the step left as it was, and **Coats of paint** is the heat map of how many times each
+  pixel is painted, in the same colors, with the page showing through and the numbers under it. Under the picture is
+  what the step paints and for which element, its part of the work, what makes such a step cost more, how many pixels it
+  changed of those it painted, and the CSS it comes from, with its lines. **Select its element** selects that element in
+  the outline if it's still in the page. Click the picture to list all that paints that point, the top one first.
+- **Take it apart.** How the frame is built: its parts as see-through sheets in 3D, from the back of the page to the
+  front, each with the pixels that part changed. Drag the stack to turn it (or use the arrow keys), pull the sheets
+  further apart with **Spread**, and lay them flat with **Flatten**, which gives the page again. **Cost** paints each
+  sheet in the color of its part of the painting work, on the same scale as above. The list under it has the sheets with
+  the front one first: press one to see it alone in the stack and outlined on the page, **Open** it to pull its own
+  steps apart, and **Watch this step** goes to that step in Watch it draw. A page of many parts gets 14 sheets, where
+  the cheapest neighbors share one.
+- **Record to fix.** From "it felt slow" to what to change. **Record frames**, use the page, then **Stop recording**: it
+  names the slowest moment and what you had just done (a click, a key), and marks the others, with a bar for each frame.
+  Press a bar for another. Under the frame's picture are the few things that took most of its time or its painting: the
+  change that made Ruin work out so many styles, a blur that spreads far past its box, a picture painted under something
+  opaque. Each has the CSS it comes from, with its line, and what to change it to. **Show me** marks it on the picture and
+  selects its element. **Try it** makes the change on the page itself and says what painting the page costs now against
+  before; press it again to take it back. Nothing is written to your files.
+  Recording takes little time from the page, as what a frame's drawing cost is counted only when you go to it.
+  A recording that you **Save** in the Cost section keeps what each frame drew. Opened later, on any machine and beside
+  any page, its frames open in all three views. **Try it** isn't offered there, as the page that was recorded isn't the
+  one open.
 - **Findings**, costliest first, each phrased as what to change: a clip that trims nothing, a draw hidden under a
   later opaque one, an offscreen layer drawn again every frame though nothing in it changed (for a 3D transform's
   projected layer, a question whether the perspective is needed), a mostly transparent gradient over much of the
@@ -185,10 +218,15 @@ The section shows, top down:
   stage then tests none), draws hidden under a big opaque rectangle, and layers it keeps while nothing in them
   changes; the summary counts them, and the draw list marks those draws hidden or kept. A finding's button jumps
   to its first draw.
-- **Playback.** The frame drawn again by the CPU renderer from the capture alone, up to a draw, with that draw
-  outlined in magenta (and on the page). The slider plays it back; Previous and Next step a draw; the list shows
-  the draws in order or **By cost**; **Select its element** selects the draw's element in the outline if it's
-  still in the page. **Overdraw** shows the heat map of how many times each pixel is shaded instead.
+- **Every draw, in full**, folded away until it's opened: what follows, and the list of the renderer's draws, in order or
+  **By cost**. A step is one draw or a few; picking a draw goes to its step.
+- **What the CPU did and why.** The update's stage times; its paint path (none, scroll, patch, splice, reshape,
+  rebuild or full) and the named reason for a fallback, with what avoids it where something does (`the
+  viewport changed size and styles depend on it (vw, vh, a media query)`), and the element it fell back for
+  when paint can tell (the one that opened a layer a renderer can't splice in, for `layer-spliced`); how many elements were restyled and by
+  what (a class, a state, other), laid out, repainted, scrolled and moved, and each restyle's cause; what the
+  renderer did (patched, spliced, rebuilt and why, the bytes uploaded) when the host reports it; and the frame
+  history's paths with its slowest update.
 - **The draw.** Its kind, call and pass, quad, fragments and estimated cost; its color; each clip it's tested
   against, and which of them trim nothing; the element it's for and the declarations that styled it.
 - **The pixel.** Pick a point of the page, and every draw whose quad takes in that pixel is listed bottom to top,
@@ -211,13 +249,68 @@ Ruin's drawing over them.
 
 From code, `FrameCapture::next_frame(&mut doc, viewport, scale)` runs the next update and captures it, or
 `FrameCapture::current(&mut doc, scale)` the last (after `Document::record_update_detail` for what it touched);
-`summary`, `findings`, `describe_draw`, `replay`, `pixel_stack` and `overdraw` read it, and `save`/`load` keep it.
+`summary`, `findings`, `describe_draw`, `steps`, `replay`, `replay_step`, `pixel_stack` and `overdraw`
+read it, and `save`/`load` keep it.
+A `FrameRecorder` that recorded the page opens any frame it kept the drawing of the same way:
+`recorder.capture(i, &mut doc, scale)`. An element's declarations are then the page's present ones, what the update
+touched isn't there, and neither is a host canvas's own drawing. `recorder.recording().save()` keeps all of it in a
+file, and `Recording::load(&bytes)?.capture(i, scale)` opens a frame of that with no page.
 Documents keep the last 240 frames' summaries whether the inspector is open or not (`Document::frame_history`;
 `set_frame_history(false)` turns it off): a fixed ring, filled in place, with no allocation per frame once full.
 C hosts call `ruin_document_capture_next_frame` before an update and `ruin_document_save_frame_capture` after it.
 
 Without the inspector, [the perf overlay](perf-overlay.md) records the same frame reports in a game's own window,
 and saves them as a recording the inspector opens.
+
+## A page on another device
+
+An app on a phone, a development kit or another computer, or another program on this one, can be inspected from a window
+here. Both sides need the `remote` feature and the same version of Ruin:
+
+```sh
+cargo install ruin --features cli,inspector,remote
+ruin view page.html --remote                    # the app: heard on this computer alone
+ruin inspect 127.0.0.1:7878                     # the inspector
+ruin capture --from 127.0.0.1:7878 --png a.png  # or one frame's costs, and its picture
+
+ruin view page.html --remote-network            # heard by other computers, with a code that it prints
+ruin inspect 192.168.1.20:7878 --code K7P-4QX
+```
+
+The page's last captured frame is on the left: **Capture frame** takes another, and a click picks what's there;
+with **Pick** on, what's under the pointer is picked as it moves, until a click or Escape. On the right are the inspector's
+sections: **Elements**, **Properties**, **Cascade** and **Motion** as the page changes, **Events** from when it's first
+shown, **Draw** for the captured frame, and **Cost**, whose **Record** keeps every frame while the app runs. It also has
+the last 240 frames from before it came. The window finds the app again when it's started again.
+
+The field under the frame changes the picked element in the running page: type `opacity: 0.5` for declarations, `.open`
+or `-.open` to put a class on or take it off, or `title=Hi` for an attribute, and press Enter. **Undo changes** puts it
+all back, and **Outline on device** shows on the device's own screen which element is picked. The page's files stay as
+they are.
+
+An app of your own says where to listen, in the window's options:
+
+```rust
+let options = Options { remote: Some(ruin::remote::Listen::Here(ruin::remote::PORT)), ..Options::default() };
+```
+
+That reaches a phone too, with nothing on a network: `adb forward tcp:7878 tcp:7878` leads there over the USB cable, and
+an iPhone simulator has the Mac's own address. An Android app needs the permission `android.permission.INTERNET` to
+listen at all. `cargo xtask android --run --inspect` does all of it for [the sample](../examples/android/README.md).
+
+`Listen::Network` is heard by other computers. `AppFrame::remote()` then has the code for the app to show
+(`Device::code`): on a phone nobody sees what's printed. An engine, or an app that draws its pages itself, keeps a
+`ruin::remote::Device` and calls `follow` for each page after its update and `poll` once a frame; while no viewer is
+connected they do next to nothing. A link that isn't TCP is a `ruin::remote::Link`: bytes in and out, without waiting.
+On one that loses bytes, such as a serial port, say it isn't reliable and Ruin sends again what was lost.
+
+Whoever is on the link can read the page, and what input does in it, and change it (unless the app calls `Device::set_read_only(true)`), and what
+goes over it isn't encrypted: use it on a network you trust, and leave `remote` out of what ships. The device counts
+what a frame costs after its update was timed, one frame in twenty while the Cost section is open; that takes it time,
+but isn't in the times it reports.
+
+A page compiled ahead for a small device, such as a Playdate, has a [smaller way to be looked
+into](../examples/small/README.md#looking-into-it) that ends in the same window.
 
 ## Report API and shipping builds
 
@@ -269,6 +362,5 @@ after that path; the panel labels this explicitly for marker selections.
 
 Transition snapshots explain base declaration changes, not variable/relative-unit dependencies or the
 runtime mutation call site that caused them. Runtime effect overrides can change a ramp without changing its
-CSS declarations. Inherited motion consumers remain future work, and so does inspecting a page that runs on another
-device, a console or a Playdate say: [the plan](design.md#remote-inspection-planned). No C report ABI is added: C hosts
-get the shared Cascade and Motion panels through their optional inspector overlay.
+CSS declarations. Motion doesn't follow a track to the elements that inherit its value. The reports are Rust's alone:
+C hosts get the shared Cascade and Motion panels through their optional inspector overlay.

@@ -2,7 +2,7 @@
 //! where words break (`overflow-wrap` and `word-break`), and the rarer text spacing, justification and
 //! hyphenation properties, kept together behind a pointer.
 
-use super::ComputedStyle;
+use super::{BlockEllipsis, ComputedStyle, Language};
 use std::sync::{Arc, LazyLock};
 
 /// Where a word too wide for its line may break (CSS `overflow-wrap`): only between words (`Normal`), anywhere in it
@@ -15,12 +15,16 @@ pub enum OverflowWrap {
 }
 
 /// Where words break (CSS `word-break`): between them (`Normal`), at any cluster to fill each line (`BreakAll`), or
-/// as `overflow-wrap: anywhere` has it (`BreakWord`). `keep-all` reads as `Normal`.
+/// as `overflow-wrap: anywhere` has it (`BreakWord`). `KeepAll` keeps runs of Chinese, Japanese and Korean whole too,
+/// so that Korean breaks at its spaces.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WordBreak {
     Normal,
     BreakAll,
     BreakWord,
+    KeepAll,
+    /// Like normal, without automatic word detection in Southeast Asian scripts.
+    Manual,
 }
 
 /// `white-space`, as its longhands `white-space-collapse` and `text-wrap-mode` set it (both inherited).
@@ -116,13 +120,18 @@ pub enum Hyphens {
     Auto,
 }
 
-/// `line-break`: how strictly lines break. Only `anywhere` breaks differently from `auto`.
+/// `line-break`: how strictly lines break around Chinese and Japanese punctuation, small kana and the like.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LineBreak {
+    /// As `strict`.
     #[default]
     Auto,
+    /// For short lines, as in newspapers: a line may start with a small kana, an iteration mark or an ellipsis, and in
+    /// Chinese and Japanese with `！`, `？`, `・` and others.
     Loose,
+    /// In Chinese and Japanese a line may start with a wave dash or a double hyphen, too.
     Normal,
+    /// By Unicode's rules.
     Strict,
     /// Between any two characters, which counts for min-content sizing.
     Anywhere,
@@ -138,6 +147,7 @@ pub enum TabSize {
 
 /// The text spacing properties; [`ComputedStyle::text_spacing`] has them, initial where unset. All are inherited.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct TextSpacing {
     /// `word-spacing` in pixels; `normal` is 0.
     pub word_spacing: f32,
@@ -145,6 +155,8 @@ pub struct TextSpacing {
     /// `text-indent` in pixels, and whether it's `each-line` (after each forced break too).
     pub indent: f32,
     pub indent_each_line: bool,
+    /// What more of the block's width `text-indent` is, as a fraction: its percentage.
+    pub indent_fraction: f32,
     pub align_last: TextAlignLast,
     pub justify: TextJustify,
     pub wrap_style: TextWrapStyle,
@@ -155,6 +167,9 @@ pub struct TextSpacing {
     /// for `auto`). Only automatic hyphenation heeds it, which Ruin doesn't do.
     pub hyphenate_limit_chars: [Option<u16>; 3],
     pub line_break: LineBreak,
+    pub block_ellipsis: BlockEllipsis,
+    /// The text's language, by the nearest `lang`: not a property, but fonts and `line-break` ask.
+    pub language: Language,
 }
 
 impl Default for TextSpacing {
@@ -164,6 +179,7 @@ impl Default for TextSpacing {
             tab_size: TabSize::Spaces(8.0),
             indent: 0.0,
             indent_each_line: false,
+            indent_fraction: 0.0,
             align_last: TextAlignLast::Auto,
             justify: TextJustify::Auto,
             wrap_style: TextWrapStyle::Auto,
@@ -171,12 +187,15 @@ impl Default for TextSpacing {
             hyphenate_character: None,
             hyphenate_limit_chars: [None; 3],
             line_break: LineBreak::Auto,
+            block_ellipsis: BlockEllipsis::No,
+            language: Language::UNKNOWN,
         }
     }
 }
 
 impl ComputedStyle {
     /// The text spacing properties' values.
+    #[inline]
     pub fn text_spacing(&self) -> &TextSpacing {
         static INITIAL: LazyLock<TextSpacing> = LazyLock::new(TextSpacing::default);
         self.spacing.as_deref().unwrap_or(&INITIAL)

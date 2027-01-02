@@ -5,18 +5,19 @@ work on that caller, use its default workers, or dispatch eligible text batches 
 This does not split parsing, style, layout and paint into independent tasks. Small batches stay on the caller.
 
 Rust hosts use `Document::set_jobs(Pool::new(host_jobs))` or `Pool::serial()`, and inspect `Document::jobs()`.
-The default uses rayon with the `threads` feature and serial execution without it. C builds enable rayon;
-C hosts can explicitly select serial execution:
+The default uses rayon with the `threads` feature and serial execution without it. The C library has it on
+by default. Built without it, there's no rayon in the library at all: Ruin then starts no
+threads, and a document given the engine's workers still uses those. With rayon in the library, C hosts can explicitly
+select serial execution:
 
 ```c
 RuinJobs *jobs = ruin_jobs_serial();
 if (jobs) {
-    RuinStatus status = ruin_document_set_jobs(doc, jobs);
+    if (!ruin_document_set_jobs(doc, jobs)) { /* read ruin_last_error() */ }
     ruin_jobs_free(jobs); /* doc retained its own reference on success */
-    /* Handle status before continuing. */
 }
 /* Restore the default worker pool. */
-RuinStatus status = ruin_document_set_jobs(doc, NULL);
+ruin_document_set_jobs(doc, NULL);
 ```
 
 Use `ruin_jobs_new(concurrency, run, release, data)` for a host scheduler. The positive concurrency hint

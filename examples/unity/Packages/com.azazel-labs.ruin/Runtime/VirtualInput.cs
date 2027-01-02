@@ -10,7 +10,7 @@
 //         input.Type("Nick");
 //         input.Click("play");
 //         yield return input.Done();
-//         Assert.AreEqual("Played once, Nick", overlay.Document.TextContent(overlay.Document.Element("clicks")));
+//         Assert.AreEqual("Played once, Nick", overlay.Document.Element("clicks").Text);
 //     }
 //
 // Each call queues steps, and one step runs a frame, as a person's input takes frames; Done waits for all of them.
@@ -306,6 +306,16 @@ namespace Ruin.Unity
                 }
             }
         }
+
+        /// <summary>
+        /// Has an input method compose this text, under 64 characters: each replaces the last, and an empty one ends it.
+        /// What it settles on is typed with <see cref="Type"/>.
+        /// </summary>
+        public void Compose(string text) => steps.Enqueue(() =>
+        {
+            var e = IMECompositionEvent.Create(Keyboard.deviceId, text, InputState.currentTime);
+            InputSystem.QueueEvent(ref e);
+        });
 
         static Key KeyOf(char c)
         {

@@ -3,8 +3,12 @@
 //! (a nested viewport, a `clip-path`, a mask) let it show; not where its fill or stroke is `none`. A box's own
 //! clip path and mask leave it, and all it holds, unhit where they hide it.
 
+use crate::layout::LayoutResult;
+use crate::paint::cpu::MaskBy;
+use crate::paint::index::{NO_CMD, group_origin};
 use crate::paint::vector::{self, FillRule, PathStyle, Point, Polylines, Transform};
 use crate::paint::{Brush, ClipPath, Cmd, DisplayList, NodeId, PaintIndex, PathGradient, RRect};
+use crate::style::computed::BlendMode;
 use crate::style::corner;
 
 /// Whether `p`, in the command's coordinates, is in what `path`, drawn with `style` through `t` (from its
@@ -88,56 +92,137 @@ fn clip_shows(c: &Cmd, p: Point) -> bool {
     }
 }
 
+/// What's drawn at a point in one of a mask's layers, and what it comes to where it ends.
+struct Layer {
+    /// Premultiplied.
+    acc: [f32; 4],
+    end: End,
+}
+
+#[derive(Clone, Copy)]
+enum End {
+    /// A layer mixed with what's under it.
+    Layer { opacity: f32, blend: BlendMode },
+    /// What masks, and how.
+    Source { luminance: bool, inverted: bool },
+    /// What's masked, and how much of it shows.
+    Masked(f32),
+}
+
+impl Layer {
+    /// How much what masks shows.
+    fn shows(&self, luminance: bool, inverted: bool) -> f32 {
+        let by = if luminance { MaskBy::Luminance } else { MaskBy::Alpha };
+        let v = crate::paint::cpu::mask_value(self.acc, by);
+        if inverted { 1.0 - v } else { v }
+    }
+}
+
+/// Premultiplied `over`, times `k`, on `under`.
+fn mixed(under: [f32; 4], over: [f32; 4], k: f32, blend: BlendMode) -> [f32; 4] {
+    let o = over.map(|v| v * k);
+    std::array::from_fn(|i| match blend {
+        BlendMode::PlusLighter => (o[i] + under[i]).min(1.0),
+        BlendMode::Exclusion if i < 3 => o[i] + under[i] - 2.0 * o[i] * under[i],
+        _ => o[i] + under[i] * (1.0 - o[3]),
+    })
+}
+
 /// Whether the mask `cmds` open (its region's clip, then [`Cmd::PushMask`], what masks, through the matching
 /// [`Cmd::MaskContent`]) lets what it masks show at `p`: whether what masks there, by its alpha or its luminance
-/// and inverted or not, is more than nothing. Only the fills and paths that cover `p` are tested; a mask that
-/// draws anything else (text, an image, a filter) lets everything in its region show.
+/// and inverted or not, is more than nothing. Only the fills and paths that cover `p` are tested, through the masks in the
+/// mask that join its layers; a mask that draws anything else (text, a picture) lets everything in its region show.
 fn mask_shows(cmds: &[Cmd], p: Point) -> bool {
-    let (mut mode, mut depth) = (None, 0);
+    let mut layers: Vec<Layer> = Vec::new();
+    // How many filters and projections it's in, whose drawing isn't tested.
+    let mut skipped = 0;
     // The clips, opacities and transforms open inside the mask, as the point is in each.
     let mut clips: Vec<bool> = Vec::new();
     let mut opacity = vec![1.0f32];
     let mut points = vec![p];
-    let mut acc = [0.0f32; 4];
     for c in cmds {
         let q = *points.last().unwrap_or(&p);
-        let shown = clips.iter().all(|&s| s);
-        let mut put = |color: [f32; 4]| {
-            let o = opacity.last().copied().unwrap_or(1.0);
-            for k in 0..4 {
-                acc[k] = color[k] * o + acc[k] * (1.0 - color[3] * o);
+        let faded = opacity.last().copied().unwrap_or(1.0);
+        let open = |end| Layer { acc: [0.0; 4], end };
+        let color = match c {
+            Cmd::PushFilter(_) | Cmd::PushProjection(_) => {
+                skipped += 1;
+                continue;
             }
-        };
-        match c {
-            Cmd::PushMask { luminance, inverted } if mode.is_none() => mode = Some((*luminance, *inverted)),
-            Cmd::PushClip(_) | Cmd::PushClipPath(_) if mode.is_none() => {
+            Cmd::PopFilter | Cmd::PopProjection => {
+                skipped -= 1;
+                continue;
+            }
+            _ if skipped > 0 => continue,
+            Cmd::PushClip(_) | Cmd::PushClipPath(_) if layers.is_empty() => {
                 if !clip_shows(c, q) {
                     return false;
                 }
+                continue;
             }
-            Cmd::PushMask { .. } | Cmd::PushFilter(_) | Cmd::PushProjection(_) => depth += 1,
-            Cmd::PopMask | Cmd::PopFilter | Cmd::PopProjection => depth -= 1,
-            _ if depth > 0 => {}
-            Cmd::MaskContent => break,
-            Cmd::PushClip(_) | Cmd::PushClipPath(_) => clips.push(clip_shows(c, q)),
+            Cmd::PushClip(_) | Cmd::PushClipPath(_) => {
+                clips.push(clip_shows(c, q));
+                continue;
+            }
             Cmd::PopClip => {
                 clips.pop();
+                continue;
             }
-            Cmd::PushOpacity { opacity: o } | Cmd::PushLayer { opacity: o, .. } => {
-                let under = opacity.last().copied().unwrap_or(1.0);
-                opacity.push(under * o);
+            &Cmd::PushMask { luminance, inverted } => {
+                opacity.push(1.0);
+                layers.push(open(End::Source { luminance, inverted }));
+                continue;
             }
-            Cmd::PopOpacity | Cmd::PopLayer => {
+            Cmd::MaskContent => {
                 opacity.pop();
+                let Some(source) = layers.pop() else { return true };
+                let End::Source { luminance, inverted } = source.end else {
+                    return true;
+                };
+                let v = source.shows(luminance, inverted);
+                if layers.is_empty() {
+                    return v > 0.5 / 255.0;
+                }
+                layers.push(open(End::Masked(v)));
+                continue;
             }
-            Cmd::PushTransform(t) => points.push(vector::invert(t).map_or([f32::NAN; 2], |inv| vector::apply(&inv, q))),
+            &Cmd::PushLayer { opacity, blend } => {
+                layers.push(open(End::Layer { opacity, blend }));
+                continue;
+            }
+            Cmd::PopLayer | Cmd::PopMask => {
+                let (Some(over), Some(under)) = (layers.pop(), layers.last_mut()) else {
+                    return true;
+                };
+                let (k, blend) = match over.end {
+                    End::Layer { opacity, blend } => (opacity, blend),
+                    End::Masked(v) => (v, BlendMode::Normal),
+                    End::Source { .. } => return true,
+                };
+                under.acc = mixed(under.acc, over.acc, k, blend);
+                continue;
+            }
+            Cmd::PushOpacity { opacity: o } => {
+                opacity.push(faded * o);
+                continue;
+            }
+            Cmd::PopOpacity => {
+                opacity.pop();
+                continue;
+            }
+            Cmd::PushTransform(t) => {
+                points.push(vector::invert(t).map_or([f32::NAN; 2], |inv| vector::apply(&inv, q)));
+                continue;
+            }
             Cmd::PopTransform => {
                 points.pop();
+                continue;
             }
             Cmd::Fill { shape, paint, .. } => {
-                if shown && rrect_contains(shape, q) && tile_covers(paint, shape.rect, q) {
-                    put(crate::paint::cpu::paint_color(paint, q));
+                if !(rrect_contains(shape, q) && tile_covers(paint, shape.rect, q)) {
+                    continue;
                 }
+                crate::paint::cpu::paint_color(paint, q)
             }
             Cmd::Path {
                 path,
@@ -145,36 +230,32 @@ fn mask_shows(cmds: &[Cmd], p: Point) -> bool {
                 style,
                 brush,
             } => {
-                if shown && path_contains(path, transform, style, q) {
-                    put(match brush {
-                        Brush::Solid(c) => premultiplied(*c),
-                        Brush::Gradient(g) => match g.to_unit_through(transform) {
-                            Some(to_unit) => {
-                                let g = PathGradient {
-                                    to_unit,
-                                    ..(**g).clone()
-                                };
-                                crate::paint::cpu::stops_color(&g.stops, g.t(q))
-                            }
-                            None => [0.0; 4],
-                        },
-                    });
+                if !path_contains(path, transform, style, q) {
+                    continue;
+                }
+                match brush {
+                    Brush::Solid(c) => premultiplied(*c),
+                    Brush::Gradient(g) => match g.to_unit_through(transform) {
+                        Some(to_unit) => {
+                            let g = PathGradient {
+                                to_unit,
+                                ..(**g).clone()
+                            };
+                            crate::paint::cpu::stops_color(&g.stops, g.t(q))
+                        }
+                        None => continue,
+                    },
                 }
             }
             _ => return true,
+        };
+        if clips.iter().all(|&s| s)
+            && let Some(l) = layers.last_mut()
+        {
+            l.acc = mixed(l.acc, color, faded, BlendMode::Normal);
         }
     }
-    let Some((luminance, inverted)) = mode else {
-        return true;
-    };
-    // Premultiplied, the luminance is already times the alpha.
-    let v = if luminance {
-        0.2125 * acc[0] + 0.7154 * acc[1] + 0.0721 * acc[2]
-    } else {
-        acc[3]
-    };
-    let v = if inverted { 1.0 - v } else { v };
-    v > 0.5 / 255.0
+    true
 }
 
 /// Whether a fill of `shape` with `paint` reaches `q`: inside its tile on an axis it doesn't repeat on, and not
@@ -212,13 +293,31 @@ fn rrect_contains(r: &RRect, p: Point) -> bool {
 }
 
 impl PaintIndex {
+    /// How far the coordinates box `i`'s decor is drawn in (its content's, with `content`) are from its layout
+    /// rectangle's: those of the group it's in, a box of two or more children, which start where the group does.
+    fn drawn_shift(&self, layout: &LayoutResult, i: usize, content: bool) -> (f32, f32) {
+        let Some(bc) = self.boxes.get(i) else {
+            return (0.0, 0.0);
+        };
+        let space = if content && bc.group().is_some() {
+            i as u32
+        } else {
+            bc.space
+        };
+        match layout.boxes.get(space as usize) {
+            Some(g) if space != NO_CMD => group_origin(g.rect),
+            _ => (0.0, 0.0),
+        }
+    }
+
     /// The topmost element of svg element `node`, whose box is layout box `i`, drawn at `p` (in the coordinates
-    /// the box is drawn in, its layout rectangle's) of those `takes` says take the pointer: where its fill or
+    /// it's laid out in, its layout rectangle's) of those `takes` says take the pointer: where its fill or
     /// stroke covers `p` through its clips. A shape drawn through a `use` is hit as the outermost `use`. `None`
     /// where none is, and for a box that isn't an svg. Only the shapes `takes` keeps are tested.
     pub fn svg_shape_at(
         &self,
         list: &DisplayList,
+        layout: &LayoutResult,
         i: usize,
         node: NodeId,
         p: Point,
@@ -227,6 +326,9 @@ impl PaintIndex {
         let (Some(shapes), Some(bc)) = (self.svg_shapes.get(&node), self.boxes.get(i)) else {
             return None;
         };
+        // In a group, it's drawn in the group's coordinates.
+        let (dx, dy) = self.drawn_shift(layout, i, true);
+        let p = [p[0] - dx, p[1] - dy];
         let content = bc.content();
         let (start, end) = (content.start as usize, (content.end as usize).min(list.cmds.len()));
         let mut clips: Vec<&Cmd> = Vec::new();
@@ -282,6 +384,7 @@ impl PaintIndex {
     pub fn svg_shapes_rect(
         &self,
         list: &DisplayList,
+        layout: &LayoutResult,
         i: usize,
         node: NodeId,
         of: impl Fn(NodeId) -> bool,
@@ -315,15 +418,22 @@ impl PaintIndex {
                 ];
             }
         }
-        (b[0] <= b[2] && b[1] <= b[3]).then(|| crate::paint::Rect::new(b[0], b[1], b[2] - b[0], b[3] - b[1]))
+        let (dx, dy) = self.drawn_shift(layout, i, true);
+        (b[0] <= b[2] && b[1] <= b[3]).then(|| crate::paint::Rect::new(b[0] + dx, b[1] + dy, b[2] - b[0], b[3] - b[1]))
     }
 
     /// Whether box `i`'s `clip-path` and `mask` let what it draws, and what it holds, show at `p` (in the
-    /// coordinates its decor is drawn in): where they don't, none of it is hit. True for a box with neither.
-    pub fn box_shows(&self, list: &DisplayList, i: usize, p: Point) -> bool {
+    /// coordinates it's laid out in): where they don't, none of it is hit. True for a box with neither.
+    pub fn box_shows(&self, list: &DisplayList, layout: &LayoutResult, i: usize, p: Point) -> bool {
         let Some(b) = self.boxes.get(i) else {
             return true;
         };
+        if b.clip_path().is_none() && b.mask().is_none() {
+            return true;
+        }
+        // In a group, they're drawn in the group's coordinates.
+        let (dx, dy) = self.drawn_shift(layout, i, false);
+        let p = [p[0] - dx, p[1] - dy];
         b.clip_path()
             .and_then(|k| list.cmds.get(k))
             .is_none_or(|c| clip_shows(c, p))

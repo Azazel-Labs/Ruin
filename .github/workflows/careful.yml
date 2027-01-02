@@ -3,7 +3,7 @@ name: Careful checks
 # The last checks before a release, on the commit the whole suite has passed on (RELEASING.md). They don't run its tests
 # again: each compares the commit with the last release as someone who upgrades would find it, or uses it as someone new
 # would. What each looks at, and what stops a release, is at the top of its script in scripts/careful/. The Gauntlet
-# workflow starts this on `release`. Run it by hand on a branch (Actions → Careful checks → Run workflow) before a change
+# workflow starts this on `stabilize`. Run it by hand on a branch (Actions → Careful checks → Run workflow) before a change
 # that may trip it.
 on:
   workflow_dispatch:
@@ -21,6 +21,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  # git gives up on GitHub when nothing comes for a minute, and the checkout tries again. It would wait for ever.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   COMPARE_WITH: ${{ inputs.compare }}
@@ -37,7 +40,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
       # For gamepads in a window on Linux.
       - run: sudo apt-get update && sudo apt-get install -y libudev-dev
       - name: Build the last release's command and this one's
@@ -131,6 +133,31 @@ jobs:
           chmod +x "$RUNNER_TEMP"/both/*
           xvfb-run -a python3 -B scripts/careful/long_run.py --new "$RUNNER_TEMP/both/new"
 
+  # Live pages after thousands of random changes, each drawn as a fresh page draws it (random_changes.rs in ruin's tests).
+  # A test run tries 40 of them. They're the same ones each time: a new one that fails came with the release.
+  live-pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: Change them at random
+        env:
+          # Most of the time goes to drawing.
+          CARGO_PROFILE_DEV_OPT_LEVEL: 2
+        run: |
+          cargo test --locked -p ruin --lib --no-run
+          running=()
+          for from in 0 3000 6000 9000; do
+            RUIN_SEEDS=$from..$((from + 3000)) cargo test -q --locked -p ruin --lib random_changes &
+            running+=($!)
+          done
+          failed=0
+          for one in "${running[@]}"; do wait "$one" || failed=1; done
+          exit $failed
+
   # Code written for the last release, built with this one (scripts/careful/upgrade.py).
   upgrade:
     runs-on: ubuntu-latest
@@ -140,8 +167,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - run: rustup toolchain install && rustup target add aarch64-linux-android
-      - uses: Swatinem/rust-cache@v2
+      - run: rustup toolchain install && rustup target add aarch64-linux-android wasm32-unknown-unknown
       - name: Install what Bevy and macroquad build against
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libinput-dev libseat-dev libudev-dev libwayland-dev libxkbcommon-dev
       - name: Build the last release's samples with it
@@ -166,7 +192,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
       # And what the README says a build on Linux needs.
       - name: Install Xvfb
         if: runner.os == 'Linux'
@@ -186,6 +211,39 @@ jobs:
           path: ${{ runner.temp }}/ruin-first-use/bin
           if-no-files-found: ignore
 
+  # The plugins people download for their engine, set up in a new game as their readmes say (scripts/careful/plugins.py).
+  plugins:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      PYTHONUTF8: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: rustup toolchain install
+      - name: Install what Bevy and macroquad build against
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - name: Download Godot
+        shell: bash
+        run: |
+          cargo xtask sdks install godot --to "$RUNNER_TEMP/sdks" --yes
+          cargo xtask sdks env --github
+      - name: Set them up
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            python3 -B scripts/careful/plugins.py --without-rust macroquad godot unity unreal bevy lumina
+          else
+            python -B scripts/careful/plugins.py --without-rust macroquad godot unity unreal bevy lumina
+          fi
+
   # Sizes and dependencies (scripts/careful/costs.py).
   sizes:
     runs-on: ubuntu-latest
@@ -196,7 +254,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
       # For gamepads in a window on Linux.
       - run: sudo apt-get update && sudo apt-get install -y libudev-dev
       # The version Cargo.lock has: the tool and the crate must match. The last release's may be another.
@@ -218,55 +275,85 @@ jobs:
               cargo build --release --locked -p ruin-web --no-default-features --target wasm32-unknown-unknown
               wasm-bindgen --target web --no-typescript --out-dir target/web-app target/wasm32-unknown-unknown/release/ruin_web.wasm
             fi
-            cargo build --release --locked -p ruin-capi
+            # As a game ships it. Releases up to 0.220.1 don't have the command.
+            if grep -q '^library = ' .cargo/config.toml; then
+              cargo library --locked
+            else
+              cargo build --release --locked -p ruin-capi
+            fi
             cargo build --release --locked -p ruin --features cli,inspector --bin ruin
           done
           python3 -B scripts/careful/costs.py measure "$RUNNER_TEMP/last" crate web library samples dependencies > "$RUNNER_TEMP/old.json"
           python3 -B scripts/careful/costs.py measure . crate web library samples dependencies > "$RUNNER_TEMP/new.json"
-          python3 -B scripts/careful/costs.py compare "$RUNNER_TEMP/old.json" "$RUNNER_TEMP/new.json"
+          python3 -B scripts/careful/costs.py compare "$RUNNER_TEMP/old.json" "$RUNNER_TEMP/new.json" "$RUNNER_TEMP/sizes.json"
+      # What this release did better than any before, which the next ones are held to once it's out (gauntlet.py).
+      - uses: actions/upload-artifact@v7
+        with:
+          name: best-sizes
+          path: ${{ runner.temp }}/sizes.json
 
-  # The bench's scenes in both, by turns on one machine (scripts/careful/speed.py), and the work and memory of each
-  # (costs.py). The Bench workflow keeps the history, but on whatever machine it gets each time.
+  # The bench's scenes in this commit and in the release that each was fastest in (scripts/careful/best.json), by turns
+  # on one machine (speed.py), and the work and memory of each (costs.py). The Bench workflow keeps the history, but on
+  # whatever machine it gets each time.
   speed:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0
       - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: bench
       - name: Install lavapipe
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libudev-dev
-      - name: Build the bench with the last release, by this commit's scenes, and with this commit
+      - name: Build the bench with this commit, and with the releases it's held to by this commit's scenes
         run: |
-          last="$(python3 -B scripts/careful/common.py)"
-          git worktree add "$RUNNER_TEMP/last" "$last"
-          bench/history/overlay.sh . "$RUNNER_TEMP/last" "$last"
           (cd bench && cargo build --release --locked)
-          cd "$RUNNER_TEMP/last/bench"
-          # The lock file names this commit's version of Ruin.
-          cargo build --release \
-            || { python3 "$GITHUB_WORKSPACE/bench/history/fixes.py" retry "$GITHUB_WORKSPACE" .. && cargo build --release; }
+          last="$(python3 -B scripts/careful/common.py)"
+          # The last release is the last of them.
+          for tag in $(python3 -B scripts/careful/best.py releases | sed 's/^/v/' | grep -vxF "$last") "$last"; do
+            tree="$RUNNER_TEMP/$tag"
+            git worktree add "$tree" "$tag"
+            bench/history/overlay.sh . "$tree" "$tag"
+            # The lock file names this commit's version of Ruin.
+            (cd "$tree/bench" && cargo build --release) \
+              || { python3 bench/history/fixes.py retry . "$tree" && (cd "$tree/bench" && cargo build --release); }
+            echo "${tag#v}=$tree/bench/target/release/ruin-bench" >> "$RUNNER_TEMP/benches"
+          done
+          ln -s "$RUNNER_TEMP/$last" "$RUNNER_TEMP/last"
       - name: Compare the work and memory of each scene
         run: |
           python3 -B scripts/careful/costs.py measure "$RUNNER_TEMP/last" work memory > "$RUNNER_TEMP/old.json"
           python3 -B scripts/careful/costs.py measure . work memory > "$RUNNER_TEMP/new.json"
-          python3 -B scripts/careful/costs.py compare "$RUNNER_TEMP/old.json" "$RUNNER_TEMP/new.json"
+          python3 -B scripts/careful/costs.py compare "$RUNNER_TEMP/old.json" "$RUNNER_TEMP/new.json" "$RUNNER_TEMP/work.json"
+      # On two cores, or a short scene's round takes twice as long whenever the graphics driver shares its core.
       - name: Time them by turns
         if: success() || failure()
         run: >-
-          python3 -B scripts/careful/speed.py --old "$RUNNER_TEMP/last/bench/target/release/ruin-bench"
-          --new bench/target/release/ruin-bench
+          xargs bench/history/two-cores.sh python3 -B scripts/careful/speed.py --new bench/target/release/ruin-bench
+          --found "$RUNNER_TEMP/speed.json" --keep "$RUNNER_TEMP/rounds.json" --old < "$RUNNER_TEMP/benches"
+      # Every round, for when one seems slower and it isn't clear why.
+      - if: success() || failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rounds
+          path: ${{ runner.temp }}/rounds.json
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        with:
+          name: best-speed
+          path: |
+            ${{ runner.temp }}/work.json
+            ${{ runner.temp }}/speed.json
 
   # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
-    needs: [build, pictures, damage, long-run, upgrade, first-use, sizes, speed]
-    if: always() && github.actor == 'github-actions[bot]'
+    needs: [build, pictures, damage, long-run, live-pages, upgrade, first-use, plugins, sizes, speed]
+    if: >-
+      always() && github.actor == 'github-actions[bot]' &&
+      (contains(fromJSON('["hopper", "stabilize", "dev/rehearsal/hopper", "dev/rehearsal/stabilize"]'), github.ref_name) ||
+        startsWith(github.ref_name, 'stable/') || startsWith(github.ref_name, 'dev/rehearsal/stable/'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -277,6 +364,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           case "$GITHUB_REF_NAME" in
-            rehearsal/*) gh workflow run gauntlet.yml --ref rehearsal/main -f rehearsal=true ;;
+            dev/rehearsal/*) gh workflow run gauntlet.yml --ref dev/rehearsal/main -f rehearsal=true ;;
             *) gh workflow run gauntlet.yml --ref main ;;
           esac

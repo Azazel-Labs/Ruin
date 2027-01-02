@@ -1,6 +1,7 @@
-//! Functions of the app's own in expressions, and handlers named by `data-on-EVENT`.
+//! Functions of the app's own in expressions, and handlers named by `on:EVENT`.
 
 use super::*;
+use crate::Submit;
 
 /// What was called, in order.
 type Log = Rc<RefCell<Vec<String>>>;
@@ -30,7 +31,7 @@ fn press(doc: &mut Document, id: &str) {
 }
 
 /// Presses the element with this `id`, and gives the page's bindings the events.
-fn activate(doc: &mut Document, binds: &mut Bindings, id: &str) {
+pub(super) fn activate(doc: &mut Document, binds: &mut Bindings, id: &str) {
     doc.update(viewport());
     press(doc, id);
     binds.take_events(doc, doc.events());
@@ -39,7 +40,7 @@ fn activate(doc: &mut Document, binds: &mut Bindings, id: &str) {
 
 #[test]
 fn a_function_is_called_only_when_its_answer_can_differ() {
-    let mut doc = open("<p data-class-low='poor(gold)'>{{money(gold)}} {{name}}, {{money(gold * 2)}}</p>");
+    let mut doc = open("<p class:low='{poor(gold)}'>{money(gold)} {name}, {money(gold * 2)}</p>");
     let mut binds = Bindings::new();
     let (gold, name, sign) = (binds.var(30u32), binds.var("Ada".to_owned()), binds.var("g".to_owned()));
     let model = Model::new(&binds);
@@ -92,8 +93,7 @@ fn a_function_is_called_only_when_its_answer_can_differ() {
 
 #[test]
 fn a_list_calls_a_function_for_the_rows_that_changed() {
-    let mut doc =
-        open("<ul><li data-for='item in shop'>{{item.name}} {{tag(item.price)}}</li></ul><p>{{total(shop)}}</p>");
+    let mut doc = open("<ul>{for item in shop}<li>{item.name} {tag(item.price)}</li>{/for}</ul><p>{total(shop)}</p>");
     let mut binds = Bindings::new();
     let shop = binds.var(Data::List(vec![item("Lamp", 12.0), item("Rope", 3.0)]));
     let model = Model::new(&binds);
@@ -134,9 +134,9 @@ fn a_list_calls_a_function_for_the_rows_that_changed() {
 fn what_is_wrong_with_a_call_is_a_problem_with_its_place() {
     let mut doc = Document::from_html(
         "hud.html",
-        "<p>{{nothing(1)}}</p>\n<p>{{money()}}</p>\n<button data-on-activated='nobody()'></button>\n\
-         <button data-on-clicked='buy(1)'></button>\n<button data-on-press='1 + 1'></button>\n\
-         <button data-on-press='buy(gold, 2)'></button>\n<p id=ok>{{money(name)}}!</p>",
+        "<p>{nothing(1)}</p>\n<p>{money()}</p>\n<button on:activated='{nobody()}'></button>\n\
+         <button on:clicked='{buy(1)}'></button>\n<button on:press='{1 + 1}'></button>\n\
+         <button on:press='{buy(gold, 2)}'></button>\n<p id=ok>{money(name)}!</p>",
     );
     let mut binds = Bindings::new();
     let name = binds.var("Ada".to_owned());
@@ -186,10 +186,10 @@ fn what_is_wrong_with_a_call_is_a_problem_with_its_place() {
 
 #[test]
 fn functions_can_come_after_the_page_is_bound() {
-    let mut doc = open("<p>{{money(3)}}</p><button id=b data-on-activated='buy(3)'>Buy</button>");
+    let mut doc = open("<p>{money(3)}</p><button id=b on:activated='{buy(3)}'>Buy</button>");
     let mut binds = Bindings::new();
     let model = Model::new(&binds);
-    model.accept_late_names(true);
+    model.set_accepts_late_names(true);
     bind(&model, &mut binds, &mut doc);
     let told = || model.take_problems().len();
     assert_eq!(told(), 1, "a function is missed at once");
@@ -213,8 +213,8 @@ fn functions_can_come_after_the_page_is_bound() {
 
 #[test]
 fn an_event_calls_the_handler_its_element_names() {
-    let html = "<p>{{gold}}</p><div data-on-activated=\"note('list')\"><p data-for='item, i in shop'>{{item.name}}\
-                <button id=buy data-on-activated='buy(i, item, item.price * 1)'>Buy</button></p></div>\
+    let html = "<p>{gold}</p><div on:activated=\"{note('list')}\">{for item, i in shop}<p>{item.name}\
+                <button id=buy on:activated='{buy(i, item, item.price * 1)}'>Buy</button></p>{/for}</div>\
                 <button id=other>Other</button>";
     let mut doc = open(html);
     let mut binds = Bindings::new();
@@ -268,7 +268,7 @@ fn an_event_calls_the_handler_its_element_names() {
 
 #[test]
 fn a_handler_has_what_was_typed_before_it() {
-    let mut doc = open("<input id=name data-value=name><button id=add data-on-activated='add(name)'>Add</button>");
+    let mut doc = open("<input id=name value='{name}'><button id=add on:activated='{add(name)}'>Add</button>");
     let mut binds = Bindings::new();
     let name = binds.var(String::new());
     let model = Model::new(&binds);
@@ -289,4 +289,75 @@ fn a_handler_has_what_was_typed_before_it() {
     binds.take_events(&doc, doc.events());
     binds.flush(&mut doc);
     assert_eq!((taken(&log), doc.value(field)), (vec!["Lamp".into()], Some("")));
+}
+
+/// A console has no keys: its own keyboard hands over the whole text, and may submit it.
+#[test]
+fn what_a_consoles_keyboard_hands_over_is_the_programs() {
+    let mut doc = open("<input id=name value='{name}' on:submitted='{add(name)}'>");
+    let mut binds = Bindings::new();
+    let name = binds.var(String::new());
+    let model = Model::new(&binds);
+    let log = Log::default();
+    let heard = log.clone();
+    model.value("name", &name);
+    model.handler("add", move |what: String| heard.borrow_mut().push(what));
+    bind(&model, &mut binds, &mut doc);
+    doc.update(viewport());
+    let field = doc.element_by_id("name").unwrap();
+    doc.focus(User::FIRST, Some(field), FocusFrom::Script);
+
+    doc.commit_text(User::FIRST, "Lamp", Submit::No);
+    binds.take_events(&doc, doc.events());
+    assert_eq!((name.peek(), taken(&log)), ("Lamp".to_owned(), vec![]));
+    binds.flush(&mut doc);
+    doc.update(viewport());
+    doc.commit_text(User::FIRST, "Rope", Submit::Yes);
+    binds.take_events(&doc, doc.events());
+    assert_eq!((name.peek(), taken(&log)), ("Rope".to_owned(), vec!["Rope".into()]));
+}
+
+#[test]
+fn values_named_after_the_page_is_bound_are_found_everywhere() {
+    let mut doc = open(
+        "<p>{late} {who.name} {rows}</p>\
+         {for late, i in rows}<div>{i} {late} {who.name}\
+         <button id=\"{'b' + i}\" on:activated='{pick(late, i, who, rows)}'>Pick</button></div>{/for}",
+    );
+    let mut binds = Bindings::new();
+    let model = Model::new(&binds);
+    model.set_accepts_late_names(true);
+    let log = Log::default();
+    let heard = log.clone();
+    model.handler_with("pick", None, move |args| {
+        heard.borrow_mut().push(format!("{args:?}"));
+        Ok(())
+    });
+    bind(&model, &mut binds, &mut doc);
+    let names = format!("{model:?}");
+    assert!(
+        !names.contains("late") && !model.has("late"),
+        "a name that's only read isn't there: {names}"
+    );
+
+    let (late, rows) = (binds.var(2), binds.var(Data::List(vec!["a".into(), "b".into()])));
+    let who = binds.var(item("Ada", 1.0));
+    model.value("late", &late).data("rows", &rows).data("who", &who);
+    binds.flush(&mut doc);
+    let page = |late: &str| {
+        let row = |i: u32, name: &str| format!("<div>{i} {name} Ada<button id=b{i}>Pick</button></div>");
+        format!("<p>{late} Ada 2</p>{}{}", row(0, "a"), row(1, "b"))
+    };
+    // In a list, a row's own name hides the page's.
+    assert_fresh(&mut doc, &page("2"));
+    activate(&mut doc, &mut binds, "b1");
+    let given = format!("{:?}", [Data::from("b"), 1.into(), item("Ada", 1.0), rows.get()]);
+    assert_eq!(taken(&log), [given]);
+
+    // The name is another value's from now on.
+    let other = binds.var(5);
+    model.value("late", &other);
+    late.set(3);
+    binds.flush(&mut doc);
+    assert_fresh(&mut doc, &page("5"));
 }

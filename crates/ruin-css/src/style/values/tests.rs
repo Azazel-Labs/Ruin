@@ -31,6 +31,8 @@ fn colors() {
 
 fn linear(angle: f32) -> GradientKind {
     GradientKind::Linear {
+        // An angle that's one of the sides', here, was written as that side.
+        keyword: angle % 90.0 == 0.0,
         angle,
         to_corner: false,
     }
@@ -268,6 +270,40 @@ fn grid_template_areas() {
 }
 
 #[test]
+fn subgrid_takes_names_alone() {
+    let names = |n: &[&str]| Track::Names(n.iter().map(|&s| Arc::from(s)).collect());
+    assert_eq!(with("subgrid", track_list), Some(vec![Track::Subgrid]));
+    assert_eq!(
+        with("subgrid [a] [] repeat(2, [b c]) repeat(auto-fill, [d] [e])", track_list),
+        Some(vec![
+            Track::Subgrid,
+            names(&["a"]),
+            names(&[]),
+            Track::Repeat(Repeat::Count(2), vec![names(&["b", "c"])]),
+            Track::Repeat(Repeat::AutoFill, vec![names(&["d"]), names(&["e"])]),
+        ])
+    );
+    for v in [
+        "subgrid 10px",
+        "[a] subgrid",
+        "10px subgrid",
+        "subgrid subgrid",
+        "subgrid repeat(2, 10px)",
+        "subgrid repeat(2, [a] 10px)",
+        "subgrid repeat(auto-fit, [a])",
+        "subgrid repeat(auto-fill, [a]) repeat(auto-fill, [b])",
+        "subgrid repeat(0, [a])",
+        "subgrid [span]",
+        "repeat(2, subgrid)",
+    ] {
+        assert!(with(v, track_list).is_none(), "{v}");
+    }
+    let t = with("subgrid [a] / 100px", grid_template).unwrap();
+    assert_eq!((t.rows.len(), t.columns.len()), (2, 1));
+    assert!(with("'a' / subgrid", grid_template).is_none());
+}
+
+#[test]
 fn grid_template_shorthand() {
     let t = with("100px 1fr / [a] 200px", grid_template).unwrap();
     assert_eq!((t.rows.len(), t.columns.len(), t.areas), (2, 2, None));
@@ -357,6 +393,23 @@ fn near(s: &str, want: [f32; 4], tolerance: f32) {
 }
 
 #[test]
+fn srgbs_older_forms_are_8_bits_a_channel() {
+    let green = rgba("green").unwrap();
+    for same in [
+        "rgb(0%, 50%, 0%)",
+        "rgb(0% 50% 0%)",
+        "rgb(0 127.5 0)",
+        "hsl(120, 100%, 25%)",
+        "hwb(120 0% 50%)",
+    ] {
+        near(same, green, 0.0);
+    }
+    // Its alpha isn't, and neither is a color made of another.
+    near("rgb(0 128 0 / 0.3)", [green[0], green[1], green[2], 0.3], 0.0);
+    near("rgb(from red calc(r / 2) g b)", [0.5, 0.0, 0.0, 1.0], 1e-6);
+}
+
+#[test]
 fn css_color_4_spaces_land_on_srgb() {
     let red = [1.0, 0.0, 0.0, 1.0];
     let byte = 1.5 / 255.0;
@@ -366,7 +419,8 @@ fn css_color_4_spaces_land_on_srgb() {
     near("lab(54.29% 80.8 69.89)", red, byte);
     near("lch(54.29 106.84 40.85)", red, byte);
     near("hwb(120 0% 0%)", [0.0, 1.0, 0.0, 1.0], 1e-6);
-    near("hwb(0 50% 50%)", [0.5, 0.5, 0.5, 1.0], 1e-6);
+    let half = 128.0 / 255.0;
+    near("hwb(0 50% 50%)", [half, half, half, 1.0], 1e-6);
     near("color(srgb 1 0.5 0)", [1.0, 0.5, 0.0, 1.0], 1e-6);
     near("color(srgb-linear 1 0 0 / 0.25)", [1.0, 0.0, 0.0, 0.25], 1e-6);
     near("color(xyz-d65 0.4124 0.2126 0.0193)", red, byte);

@@ -11,8 +11,9 @@ name: Bench
 # so every version is measured by the same scenes, and the record names the harness that measured it.
 
 on:
-  push:
-    branches: [main]
+  schedule:
+    # What reached main in a day, at 1 AM on the US east coast.
+    - cron: "0 6 * * *"
   workflow_dispatch:
     inputs:
       ref:
@@ -66,9 +67,12 @@ permissions:
 # A comparison's refs can be many commits, past what a group's name can hold: each is a group of its own.
 concurrency:
   group: bench-${{ github.event_name }}-${{ inputs.compare && github.run_id || inputs.ref || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'schedule' }}
 
 env:
+  # git gives up on GitHub when nothing comes for a minute, and the checkout tries again. It would wait for ever.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
 
@@ -214,6 +218,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ruin/bench
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # No GPU on the runners: lavapipe (Linux) and WARP (Windows) stand in, so every library's frames include
       # their upload and the completed-frame suite has a CPU adapter for egui's and Dear ImGui's renderers.
       # A self-hosted runner brings its own: lavapipe for the software suite, and the libraries RmlUi builds against.
@@ -221,7 +226,7 @@ jobs:
         if: runner.os == 'Linux' && runner.environment == 'github-hosted'
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libgl1-mesa-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev xvfb xauth
       - name: Check the bench code
-        if: runner.os == 'Linux' && github.event_name == 'push'
+        if: runner.os == 'Linux' && github.event_name == 'schedule'
         working-directory: ruin/bench
         run: |
           cargo fmt --check
@@ -259,12 +264,12 @@ jobs:
         run: |
           mkdir -p "$OUT/prepare"
           for round in 1 2 3; do
-            target/release/ruin-bench --json "$OUT/prepare/round-$round.json" | tee "$OUT/prepare/round-$round.md"
+            ../../harness/bench/history/two-cores.sh target/release/ruin-bench --json "$OUT/prepare/round-$round.json" | tee "$OUT/prepare/round-$round.md"
           done
           target/release/ruin-bench --memory --json "$OUT/prepare/memory.json" | tee "$OUT/prepare/memory.md"
           # Each frame stage by stage, and the thread of each: a run of its own, as reading the clock between
           # stages costs a little. A release the stages run fails on keeps the rest.
-          target/release/ruin-bench --stages --json "$OUT/prepare/stages.json" > "$OUT/prepare/stages.md" \
+          ../../harness/bench/history/two-cores.sh target/release/ruin-bench --stages --json "$OUT/prepare/stages.json" > "$OUT/prepare/stages.md" \
             || rm -f "$OUT/prepare/stages.json"
           {
             echo "## Ruin against Dear ImGui and egui"
@@ -498,6 +503,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ruin/bench
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install lavapipe and ffmpeg
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers ffmpeg
       - name: Record every scene's first frames in Ruin, untimed
@@ -537,6 +543,11 @@ jobs:
         with:
           persist-credentials: false
           path: harness
+      # Build once from the harness, before the step with the write token. A retry
+      # below draws again from the fresh index, including any concurrent store.
+      - name: Build the README chart generator
+        working-directory: harness
+        run: cargo build --locked -p ruin-charts
       # By pattern and merged, as download-artifact puts a lone artifact straight in `path`, not in a directory of
       # its own: every record's file name is its ref and platform, so they don't collide.
       - uses: actions/download-artifact@v8
@@ -586,7 +597,7 @@ jobs:
             records=()
             for record in ../records/record/*.json; do [ -f "$record" ] && records+=(--record "$record"); done
             for batch in ../batches/*.json; do [ -f "$batch" ] && records+=(--batch "$batch"); done
-            python3 ../harness/bench/history/store.py --data . "${video[@]}" "${records[@]}"
+            python3 ../harness/bench/history/store.py --data . --charts ../harness/target/debug/ruin-charts "${video[@]}" "${records[@]}"
             git add -A
             tree=$(git write-tree)
             commit=$(git commit-tree "$tree" -m "Record the bench results of Ruin $REFS")

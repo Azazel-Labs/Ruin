@@ -192,16 +192,26 @@ impl Inherited for SvgFill {
 impl Inherited for ClipPathValue {
     fn inherited(&self, ctx: &LengthCtx) -> Self {
         match self {
-            Self::Shape(s) => Self::Shape(s.inherited(ctx)),
+            Self::Shape(s, b) => Self::Shape(s.inherited(ctx), *b),
             v => v.clone(),
         }
     }
 }
 
-impl Inherited for MaskValue {
+impl Inherited for ShapeOutside {
     fn inherited(&self, ctx: &LengthCtx) -> Self {
         match self {
-            Self::Image(g) => Self::Image(g.inherited(ctx)),
+            Self::Shape(s, b) => Self::Shape(s.inherited(ctx), *b),
+            Self::Image(i) => Self::Image(i.inherited(ctx)),
+            v => v.clone(),
+        }
+    }
+}
+
+impl Inherited for MaskImage {
+    fn inherited(&self, ctx: &LengthCtx) -> Self {
+        match self {
+            Self::Image(i) => Self::Image(i.inherited(ctx)),
             v => v.clone(),
         }
     }
@@ -223,9 +233,14 @@ impl Inherited for BasicShape {
                 ry: ry.inherited(ctx),
                 at: at.inherited(ctx),
             },
-            Self::Polygon { rule, points } => Self::Polygon {
+            Self::Polygon { rule, round, points } => Self::Polygon {
                 rule: *rule,
+                round: round.inherited(ctx),
                 points: points.inherited(ctx),
+            },
+            Self::Shape { rule, path } => Self::Shape {
+                rule: *rule,
+                path: Arc::new(path.map(|l, _| l.inherited(ctx))),
             },
             v => v.clone(),
         }

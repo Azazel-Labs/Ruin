@@ -2,6 +2,7 @@
 //! tab's menu offers ([`CloseScope`]) and the menu's built-in actions ([`TabAction`]).
 
 use super::{Dock, DockLayout};
+use crate::Change;
 
 /// What the user may do to a panel, set with [`DockLayout::set_options`] (one panel) or
 /// [`DockLayout::set_defaults`] (every panel without its own). The defaults keep a dock as it always was: tabs
@@ -99,7 +100,7 @@ pub enum CloseScope {
     All,
 }
 
-/// A built-in action of a tab's menu, which [`DockLayout::hide_tab_action`] leaves out.
+/// A built-in action of a tab's menu, which [`DockLayout::set_tab_action_hidden`] leaves out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TabAction {
     /// Closes the panels a [`CloseScope`] says.
@@ -130,8 +131,12 @@ impl DockLayout {
     }
 
     /// Sets `panel`'s own options.
-    pub fn set_options(&mut self, panel: &str, options: PanelOptions) {
+    pub fn set_options(&mut self, panel: &str, options: PanelOptions) -> Change {
+        if self.options.get(panel) == Some(&options) {
+            return Change::Unchanged;
+        }
         self.options.insert(panel.to_owned(), options);
+        Change::Changed
     }
 
     /// With `panel`'s own options set: [`DockLayout::set_options`] for building a layout.
@@ -141,8 +146,8 @@ impl DockLayout {
     }
 
     /// Sets the options of every panel without its own.
-    pub fn set_defaults(&mut self, options: PanelOptions) {
-        self.defaults = options;
+    pub fn set_defaults(&mut self, options: PanelOptions) -> Change {
+        Change::set(&mut self.defaults, options)
     }
 
     /// With the defaults set: [`DockLayout::set_defaults`] for building a layout.
@@ -154,8 +159,8 @@ impl DockLayout {
     /// Freezes the arrangement, or lets it change again: while locked, no tab drags, floats, docks, hides, pins
     /// or closes (by the user or by these methods, which return false), but tabs still show their panels and
     /// splitters and floating windows still size.
-    pub fn set_locked(&mut self, locked: bool) {
-        self.locked = locked;
+    pub fn set_locked(&mut self, locked: bool) -> Change {
+        Change::set(&mut self.locked, locked)
     }
 
     /// Whether the arrangement is frozen ([`DockLayout::set_locked`]).
@@ -164,8 +169,8 @@ impl DockLayout {
     }
 
     /// Turns tabs' menus on (the default) or off.
-    pub fn set_tab_menu(&mut self, on: bool) {
-        self.tab_menu = on;
+    pub fn set_tab_menu(&mut self, on: bool) -> Change {
+        Change::set(&mut self.tab_menu, on)
     }
 
     /// Whether a tab's right click, Context Menu or Shift+F10 opens its menu.
@@ -174,11 +179,14 @@ impl DockLayout {
     }
 
     /// Leaves built-in `action` out of tabs' menus, or puts it back.
-    pub fn hide_tab_action(&mut self, action: TabAction, hidden: bool) {
+    pub fn set_tab_action_hidden(&mut self, action: TabAction, hidden: bool) -> Change {
+        let was = self.hidden_actions.len();
         self.hidden_actions.retain(|a| *a != action);
+        let was_hidden = self.hidden_actions.len() != was;
         if hidden {
             self.hidden_actions.push(action);
         }
+        Change::when(hidden != was_hidden)
     }
 
     /// The built-in actions left out of tabs' menus.

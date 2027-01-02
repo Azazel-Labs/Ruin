@@ -1,10 +1,32 @@
 //! The font feature longhands and font-variant shorthand.
 
 use super::*;
+use crate::sort::Sort as _;
+use crate::style::computed::AlternateNames;
+use crate::style::font_rules::Alternate;
 
 pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> Result<(), Option<DeclError>> {
     if name == "font-feature-settings" {
         out.push(Decl::FontFeatureSettings(settings(i)?));
+        return Ok(());
+    }
+    if name == "font-language-override" {
+        let tag = if i.eat_ident("normal") {
+            None
+        } else {
+            let Some(Tok::Str(s)) = i.next() else { return Err(None) };
+            let s = unescape(s);
+            // CSS Fonts 4 pads short tags. Unknown language systems have no effect.
+            let tag = s.trim_end_matches(' ');
+            if s.len() > 4 || tag.is_empty() || !tag.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()) {
+                None
+            } else {
+                let mut padded = [b' '; 4];
+                padded[..tag.len()].copy_from_slice(tag.as_bytes());
+                Some(padded)
+            }
+        };
+        out.push(Decl::FontLanguageOverride(tag));
         return Ok(());
     }
     if name == "font-kerning" {
@@ -24,45 +46,27 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
         v.ligatures = FontVariantLigatures::NONE;
     } else {
         let mut any = false;
-        let mut planned = 0u8;
+        let mut names: Vec<(Alternate, Arc<str>)> = Vec::new();
         while !i.at_end() {
             if let Some(Tok::Function(function)) = i.peek()
                 && matches!(name, "font-variant" | "font-variant-alternates")
-                && matches!(
-                    lowercase(function).as_str(),
-                    "stylistic" | "styleset" | "character-variant" | "swash" | "ornaments" | "annotation"
-                )
+                && let Some(kind) = Alternate::named(&lowercase(function))
             {
-                // Validate the function before reporting its implementation milestone.
-                let function = lowercase(function);
-                let index = [
-                    "stylistic",
-                    "styleset",
-                    "character-variant",
-                    "swash",
-                    "ornaments",
-                    "annotation",
-                ]
-                .iter()
-                .position(|&f| f == function.as_str())
-                .unwrap();
-                let bit = 1 << index;
-                if planned & bit != 0 {
+                if names.iter().any(|(k, _)| *k == kind) {
                     return Err(None);
                 }
-                planned |= bit;
                 i.next();
                 let mut args = i.args().ok_or(None)?;
-                let many = matches!(function.as_str(), "styleset" | "character-variant");
                 loop {
                     let arg = args.ident().ok_or(None)?;
                     if matches!(
                         lowercase(arg).as_str(),
-                        "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "default"
+                        "initial" | "inherit" | "unset" | "revert" | "revert-layer" | "revert-rule" | "default"
                     ) {
                         return Err(None);
                     }
-                    if !many || !args.eat(Tok::Comma) {
+                    names.push((kind, crate::style::token::name_value(arg).into()));
+                    if !kind.takes_many() || !args.eat(Tok::Comma) {
                         break;
                     }
                 }
@@ -79,17 +83,22 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
         if !any {
             return Err(None);
         }
-        if planned != 0 {
-            return Err(Some(DeclError::Planned {
-                milestone: "@font-feature-values",
-            }));
-        }
+        v.names = (!names.is_empty()).then(|| names.into());
     }
     v.push(name, out);
     Ok(())
 }
 
-fn settings(i: &mut Input<'_, '_>) -> Result<FontFeatureSettings, Option<DeclError>> {
+/// Sets `font-variant-alternates` to its keyword and names.
+pub(super) fn set_alternates(s: &mut ComputedStyle, keyword: FontVariantAlternates, names: &AlternateNames) {
+    s.font_variant_alternates = keyword;
+    if s.font_details().alternates != *names {
+        s.set_font_details(|d| d.alternates = names.clone());
+    }
+}
+
+/// `font-feature-settings`: `normal`, or features and what each is set to.
+pub(crate) fn settings(i: &mut Input<'_, '_>) -> Result<FontFeatureSettings, Option<DeclError>> {
     if i.eat_ident("normal") {
         return Ok(None);
     }
@@ -121,7 +130,7 @@ fn settings(i: &mut Input<'_, '_>) -> Result<FontFeatureSettings, Option<DeclErr
             break;
         }
     }
-    settings.sort_unstable_by_key(|setting| setting.0);
+    settings.order_by_key(|setting| setting.0);
     Ok(Some(settings.into()))
 }
 
@@ -133,6 +142,7 @@ struct Variants {
     numeric: FontVariantNumeric,
     east_asian: FontVariantEastAsian,
     alternates: FontVariantAlternates,
+    names: AlternateNames,
 }
 
 impl Variants {
@@ -178,7 +188,7 @@ impl Variants {
             Decl::FontVariantPosition(self.position),
             Decl::FontVariantNumeric(self.numeric),
             Decl::FontVariantEastAsian(self.east_asian),
-            Decl::FontVariantAlternates(self.alternates),
+            Decl::FontVariantAlternates(self.alternates, self.names),
         ] {
             if name == "font-variant" || decl.longhand_name() == name {
                 out.push(decl);
@@ -195,5 +205,6 @@ pub(super) fn reset(caps: FontVariantCaps, out: &mut Vec<Decl>) {
     }
     .push("font-variant", out);
     out.push(Decl::FontFeatureSettings(None));
+    out.push(Decl::FontLanguageOverride(None));
     out.push(Decl::FontKerning(FontKerning::Auto));
 }

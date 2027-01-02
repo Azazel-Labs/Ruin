@@ -1,4 +1,35 @@
+use super::bounds::STROKED;
 use super::*;
+
+/// Groups in each other, each clipped to a box of what's in it, round many uses of one path: it's stroked once for them
+/// all, and not again when the page is drawn anew.
+#[test]
+fn a_path_is_stroked_once_for_the_boxes_around_it() {
+    let page = |clip: &str, groups: usize, uses: usize| {
+        format!(
+            "<svg width='80' height='80'><defs><path id='p' stroke='red' stroke-width='4' d='M9 9q9 20 30 9'/></defs>{}{}{}</svg>",
+            format!("<g clip-path='{clip}'>").repeat(groups),
+            "<use href='#p'/>".repeat(uses),
+            "</g>".repeat(groups),
+        )
+    };
+    let stroked = |body: &str| {
+        // On one thread, as it's counted there.
+        crate::jobs::with_room_for(100, || {
+            let before = STROKED.get();
+            crate::paint::tests::draw_on(body, "", (80.0, 80.0).into());
+            STROKED.get() - before
+        })
+    };
+    for clip in ["circle()", "stroke-box", "circle() margin-box"] {
+        assert_eq!(stroked(&page(clip, 1, 1)), 1, "{clip}");
+        assert_eq!(stroked(&page(clip, 20, 30)), 1, "{clip}");
+    }
+    // Only a box with strokes needs them.
+    for clip in ["circle() fill-box", "content-box", "circle() view-box", "none"] {
+        assert_eq!(stroked(&page(clip, 20, 30)), 0, "{clip}");
+    }
+}
 
 #[test]
 fn view_boxes_fit_as_asked() {

@@ -1,4 +1,4 @@
-//! Ruin's layout: computed styles and text into CSS block, flex and grid boxes with `ruin::flow`.
+//! Ruin's layout: computed styles and text into CSS boxes (block, flex, grid, tables) with `ruin::flow`.
 //!
 //! [`layout`] builds a `ruin::flow` tree from the document: one node per rendered element, plus one anonymous leaf
 //! for each run of inline content (text and inline elements). A leaf is measured by shaping its text with
@@ -23,34 +23,57 @@ use crate::jobs::{Jobs, Pool};
 use crate::style::Styles;
 use crate::style::computed::{
     AlignSafety, Aligned, BoxSizing, Clear, ComputedStyle, ContentAlign, Display, FlexDirection, FlexWrap, Float,
-    FontStyle, GridAutoFlow, ItemAlign, LineBreak, Overflow, OverflowWrap, Position, TextAlign, TextDirection,
-    TextTransform, VerticalAlign, WhiteSpace, WhiteSpaceCollapse, WordBreak, holds_fixed, may_fade, stacks,
+    GridAutoFlow, ItemAlign, Language, LineBreak, Overflow, OverflowWrap, Position, TextAlign, TextDirection,
+    TextTransform, UnicodeBidi, VerticalAlign, WhiteSpace, WhiteSpaceCollapse, WordBreak, holds_fixed, may_fade,
+    stacks,
 };
 use crate::style::corner;
-use crate::style::transition::layout::{MARGINS, PADDINGS, non_negative};
+use crate::style::transition::layout::{LayoutSamples, MARGINS, PADDINGS, non_negative};
 use crate::style::transition::{Animatable, LayoutSample, LayoutValue};
 use crate::style::values::{
     Breadth, Calc, GridAreas, GridLine, Length, LengthAuto, LengthCtx, Repeat, Root, Size, Track, TrackSize,
 };
 use crate::text::{FontId, Line, Paragraph, ParagraphParams, TextEngine, TextRun};
 
+mod again;
+mod alike;
+#[doc(hidden)]
+pub mod basic_shape;
 mod boxes;
 mod builder;
 mod built;
 mod columns;
 mod convert;
 pub mod custom;
+mod edged;
+mod ellipsis;
+mod first_line;
 mod font_features;
 mod frame;
+mod gaps;
+mod held;
+mod inline_builder;
 mod lanes;
 mod layouter;
 mod leaf;
 mod markers;
+mod moves;
+mod of_width;
 mod sizing;
+mod skipping;
 mod spacing;
+mod split;
+mod table;
 mod text_box;
 mod vertical;
+mod visual;
 mod walk;
+
+pub(crate) use gaps::{ColumnGaps, ColumnSet};
+#[doc(hidden)]
+pub use gaps::{Gap, GapKind, GapSegment, Gaps, Joint, MOST_CELLS};
+#[doc(hidden)]
+pub use table::{TableLine, TableLines, TableMark};
 
 #[cfg(feature = "math")]
 #[doc(hidden)]
@@ -58,19 +81,36 @@ pub use boxes::Marks;
 #[cfg(feature = "math")]
 pub(crate) use boxes::MathSpec;
 
+use again::Steps;
+use alike::Alike;
+#[doc(hidden)]
+pub use alike::{AlignOf, own_align};
 pub use boxes::Anchored;
 use builder::*;
 use convert::*;
+use ellipsis::Ending;
+use first_line::FirstLine;
 pub use font_features::font_features;
 pub use frame::Frame;
+use held::{Holder, Holders};
+pub use inline_builder::{EMPTY, MAY_BREAK, ends_at, is_control, is_unsaid};
+use inline_builder::{InlineBuilder, Sided, block_embed, embed, reads_from_right};
 pub use layouter::*;
 use leaf::*;
+use moves::Move;
+pub use moves::Moved;
+use of_width::{OfWidth, WideEdge, in_64ths, widen};
+#[doc(hidden)]
+pub use of_width::{inline_padding, inline_side};
 use sizing::*;
+use split::{At, How, Run};
+use visual::Side;
 pub use walk::*;
 
 pub use crate::dom::SmallString;
 pub use crate::text::Few;
-use boxes::{Area, Boxes, Col, CustomBox, Frag, RubyRole, tries_of};
+use boxes::{Area, Boxes, Col, CustomBox, Frag, Part, RubyRole, ShapeSpec, SpanNames, part_of, tries_of};
+pub use boxes::{ImageRows, OpaqueRows};
 use columns::Cols;
 
 /// A rectangle in page pixels.
@@ -143,6 +183,13 @@ impl RRect {
     /// each by its own.
     pub fn inset(&self, s: [f32; 4]) -> RRect {
         let r = self.radii;
+        // The usual border: as wide on each side, around corners alike.
+        if r == [r[0]; 4] && s == [s[0]; 4] {
+            return RRect {
+                rect: self.rect.inset(s),
+                radii: [corner::grow(r[0], [-s[0]; 2]); 4],
+            };
+        }
         RRect {
             rect: self.rect.inset(s),
             radii: [
@@ -162,7 +209,12 @@ impl RRect {
             (self.rect.w + 2.0 * d).max(0.0),
             (self.rect.h + 2.0 * d).max(0.0),
         );
-        let radii = self.radii.map(|r| corner::grow(r, [d; 2]));
+        let r = self.radii;
+        let radii = if r == [r[0]; 4] {
+            [corner::grow(r[0], [d; 2]); 4]
+        } else {
+            r.map(|r| corner::grow(r, [d; 2]))
+        };
         RRect { rect, radii }
     }
 
@@ -208,15 +260,36 @@ impl BoxLayout {
     }
 }
 
-/// The style of one run of a text leaf.
-#[derive(Clone, Debug, PartialEq)]
+/// What drawing a run of a text needs of its style beside what's in the run ([`TextRun`]): every text on a page keeps
+/// one.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RunStyle {
+    /// The element whose computed style gives the run its color, unless it's the text's [owner](TextLayout::owner):
+    /// see [`TextLayout::node_of`]. Texts that differ in nothing but whose they are share one record so.
+    pub(crate) node: Option<NodeId>,
+    /// Of an inline box: the shares of its ascent and descent it's raised by once it's sized (see [`RunAlign`]).
+    pub(crate) shares: [f32; 2],
+    pub synthetic_italic: bool,
+}
+
+impl RunStyle {
+    /// The element whose computed style gives the run its color, in text `t`.
+    #[inline]
+    pub fn of(&self, t: &TextLayout) -> NodeId {
+        self.node.unwrap_or(t.owner)
+    }
+}
+
+/// The style of a run of inline content, as its text is put together.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct InlineStyle {
     /// The element whose computed style gives the run its color.
     pub node: NodeId,
     pub font: FontId,
     pub synthetic_italic: bool,
     pub spaces: crate::text::SpaceHandling,
     pub letter_spacing: f32,
+    pub language: Language,
     /// Its resolved OpenType feature settings.
     pub features: crate::text::FontFeatures,
     /// In pixels; `None` for `normal`, the natural height of each font its text is drawn in.
@@ -225,6 +298,17 @@ pub struct RunStyle {
     pub align: RunAlign,
     /// How its words and tabs are spaced (its tab size kept for its tabs' runs) and where it hyphenates.
     pub spacing: crate::text::RunSpacing,
+}
+
+impl InlineStyle {
+    /// What's kept of it with a text of `owner`'s.
+    pub(crate) fn kept(&self, owner: NodeId) -> RunStyle {
+        RunStyle {
+            node: Some(self.node).filter(|&n| n != owner),
+            shares: [self.align.ascent, self.align.descent],
+            synthetic_italic: self.synthetic_italic,
+        }
+    }
 }
 
 /// How `style`'s `text-fit` scales its lines; `None` for `none`.
@@ -324,7 +408,62 @@ pub struct TextLayout {
     pub frame: Frame,
     /// In vertical text, the glyphs that stand upright rather than turned with their lines, in order: drawn on
     /// the page as they are, not through [`TextLayout::turn`].
-    pub upright: Vec<Upright>,
+    pub upright: Uprights,
+}
+
+/// The upright glyphs of a vertical text ([`TextLayout::upright`]), and what of a text is moved off its lines
+/// ([`TextLayout::moved`]), of which most texts have neither: as small as it can be then, as every text on a page is
+/// kept with one.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Uprights(Option<Arc<(Vec<Upright>, Vec<Moved>)>>);
+
+impl Uprights {
+    fn of(upright: Vec<Upright>, moved: Vec<Moved>) -> Uprights {
+        Uprights((!upright.is_empty() || !moved.is_empty()).then(|| Arc::new((upright, moved))))
+    }
+
+    /// What inline elements with `position: relative` move.
+    #[inline]
+    fn moved(&self) -> &[Moved] {
+        self.0.as_ref().map_or(&[], |u| &u.1)
+    }
+
+    /// Bits that differ, as good as always, when these do; 0 for none.
+    #[doc(hidden)]
+    #[inline]
+    pub fn bits(&self) -> u64 {
+        self.0.as_ref().map_or(0, |u| Uprights::hash(&u.0, &u.1))
+    }
+
+    fn hash(upright: &[Upright], moved: &[Moved]) -> u64 {
+        let mix = |h: u64, x: u64| (h.rotate_left(5) ^ x).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let h = moved.iter().fold(0, |h, m| {
+            let at = (m.range.start as u64) << 32 ^ m.range.end as u64;
+            let by = u64::from(m.by.0.to_bits()) << 32 | u64::from(m.by.1.to_bits());
+            mix(h, at.rotate_left(17) ^ by)
+        });
+        upright.iter().fold(h, |h, u| {
+            mix(
+                h,
+                u64::from(u.glyph) << 32 | u64::from(u.x.to_bits() ^ u.y.to_bits().rotate_left(16)),
+            )
+        })
+    }
+}
+
+impl From<Vec<Upright>> for Uprights {
+    fn from(u: Vec<Upright>) -> Uprights {
+        Uprights::of(u, Vec::new())
+    }
+}
+
+impl std::ops::Deref for Uprights {
+    type Target = [Upright];
+
+    #[inline]
+    fn deref(&self) -> &[Upright] {
+        self.0.as_ref().map_or(&[], |u| &u.0)
+    }
 }
 
 /// A glyph of vertical text that stands upright (CSS `text-orientation`, `text-combine-upright`).
@@ -332,8 +471,8 @@ pub struct TextLayout {
 pub struct Upright {
     /// Its place in the paragraph's glyphs.
     pub glyph: u32,
-    /// Its origin on the page, from the text's rect's top left, and how much it's scaled (combined text is
-    /// squeezed into one em).
+    /// Its origin on the page, from the text's rect's top left, and how much it's squeezed across, but not down
+    /// (combined text, into one em).
     pub x: f32,
     pub y: f32,
     pub scale: f32,
@@ -401,6 +540,7 @@ impl<T> Held<T> {
 impl<T: Clone + Default> Held<T> {
     /// What it holds, to change: made its own first, if it's shared, in a box from `boxes`, with the shared one
     /// put in `arcs` for [`Held::share`] to fill again.
+    #[inline]
     fn own(&mut self, boxes: &mut Vec<Box<T>>, arcs: &mut Vec<Arc<T>>) -> &mut T {
         if let Held::Shared(a) = self {
             let mut own = boxes.pop().unwrap_or_default();
@@ -464,6 +604,18 @@ impl<T> From<Arc<T>> for Held<T> {
 }
 
 impl TextLayout {
+    /// The element whose computed style colors its runs of style `style`.
+    #[inline]
+    pub fn node_of(&self, style: u32) -> Option<NodeId> {
+        self.content.run_styles.get(style as usize).map(|r| r.of(self))
+    }
+
+    /// The elements that [`TextLayout::node_of`] has, by style.
+    #[inline]
+    pub fn nodes(&self) -> impl Iterator<Item = NodeId> + Clone + '_ {
+        self.content.run_styles.iter().map(|r| r.of(self))
+    }
+
     /// How far to move a line's glyphs (from the paragraph) right to align them.
     #[inline]
     pub fn shift(&self, line: &Line) -> f32 {
@@ -550,6 +702,7 @@ impl TextLayout {
 
 /// The text of a run of inline content and how it's styled.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
 pub struct InlineText {
     pub text: SmallString,
     pub runs: Few<TextRun>,
@@ -561,10 +714,23 @@ pub struct InlineText {
 impl InlineText {
     /// Whether it holds inline boxes (`inline-block`, `inline-flex`, `inline-grid`), each an
     /// [`INLINE_BOX`](crate::text::INLINE_BOX) glyph that isn't drawn.
+    #[inline]
     pub fn has_boxes(&self) -> bool {
         self.runs.iter().any(|r| r.inline_box.is_some())
     }
+
+    /// Whether it's nothing but an inline box, such as a button alone on its line. A page can have thousands alike, so
+    /// they share one, and none is kept to be filled with another text.
+    #[inline]
+    pub(crate) fn is_box(&self) -> bool {
+        matches!(&self.runs[..], [run] if run.inline_box.is_some() && run.range.len() == self.text.len())
+            && self.run_styles.len() == 1
+            && self.spans.is_empty()
+    }
 }
+
+/// No box at this node slot. Like a text's index, a box's fits in one word including the empty case.
+const NO_BOX: u32 = u32::MAX;
 
 /// A laid-out document.
 #[derive(Clone, Debug, Default)]
@@ -577,19 +743,29 @@ pub struct LayoutResult {
     top: Range<u32>,
     /// The page size: the viewport, grown to fit the content when the height is automatic.
     pub size: (f32, f32),
-    by_node: Vec<Option<u32>>,
-    /// The rules between multi-column boxes' columns, and which are each box's, by box index (see
-    /// [`LayoutResult::column_rules`]).
-    rules: Vec<Rect>,
-    columns: Vec<(u32, Range<u32>)>,
+    /// The box index by node slot, or [`NO_BOX`].
+    by_node: Vec<u32>,
+    /// Where the gaps of each box with lines in them are, by box index (see [`LayoutResult::gaps`]).
+    gaps: Vec<(u32, Gaps)>,
+    /// Each continuation of a broken box relative to its first fragment, in box order.
+    continuations: Vec<(u32, Rect)>,
+    /// The first box that isn't in all its columns (see [`LayoutResult::cut_short`]).
+    cut_short: Option<NodeId>,
+    /// How many cells there are between those that aren't left out, and whether any are (see [`MOST_CELLS`]).
+    cells: usize,
+    lines_left_out: bool,
     /// Out-of-flow boxes, each with a box that it's in and may fade with, though it isn't drawn in it: in order (see
     /// [`LayoutResult::faded_with`]).
     faded: Vec<(NodeId, NodeId)>,
     /// The lines and signs of formulas' boxes, by box index (see [`LayoutResult::math_marks`]).
     #[cfg(feature = "math")]
     math: Vec<(u32, Marks)>,
+    /// What drawing each table and part of one goes by, by box index (see [`LayoutResult::table_mark`]).
+    tables: Vec<(u32, TableMark)>,
     /// Which of its layouter's passes made it.
     pass: u64,
+    /// Which of them made its lists, as a later one may only place what's in them (see [`LayoutResult::same_shape`]).
+    shape: u64,
 }
 
 impl LayoutResult {
@@ -615,8 +791,8 @@ impl LayoutResult {
     /// The index of an element's box in `boxes`, if it rendered.
     #[inline]
     pub fn box_index(&self, node: NodeId) -> Option<usize> {
-        let i = (*self.by_node.get(node.index())?)? as usize;
-        (self.boxes[i].node == node).then_some(i)
+        let i = *self.by_node.get(node.index())? as usize;
+        (self.boxes.get(i)?.node == node).then_some(i)
     }
 
     /// The boxes whose opacity box `node` takes on though it isn't drawn in them: those it's in that may fade, but

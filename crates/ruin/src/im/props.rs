@@ -9,7 +9,7 @@ use crate::components::{
 };
 use crate::document::{Event, EventKind, NodeId};
 
-use crate::im::{Kind, Response, Stored, Ui, mix, shown_part};
+use crate::im::{Kind, Response, Selected, Stored, Ui, mix, shown_part};
 
 /// Mixed into a grid's id to make its tooltip's.
 const TOOLTIP: u64 = 0x7001_9809;
@@ -261,14 +261,19 @@ impl Ui<'_> {
     #[track_caller]
     pub fn props_bar(&mut self, view: &mut PropsView) -> Response {
         self.parts(|ui| {
-            ui.class("ru-propbar").row(|ui| {
+            let s = ui.widget(Kind::PropsBar, None);
+            ui.inside(s, |ui| {
                 let mut r = ui.search("Search properties", &mut view.filter);
-                let m = ui.icon(icons::FILTER).tool("##modified", view.modified_only);
+                let m = ui
+                    .icon(icons::FILTER)
+                    .tool("##modified", Selected::when(view.modified_only));
                 if m.clicked() {
                     view.modified_only = !view.modified_only;
                     r.changed = true;
                 }
-                ui.tooltip(&m, "Only what's changed from its default");
+                // A `title` and not a tooltip, as it names the button to a screen reader too.
+                ui.doc
+                    .set_attr(m.node(), "title", Some("Only what's changed from its default"));
                 r
             })
         })
@@ -291,7 +296,7 @@ impl Ui<'_> {
             let mut buf = std::mem::take(&mut self.cx.scratch);
             buf.clear();
             write_props_style(view.split, &mut buf);
-            self.doc.set_attr(node, "style", Some(&*buf).filter(|b| !b.is_empty()));
+            self.cx.set_own_style(self.doc, s, &buf);
             self.cx.scratch = buf;
         }
         let props = &mut self.cx.props;
@@ -339,7 +344,7 @@ impl Ui<'_> {
         let (id, tip) = (grid.id, grid.tip.take());
         let none = !grid.filter.is_empty() && grid.rows.iter().all(|r| r.off);
         if none {
-            self.parts(|ui| ui.class("ru-none").text("No properties match"));
+            self.parts(|ui| ui.class("ru-none").text(crate::components::NO_MATCH));
         }
         // The tooltip of the name the pointer rests on.
         let frame = self.cx.frame;
@@ -749,6 +754,7 @@ impl Ui<'_> {
             enabled &= *on;
             self.doc.set_class(node, "on", *on);
         }
+        self.doc.set_class(node, "modified", modified);
         self.doc.set_class(node, "mixed", prop.mixed);
         self.doc.set_class(node, "disabled", !enabled);
         if kind == Kind::PropHead {

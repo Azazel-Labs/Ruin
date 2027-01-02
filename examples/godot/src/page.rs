@@ -1,12 +1,20 @@
 //! A page: a Ruin document opened from Godot's files, updated each frame and drawn on the GPU (with
 //! [`Gpu`]) or by Ruin's CPU renderer into an [`ImageTexture`].
 
-use godot::classes::image::Format;
-use godot::classes::{FileAccess, Image, ImageTexture, Texture2D};
-use godot::prelude::*;
-use ruin::{Damage, Document, EventCursor, EventKind, NodeId, ScreenDensity, Viewport};
+use std::sync::Arc;
 
+use godot::classes::image::Format;
+use godot::classes::{Image, ImageTexture, ProjectSettings, Texture2D};
+use godot::prelude::*;
+use ruin::cook::Cooked;
+use ruin::document::SceneEvent;
+use ruin::render::WorldView;
+use ruin::view3d::scene::SceneNode;
+use ruin::{Damage, Document, EventCursor, EventKind, NodeId, PageFiles, ScreenDensity, Viewport};
+
+use crate::files::{self, Watched};
 use crate::gpu::Gpu;
+use crate::gpu::world::Scene;
 use crate::input::GodotClipboard;
 use crate::sync::Synced;
 #[cfg(feature = "inspector")]
@@ -49,10 +57,14 @@ pub enum Happened {
     Changed(NodeId),
     Submitted(NodeId),
     Focused(NodeId),
+    /// Clicked a node of the 3D scene in the element.
+    ClickedScene(NodeId, SceneNode),
 }
 
 pub struct Page {
     pub doc: Document,
+    /// Its files, while they're watched.
+    pub files: Option<Watched>,
     /// Where [`Page::happened`] got to in the document's event log.
     seen: EventCursor,
     #[cfg(feature = "inspector")]
@@ -64,6 +76,8 @@ pub struct Page {
     /// The time drawn last, and whether something moved then: the inspector sets its document's clock before the frame.
     time: f64,
     moving: bool,
+    /// Whether it stands in the game's world: cameras draw it straight into the scene ([`Page::draw_in_world`]).
+    in_world: bool,
     /// The gamepad the page shows the buttons of, by Godot's number for it.
     pub pad: Option<i32>,
     /// The kind of damage the last frame's update had: "none", "paint", "splice" or "full".
@@ -75,8 +89,8 @@ impl Page {
     /// Opens the HTML file at `path` (`res://` or a file path) with its style sheets, images and animations,
     /// to draw on the GPU when `gpu` is on and the device has a RenderingDevice, else on the CPU.
     pub fn open(path: &str, gpu: bool) -> Result<Page, String> {
-        let doc = open_document(path)?;
-        Ok(Self::from_document(doc, gpu))
+        let html = String::from_utf8(files::read(path)?).map_err(|_| format!("{path} isn't UTF-8"))?;
+        Ok(Self::with_files(path, path, &html, files::cooked(path).as_ref(), gpu))
     }
 
     /// Opens `html` as [`Page::open`] does a file's, with what it links to read from folder `base`.
@@ -86,12 +100,32 @@ impl Page {
         } else {
             "/"
         };
-        let doc = open_markup("markup", html, &format!("{base}{slash}"));
-        Self::from_document(doc, gpu)
+        Self::with_files("markup", &format!("{base}{slash}"), html, None, gpu)
+    }
+
+    /// The page of `html`, which diagnostics call `name`, with what it links to read from beside `path`.
+    fn with_files(name: &str, path: &str, html: &str, cooked: Option<&Arc<Cooked>>, gpu: bool) -> Page {
+        let mut doc = Document::from_cooked(name, html, cooked);
+        #[cfg(feature = "emoji")]
+        ruin_emoji::add_to(&mut doc);
+        let mut files = PageFiles::new(path, &doc);
+        files.load(&mut doc, files::read);
+        doc.set_clipboard(Some(Box::new(GodotClipboard)));
+        doc.set_event_log(true);
+        // Godot's DPI is the system's guess, as Ruin's density API calls it.
+        let dpi = godot::classes::DisplayServer::singleton().screen_get_dpi();
+        if dpi > 0 {
+            doc.set_screen_density(ScreenDensity::guessed(dpi as f32));
+        }
+        Page {
+            files: Watched::new(files),
+            ..Self::from_document(doc, gpu)
+        }
     }
 
     pub fn from_document(mut doc: Document, gpu: bool) -> Page {
         doc.set_jobs(crate::jobs::pool());
+        doc.set_samples3d(samples_of_the_project());
         let renderer = match gpu.then(Gpu::new) {
             Some(Ok(gpu)) => Renderer::Gpu {
                 synced: Box::new(Synced::new(gpu.max_texture(), gpu.reads_blocks())),
@@ -108,12 +142,14 @@ impl Page {
             #[cfg(feature = "inspector")]
             inspector: Default::default(),
             doc,
+            files: None,
             seen: EventCursor::default(),
             renderer,
             size: (0, 0),
             scale: 1.0,
             time: f64::NAN,
             moving: false,
+            in_world: false,
             pad: None,
             damage: "none",
         }
@@ -121,7 +157,7 @@ impl Page {
 
     pub fn input(&mut self, input: ruin::Input<'_>) -> crate::input::InputResult {
         #[cfg(feature = "inspector")]
-        {
+        if !self.in_world && (self.inspector.is_open() || is_for_developers()) {
             let gpu = self.on_gpu();
             if self.inspector.input(&mut self.doc, input, gpu) {
                 return crate::input::InputResult {
@@ -137,11 +173,41 @@ impl Page {
         }
     }
 
-    /// Opens Ruin's inspector over the page, or closes it. A build without it does nothing.
+    /// Takes the place of `old`, which is this page before its files changed: what the player did there is done here, and
+    /// the inspector moves over.
+    pub fn follow(&mut self, old: &mut Page) {
+        self.doc.keep_state_from(&old.doc);
+        #[cfg(feature = "inspector")]
+        {
+            self.inspector = std::mem::take(&mut old.inspector);
+            self.inspector.replace_page(&old.doc, &mut self.doc);
+        }
+    }
+
+    /// Whether the page has the pointer at a place in CSS pixels, or lets it by to what's behind the page. The open inspector
+    /// has all of it.
+    pub fn covers(&self, x: f32, y: f32) -> bool {
+        #[cfg(feature = "inspector")]
+        if self.inspector.is_open() {
+            return true;
+        }
+        self.doc.covers(x, y)
+    }
+
+    /// Presses what has the key or the gamepad's button in `input` as its `accesskey`.
+    pub fn access_key(&mut self, input: ruin::Input<'_>) -> crate::input::InputResult {
+        let r = self.doc.access_key(ruin::User::FIRST, input);
+        crate::input::InputResult {
+            taken: r.taken,
+            outcome: r.outcome,
+        }
+    }
+
+    /// Opens Ruin's inspector over the page, or closes it. A build without it does nothing, nor does a page in the world.
     #[cfg_attr(not(feature = "inspector"), allow(unused_variables, clippy::unused_self))]
     pub fn show_inspector(&mut self, open: bool) {
         #[cfg(feature = "inspector")]
-        {
+        if !self.in_world {
             let gpu = self.on_gpu();
             self.inspector.show(&mut self.doc, open, gpu);
         }
@@ -158,6 +224,10 @@ impl Page {
                 EventKind::Edited => Some(Happened::Changed(e.node)),
                 EventKind::Submitted => Some(Happened::Submitted(e.node)),
                 EventKind::Focused => Some(Happened::Focused(e.node)),
+                EventKind::Scene {
+                    node,
+                    event: SceneEvent::Click,
+                } => Some(Happened::ClickedScene(e.node, node)),
                 _ => None,
             })
             .collect()
@@ -200,6 +270,42 @@ impl Page {
         }
     }
 
+    /// Stands the page in the game's world, or takes it back to the screen.
+    pub fn set_in_world(&mut self, on: bool) {
+        if self.in_world == on {
+            return;
+        }
+        self.in_world = on;
+        self.doc.set_in_world(on);
+        self.size = (0, 0);
+        match &mut self.renderer {
+            Renderer::Gpu { gpu, meanwhile, .. } => {
+                gpu.in_world = on;
+                *meanwhile = None;
+            }
+            Renderer::Cpu(picture) => *picture = Picture::default(),
+        }
+    }
+
+    /// Draws the page, which is in the world, into what a camera sees, where `view` says it is from there: it has the panel's
+    /// place for a page of the size given to it here, in pixels, with its pixels to a CSS pixel. Returns whether it could: not
+    /// before its first frame, on the CPU, or while the graphics driver compiles what it needs.
+    pub fn draw_in_world(&mut self, scene: Scene, view: impl FnOnce([f32; 2], f32) -> WorldView) -> bool {
+        let Renderer::Gpu { synced, gpu, .. } = &mut self.renderer else {
+            return false;
+        };
+        let mut view = view([self.size.0 as f32, self.size.1 as f32], self.scale);
+        view.time = (self.time % 1000.0) as f32;
+        match gpu.draw_in_world(&synced.core, scene, &view) {
+            Ok(drew) => drew,
+            Err(e) => {
+                godot_warn!("Ruin can't draw a page in the world: {e}");
+                self.renderer = Renderer::Cpu(Picture::default());
+                false
+            }
+        }
+    }
+
     /// Draws the last frame again, with the three shaders that stand in for the page's while it's compiled: for tests.
     #[cfg(feature = "selftest")]
     pub fn draw_in_parts(&mut self) {
@@ -212,6 +318,11 @@ impl Page {
         }
     }
 
+    /// Whether it changes with every frame, as an animated picture doesn't.
+    fn moves(&self) -> bool {
+        self.doc.next_frame_at().is_some_and(|t| t <= self.doc.time())
+    }
+
     /// Brings the page up to `time` seconds on its clock, lays it out `size` device pixels big at `scale`
     /// device pixels per CSS pixel, and draws it when that changed what it shows. Returns whether it drew.
     pub fn frame(&mut self, size: (u32, u32), scale: f32, time: f64) -> bool {
@@ -219,7 +330,7 @@ impl Page {
         // An animation moves to its end in the first frame after it, and back when the clock is set back.
         let ticked = self.time != time;
         self.doc.set_time(time);
-        let moves = ticked && (self.moving || self.doc.is_animating());
+        let moves = ticked && (self.moving || self.moves());
         let damage = self.doc.update(Viewport {
             width: size.0 as f32 / scale,
             height: size.1 as f32 / scale,
@@ -240,6 +351,8 @@ impl Page {
                             *meanwhile = None;
                             true
                         }
+                        // The CPU has no part in a 3D scene.
+                        Ok(false) if self.in_world => false,
                         Ok(false) => meanwhile.get_or_insert_default().draw(&mut self.doc, scale, changed),
                         Err(e) => {
                             failed = Some((e, meanwhile.take().unwrap_or_default()));
@@ -250,11 +363,14 @@ impl Page {
                     false
                 }
             }
+            Renderer::Cpu(_) if self.in_world => false,
             Renderer::Cpu(picture) => picture.draw(&mut self.doc, scale, changed),
         };
         if let Some((e, mut picture)) = failed {
             godot_warn!("Ruin draws on the CPU instead: {e}");
-            picture.draw(&mut self.doc, scale, changed);
+            if !self.in_world {
+                picture.draw(&mut self.doc, scale, changed);
+            }
             self.renderer = Renderer::Cpu(picture);
         }
         self.damage = match damage {
@@ -270,7 +386,7 @@ impl Page {
                 Renderer::Gpu { synced, .. } => synced.list().map(|list| (&synced.core, list)),
                 Renderer::Cpu(_) => None,
             };
-            let mut frame = PageFrame::new(damage != Damage::None, scale);
+            let mut frame = PageFrame::new(scale).with_changed(damage != Damage::None);
             frame.drawn = drawn;
             drew |= self.inspector.frame(&mut self.doc, frame, size, time);
         }
@@ -278,7 +394,7 @@ impl Page {
         self.size = size;
         self.scale = scale;
         self.time = time;
-        self.moving = self.doc.is_animating();
+        self.moving = self.moves();
         drew
     }
 
@@ -303,6 +419,18 @@ impl Page {
     }
 }
 
+/// Whether the game runs from the editor, or as a debug export: Ctrl+Shift+W does nothing in what players have.
+#[cfg(feature = "inspector")]
+pub fn is_for_developers() -> bool {
+    godot::classes::Os::singleton().is_debug_build()
+}
+
+/// The samples a pixel the project draws 3D with (Project Settings, Anti Aliasing, MSAA 3D), for the page's 3D views.
+fn samples_of_the_project() -> u8 {
+    let setting = ProjectSettings::singleton().get_setting("rendering/anti_aliasing/quality/msaa_3d");
+    1 << setting.try_to::<i64>().unwrap_or(0).clamp(0, 3)
+}
+
 fn cpu_image(doc: &mut Document, scale: f32) -> Option<ruin::Image> {
     let (frame, engine) = doc.current_with_engine()?;
     Some(ruin::paint::cpu::render(&frame.display_list.scaled(scale), engine))
@@ -324,49 +452,4 @@ fn draw_image(texture: &mut Option<Gd<ImageTexture>>, mut image: ruin::Image) {
         Some(t) if t.get_width() == w && t.get_height() == h => t.update(&img),
         _ => *texture = ImageTexture::create_from_image(&img),
     }
-}
-
-/// The document of the HTML file at `path`, with what it links to read from beside it.
-pub fn open_document(path: &str) -> Result<Document, String> {
-    let html = read_text(path)?;
-    Ok(open_markup(path, &html, path.rfind('/').map_or("", |i| &path[..=i])))
-}
-
-/// The document of `html`, which diagnostics call `name`, with what it links to read from folder `dir` (with its
-/// slash).
-fn open_markup(name: &str, html: &str, dir: &str) -> Document {
-    let mut doc = Document::from_html(name, html);
-    let near = |href: &str| {
-        if href.contains("://") || href.starts_with('/') {
-            href.to_owned()
-        } else {
-            format!("{dir}{href}")
-        }
-    };
-    doc.load_links_with(|href| {
-        let at = near(href);
-        read_text(&at).map(|css| (at, css))
-    });
-    doc.load_images_with(|src| read_bytes(&near(src)));
-    doc.load_fonts_with(|src| read_bytes(&near(src)));
-    doc.load_animations_with(|src| read_text(&near(src)));
-    doc.set_clipboard(Some(Box::new(GodotClipboard)));
-    doc.set_event_log(true);
-    // Godot's DPI is the system's guess, as Ruin's density API calls it.
-    let dpi = godot::classes::DisplayServer::singleton().screen_get_dpi();
-    if dpi > 0 {
-        doc.set_screen_density(ScreenDensity::guessed(dpi as f32));
-    }
-    doc
-}
-
-fn read_bytes(path: &str) -> Result<Vec<u8>, String> {
-    if !FileAccess::file_exists(path) {
-        return Err(format!("no file at {path}"));
-    }
-    Ok(FileAccess::get_file_as_bytes(path).to_vec())
-}
-
-fn read_text(path: &str) -> Result<String, String> {
-    String::from_utf8(read_bytes(path)?).map_err(|_| format!("{path} isn't UTF-8"))
 }

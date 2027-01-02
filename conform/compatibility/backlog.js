@@ -31,6 +31,9 @@ function byModule(list) {
       a.m.localeCompare(b.m));
 }
 
+/* A note as Markdown, where a name to fill in, as in host(<name>), would be an element of HTML and not show. */
+const words = note => String(note || "").replace(/\s+/g, " ").trim().replace(/[\w-]*\(<[\w-]+>\)/g, "`$&`");
+
 function backlog(report) {
   const rows = compatibilityRows(report.spec, report.compatibility).filter(r => KINDS.includes(r.kind));
   const prefixed = rows.filter(r => r.prefixed).length;
@@ -87,10 +90,10 @@ function backlog(report) {
     out.push("");
   }
   out.push("## Known differences to close", "");
-  for (const d of report.compatibility.audit.differences) out.push(`- **${d.name}.** ${d.note}`);
+  for (const d of report.compatibility.audit.differences) out.push(`- **${d.name}.** ${words(d.note)}`);
   out.push("", "## Deliberately unsupported", "");
   for (const r of standard.filter(r => r.status === "excluded").sort((a, b) => a.name.localeCompare(b.name))) {
-    out.push(`- \`${r.name}\` (${r.kind}): ${String(r.note || "").replace(/\s+/g, " ").trim()}`);
+    out.push(`- \`${r.name}\` (${r.kind}): ${words(r.note)}`);
   }
   return out.join("\n").replace(/\n+$/, "") + "\n";
 }

@@ -48,7 +48,7 @@ pub fn gradient(name: &str, args: &mut Input<'_, '_>) -> Option<Gradient> {
     let kind = match name {
         "linear-gradient" => {
             let to = if let Some(a) = head.angle() {
-                Some((a, false))
+                Some((a, false, false))
             } else if head.eat_ident("to") {
                 let mut x = 0;
                 let mut y = 0;
@@ -62,28 +62,32 @@ pub fn gradient(name: &str, args: &mut Input<'_, '_>) -> Option<Gradient> {
                     }
                 }
                 Some(match (x, y) {
-                    (0, -1) => (0.0, false),
-                    (1, 0) => (90.0, false),
-                    (0, 1) => (180.0, false),
-                    (-1, 0) => (270.0, false),
-                    (1, -1) => (45.0, true),
-                    (1, 1) => (135.0, true),
-                    (-1, 1) => (225.0, true),
-                    (-1, -1) => (315.0, true),
+                    (0, -1) => (0.0, false, true),
+                    (1, 0) => (90.0, false, true),
+                    (0, 1) => (180.0, false, true),
+                    (-1, 0) => (270.0, false, true),
+                    (1, -1) => (45.0, true, true),
+                    (1, 1) => (135.0, true, true),
+                    (-1, 1) => (225.0, true, true),
+                    (-1, -1) => (315.0, true, true),
                     _ => return None,
                 })
             } else {
                 None
             };
-            let (angle, to_corner) = match to {
+            let (angle, to_corner, keyword) = match to {
                 Some(to) if head.at_end() => to,
                 Some(_) => return None,
                 None => {
                     nothing_said(args, &mut head)?;
-                    (180.0, false)
+                    (180.0, false, true)
                 }
             };
-            GradientKind::Linear { angle, to_corner }
+            GradientKind::Linear {
+                angle,
+                to_corner,
+                keyword,
+            }
         }
         "radial-gradient" => {
             let (mut circle, mut ellipse) = (false, false);
@@ -447,16 +451,59 @@ pub(crate) fn track_size(input: &mut Input<'_, '_>) -> Option<TrackSize> {
     breadth(input).map(TrackSize::single)
 }
 
-/// A `grid-template-columns` or `-rows` track list (`none` is an empty list).
+/// A `grid-template-columns` or `-rows` track list (`none` is an empty list), or `subgrid` and its lines' names.
 pub fn track_list(input: &mut Input<'_, '_>) -> Option<Vec<Track>> {
     if input.eat_ident("none") {
         return input.at_end().then(Vec::new);
+    }
+    if input.eat_ident("subgrid") {
+        return subgrid_lines(input);
     }
     let mut out = Vec::new();
     while !input.at_end() {
         track_list_entry(input, &mut out, true)?;
     }
     out.iter().any(|t| !matches!(t, Track::Names(_))).then_some(out)
+}
+
+/// What follows `subgrid`: `[names]` for each line, and `repeat()` of those, by a number or (once) `auto-fill`.
+fn subgrid_lines(input: &mut Input<'_, '_>) -> Option<Vec<Track>> {
+    let mut out = vec![Track::Subgrid];
+    let mut filled = false;
+    while !input.at_end() {
+        if input.peek() == Some(Tok::LBracket) {
+            out.push(Track::Names(line_names(input)?));
+            continue;
+        }
+        let (rep, mut a) = repeat_count(input)?;
+        if rep == Repeat::AutoFit || (rep == Repeat::AutoFill && std::mem::replace(&mut filled, true)) {
+            return None;
+        }
+        let mut inner = Vec::new();
+        while !a.at_end() {
+            inner.push(Track::Names(line_names(&mut a)?));
+        }
+        (!inner.is_empty()).then(|| out.push(Track::Repeat(rep, inner)))?;
+    }
+    Some(out)
+}
+
+/// `repeat(`, its count and the comma after it: the count, and what's repeated.
+fn repeat_count<'a, 'b>(input: &mut Input<'a, 'b>) -> Option<(Repeat, Input<'a, 'b>)> {
+    match input.next()? {
+        Tok::Function(f) if crate::style::token::name_eq(f, "repeat") => {}
+        _ => return None,
+    }
+    let mut a = input.args()?;
+    let mut count = a.until_comma();
+    let rep = match count.integer() {
+        Some(n) if n >= 1 => Repeat::Count(n.min(i32::from(u16::MAX)) as u16),
+        Some(_) => return None,
+        None if count.eat_ident("auto-fill") => Repeat::AutoFill,
+        None if count.eat_ident("auto-fit") => Repeat::AutoFit,
+        None => return None,
+    };
+    count.at_end().then_some((rep, a))
 }
 
 /// The next entry of a track list onto `out`: a track, `[names]` (never two in a row), or with `repeat`,
@@ -470,18 +517,7 @@ pub(crate) fn track_list_entry(input: &mut Input<'_, '_>, out: &mut Vec<Track>, 
             out.push(Track::Names(line_names(input)?));
         }
         Tok::Function(f) if repeat && crate::style::token::name_eq(f, "repeat") => {
-            input.next();
-            let mut a = input.args()?;
-            let mut count = a.until_comma();
-            let rep = match count.next()? {
-                Tok::Number(n) if n >= 1.0 && n.fract() == 0.0 => Repeat::Count(n as u16),
-                Tok::Ident(s) if crate::style::token::name_eq(s, "auto-fill") => Repeat::AutoFill,
-                Tok::Ident(s) if crate::style::token::name_eq(s, "auto-fit") => Repeat::AutoFit,
-                _ => return None,
-            };
-            if !count.at_end() {
-                return None;
-            }
+            let (rep, mut a) = repeat_count(input)?;
             let mut inner = Vec::new();
             while !a.at_end() {
                 track_list_entry(&mut a, &mut inner, false)?;
@@ -518,6 +554,7 @@ pub(crate) fn custom_ident(s: &str) -> Option<std::borrow::Cow<'_, str>> {
         "unset",
         "revert",
         "revert-layer",
+        "revert-rule",
         "default",
     ];
     (!reserved.iter().any(|r| crate::style::token::name_eq(s, r))).then(|| crate::style::token::name_value(s))
@@ -539,7 +576,7 @@ pub fn grid_areas(input: &mut Input<'_, '_>) -> Option<Option<Arc<GridAreas>>> {
 }
 
 /// The `grid-template` shorthand: `none`, `<rows> / <columns>`, or the rows as area strings, each with its line
-/// names and height (`auto` if left out), then `/ <columns>` (no `auto-fill` or `auto-fit` there). Gives the rows,
+/// names and height (`auto` if left out), then `/ <columns>` (no `auto-fill`, `auto-fit` or `subgrid` there). Gives the rows,
 /// the columns and the areas.
 pub fn grid_template(input: &mut Input<'_, '_>) -> Option<GridTemplate> {
     if input.eat_ident("none") {
@@ -585,9 +622,11 @@ pub fn grid_template(input: &mut Input<'_, '_>) -> Option<GridTemplate> {
     let areas = area_rows(&strings.iter().map(String::as_str).collect::<Vec<_>>())?;
     let columns = if input.at_end() {
         Vec::new()
+    } else if input.eat_ident("none") {
+        return None;
     } else {
         let columns = track_list(input)?;
-        let auto = |t: &Track| matches!(t, Track::Repeat(Repeat::AutoFill | Repeat::AutoFit, _));
+        let auto = |t: &Track| matches!(t, Track::Repeat(Repeat::AutoFill | Repeat::AutoFit, _) | Track::Subgrid);
         (!columns.iter().any(auto)).then_some(columns)?
     };
     Some(GridTemplate {
@@ -603,6 +642,71 @@ pub struct GridTemplate {
     pub rows: Vec<Track>,
     pub columns: Vec<Track>,
     pub areas: Option<Arc<GridAreas>>,
+}
+
+/// The `grid` shorthand: what `grid-template` takes, or the tracks of one axis and `auto-flow` (with `dense` or
+/// not) and the sizes of the tracks made as needed on the other: `auto-flow 40px / 1fr 1fr`, `100px / auto-flow`.
+pub fn grid(input: &mut Input<'_, '_>) -> Option<Grid> {
+    let mut after = input.clone();
+    let mut before = after.until_slash();
+    let flow = |part: &mut Input<'_, '_>| {
+        let dense = part.eat_ident("dense");
+        part.eat_ident("auto-flow").then(|| dense || part.eat_ident("dense"))
+    };
+    let sizes = |part: &mut Input<'_, '_>| {
+        if part.at_end() {
+            Some(Vec::new())
+        } else {
+            track_sizes(part)
+        }
+    };
+    if let Some(dense) = flow(&mut before.clone()) {
+        flow(&mut before);
+        let auto_rows = sizes(&mut before)?;
+        let columns = track_list(&mut after)?;
+        *input = after;
+        return Some(Grid {
+            template: GridTemplate {
+                columns,
+                ..GridTemplate::default()
+            },
+            auto_rows,
+            dense,
+            ..Grid::default()
+        });
+    }
+    if let Some(dense) = flow(&mut after.clone()) {
+        flow(&mut after);
+        let auto_columns = sizes(&mut after)?;
+        let rows = track_list(&mut before)?;
+        *input = after;
+        return Some(Grid {
+            template: GridTemplate {
+                rows,
+                ..GridTemplate::default()
+            },
+            auto_columns,
+            by_column: true,
+            dense,
+            ..Grid::default()
+        });
+    }
+    Some(Grid {
+        template: grid_template(input)?,
+        ..Grid::default()
+    })
+}
+
+/// What [`grid`] sets: every other grid property of a container goes back to its initial value.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Grid {
+    pub template: GridTemplate,
+    /// The sizes of the rows and of the columns made as needed; none is `auto`.
+    pub auto_rows: Vec<TrackSize>,
+    pub auto_columns: Vec<TrackSize>,
+    /// Items fill column after column, rather than row after row.
+    pub by_column: bool,
+    pub dense: bool,
 }
 
 /// The areas `rows` (one string each) make: see [`grid_areas`].
@@ -699,8 +803,8 @@ pub fn grid_line(input: &mut Input<'_, '_>) -> Option<GridLine> {
                 input.next();
             }
             Some(Tok::Number(_) | Tok::Function(_)) if n.is_none() => {
-                let v = input.number()?;
-                (v.fract() == 0.0 && v != 0.0 && v.abs() <= f32::from(i16::MAX)).then_some(())?;
+                let v = input.integer()?;
+                (v != 0 && v.unsigned_abs() <= i16::MAX as u32).then_some(())?;
                 n = Some(v as i16);
             }
             _ => break,

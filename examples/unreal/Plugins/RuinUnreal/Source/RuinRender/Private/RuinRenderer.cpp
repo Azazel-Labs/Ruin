@@ -9,10 +9,11 @@
 
 #include "RuinShaders.h"
 #include "RuinEffects.h"
+#include "RuinViews.h"
 
 void FRuinFrame::AddBufferWrite(uint32 Buffer, uint64 Offset, TConstArrayView<uint8> Data)
 {
-	if (Data.Num() == 0 || Buffer >= RuinBuffer::Count)
+	if (Data.Num() == 0 || Buffer >= ERuinBuffer::Count)
 	{
 		return;
 	}
@@ -49,9 +50,18 @@ void FRuinFrame::AddPictureWrite(uint32 Id, FIntPoint Extent, EPixelFormat Forma
 	PictureWrites.Add({ Id, Extent, Format, Key, Taken, At });
 }
 
+void FRuinViewFrame::AddWrite(uint32 Buffer, uint32 BufferSize, bool bIndex, uint32 Offset, TConstArrayView<uint8> Data)
+{
+	const uint32 Size = (uint32)Data.Num();
+	if (Size == 0 || (Size | Offset | BufferSize) % 4 != 0 || uint64(Offset) + Size > BufferSize) { return; }
+	const uint32 At = Bytes.Num();
+	Bytes.Append(Data.GetData(), Data.Num());
+	Writes.Add({ Buffer, BufferSize, bIndex, Offset, Size, At });
+}
+
 uint64 FRuinFrame::UploadBytes() const
 {
-	uint64 Total = 0;
+	uint64 Total = Views.Bytes.Num();
 	for (const FBufferWrite& W : BufferWrites)
 	{
 		Total += W.Size;
@@ -90,6 +100,8 @@ namespace
 		FUintVector2 Dest;
 		uint32 FirstLate = 0;
 		uint32 EndLate = 0;
+		/** The transform its pixels are found in the view through, for a page in the scene. */
+		uint32 Through = RuinItem::NoPass;
 	};
 
 	/** The passes of Data and the backdrops they name, or none when it doesn't parse (a frame cut short draws nothing rather than garbage). */
@@ -124,12 +136,12 @@ namespace
 			At += Pass.ItemCount * 4;
 			Passes.Add(Pass);
 		}
-		if (At >= Data.Num() || Data[At] > uint32((Data.Num() - At - 1) / 10))
+		if (At >= Data.Num() || Data[At] > uint32((Data.Num() - At - 1) / 11))
 		{
 			return false;
 		}
 		const uint32 BackdropCount = Data[At++];
-		for (uint32 B = 0; B < BackdropCount; ++B, At += 10)
+		for (uint32 B = 0; B < BackdropCount; ++B, At += 11)
 		{
 			const uint32* E = Data.GetData() + At;
 			FRuinBackdrop Backdrop;
@@ -139,6 +151,7 @@ namespace
 			Backdrop.Dest = FUintVector2(E[6], E[7]);
 			Backdrop.FirstLate = E[8];
 			Backdrop.EndLate = E[9];
+			Backdrop.Through = E[10];
 			Backdrops.Add(Backdrop);
 		}
 		if (At >= Data.Num() || Data[At] > uint32((Data.Num() - At - 1) / 7))
@@ -197,6 +210,10 @@ namespace
 		/** A picture's texture, and the mip level read. The draw keeps it until the graph is done with it. */
 		FTextureRHIRef Picture;
 		uint32 PictureLevel = 0;
+		/** The part of the shader that draws it (FRuinPartDim). */
+		uint32 Part = 0;
+		/** The texture a 3D view was drawn into, in place of a picture's. */
+		FRDGTextureRef View = nullptr;
 	};
 
 	/** The mip level of the game's Texture that's Extent big: none while it isn't streamed in, or before it's made. */
@@ -241,12 +258,49 @@ BEGIN_SHADER_PARAMETER_STRUCT(FRuinDrawParameters, )
 	RENDER_TARGET_BINDING_SLOTS()
 END_SHADER_PARAMETER_STRUCT()
 
+/** What the shaders of a raster pass bind, as the graph has it when the pass runs, but for the textures each draw has its own of. */
+static FRuinPaintParameters BoundParameters(const FRuinDrawParameters& Parameters, const FRuinWorldView* In, FVector2f Page)
+{
+	FRuinPaintParameters Shader;
+	Shader.RuinInstances = Parameters.Instances->GetRHI();
+	Shader.RuinColors = Parameters.Colors->GetRHI();
+	Shader.RuinColds = Parameters.Colds->GetRHI();
+	Shader.RuinClips = Parameters.Clips->GetRHI();
+	Shader.RuinStops = Parameters.Stops->GetRHI();
+	Shader.RuinXforms = Parameters.Xforms->GetRHI();
+	Shader.RuinGlobals = Parameters.Globals->GetRHI();
+	Shader.RuinAtlas = Parameters.Atlas->GetRHI();
+	Shader.RuinImages = Parameters.Images->GetRHI();
+	if (In)
+	{
+		// Unreal's matrices take rows: a clip coordinate is a column.
+		const FMatrix44f& M = In->PanelToClip;
+		const auto Column = [&M](int32 C) { return FVector4f(M.M[0][C], M.M[1][C], M.M[2][C], M.M[3][C]); };
+		const FVector4f Rows[RuinWorldRows] = {
+			Column(0), Column(1), Column(3),
+			FVector4f(In->Eye, In->Radius),
+			// WORLD_PERSPECTIVE in ruin::paint, in the page's pixels.
+			FVector4f(In->Ray, 10000 / In->Css),
+			FVector4f(In->RayX, 1), // cm
+			FVector4f(In->RayY, In->Css),
+			FVector4f(Page.X, Page.Y, In->View.Width(), In->View.Height()),
+			// What makes a depth in cm of the scene's, seen in perspective.
+			FVector4f(In->View.Min.X, In->View.Min.Y, In->DepthDecode.Z, -In->DepthDecode.W),
+			In->DepthMap, In->Glow, In->Wear, In->Mark, In->MarkColor,
+		};
+		for (int32 Row = 0; Row < RuinWorldRows; ++Row) { Shader.RuinWorldPanel[Row] = Rows[Row]; }
+		Shader.RuinWorldDepth = In->Depth->GetRHI();
+		Shader.RuinWorldDepthSampler = TStaticSamplerState<SF_Point, AM_Clamp, AM_Clamp>::GetRHI();
+	}
+	return Shader;
+}
+
 void FRuinRenderer::Upload(FRDGBuilder& GraphBuilder, FRuinFrame&& Frame)
 {
 	// Keep only replay metadata. The graph owns upload bytes until its copy passes execute.
 	FRuinFrame Next;
 	Next.Size = Frame.Size;
-	for (uint32 B = 0; B < RuinBuffer::Count; ++B) { Next.Capacities[B] = Frame.Capacities[B]; }
+	for (uint32 B = 0; B < ERuinBuffer::Count; ++B) { Next.Capacities[B] = Frame.Capacities[B]; }
 	Next.AtlasSize = Frame.AtlasSize;
 	Next.AtlasLayers = Frame.AtlasLayers;
 	Next.ImageAtlasSize = Frame.ImageAtlasSize;
@@ -270,8 +324,8 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 	const FRuinFrame* Frame = GraphBuilder.AllocObject<FRuinFrame>(MoveTemp(InFrame));
 
 	// Step 1: buffers big enough. Ruin writes a grown buffer whole again, so a new one starts empty.
-	FRDGBufferRef Buffer[RuinBuffer::Count];
-	for (uint32 B = 0; B < RuinBuffer::Count; ++B)
+	FRDGBufferRef Buffer[ERuinBuffer::Count];
+	for (uint32 B = 0; B < ERuinBuffer::Count; ++B)
 	{
 		const uint64 Need = Align(FMath::Max<uint64>(Frame->Capacities[B], 256), 16);
 		if (!Buffers[B] || Need > BufferSizes[B])
@@ -398,13 +452,13 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 			Frame->Bytes.GetData(), Frame->Bytes.Num(), ERDGInitialDataFlags::NoCopy);
 		FRuinCopyParameters* Parameters = GraphBuilder.AllocParameters<FRuinCopyParameters>();
 		Parameters->Upload = Upload;
-		bool bWritten[RuinBuffer::Count] = {};
+		bool bWritten[ERuinBuffer::Count] = {};
 		for (const FRuinFrame::FBufferWrite& W : Frame->BufferWrites)
 		{
 			bWritten[W.Buffer] = true;
 		}
-		TStaticArray<FRDGBufferRef, RuinBuffer::Count> Dests;
-		for (uint32 B = 0; B < RuinBuffer::Count; ++B)
+		TStaticArray<FRDGBufferRef, ERuinBuffer::Count> Dests;
+		for (uint32 B = 0; B < ERuinBuffer::Count; ++B)
 		{
 			Dests[B] = Buffer[B];
 			if (bWritten[B])
@@ -428,7 +482,7 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 	for (const FRuinFrame::FPictureWrite& W : Frame->PictureWrites)
 	{
 		FPicture& Picture = Pictures.FindOrAdd(W.Id);
-		Picture = { nullptr, W.Key, W.Extent };
+		Picture = { nullptr, nullptr, W.Key, W.Extent };
 		if (W.Key != 0) { continue; }
 		const FRHITextureCreateDesc Desc = FRHITextureCreateDesc::Create2D(TEXT("Ruin.Picture"), W.Extent, W.Format)
 			.SetFlags(ETextureCreateFlags::ShaderResource)
@@ -445,6 +499,25 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 		Picture.Texture = Initializer.Finalize();
 	}
 
+	// The 3D views that changed, each into the texture its picture has: with the writes, so that they're drawn whether or not
+	// the page is this frame.
+	AddRuinViewCopies(GraphBuilder, Frame->Views, ViewBuffers);
+	for (FRuinViewPass& View : ReadRuinViews(Frame->Views))
+	{
+		FPicture& Picture = Pictures.FindOrAdd(View.Picture);
+		FRDGTextureRef Into = nullptr;
+		if (Picture.View.IsValid() && Picture.Extent == View.Extent) { Into = GraphBuilder.RegisterExternalTexture(Picture.View); }
+		// Another size needs another texture, and so does another way of drawing into it, when a view's samples change.
+		if (!Into || !EnumHasAnyFlags(Into->Desc.Flags, View.TargetFlag()))
+		{
+			Into = GraphBuilder.CreateTexture(FRDGTextureDesc::Create2D(View.Extent, PF_R8G8B8A8, FClearValueBinding::Transparent,
+				TexCreate_ShaderResource | View.TargetFlag()), TEXT("Ruin.View"));
+			Picture = { nullptr, GraphBuilder.ConvertToExternalTexture(Into), 0, View.Extent };
+		}
+		AddRuinViewPass(GraphBuilder, Frame->Views, ViewBuffers, MoveTemp(View), Into);
+		++DrawnViews;
+	}
+
 	if (!Target) { return; }
 	bSurfaceDrawn |= !Surface.bClear;
 	bTextureDrawn |= Surface.bClear;
@@ -453,6 +526,8 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 	RootClip.Clip(TargetBounds);
 	FIntRect PageBounds(Surface.Origin, Surface.Origin + Frame->Size);
 	RootClip.Clip(PageBounds);
+	const FRuinWorldView* World = Surface.World ? GraphBuilder.AllocObject<FRuinWorldView>(*Surface.World) : nullptr;
+	if (World) { RootClip = World->View; }
 	auto SurfaceOrigin = [&](FRDGTextureRef Into) -> FVector2f
 	{
 		return Into == Target ? FVector2f(Surface.Origin) : FVector2f::ZeroVector;
@@ -518,8 +593,10 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 	if (Surface.bClear) { AddClearRenderTargetPass(GraphBuilder, Target, FLinearColor::Transparent); }
 
 	const FGlobalShaderMap* ShaderMap = GetGlobalShaderMap(GMaxRHIFeatureLevel);
-	TShaderMapRef<FRuinPaintVS> VertexShader(ShaderMap);
-	TShaderMapRef<FRuinPaintPS> PixelShader(ShaderMap);
+	TShaderMapRef<FRuinPaintVS> VertexShader(ShaderMap, FRuinPaintVS::FPermutationDomain());
+	TShaderMapRef<FRuinPaintPS> PixelShader(ShaderMap, FRuinPaintPS::FPermutationDomain());
+	FRuinPaintVS::FPermutationDomain InWorld;
+	InWorld.Set<FRuinWorldDim>(true);
 
 	// The draws of one raster pass into one texture, and the layer textures they read.
 	struct FSegment
@@ -536,7 +613,7 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 		return Segment;
 	};
 	// Adds an instances, layer or masked item to Segment; false for any other kind.
-	auto AddItem = [&PassTexture, this, Frame](FSegment& Segment, const uint32* Item, uint32 GlobalsOffset, const FIntRect& Scissor)
+	auto AddItem = [&PassTexture, &GraphBuilder, this, Frame, World, Target](FSegment& Segment, const uint32* Item, uint32 GlobalsOffset, const FIntRect& Scissor)
 	{
 		auto Reads = [&Segment](FRDGTextureRef Source)
 		{
@@ -547,21 +624,38 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 			Segment.Read.AddUnique(Source);
 			return true;
 		};
-		switch (Item[0])
+		const bool bInWorld = World && Segment.Into == Target;
+		const uint32 Part = bInWorld ? RuinItem::Part(Item[0]) : 0;
+		// What draws pictures draws layers too.
+		const uint32 LayerPart = bInWorld ? 3 : 0;
+		switch (RuinItem::Kind(Item[0]))
 		{
 		case RuinItem::Instances:
 			if (Item[2] > Item[1])
 			{
-				Segment.Draws->Add({ Item[1], Item[2] - Item[1], GlobalsOffset, Scissor, nullptr, nullptr });
+				// Runs that one shader draws go together.
+				FRuinDraw* Last = Segment.Draws->Num() > 0 ? &Segment.Draws->Last() : nullptr;
+				if (Last && Last->Part == Part && Last->First + Last->Count == Item[1] && Last->GlobalsOffset == GlobalsOffset
+					&& Last->Scissor == Scissor && !Last->Layer && !Last->Mask && !Last->Picture && !Last->View)
+				{
+					Last->Count += Item[2] - Item[1];
+					return true;
+				}
+				Segment.Draws->Add({ Item[1], Item[2] - Item[1], GlobalsOffset, Scissor, nullptr, nullptr, nullptr, 0, Part });
 			}
 			return true;
 		case RuinItem::Textured:
 			if (Item[2] > Item[1])
 			{
-				FRuinDraw Draw = { Item[1], Item[2] - Item[1], GlobalsOffset, Scissor, nullptr, nullptr };
+				FRuinDraw Draw = { Item[1], Item[2] - Item[1], GlobalsOffset, Scissor, nullptr, nullptr, nullptr, 0, Part };
 				if (const FPicture* Picture = Pictures.Find(Item[3]))
 				{
 					Draw.Picture = Picture->Texture;
+					if (Picture->View.IsValid())
+					{
+						Draw.View = GraphBuilder.RegisterExternalTexture(Picture->View);
+						Reads(Draw.View);
+					}
 					if (const FRuinFrame::FGameTexture* Game = Picture->Key != 0 ? Frame->GameTextures.Find(Picture->Key) : nullptr)
 					{
 						FRHITexture* Referenced = Game->Reference ? Game->Reference->GetReferencedTexture() : nullptr;
@@ -582,40 +676,100 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 		case RuinItem::Layer:
 			if (FRDGTextureRef Layer = PassTexture(Item[1]); Reads(Layer))
 			{
-				Segment.Draws->Add({ Item[2], 1, GlobalsOffset, Scissor, Layer, nullptr });
+				Segment.Draws->Add({ Item[2], 1, GlobalsOffset, Scissor, Layer, nullptr, nullptr, 0, LayerPart });
 			}
 			return true;
 		case RuinItem::Masked:
 			if (FRDGTextureRef Layer = PassTexture(Item[1]); Reads(Layer))
 			{
 				FRDGTextureRef Mask = PassTexture(Item[2]);
-				Segment.Draws->Add({ Item[3], 1, GlobalsOffset, Scissor, Layer, Reads(Mask) ? Mask : nullptr });
+				Segment.Draws->Add({ Item[3], 1, GlobalsOffset, Scissor, Layer, Reads(Mask) ? Mask : nullptr, nullptr, 0, LayerPart });
 			}
 			return true;
 		default:
 			return false;
 		}
 	};
-	// The raster pass that draws Segment, loading or clearing its texture first.
-	auto Flush = [&](const FSegment& Segment, ERenderTargetLoadAction Load)
+	// What a raster pass into Into reads: Ruin's buffers and textures, Read, and in the world the scene's depth.
+	auto Reading = [&](FRDGTextureRef Into, ERenderTargetLoadAction Load, TConstArrayView<FRDGTextureRef> Read, const FRuinWorldView* In)
 	{
 		FRuinDrawParameters* Parameters = GraphBuilder.AllocParameters<FRuinDrawParameters>();
-		Parameters->Instances = GraphBuilder.CreateSRV(Buffer[RuinBuffer::Instances]);
-		Parameters->Colors = GraphBuilder.CreateSRV(Buffer[RuinBuffer::Colors]);
-		Parameters->Colds = GraphBuilder.CreateSRV(Buffer[RuinBuffer::Colds]);
-		Parameters->Clips = GraphBuilder.CreateSRV(Buffer[RuinBuffer::Clips]);
-		Parameters->Stops = GraphBuilder.CreateSRV(Buffer[RuinBuffer::Stops]);
-		Parameters->Xforms = GraphBuilder.CreateSRV(Buffer[RuinBuffer::Xforms]);
-		Parameters->Globals = GraphBuilder.CreateSRV(Buffer[RuinBuffer::Globals]);
+		Parameters->Instances = GraphBuilder.CreateSRV(Buffer[ERuinBuffer::Instances]);
+		Parameters->Colors = GraphBuilder.CreateSRV(Buffer[ERuinBuffer::Colors]);
+		Parameters->Colds = GraphBuilder.CreateSRV(Buffer[ERuinBuffer::Colds]);
+		Parameters->Clips = GraphBuilder.CreateSRV(Buffer[ERuinBuffer::Clips]);
+		Parameters->Stops = GraphBuilder.CreateSRV(Buffer[ERuinBuffer::Stops]);
+		Parameters->Xforms = GraphBuilder.CreateSRV(Buffer[ERuinBuffer::Xforms]);
+		Parameters->Globals = GraphBuilder.CreateSRV(Buffer[ERuinBuffer::Globals]);
 		Parameters->Atlas = AtlasTexture;
 		Parameters->Images = ImageTexture;
 		Parameters->Empty = EmptyTexture;
-		for (FRDGTextureRef Source : Segment.Read)
+		for (FRDGTextureRef Source : Read)
 		{
 			Parameters->Layers.Emplace(Source, ERHIAccess::SRVGraphics);
 		}
-		Parameters->RenderTargets[0] = FRenderTargetBinding(Segment.Into, Load);
-		const FIntPoint Size = Segment.Into->Desc.Extent;
+		if (In) { Parameters->Layers.Emplace(In->Depth, ERHIAccess::SRVGraphics); }
+		Parameters->RenderTargets[0] = FRenderTargetBinding(Into, Load);
+		return Parameters;
+	};
+	// A draw for a panel in the world that's no instance: the pointer's mark, or what's under a backdrop, into its copy pass.
+	auto DrawWorld = [&](bool bMark, FRDGTextureRef Into, ERenderTargetLoadAction Load, FRDGTextureRef Under, const FIntRect& Scissor, uint32 GlobalsOffset, uint32 Through)
+	{
+		TArray<FRDGTextureRef, TInlineAllocator<1>> Read;
+		if (Under) { Read.Add(Under); }
+		FRuinDrawParameters* Parameters = Reading(Into, Load, Read, World);
+		FRuinWorldShader::FPermutationDomain Permutation;
+		Permutation.Set<FRuinMarkDim>(bMark);
+		const TShaderMapRef<FRuinWorldVS> Vertex(ShaderMap, Permutation);
+		const TShaderMapRef<FRuinWorldPS> Pixel(ShaderMap, Permutation);
+		const FIntRect Port = bMark ? World->View : FIntRect(FIntPoint::ZeroValue, Into->Desc.Extent);
+		GraphBuilder.AddPass(
+			RDG_EVENT_NAME("Ruin.World %s", bMark ? TEXT("pointer") : TEXT("backdrop")),
+			Parameters, ERDGPassFlags::Raster | ERDGPassFlags::NeverCull,
+			[Parameters, Vertex, Pixel, Port, Under, Scissor, GlobalsOffset, Through, bMark, In = World, Page = FVector2f(Frame->Size)](FRHICommandList& RHICmdList)
+			{
+				RHICmdList.SetViewport((float)Port.Min.X, (float)Port.Min.Y, 0.0f, (float)Port.Max.X, (float)Port.Max.Y, 1.0f);
+				RHICmdList.SetScissorRect(true, Scissor.Min.X, Scissor.Min.Y, Scissor.Max.X, Scissor.Max.Y);
+				FGraphicsPipelineStateInitializer Pipeline;
+				RHICmdList.ApplyCachedRenderTargets(Pipeline);
+				Pipeline.BlendState = bMark ? TStaticBlendState<CW_RGBA, BO_Add, BF_One, BF_InverseSourceAlpha, BO_Add, BF_One, BF_InverseSourceAlpha>::GetRHI() : TStaticBlendState<>::GetRHI();
+				Pipeline.RasterizerState = TStaticRasterizerState<FM_Solid, CM_None>::GetRHI();
+				Pipeline.DepthStencilState = TStaticDepthStencilState<false, CF_Always>::GetRHI();
+				Pipeline.BoundShaderState.VertexDeclarationRHI = GEmptyVertexDeclaration.VertexDeclarationRHI;
+				Pipeline.BoundShaderState.VertexShaderRHI = Vertex.GetVertexShader();
+				Pipeline.BoundShaderState.PixelShaderRHI = Pixel.GetPixelShader();
+				Pipeline.PrimitiveType = bMark ? PT_TriangleStrip : PT_TriangleList;
+				SetGraphicsPipelineState(RHICmdList, Pipeline, 0);
+				FRuinPaintParameters Shader = BoundParameters(*Parameters, In, Page);
+				FRHITexture* Empty = Parameters->Empty->GetRHI();
+				Shader.RuinLayer = Under ? Under->GetRHI() : Empty;
+				Shader.RuinMaskLayer = Empty;
+				Shader.RuinPicture = Empty;
+				Shader.RuinPictureLevel = 0;
+				Shader.RuinFirstInstance = 0;
+				Shader.RuinGlobalsOffset = GlobalsOffset;
+				Shader.RuinWorldThrough = Through;
+				SetShaderParameters(RHICmdList, Vertex, Vertex.GetVertexShader(), Shader);
+				SetShaderParameters(RHICmdList, Pixel, Pixel.GetPixelShader(), Shader);
+				RHICmdList.DrawPrimitive(0, bMark ? 2 : 1, 1);
+			});
+	};
+	// The raster pass that draws Segment, loading or clearing its texture first.
+	auto Flush = [&](const FSegment& Segment, ERenderTargetLoadAction Load)
+	{
+		const FRuinWorldView* In = Segment.Into == Target ? World : nullptr;
+		FRuinDrawParameters* Parameters = Reading(Segment.Into, Load, Segment.Read, In);
+		const TShaderRef<FRuinPaintVS> Vertex = In ? TShaderRef<FRuinPaintVS>(TShaderMapRef<FRuinPaintVS>(ShaderMap, InWorld)) : TShaderRef<FRuinPaintVS>(VertexShader);
+		TStaticArray<TShaderRef<FRuinPaintPS>, RuinPartCount> Pixels{ InPlace, TShaderRef<FRuinPaintPS>(PixelShader) };
+		for (int32 Part = 0; In && Part < RuinPartCount; ++Part)
+		{
+			FRuinPaintPS::FPermutationDomain Permutation;
+			Permutation.Set<FRuinWorldDim>(true);
+			Permutation.Set<FRuinPartDim>(Part);
+			Pixels[Part] = TShaderMapRef<FRuinPaintPS>(ShaderMap, Permutation);
+		}
+		const FVector2f Page(Frame->Size);
+		const FIntRect Port = In ? In->View : FIntRect(FIntPoint::ZeroValue, Segment.Into->Desc.Extent);
 		TArray<FRuinDraw>* DrawList = Segment.Draws;
 		const FVector4f Transform = SurfaceTransform(Segment.Into);
 		const FVector2f Origin = SurfaceOrigin(Segment.Into);
@@ -623,9 +777,9 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 		GraphBuilder.AddPass(
 			RDG_EVENT_NAME("Ruin.Draw %s", Segment.Into->Name),
 			Parameters, ERDGPassFlags::Raster | ERDGPassFlags::NeverCull,
-			[Parameters, DrawList, VertexShader, PixelShader, Size, Transform, Origin](FRHICommandList& RHICmdList)
+			[Parameters, DrawList, VertexShader = Vertex, Pixels, Port, Transform, Origin, In, Page](FRHICommandList& RHICmdList)
 			{
-				RHICmdList.SetViewport(0.0f, 0.0f, 0.0f, (float)Size.X, (float)Size.Y, 1.0f);
+				RHICmdList.SetViewport((float)Port.Min.X, (float)Port.Min.Y, 0.0f, (float)Port.Max.X, (float)Port.Max.Y, 1.0f);
 				FGraphicsPipelineStateInitializer Pipeline;
 				RHICmdList.ApplyCachedRenderTargets(Pipeline);
 				Pipeline.BlendState = TStaticBlendState<CW_RGBA, BO_Add, BF_One, BF_InverseSourceAlpha, BO_Add, BF_One, BF_InverseSourceAlpha>::GetRHI();
@@ -633,36 +787,34 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 				Pipeline.DepthStencilState = TStaticDepthStencilState<false, CF_Always>::GetRHI();
 				Pipeline.BoundShaderState.VertexDeclarationRHI = GEmptyVertexDeclaration.VertexDeclarationRHI;
 				Pipeline.BoundShaderState.VertexShaderRHI = VertexShader.GetVertexShader();
-				Pipeline.BoundShaderState.PixelShaderRHI = PixelShader.GetPixelShader();
 				Pipeline.PrimitiveType = PT_TriangleStrip;
-				SetGraphicsPipelineState(RHICmdList, Pipeline, 0);
+				uint32 Part = MAX_uint32;
 
-				FRuinPaintParameters Shader;
-				Shader.RuinInstances = Parameters->Instances->GetRHI();
-				Shader.RuinColors = Parameters->Colors->GetRHI();
-				Shader.RuinColds = Parameters->Colds->GetRHI();
-				Shader.RuinClips = Parameters->Clips->GetRHI();
-				Shader.RuinStops = Parameters->Stops->GetRHI();
-				Shader.RuinXforms = Parameters->Xforms->GetRHI();
-				Shader.RuinGlobals = Parameters->Globals->GetRHI();
+				FRuinPaintParameters Shader = BoundParameters(*Parameters, In, Page);
 				Shader.RuinSurfaceTransform = Transform;
 				Shader.RuinSurfaceOrigin = Origin;
-				Shader.RuinAtlas = Parameters->Atlas->GetRHI();
-				Shader.RuinImages = Parameters->Images->GetRHI();
 				FRHITexture* Empty = Parameters->Empty->GetRHI();
 				for (const FRuinDraw& Draw : *DrawList)
 				{
 					if (Draw.Scissor.IsEmpty()) { continue; }
+					const TShaderRef<FRuinPaintPS>& PixelShader = Pixels[FMath::Min(Draw.Part, uint32(RuinPartCount - 1))];
+					if (Part != Draw.Part)
+					{
+						Part = Draw.Part;
+						Pipeline.BoundShaderState.PixelShaderRHI = PixelShader.GetPixelShader();
+						SetGraphicsPipelineState(RHICmdList, Pipeline, 0);
+					}
 					RHICmdList.SetScissorRect(true, Draw.Scissor.Min.X, Draw.Scissor.Min.Y, Draw.Scissor.Max.X, Draw.Scissor.Max.Y);
 					Shader.RuinLayer = Draw.Layer ? Draw.Layer->GetRHI() : Empty;
 					Shader.RuinMaskLayer = Draw.Mask ? Draw.Mask->GetRHI() : Empty;
-					Shader.RuinPicture = Draw.Picture ? Draw.Picture.GetReference() : Empty;
+					Shader.RuinPicture = Draw.View ? Draw.View->GetRHI() : Draw.Picture ? Draw.Picture.GetReference() : Empty;
 					Shader.RuinPictureLevel = Draw.PictureLevel;
 					Shader.RuinFirstInstance = Draw.First;
 					Shader.RuinGlobalsOffset = Draw.GlobalsOffset;
 					SetShaderParameters(RHICmdList, VertexShader, VertexShader.GetVertexShader(), Shader);
 					SetShaderParameters(RHICmdList, PixelShader, PixelShader.GetPixelShader(), Shader);
-					RHICmdList.DrawPrimitive(0, 2, Draw.Count);
+					// In the world, a strip of ten vertices (WORLD_VERTICES) goes around what a border or a shadow leaves clear.
+					RHICmdList.DrawPrimitive(0, In ? 8 : 2, Draw.Count);
 				}
 			});
 	};
@@ -676,7 +828,16 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 			return;
 		}
 		const FRuinBackdrop& B = Backdrops[Index];
-		if (FRDGTextureRef Into = PassTexture(B.CopyPass))
+		FRDGTextureRef Copied = PassTexture(B.CopyPass);
+		if (World && Source == Target)
+		{
+			if (Copied && B.Through != RuinItem::NoPass)
+			{
+				DrawWorld(false, Copied, ERenderTargetLoadAction::EClear, Source, Passes[B.CopyPass].Rect, B.CopyPass * 256, B.Through);
+			}
+			else if (Copied) { AddClearRenderTargetPass(GraphBuilder, Copied, FLinearColor::Transparent); }
+		}
+		else if (FRDGTextureRef Into = Copied)
 		{
 			const FIntPoint SourceSize = Source->Desc.Extent;
 			const FIntPoint IntoSize = Into->Desc.Extent;
@@ -788,7 +949,7 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 						Load = ERenderTargetLoadAction::ELoad;
 						FRuinEffect Effect = Effects[Item[1]];
 						Effect.Scissor = PlaceScissor(Effect.Scissor, bRoot);
-						AddRuinEffectPass(GraphBuilder, Into, Buffer[RuinBuffer::Effects], Buffer[RuinBuffer::EffectGlobals], Effect,
+						AddRuinEffectPass(GraphBuilder, Into, Buffer[ERuinBuffer::Effects], Buffer[ERuinBuffer::EffectGlobals], Effect,
 							SurfaceTransform(Into), SurfaceOrigin(Into));
 						Segment = Begin(Into);
 					}
@@ -823,4 +984,5 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 		}
 		Flush(Segment, Load);
 	}
+	if (World && World->Mark.Z > 0) { DrawWorld(true, Target, ERenderTargetLoadAction::ELoad, nullptr, World->View, 0, 0); }
 }

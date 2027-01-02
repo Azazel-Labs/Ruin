@@ -1,6 +1,35 @@
 use super::*;
 
 #[test]
+fn growing_counters_reuse_their_own_glyphs_after_a_row_is_inserted() {
+    let mut doc = Document::from_html(
+        "counters.html",
+        "<style>p{margin:0;white-space:nowrap}</style><section id='rows'><p id='a'>1</p><p id='b'>2</p><p>Still</p></section>",
+    );
+    doc.update(viewport());
+    let rows = doc.element_by_id("rows").unwrap();
+    let first = doc.element_by_id("a").unwrap();
+    let a = doc.tree().children(first).next().unwrap();
+    let b = doc.tree().children(doc.element_by_id("b").unwrap()).next().unwrap();
+    for insert in [false, true] {
+        if insert {
+            step(&mut doc, |d| {
+                d.insert_html(rows, Some(first), "<p>New row</p>").unwrap();
+            });
+        }
+        for (node, value) in [(a, "12345678"), (b, "900000")] {
+            step(&mut doc, |d| _ = d.set_text(node, value));
+        }
+        let room = doc.current().unwrap().display_list.glyphs.len();
+        for (node, value) in [(a, "3"), (b, "0"), (a, "45678901"), (b, "789012"), (a, "4"), (b, "5")] {
+            let damage = step(&mut doc, |d| _ = d.set_text(node, value));
+            assert!(matches!(damage, Damage::Paint(_)), "{damage:?}");
+            assert_eq!(doc.current().unwrap().display_list.glyphs.len(), room);
+        }
+    }
+}
+
+#[test]
 fn initial_culled_paint_releases_unused_glyph_room_and_keeps_scroll_output_correct() {
     let rows = (0..200)
         .map(|i| format!("<div>Row {i}: a small visible window into a long list</div>"))

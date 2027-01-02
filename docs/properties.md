@@ -76,26 +76,61 @@ editor of its own.
 
 ## Retained widgets
 
-The same grid with values in `Var`s: `props`, `props_with(view)` and `props_bar(view)` with a `Var<PropsView>`, `prop`,
-`prop_or(name, value, default)`, `prop_when(name, on)`, `prop_wide()` and `prop_group(name, open)`, all in `ui!` too, and
-`prop_node`, which returns where the value and the rows go. Lists, `prop_many` and `Inspect` are immediate mode's alone.
+The same grid with values in `Var`s, in `ui!` or with calls to `Ui`:
+
+```rust
+ui! { ui, doc, root; [speed, fog, density, open, waves]
+    props() {
+        prop_or("Speed", speed, 1.0, tip = "In meters a second") { drag("", speed, DragSpec::default()) }
+        prop_when("Fog", fog) { drag("", density, DragSpec::default()) }
+        prop_many("Mass", [a, b]) { mass => { drag("", mass, DragSpec::default()) } }
+        prop_node("Body", open) { value() { label("2 parts") } rows() { prop("Name") { field("", name) } } }
+        prop_list("Waves", waves, || 1) { wave => { drag_int("", wave, DragSpec::int()) } }
+    }
+}
+```
+
+`props_with(view)` and `props_bar(view)` take a `Var<PropsView>`, and there are `prop`, `prop_wide()` and
+`prop_group(name, open)` too. A list's items with rows of their own hold `value() { .. } rows() { .. }`, as `prop_node`
+does. In `ui!`, a row takes `tip = "..."`, `enabled = cond` and `mixed = cond` after its arguments. Outside it, every row
+method takes a `ruin::widgets::Prop` where it takes a name: `Prop::new("Speed").tip("..").enabled(|| ..)`, with `.mixed`,
+`.modified(is, reset)` and `.when(&on)`.
+
+`Inspect`, and the menu of a right click on a row that's no list's, are immediate mode's alone. A list's row keeps the
+focus, and stays open, wherever its item is moved to. Immediate mode knows an item by its place, so there both stay at
+the place.
 
 ## C
 
 `ruin_ui_props`, `ruin_ui_prop`, `ruin_ui_prop_group` and `ruin_ui_prop_group_closed` build a plain grid.
 `ruin_ui_props_view` keeps the divider and the search in a `RuinPropsView`, which `ruin_ui_props_bar` edits.
 `ruin_ui_prop_row` and `ruin_ui_prop_node` take a `RuinProp` (a tooltip, a checkbox, whether it's changed from its
-default) and say when to reset, and `ruin_ui_prop_wide` is a row across the grid.
+default) and say when to reset, and `ruin_ui_prop_wide` is a row across the grid. They're C's `prop_or` and `prop_many`
+too: set `has_default` and `modified` for a row with a default, and `mixed` when the objects a row edits differ.
 
 ```c
 RuinProp prop = {0};
-prop.name = str("Speed");
+prop.name = ruin_str("Speed");
 prop.has_default = true;
 prop.modified = speed != 1.0f;
 bool reset = false;
 ruin_ui_prop_row(ui, &prop, build_speed, data, &reset);
 if (reset) speed = 1.0f;
 ```
+
+`ruin_ui_prop_list` is a list of items the program keeps. It changes nothing itself: it says in a `RuinListEdit` what the
+user asked for, and `ruin_list_edit_apply` does that to an array. A program whose items own something, or whose list has
+a default to go back to, reads the edit's `action` itself.
+
+```c
+RuinProp prop = {0};
+prop.name = ruin_str("Waves");
+RuinListEdit edit;
+ruin_ui_prop_list(ui, &prop, wave_count, build_wave, NULL, waves, &edit);
+ruin_list_edit_apply(&edit, waves, &wave_count, sizeof waves / sizeof *waves, sizeof *waves, &new_wave);
+```
+
+Its `NULL` is for the rows of an item's own: give a second function there, and each item opens to show what it builds.
 
 ## Look
 

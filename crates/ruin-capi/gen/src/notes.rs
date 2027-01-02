@@ -6,7 +6,7 @@
 //!
 //! - `out(a, b)`: these pointers are written to. A pointer named `out`, or starting with `out_`, needs no note.
 //! - `inout(a)`: this one is read and written.
-//! - `optional(a)`: null is allowed for it and means something, which the docs say.
+//! - `optional(a)`: null, or `RUIN_NO_NODE` for an element, is allowed for it and means something, which the docs say.
 //! - `required(out)`: null is refused for an out pointer, which otherwise skips what it's for.
 //! - `count(a = width * height * 4)`: how many `a` points to, where no `count` or `len` comes right after it.
 //! - `total(out = count)`: how many there were for `out`, which holds only as many as its count says.
@@ -18,6 +18,10 @@
 //! - `fails(-1)`: what it returns on a failure, where that isn't zero, false or null; `fails(never)`; or
 //!   `fails("in words")`.
 //! - `free_before(doc)`: what it returns is freed before that handle is.
+//! - `element(get)`, `element(set)` or `element(method)`: what a function that takes a document and an element is to the
+//!   element, in a language with a type for one. Its name there is the function's after `ruin_document_`, or the one
+//!   given (`element(get = text)`). `element(no = "why")`: it isn't the element's own. On a module, that's for all of its
+//!   functions.
 //! - `called(during)`, `called(later)`, `called(once)` or `called(by_host)`, on a callback: during the call it's
 //!   given to, until what it's registered with is gone, once at the end, or Ruin's own, which the host calls.
 //!   `called(later, any_thread)`: from any thread, and from several at once.
@@ -92,6 +96,11 @@ impl Notes {
     pub fn pairs(&self, note: &str) -> impl Iterator<Item = (&str, &str)> {
         self.all(note)
             .filter_map(|e| Some((e.name.as_str(), e.value.as_deref()?)))
+    }
+
+    /// Note `note`'s entries, each a name and what it gives it, if anything.
+    pub fn entries(&self, note: &str) -> Vec<(&str, Option<&str>)> {
+        self.all(note).map(|e| (e.name.as_str(), e.value.as_deref())).collect()
     }
 
     /// Fails unless each entry of the notes `about` names one of `names`.

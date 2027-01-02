@@ -7,6 +7,9 @@
 //! ordinary negative number, never a NaN or one a GPU flushes to 0, nor a whole power of two such as -1 or -2.
 //! paint.wgsl's `radii_x` and `radii_y` read it as [`radii`] does, and its `corner_pairs` packs it.
 
+mod shape;
+pub use shape::{CornerShape, CornerShapes};
+
 /// The smallest unit a packed radius counts in: a 64th of a pixel, for radii up to 508 across and 255 down.
 const UNIT: f32 = 1.0 / 64.0;
 /// Added to the radius across, which is where a float's exponent is: it keeps that from being all zeros.
@@ -42,6 +45,17 @@ pub fn corner([x, y]: [f32; 2]) -> f32 {
         x
     } else {
         pack([x, y])
+    }
+}
+
+/// [`corner`] of a box whose shorter side is twice `half`: a circle's that's longer than that comes back as a pair, as
+/// renderers hold one radius to it.
+#[inline]
+pub fn within([x, y]: [f32; 2], half: f32) -> f32 {
+    if x == y && x > half + SAME {
+        pack([x, y])
+    } else {
+        corner([x, y])
     }
 }
 
@@ -140,7 +154,7 @@ pub fn elliptical(r: &[f32; 4]) -> bool {
 }
 
 /// The radii of a box `w` by `h` whose corners were given `r`, reduced together where neighbors would overlap, as CSS
-/// does. A circle's corner longer than half a side comes back as a pair, as renderers hold one radius to that.
+/// does, each as [`within`] the box.
 pub fn fit(r: [f32; 4], (w, h): (f32, f32)) -> [f32; 4] {
     let half = w.min(h) * 0.5;
     if r.iter().all(|&r| r >= 0.0 && r <= half) {
@@ -158,84 +172,8 @@ pub fn fit(r: [f32; 4], (w, h): (f32, f32)) -> [f32; 4] {
             f = f.min(side / sum);
         }
     }
-    r.map(|r| {
-        let [x, y] = r.map(|v| v * f);
-        if x == y && x > half + SAME {
-            pack([x, y])
-        } else {
-            corner([x, y])
-        }
-    })
+    r.map(|r| within(r.map(|v| v * f), half))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn two_radii_go_in_one_number_and_come_back() {
-        for pair in [
-            [30.0, 12.5],
-            [0.03125, 255.0],
-            [507.5, 0.03125],
-            [1.0, 2.0],
-            [1920.0, 120.5],
-            [8000.0, 3.0],
-            [32000.0, 16000.0],
-        ] {
-            let r = corner(pair);
-            assert!(r < 0.0 && r.is_normal() && r != -1.0 && r != -2.0, "{pair:?} is {r}");
-            assert_eq!(radii(r), pair);
-        }
-        // A circle's corner is its radius, whatever it is, and a corner without one of its radii is square.
-        assert_eq!(corner([7.03, 7.03]), 7.03);
-        assert_eq!(corner([7.0, 0.0]), 0.0);
-        assert_eq!(corner([-1.0, 4.0]), 0.0);
-        assert_eq!(radii(0.0), [0.0; 2]);
-        // Past the longest, the longest.
-        assert_eq!(radii(corner([1e9, 64.0])), [32511.0, 64.0]);
-    }
-
-    #[test]
-    fn corners_grow_and_shrink_by_each_side() {
-        assert_eq!(radii(grow(corner([20.0, 10.0]), [-4.0, -2.0])), [16.0, 8.0]);
-        assert_eq!(grow(corner([20.0, 10.0]), [-4.0, -10.0]), 0.0);
-        assert_eq!(radii(grow(8.0, [-4.0, -2.0])), [4.0, 6.0]);
-        assert_eq!(grow(8.0, [-4.0, -4.0]), 4.0);
-        assert_eq!(grow(0.0, [4.0, 4.0]), 0.0);
-        assert_eq!(radii(scale(corner([20.0, 10.0]), 1.5)), [30.0, 15.0]);
-        assert_eq!(
-            (longest(corner([20.0, 10.0])), round(corner([20.0, 10.0]))),
-            (20.0, 10.0)
-        );
-    }
-
-    #[test]
-    fn corners_mix_radius_by_radius() {
-        assert_eq!(mix(4.0, 8.0, 0.5), 6.0);
-        assert_eq!(radii(mix(4.0, corner([8.0, 16.0]), 0.5)), [6.0, 10.0]);
-        // `20px / 0` is square, and keeps its 20px on the way to a round corner.
-        let [x, y] = radii(mix(animated([20.0, 0.0]), 20.0, 0.5));
-        assert!(x == 20.0 && (y - 10.0).abs() < 0.02, "{x} {y}");
-        assert_eq!(corner([20.0, 0.0]), 0.0);
-    }
-
-    #[test]
-    fn overlapping_corners_are_reduced_together() {
-        // `border-radius: 50% / 60% 60% 40% 40%`, an egg, fits; twice as long down, everything is halved.
-        let egg = |y: [f32; 4]| fit(y.map(|y| animated([50.0, y])), (100.0, 100.0)).map(radii);
-        assert_eq!(
-            egg([60.0, 60.0, 40.0, 40.0]),
-            [[50.0, 60.0], [50.0, 60.0], [50.0, 40.0], [50.0, 40.0]]
-        );
-        assert_eq!(
-            egg([120.0, 120.0, 80.0, 80.0]),
-            [[25.0, 60.0], [25.0, 60.0], [25.0, 40.0], [25.0, 40.0]]
-        );
-        // A pill, and a corner rounder than half its box, which no neighbor reduces.
-        assert_eq!(fit([9999.0; 4], (100.0, 20.0)), [10.0; 4]);
-        let tab = fit([16.0, 16.0, 0.0, 0.0], (100.0, 20.0));
-        assert!(tab[0] < 0.0 && tab[2] == 0.0);
-        assert_eq!(radii(tab[0]), [16.0; 2]);
-    }
-}
+mod tests;

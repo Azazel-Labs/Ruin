@@ -114,24 +114,40 @@ pub const PAINT_BINDLESS: ShaderSet = ShaderSet {
     entries: PAINT.entries,
 };
 
-/// The paint shader's WGSL for an HDR renderer ([`crate::render::RenderCore::keep_light`]), into a float target that
+/// How many pictures a paint shader has bound at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Pictures {
+    /// One, as [`PAINT`] does.
+    One,
+    /// Every one a page draws, as [`PAINT_BINDLESS`] does.
+    Many,
+}
+
+/// The paint shader's WGSL for an HDR renderer ([`crate::render::RenderCore::set_keeps_light`]), into a float target that
 /// blends as `blend` says: [`PAINT`]'s, but that its colors may be past white. It has one binding more, the palette of
 /// those ([`crate::render::RenderCore::lights`]), an unfilterable float texture at 7 in group 0. It's made of the other
-/// the first time it's asked for, so a program that draws none has no second copy of it. With `bindless` it's
+/// the first time it's asked for, so a program that draws none has no second copy of it. With [`Pictures::Many`] it's
 /// [`PAINT_BINDLESS`]'s.
-pub fn hdr(blend: Blend, bindless: bool) -> &'static str {
+pub fn hdr(blend: Blend, pictures: Pictures) -> &'static str {
     static MADE: [OnceLock<String>; 4] = [const { OnceLock::new() }; 4];
-    MADE[usize::from(bindless) * 2 + usize::from(blend == Blend::Linear)].get_or_init(|| {
-        let paint = if bindless { PAINT_BINDLESS } else { PAINT };
-        let lit = paint
-            .source(blend)
-            .replacen("const HDR: bool = false;", "const HDR: bool = true;", 1)
-            .replacen("unpack4x8unorm(c)", "ruin_light(c)", 1);
-        lit + include_str!("lights.wgsl")
+    let many = pictures == Pictures::Many;
+    MADE[usize::from(many) * 2 + usize::from(blend == Blend::Linear)].get_or_init(|| {
+        let paint = if many { PAINT_BINDLESS } else { PAINT };
+        lit(paint.source(blend))
     })
 }
 
-/// The effects' shader for an HDR renderer, whose shapes may be past white ([`crate::fx::Fx::keep_light`]), made as
+/// An HDR renderer's copy of `wgsl`, one of the shaders that have a switch for it.
+pub(crate) fn lit(wgsl: &str) -> String {
+    let lit = wgsl.replacen("const HDR: bool = false;", "const HDR: bool = true;", 1);
+    // The one place the paint and the scene shader read a color. The effects' has its light in its shapes.
+    match lit.contains("unpack4x8unorm(c)") {
+        true => lit.replacen("unpack4x8unorm(c)", "ruin_light(c)", 1) + include_str!("lights.wgsl"),
+        false => lit,
+    }
+}
+
+/// The effects' shader for an HDR renderer, whose shapes may be past white ([`crate::fx::Fx::set_keeps_light`]), made as
 /// [`hdr`] is.
 pub fn hdr_fx(blend: Blend) -> &'static str {
     static SRGB: OnceLock<String> = OnceLock::new();
@@ -140,11 +156,38 @@ pub fn hdr_fx(blend: Blend) -> &'static str {
         Blend::Srgb => &SRGB,
         Blend::Linear => &LINEAR,
     };
-    made.get_or_init(|| {
-        FX.source(blend)
-            .replacen("const HDR: bool = false;", "const HDR: bool = true;", 1)
-    })
+    made.get_or_init(|| lit(FX.source(blend)))
 }
+
+/// Draws pages straight into a 3D scene ([`crate::render::WORLD_SHADER`]), which is linear light. Its `fs_backdrop` reads
+/// the scene for a backdrop filter or a blend mode.
+pub const WORLD: ShaderSet = ShaderSet {
+    name: "world",
+    wgsl: crate::render::WORLD_SHADER,
+    linear_wgsl: None,
+    entries: &[
+        Entry::vertex("vs"),
+        Entry::vertex("vs_backdrop"),
+        Entry::vertex("vs_mark"),
+        Entry::fragment("fs"),
+        Entry::fragment("fs_plain"),
+        Entry::fragment("fs_plain_gradients"),
+        Entry::fragment("fs_boxes"),
+        Entry::fragment("fs_gradients"),
+        Entry::fragment("fs_pictures"),
+        Entry::fragment("fs_path"),
+        Entry::fragment("fs_backdrop"),
+        Entry::fragment("fs_mark"),
+    ],
+};
+
+/// [`WORLD`] for a GPU that binds many pictures at once.
+pub const WORLD_BINDLESS: ShaderSet = ShaderSet {
+    name: "world_bindless",
+    wgsl: crate::render::WORLD_SHADER_BINDLESS,
+    linear_wgsl: None,
+    entries: WORLD.entries,
+};
 
 /// The effects' shader ([`crate::fx`]).
 pub const FX: ShaderSet = ShaderSet {
@@ -165,8 +208,33 @@ pub const VIEW3D: ShaderSet = ShaderSet {
         Entry::vertex("vs_mesh"),
         Entry::vertex("vs_flat"),
         Entry::vertex("vs_hidden"),
+        Entry::vertex("vs_block_far"),
+        Entry::vertex("vs_mesh_far"),
+        Entry::fragment("fs_mesh_far"),
         Entry::fragment("fs_lit"),
         Entry::fragment("fs_flat"),
+        Entry::fragment("fs_hidden"),
+    ],
+};
+
+/// [`VIEW3D`] for a view over a game's scene, whose depth hides what's behind it
+/// ([`crate::render::VIEW3D_SCENE_SHADER`]).
+pub const VIEW3D_SCENE: ShaderSet = ShaderSet {
+    name: "view3d_scene",
+    wgsl: crate::render::VIEW3D_SCENE_SHADER,
+    linear_wgsl: None,
+    entries: &[
+        Entry::vertex("vs_round"),
+        Entry::vertex("vs_block"),
+        Entry::vertex("vs_mesh"),
+        Entry::vertex("vs_flat"),
+        Entry::vertex("vs_hidden"),
+        Entry::vertex("vs_block_far"),
+        Entry::vertex("vs_mesh_far"),
+        Entry::fragment("fs_mesh_far"),
+        Entry::fragment("fs_lit_in_scene"),
+        Entry::fragment("fs_flat_in_scene"),
+        Entry::fragment("fs_hidden_in_scene"),
     ],
 };
 
@@ -180,7 +248,16 @@ pub const FILL: ShaderSet = ShaderSet {
 };
 
 /// Every shader the wgpu renderer draws with.
-pub const SHADERS: [ShaderSet; 5] = [PAINT, PAINT_BINDLESS, FX, VIEW3D, FILL];
+pub const SHADERS: [ShaderSet; 8] = [
+    PAINT,
+    PAINT_BINDLESS,
+    WORLD,
+    WORLD_BINDLESS,
+    FX,
+    VIEW3D,
+    VIEW3D_SCENE,
+    FILL,
+];
 
 #[cfg(test)]
 mod tests {
@@ -206,14 +283,14 @@ mod tests {
     /// Every color the shader reads, it reads in one place, which an HDR renderer's reads elsewhere.
     #[test]
     fn an_hdr_shader_reads_every_color_from_its_palette() {
-        for (blend, bindless) in [Blend::Srgb, Blend::Linear]
-            .map(|b| [(b, false), (b, true)])
+        for (blend, pictures) in [Blend::Srgb, Blend::Linear]
+            .map(|b| [(b, Pictures::One), (b, Pictures::Many)])
             .as_flattened()
         {
-            let (blend, bindless) = (*blend, *bindless);
+            let (blend, pictures) = (*blend, *pictures);
             assert_eq!(PAINT.source(blend).matches("unpack4x8unorm(").count(), 1);
-            let lit = hdr(blend, bindless);
-            assert_eq!(lit.contains("binding_array"), bindless);
+            let lit = hdr(blend, pictures);
+            assert_eq!(lit.contains("binding_array"), pictures == Pictures::Many);
             assert!(lit.contains("const HDR: bool = true;") && !lit.contains("const HDR: bool = false;"));
             assert_eq!(lit.matches("ruin_light(").count(), 2);
             assert!(hdr_fx(blend).contains("const HDR: bool = true;"));

@@ -1,6 +1,6 @@
 //! The browser through C: requests the host answers, from its own thread too, and a page document that stays
 //! the same pointer while the pages it shows change.
-#![cfg(feature = "browser")]
+#![cfg(all(feature = "browser", feature = "gpu"))]
 #![allow(unsafe_code)]
 
 use ruin_capi::{browser::*, document::*, ffi::*, render::*};
@@ -66,14 +66,14 @@ fn a_host_feeds_the_browser_and_draws_its_page() {
         ruin_document_update(page, 200, 100, 1.0);
         assert_eq!(ruin_core_update(core, page), RUIN_OK);
 
-        assert_eq!(ruin_browser_navigate(b, c"https://a.test/".as_ptr(), RUIN_NUL), RUIN_OK);
+        assert_eq!(ruin_browser_navigate(b, RuinStr::of("https://a.test/")), RUIN_OK);
         assert!(ruin_browser_is_loading(b));
         let (id, kind, url) = next(b).unwrap();
         assert_eq!((kind, url.as_str()), (RUIN_REQUEST_PAGE, "https://a.test/"));
         assert!(next(b).is_none());
         let html = "<title>Home</title><link rel=stylesheet href=s.css><p id=p>Hi";
         assert_eq!(
-            ruin_browser_respond(b, id, html.as_ptr(), html.len(), std::ptr::null(), 0),
+            ruin_browser_respond(b, id, html.as_ptr(), html.len(), RuinStr::EMPTY),
             RUIN_OK
         );
         // Not shown until its style sheet is in, which a worker thread answers.
@@ -89,8 +89,7 @@ fn a_host_feeds_the_browser_and_draws_its_page() {
                 sheet,
                 css.as_ptr(),
                 css.len(),
-                std::ptr::null(),
-                0,
+                RuinStr::EMPTY,
             );
             assert_eq!(status, RUIN_OK);
         })
@@ -104,16 +103,16 @@ fn a_host_feeds_the_browser_and_draws_its_page() {
         // The same document handle draws the new page, from scratch.
         ruin_document_update(page, 200, 100, 1.0);
         assert_eq!(ruin_core_update(core, page), RUIN_OK);
-        let p = ruin_document_element(page, c"p".as_ptr(), RUIN_NUL);
+        let p = ruin_document_element(page, RuinStr::of("p"));
         let mut rect = RuinRect::default();
         assert_eq!(ruin_document_element_rect(page, p, &mut rect), RUIN_OK);
         assert_eq!(rect.width, 50.0);
 
         // A failure shows an error page, and leaving a page drops what it asked for.
-        assert_eq!(ruin_browser_navigate(b, c"gone".as_ptr(), RUIN_NUL), RUIN_OK);
+        assert_eq!(ruin_browser_navigate(b, RuinStr::of("gone")), RUIN_OK);
         let (gone, _, url) = next(b).unwrap();
         assert_eq!(url, "https://a.test/gone");
-        assert_eq!(ruin_browser_fail(b, gone, c"not found".as_ptr(), RUIN_NUL), RUIN_OK);
+        assert_eq!(ruin_browser_fail(b, gone, RuinStr::of("not found")), RUIN_OK);
         let mut went = RuinNavigation {
             kind: 99,
             url: RuinStr {
@@ -139,9 +138,9 @@ fn a_host_feeds_the_browser_and_draws_its_page() {
         assert_eq!(ruin_browser_forward(b), RUIN_ERROR_RANGE);
 
         // Markup the host has: what it links to is asked for, and its images too.
-        let html = c"<img src=dot.png>";
+        let html = "<img src=dot.png>";
         assert_eq!(
-            ruin_browser_show_html(b, c"https://a.test/x".as_ptr(), RUIN_NUL, html.as_ptr(), RUIN_NUL),
+            ruin_browser_show_html(b, RuinStr::of("https://a.test/x"), RuinStr::of(html)),
             RUIN_OK
         );
         let mut kinds = Vec::new();
@@ -154,7 +153,11 @@ fn a_host_feeds_the_browser_and_draws_its_page() {
         );
         assert_eq!(text(ruin_browser_url(b)), "https://a.test/x");
 
-        assert_eq!(ruin_browser_navigate(b, std::ptr::null(), 3), RUIN_ERROR_NULL);
+        let nowhere = RuinStr {
+            ptr: std::ptr::null(),
+            len: 3,
+        };
+        assert_eq!(ruin_browser_navigate(b, nowhere), RUIN_ERROR_NULL);
         ruin_responder_free(r as *mut RuinResponder);
         ruin_core_free(core);
         ruin_browser_free(b);

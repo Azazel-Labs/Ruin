@@ -51,4 +51,6 @@ mod window;
 pub use event::RuinEvent;
 pub use input::PageInput;
 pub use page::RuinPage;
-pub use ruin::{self, Document, EventKind, FocusFrom, NodeId, User};
+#[cfg(feature = "derive")]
+pub use ruin::bind;
+pub use ruin::{self, Document, EventKind, FocusFrom, NodeId, Takes, User};

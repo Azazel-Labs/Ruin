@@ -1,0 +1,9 @@
+# The studio's own, and private: never in a public repository.
+/RuinPackages/
+# Unreal's build and run output.
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+.vs/
+*.sln

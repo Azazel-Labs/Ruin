@@ -59,7 +59,7 @@ pub fn image_sampling(
     let shrink = per_axis[0].min(per_axis[1]);
     let whole = filter == ImageFilter::Crisp || (filter == ImageFilter::Pixelated && shrink <= 1.0);
     let level = if whole { 0 } else { image.level_for(shrink) };
-    let mut s = level_sampling(image, region, tile, level, filter == ImageFilter::Crisp);
+    let mut s = level_sampling(image, region, tile, level, filter);
     if filter == ImageFilter::Pixelated && whole {
         s.pixelated = per_axis.map(|t| {
             let k = (1.0 / t).round();
@@ -73,13 +73,53 @@ pub fn image_sampling(
     s
 }
 
+/// How much smaller and bigger than at `scale` an image may be drawn with [`image_sampling`] still sampling it as it
+/// does there, as factors of `scale`: from the same level. A pixelated one drawn bigger is sampled in squares of a whole
+/// number of pixels, which is another number at nearly every scale: within a doubling, the squares it has only make its
+/// edges a pixel softer. Only 1 where it's drawn with no size at all.
+pub fn sampling_scales(
+    image: &crate::image::Image,
+    region: [u32; 4],
+    tile: &Tile,
+    scale: f32,
+    filter: ImageFilter,
+) -> [f32; 2] {
+    if filter == ImageFilter::Crisp {
+        return [0.0, f32::INFINITY];
+    }
+    let per = |n: u32, len: f32| n as f32 / (len * scale).abs();
+    let per_axis = [per(region[2], tile.size[0]), per(region[3], tile.size[1])];
+    let shrink = per_axis[0].min(per_axis[1]);
+    if !(shrink > 0.0 && per_axis.iter().all(|t| t.is_finite())) {
+        return [1.0; 2];
+    }
+    let mut out = [0.0, f32::INFINITY];
+    if filter == ImageFilter::Pixelated && shrink <= 1.0 {
+        out = [shrink.max(0.5), 2.0];
+    } else {
+        let level = image.level_for(shrink);
+        let at = |level: u32| shrink / (level as f32).exp2();
+        if level + 1 < image.levels() {
+            out[0] = at(level + 1);
+        }
+        if level > 0 {
+            out[1] = at(level);
+        }
+        if filter == ImageFilter::Pixelated {
+            out[1] = out[1].min(shrink);
+        }
+    }
+    // Give or take rounding, so one drawn at exactly half its size and turned stays where it is.
+    [out[0] * (1.0 - 1e-5), out[1] * (1.0 + 1e-5)]
+}
+
 /// [`image_sampling`] from mip `level`.
 pub fn level_sampling(
     image: &crate::image::Image,
     region: [u32; 4],
     tile: &Tile,
     level: u32,
-    nearest: bool,
+    filter: ImageFilter,
 ) -> ImageSampling {
     let full = image.level_size(level);
     let (offset, size) = level_region(region, level, full);
@@ -89,7 +129,7 @@ pub fn level_sampling(
         size,
         pitch: full.0,
         texels: [size.0 as f32 / tile.size[0], size.1 as f32 / tile.size[1]],
-        nearest,
+        nearest: filter == ImageFilter::Crisp,
         pixelated: [1; 2],
     }
 }
@@ -484,20 +524,26 @@ pub(crate) fn shadow_value(shape: &RRect, sigma: f32, xf: &Xf, x: usize, y: usiz
         return coverage(shape, xf, x, y);
     }
     let r = shape.rect;
-    // Every corner as its longest, across and down.
-    let corner = if shape.is_elliptical() {
+    let corner = shadow_corner(shape);
+    rounded_box_shadow([r.x, r.y], [r.right(), r.bottom()], local(xf, x, y), sigma, corner)
+}
+
+/// The corners a shadow of `shape` has: every one as its longest, across and down.
+pub(crate) fn shadow_corner(shape: &RRect) -> [f32; 2] {
+    let r = shape.rect;
+    if shape.is_elliptical() {
         let most = shape.radii.map(corner::radii).into_iter();
         let most = most.fold([0.0f32; 2], |a, b| [a[0].max(b[0]), a[1].max(b[1])]);
         [most[0].min(r.w / 2.0), most[1].min(r.h / 2.0)]
     } else {
         let most = shape.radii.iter().fold(0.0f32, |a, &b| a.max(b));
         [most.min(r.w.min(r.h) / 2.0); 2]
-    };
-    rounded_box_shadow([r.x, r.y], [r.right(), r.bottom()], local(xf, x, y), sigma, corner)
+    }
 }
 
 // Evan Wallace, "Fast Rounded Rectangle Shadows" (2015): exact along x through erf, four samples along y.
 
+#[inline(always)]
 pub(crate) fn erf(x: f32) -> f32 {
     let s = x.signum();
     let a = x.abs();
@@ -561,14 +607,26 @@ pub(crate) fn rounded_box_shadow(
     }
     let [across, down] = corner;
     let corner = [across, down, if across == down { 1.0 } else { across / down }];
-    let low = p[1] - half[1];
-    let high = p[1] + half[1];
-    let start = (-3.0 * sigma).clamp(low, high);
-    let end = (3.0 * sigma).clamp(low, high);
+    let mut value = 0.0;
+    for (y, weight) in shadow_samples(p[1], half[1], half[1] - down, sigma)
+        .into_iter()
+        .flatten()
+    {
+        value += rounded_box_shadow_x(p[0], y, sigma, corner, half) * weight;
+    }
+    value
+}
+
+/// Where a shadow is sampled at `p` from the middle of its box's longer side, which is `half` long each way and straight for
+/// `flat` each way: each sample's place along that side and what it weighs.
+#[inline(always)]
+pub(crate) fn shadow_samples(p: f32, half: f32, flat: f32, sigma: f32) -> [Option<(f32, f32)>; 5] {
+    let low = p - half;
+    let high = p + half;
+    // Not `clamp`, which wants numbers: the box may be so large that its edges are none.
+    let start = (-3.0 * sigma).max(low).min(high);
+    let end = (3.0 * sigma).max(low).min(high);
     let step = (end - start) / 4.0;
-    // A sample along the box's straight sides crosses it as any other there does: one crossing (two erf) stands
-    // for all of those, weighed together (paint.wgsl `shadow_value`). Beside the box it's all four.
-    let flat = half[1] - down;
     // With the blur's whole reach inside the box's height, the samples sit at -2.25, -0.75, 0.75 and 2.25 blurs
     // and weigh the same at any blur: no exp.
     let whole = start == -3.0 * sigma && end == 3.0 * sigma;
@@ -582,9 +640,11 @@ pub(crate) fn rounded_box_shadow(
         ratio = (-(2.0 * y + step) * step * k).exp();
         turn = (-2.0 * step * step * k).exp();
     }
-    let mut value = 0.0;
+    // A sample along the box's straight sides crosses it as any other there does: one crossing (two erf) stands
+    // for all of those, weighed together (paint.wgsl `shadow_value`). Beside the box it's all four.
+    let mut samples = [None; 5];
     let mut straight = 0.0;
-    for i in 0..4 {
+    for (i, sample) in samples.iter_mut().take(4).enumerate() {
         let weight = if whole {
             if i == 0 || i == 3 {
                 SHADOW_OUTER_WEIGHT
@@ -597,17 +657,17 @@ pub(crate) fn rounded_box_shadow(
             ratio *= turn;
             weight
         };
-        if (p[1] - y).abs() <= flat {
+        if (p - y).abs() <= flat {
             straight += weight;
         } else {
-            value += rounded_box_shadow_x(p[0], p[1] - y, sigma, corner, half) * weight;
+            *sample = Some((p - y, weight));
         }
         y += step;
     }
     if straight > 0.0 {
-        value += rounded_box_shadow_x(p[0], 0.0, sigma, corner, half) * straight;
+        samples[4] = Some((0.0, straight));
     }
-    value
+    samples
 }
 
 /// The color of a gradient paint at (x, y), premultiplied, as if its tile went on (where it ends is
@@ -726,43 +786,53 @@ pub(crate) fn sample(stops: &[Stop], t: f32) -> [f32; 4] {
 }
 
 /// `mask` blurred by a Gaussian of standard deviation `sigma` pixels, grown by three of them on each side (a
-/// text shadow's glyph). Unchanged when `sigma` isn't positive.
+/// text shadow's glyph), up to a filter's own reach ([`blur_reach`](crate::paint::blur_reach)). Unchanged when `sigma` isn't positive.
 pub fn blur_mask(mask: GlyphMask, sigma: f32) -> GlyphMask {
     if sigma.is_nan() || sigma <= 0.0 || mask.w == 0 || mask.h == 0 {
         return mask;
     }
-    let r = (3.0 * sigma).ceil() as usize;
+    let r = crate::paint::blur_reach(sigma) as usize;
     let mut kernel: Vec<f32> = (0..=2 * r)
         .map(|i| {
-            let d = i as f32 - r as f32;
-            (-d * d / (2.0 * sigma * sigma)).exp()
+            // At the center the weight is one even when sigma squared underflows to zero.
+            if i == r {
+                1.0
+            } else {
+                crate::paint::blur_weight(i as i32 - r as i32, sigma)
+            }
         })
         .collect();
     let sum: f32 = kernel.iter().sum();
     kernel.iter_mut().for_each(|k| *k /= sum);
     let (w, h) = (mask.w + 2 * r, mask.h + 2 * r);
-    // Across, into rows as wide as the result; then down, into the result. Each pixel spreads its coverage
-    // over the kernel's width, so empty ones cost nothing.
-    let mut across = vec![0.0; w * mask.h];
-    for y in 0..mask.h {
-        for x in 0..mask.w {
-            let c = mask.cov[y * mask.w + x];
+    // The lowest row this row reaches hasn't been touched yet. Sum across into it, spread the
+    // result into the rows above, then scale it in place for the last tap. Each output pixel still
+    // sums the source rows from top to bottom, without a second mask for the horizontal pass.
+    let mut cov = vec![0.0; w * h];
+    for (y, row) in mask.cov.chunks_exact(mask.w).enumerate() {
+        let (above, last) = cov[y * w..].split_at_mut(2 * r * w);
+        let across = &mut last[..w];
+        for (x, &c) in row.iter().enumerate() {
             if c != 0.0 {
-                for (k, kv) in kernel.iter().enumerate() {
-                    across[y * w + x + k] += c * kv;
+                for (out, weight) in across[x..].iter_mut().zip(&kernel) {
+                    *out += c * weight;
                 }
             }
         }
-    }
-    let mut cov = vec![0.0; w * h];
-    for y in 0..mask.h {
-        for x in 0..w {
-            let c = across[y * w + x];
-            if c != 0.0 {
-                for (k, kv) in kernel.iter().enumerate() {
-                    cov[(y + k) * w + x] += c * kv;
+        // Only spread the runs with ink. Read and write along rows, including for the vertical pass.
+        let mut x = 0;
+        for run in across.chunk_by_mut(|a, b| (*a == 0.0) == (*b == 0.0)) {
+            if run[0] != 0.0 {
+                for (dest, weight) in above.chunks_exact_mut(w).zip(&kernel) {
+                    for (out, c) in dest[x..].iter_mut().zip(run.iter()) {
+                        *out += c * weight;
+                    }
+                }
+                for c in run.iter_mut() {
+                    *c *= kernel[2 * r];
                 }
             }
+            x += run.len();
         }
     }
     GlyphMask {

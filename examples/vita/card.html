@@ -1,0 +1,16 @@
+<!-- A postcard, with room around it for its shadow. `lib.rs` puts the place in. -->
+<style>
+  body { margin: 0; width: 428px; height: 356px; position: relative; font: 600 15px/20px Inter; color: #7a6a5c }
+  .card { position: absolute; left: 24px; top: 24px; width: 380px; height: 308px; padding: 10px; box-sizing: border-box;
+    border-radius: 10px; background: #f4ecd6; box-shadow: 0 6px 16px rgb(4 8 24 / .5) }
+  svg { display: block; width: 360px; height: 220px; border-radius: 4px }
+  h2 { margin: 10px 6px 0; font: 700 24px/30px Inter; color: #2a2438 }
+  p { margin: 2px 6px 0 }
+  .stamp { position: absolute; right: 18px; bottom: 16px; padding: 4px 14px; border: 4px solid #c8503c; border-radius: 8px;
+    color: #c8503c; font: 800 22px/28px Inter; letter-spacing: 2px; rotate: -9deg; scale: 2; opacity: 0;
+    transition: scale .22s ease-in, opacity .12s }
+  .sailed .stamp { scale: 1; opacity: 1 }
+</style>
+<body>
+  <div class="card" id="card"><svg viewBox="0 0 360 220">{art}</svg><h2>{name}</h2><p>{far}</p><div class="stamp">SAILED</div></div>
+</body>

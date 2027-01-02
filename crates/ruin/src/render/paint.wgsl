@@ -120,6 +120,9 @@ const IMAGE_LINEAR: u32 = 4096u;
 const IMAGE_OPAQUE: u32 = 8192u;
 const IMAGE_GRAY: u32 = 16384u;
 const IMAGE_READ: u32 = 30720u;
+// A color glyph on a page in a 3D scene, its levels side by side in its texture (lib.rs `IMAGE_LEVELS`), and the last of them.
+const IMAGE_LEVELS: u32 = 32768u;
+const WORLD_GLYPH_LAST: u32 = 6u;
 // How far past a joined side its rectangle is taken to reach (cpu.rs `JOIN_PAST`).
 const JOIN_PAST: f32 = 1024.0;
 // The brightest a channel gets in an HDR renderer: past PQ's 10,000 cd/m², as ruin-css's color_spaces.rs `MAX_LIGHT`.
@@ -220,7 +223,7 @@ struct Varyings {
     @location(3) @interpolate(flat) aux1: vec4<u32>,
     @location(4) @interpolate(flat) head: vec4<u32>,
     @location(5) @interpolate(flat) tail: vec4<u32>,
-    // What its alpha is multiplied by: the fades it's drawn in (see `fade_of`).
+    // What its alpha is multiplied by: the fades it's drawn in (see `ruin_vertex`).
     @location(6) @interpolate(flat) alpha: f32,
     @location(7) @interpolate(flat) tile_gap: vec2<f32>,
 }
@@ -279,6 +282,28 @@ fn frame(f: Xform, c: vec2<f32>) -> PixelFrame {
         (f.m.w - out.l.y * f.im.y) / out.w,
     );
     return out;
+}
+
+// Transform record x as it is right around device point c: itself, or for one seen in perspective the affine map that
+// goes the way it does there, which keeps straight edges straight and is right to a small part of a pixel within one.
+// Behind the eye, what puts everything in one place.
+fn tangent(x: u32, c: vec2<f32>) -> Xform {
+    let f = xform(x);
+    if f.t.w != PROJECTIVE {
+        return f;
+    }
+    let fr = frame(f, c);
+    let det = fr.j.x * fr.j.w - fr.j.y * fr.j.z;
+    if fr.w <= 0.0 {
+        return Xform(vec4(0.0), vec4(0.0, 0.0, 0.0, 1.0), vec4(0.0), vec4(0.0));
+    }
+    if det == 0.0 {
+        return Xform(vec4(0.0), vec4(0.0, 0.0, 0.0, 1.0), vec4(0.0), vec4(0.0));
+    }
+    let m = vec4(fr.j.w, -fr.j.y, -fr.j.z, fr.j.x) / det;
+    let t = c - vec2(m.x * fr.l.x + m.z * fr.l.y, m.y * fr.l.x + m.w * fr.l.y);
+    let it = fr.l - vec2(fr.j.x * c.x + fr.j.z * c.y, fr.j.y * c.x + fr.j.w * c.y);
+    return Xform(m, vec4(t, 1.0 / sqrt(abs(det)), 1.0), fr.j, vec4(it, 0.0, 0.0));
 }
 
 // The forward map of a record seen in perspective, as rows: its inverse inverted again, scaled so its largest entry
@@ -465,17 +490,17 @@ fn ease(tr: Track, t0: f32, before: bool) -> f32 {
     return bezier(p.y, p.w, 0.5 * (lo + hi));
 }
 
-// How far along transition tr is now (transition.rs `Track::progress`): 0 before it starts.
-fn progress(tr: Track) -> f32 {
+// How far through its time transition tr is now, before easing (transition.rs `Track::progress`), and 1 where it's under
+// way: before its start and from its end on, it's 0 and 1, whatever its easing.
+fn transition_time(tr: Track) -> vec2<f32> {
     let time = bitcast<f32>(track(0u).head.z);
     let start = bitcast<f32>(tr.head.z);
     let duration = bitcast<f32>(tr.head.w);
     if time < start {
-        return 0.0;
+        return vec2(0.0, 0.0);
     }
-    if duration <= 0.0 || time >= start + duration { return 1.0; }
-    let t = (time - start) / duration;
-    return ease(tr, t, false);
+    if duration <= 0.0 || time >= start + duration { return vec2(1.0, 0.0); }
+    return vec2((time - start) / duration, 1.0);
 }
 
 // A keyframe animation's flag in a track's head.x (lib.rs `ANIMATION`).
@@ -521,6 +546,13 @@ fn directed(d: u32, n: f32, f: f32) -> f32 {
     return select(f, 1.0 - f, backward);
 }
 
+// Whether an animation is past its last iteration. Just before that, a GPU's division may round up to the next one, as
+// Apple's do, which would show the animation's other end for a frame.
+fn animation_over(elapsed: f32, duration: f32, iterations: f32) -> bool {
+    if duration <= 0.0 { return true; }
+    return iterations >= 0.0 && (elapsed >= duration * iterations || elapsed / duration >= iterations);
+}
+
 // Where keyframe animation tr is through its keyframes, 0 to 1 before easing, or -1 when it has no effect
 // (animation.rs `Animation::progress`).
 fn animation_progress(tr: Track) -> f32 {
@@ -536,7 +568,7 @@ fn animation_progress(tr: Track) -> f32 {
     }
     let duration = bitcast<f32>(tr.head.w);
     let iterations = tr.ease.x;
-    if duration <= 0.0 || (iterations >= 0.0 && elapsed >= duration * iterations) {
+    if animation_over(elapsed, duration, iterations) {
         if (fill & 1u) == 0u || iterations < 0.0 {
             return select(-1.0, directed(d, 0.0, 1.0), iterations < 0.0 && (fill & 1u) != 0u);
         }
@@ -555,7 +587,7 @@ fn animation_before(tr: Track) -> bool {
     if elapsed < 0.0 { return directed(d, 0.0, 0.0) == 0.0; }
     let duration = bitcast<f32>(tr.head.w);
     let iterations = tr.ease.x;
-    if duration <= 0.0 || (iterations >= 0.0 && elapsed >= duration * iterations) {
+    if animation_over(elapsed, duration, iterations) {
         var last = 0.0;
         if iterations >= 0.0 { last = max(ceil(iterations) - 1.0, 0.0); }
         return directed(d, last, 0.0) == 1.0;
@@ -563,48 +595,63 @@ fn animation_before(tr: Track) -> bool {
     return false;
 }
 
-// What track k draws now (transition.rs `Track::at`).
+// What track k draws now (transition.rs `Track::at`). One call to `ease` for a transition and an animation both: FXC
+// inlines every call, and the easing solvers are most of what the vertex shader takes to compile.
 fn track_mix(k: u32) -> Mix {
     let tr = track(k);
+    let shadow = (tr.head.x & (SHADOW_TRACK | FILTER_TINT)) != 0u;
     var xa = vec4(0u);
     var xb = vec4(0u);
-    let shadow = (tr.head.x & (SHADOW_TRACK | FILTER_TINT)) != 0u;
+    // The ends, the track whose easing is between them, and how far along before it.
+    var a = tr.a;
+    var b = tr.b;
+    var eased = tr;
+    var t = 0.0;
+    var under_way = false;
+    var before = false;
     if (tr.head.x & ANIMATION) == 0u {
         if shadow {
             let extra = track_extra(k);
             xa = bitcast<vec4<u32>>(extra.radii);
             xb = bitcast<vec4<u32>>(extra.aux0);
         }
-        return Mix(tr.a, tr.b, segment_ease(tr.head.x, progress(tr)), xa, xb);
-    }
-    let p = animation_progress(tr);
-    if p < 0.0 {
-        if shadow { xb = bitcast<vec4<u32>>(track_extra(k).aux0); }
-        return Mix(tr.b, tr.b, 0.0, xb, xb);
-    }
-    // The stops around p (animation.rs `Animation::value_at`): the last at or before it, short of the end.
-    let first = bitcast<u32>(tr.ease.z);
-    let n = tr.head.y & 0xffu;
-    var at = 0u;
-    for (var i = 1u; i + 1u < n; i++) {
-        if bitcast<f32>(track(first + i).head.z) <= p {
-            at = i;
+        let now = transition_time(tr);
+        t = now.x;
+        under_way = now.y != 0.0;
+    } else {
+        let p = animation_progress(tr);
+        if p < 0.0 {
+            if shadow { xb = bitcast<vec4<u32>>(track_extra(k).aux0); }
+            return Mix(tr.b, tr.b, 0.0, xb, xb);
         }
+        // The stops around p (animation.rs `Animation::value_at`): the last at or before it, short of the end.
+        let first = bitcast<u32>(tr.ease.z);
+        let n = (tr.head.y & 0xffu) | ((tr.head.y >> 13u) << 8u);
+        var at = 0u;
+        for (var i = 1u; i + 1u < n; i++) {
+            if bitcast<f32>(track(first + i).head.z) <= p {
+                at = i;
+            }
+        }
+        eased = track(first + at);
+        let next = track(first + min(at + 1u, n - 1u));
+        let span = bitcast<f32>(next.head.z) - bitcast<f32>(eased.head.z);
+        t = 1.0;
+        if span > 0.0 {
+            t = (p - bitcast<f32>(eased.head.z)) / span;
+        }
+        a = eased.a;
+        b = next.a;
+        if shadow {
+            xa = bitcast<vec4<u32>>(track_extra(first + at).radii);
+            xb = bitcast<vec4<u32>>(track_extra(first + min(at + 1u, n - 1u)).radii);
+        }
+        if (eased.head.x & 0xffu) != 0u { before = animation_before(tr); }
+        under_way = true;
     }
-    let a = track(first + at);
-    let b = track(first + min(at + 1u, n - 1u));
-    let span = bitcast<f32>(b.head.z) - bitcast<f32>(a.head.z);
-    var t = 1.0;
-    if span > 0.0 {
-        t = (p - bitcast<f32>(a.head.z)) / span;
-    }
-    if shadow {
-        xa = bitcast<vec4<u32>>(track_extra(first + at).radii);
-        xb = bitcast<vec4<u32>>(track_extra(first + min(at + 1u, n - 1u)).radii);
-    }
-    var before = false;
-    if (a.head.x & 0xffu) != 0u { before = animation_before(tr); }
-    return Mix(a.a, b.a, segment_ease(a.head.x, ease(a, t, before)), xa, xb);
+    var e = t;
+    if under_way { e = ease(eased, t, before); }
+    return Mix(a, b, segment_ease(eased.head.x, e), xa, xb);
 }
 
 // a to b, e of the way, premultiplied, each channel kept within 0 to 1 (transition.rs `mix_color`).
@@ -715,38 +762,16 @@ fn scaled_radii(r: vec4<f32>, s: f32) -> vec4<f32> {
     return max(r, vec4(0.0)) * s + corner_pairs(radii_x(r) * s, radii_y(r) * s) * (vec4(1.0) - circle);
 }
 
-fn sampled_radii(k: u32) -> Corners {
-    let tr = track_mix(k);
-    let a = bitcast<vec4<f32>>(tr.a);
-    let b = bitcast<vec4<f32>>(tr.b);
-    let x = radii_x(a);
-    let y = radii_y(a);
-    return Corners(max(x + (radii_x(b) - x) * tr.e, vec4(0.0)), max(y + (radii_y(b) - y) * tr.e, vec4(0.0)));
-}
-
+// The corner radii track_mix has a radius track at.
+//
 // Radius interpolation happens before reducing overlapping corners (corner.rs `fit`). The binding's
 // base rectangle is the border box; backgrounds and clips may use an inset of it.
-// Step 0 samples the shared radius track; steps 1-4 replace one corner each from its own track when it has one.
-// One sampling call site in a loop, not five inlined ones: FXC inlines every call, and each sample carries the
-// easing solvers. The 0/1 mask keeps the merge exact (r * 1 + s * 0, never a vector-of-bool select or mix).
-fn bound_radii(binding_index: u32) -> Corners {
-    let corners = track_extra(binding_index).aux1;
-    var r = Corners(vec4(0.0), vec4(0.0));
-    for (var n = 0u; n < 5u; n++) {
-        let c = n - 1u;
-        var k = track(binding_index).head.y;
-        var mask = vec4(1.0);
-        if n > 0u {
-            k = select(select(select(corners.x, corners.y, c == 1u), corners.z, c == 2u), corners.w, c == 3u);
-            mask = vec4(f32(c == 0u), f32(c == 1u), f32(c == 2u), f32(c == 3u));
-        }
-        if n == 0u || k != 0u {
-            let now = sampled_radii(k);
-            r.x = r.x * (vec4(1.0) - mask) + now.x * mask;
-            r.y = r.y * (vec4(1.0) - mask) + now.y * mask;
-        }
-    }
-    return r;
+fn mixed_radii(now: Mix) -> Corners {
+    let a = bitcast<vec4<f32>>(now.a);
+    let b = bitcast<vec4<f32>>(now.b);
+    let x = radii_x(a);
+    let y = radii_y(a);
+    return Corners(max(x + (radii_x(b) - x) * now.e, vec4(0.0)), max(y + (radii_y(b) - y) * now.e, vec4(0.0)));
 }
 
 fn track_radii(k: u32, r: Corners, base: vec4<f32>, rect: vec4<f32>) -> vec4<f32> {
@@ -1013,22 +1038,66 @@ fn ruin_vertex(vi: u32, inst: Instance) -> Varyings {
         out.tile_gap = ruin_cold(more + 1u).radii.xy;
     }
     // A transition sets what it changes, from the time (paint `animated`): a layer's opacity, a border's
-    // colors, or the color of anything else.
+    // colors, or the color of anything else. After those it follows come the fades it's in, whose opacities multiply
+    // (lib.rs `ClipRecord::fade`), each its transition's now if it has one.
+    //
+    // All in one loop, so that `track_mix` is called in one place: FXC inlines every call, and takes twice as long over
+    // this shader with a call for each.
+    //
+    // It ends by itself, after a turn for each: the count is for GitHub's Intel Macs, whose graphics card is a virtual one.
+    // Without one that card hung here in some in-world pages, and drew nothing from then on. How high it goes makes no
+    // difference there, so it's one no page gets to, as each turn has a record of its own.
     var following = follows;
-    loop {
-        if following == 0u { break; }
+    var fade = ruin_clip(inst.head.y).alpha;
+    var alpha = 1.0;
+    for (var turn = 0u; turn < 0xffffffffu; turn++) {
+        let fades = following == 0u;
+        if fades && (fade == 0u || alpha <= 0.0) { break; }
         let binding_index = following;
         let binding = track(binding_index);
         var k = following;
         var base = inst.rect;
         following = 0u;
-        if (binding.head.x & TRACK_BINDING) != 0u {
+        if fades {
+            let r = ruin_clip(fade);
+            fade = ruin_clip(r.parent).alpha;
+            k = r.flags >> 16u;
+            if k == 0u {
+                alpha *= r.rect.x;
+                continue;
+            }
+        } else if (binding.head.x & TRACK_BINDING) != 0u {
             k = binding.head.y;
             following = binding.head.z;
             base = bitcast<vec4<f32>>(binding.a);
         }
-        if (track(k).head.x & RADIUS_TRACK) != 0u {
-            let radii_now = bound_radii(binding_index);
+        // Radii have a track for all four corners, then one for each corner that has its own, which takes its place. The
+        // 0/1 mask keeps the merge exact (r * 1 + s * 0, never a vector-of-bool select or mix).
+        let rounds = !fades && (track(k).head.x & RADIUS_TRACK) != 0u;
+        var corners = vec4(0u);
+        if rounds { corners = track_extra(binding_index).aux1; }
+        var radii_now = Corners(vec4(0.0), vec4(0.0));
+        var tr: Mix;
+        for (var n = 0u; n < 5u; n++) {
+            let c = n - 1u;
+            var one = k;
+            var mask = vec4(1.0);
+            if n > 0u {
+                one = select(select(select(corners.x, corners.y, c == 1u), corners.z, c == 2u), corners.w, c == 3u);
+                mask = vec4(f32(c == 0u), f32(c == 1u), f32(c == 2u), f32(c == 3u));
+            }
+            if n == 0u || one != 0u {
+                tr = track_mix(one);
+                if !rounds { break; }
+                let now = mixed_radii(tr);
+                radii_now.x = radii_now.x * (vec4(1.0) - mask) + now.x * mask;
+                radii_now.y = radii_now.y * (vec4(1.0) - mask) + now.y * mask;
+            }
+        }
+        if fades {
+            let start = bitcast<f32>(tr.a.x);
+            alpha *= clamp(start + (bitcast<f32>(tr.b.x) - start) * tr.e, 0.0, 1.0);
+        } else if rounds {
             if kind == HOST {
                 out.radii = scaled_radii(track_radii(k, radii_now, base, bitcast<vec4<f32>>(binding.b)), bitcast<f32>(binding.head.w));
             } else if kind == SHADOW && (rest.tail.w & SEAM_UNDERLAY) != 0u {
@@ -1041,11 +1110,15 @@ fn ruin_vertex(vi: u32, inst: Instance) -> Varyings {
                 let dy = vec4(lo.y, lo.y, hi.y, hi.y);
                 let own = track_extra(binding_index).radii;
                 out.radii = max(max(own, radii - dx - dy - sqrt(2.0 * dx * dy)), vec4(0.0));
-                if elliptical(own) || elliptical(radii) {
+                // A child may be shorter than the parent's corners are long.
+                let half = min(inst.rect.z, inst.rect.w) * 0.5;
+                if elliptical(own) || elliptical(radii) || any(out.radii > vec4(half)) {
                     // Those with an ellipse about its bound's center (seam.rs `SeamUnderlay::shape`).
-                    let round = step(vec4(0.0), min(own, radii));
-                    let c = Corners(max(radii_x(own), radii_x(radii) - dx), max(radii_y(own), radii_y(radii) - dy));
-                    out.radii = out.radii * round + joined_corners(c, 1e9) * (vec4(1.0) - round);
+                    let round = step(vec4(0.0), min(own, radii)) * out.radii;
+                    let pair = vec4(1.0) - step(vec4(0.0), min(own, radii));
+                    let x = round + max(radii_x(own), radii_x(radii) - dx) * pair;
+                    let y = round + max(radii_y(own), radii_y(radii) - dy) * pair;
+                    out.radii = joined_corners(Corners(x, y), half);
                 }
                 out.aux1 = bitcast<vec4<u32>>(track_radii(k, radii_now, base, rest.aux0));
             } else if kind == SHADOW {
@@ -1061,7 +1134,6 @@ fn ruin_vertex(vi: u32, inst: Instance) -> Varyings {
                 }
             }
         } else {
-            let tr = track_mix(k);
             let e = tr.e;
             if (track(k).head.x & SHADOW_TRACK) != 0u {
                 let a = bitcast<vec4<f32>>(tr.a);
@@ -1097,7 +1169,8 @@ fn ruin_vertex(vi: u32, inst: Instance) -> Varyings {
                         out.tail.w |= LAYER_TINT;
                     }
                 }
-            } else if kind == LAYER {
+            } else if kind == LAYER || kind == MASKED {
+                // How opaque a layer is, a blended one's too (`MASKED_BLEND`).
                 let a = bitcast<f32>(tr.a.x);
                 out.tail.x = bitcast<u32>(clamp(a + (bitcast<f32>(tr.b.x) - a) * e, 0.0, 1.0));
             } else if kind == BORDER {
@@ -1149,7 +1222,6 @@ fn ruin_vertex(vi: u32, inst: Instance) -> Varyings {
         // its texels, which have no clear ones around them (atlas.rs `trimmed`).
         b += vec4(-0.5, -0.5, 0.5, 0.5);
     }
-    let alpha = fade_of(inst.head.y);
     var quad = vi;
     if vi >= 4u {
         quad = min(vi - 4u, 3u);
@@ -1490,19 +1562,31 @@ fn affine_edge_coverage(d: f32, g: vec2<f32>) -> f32 {
 // sides and before the right and bottom ones, so two that meet split it between them (cpu.rs `joined_coverage`).
 // flags is the low four join bits, top/right/bottom/left.
 fn joined_coverage(rect: vec4<f32>, radii: vec4<f32>, flags: u32, x: u32, p: vec2<f32>, lc: vec2<f32>) -> f32 {
-    // In arithmetic, the joined sides 0 or 1 and the tests steps: FXC, the Direct3D compiler wgpu may use, dropped
-    // every text draw from this shader when they were comparisons and selects.
-    let j = vec4<f32>(min(vec4(flags) & vec4(1u, 2u, 4u, 8u), vec4(1u)));
+    return joined_side(rect, flags, lc) * coverage_x(joined_rect(rect, flags), radii, x, p);
+}
+
+// Both in arithmetic, the joined sides 0 or 1 and the tests steps: FXC, the Direct3D compiler wgpu may use, dropped
+// every text draw from this shader when they were comparisons and selects.
+fn joined_sides(flags: u32) -> vec4<f32> {
+    return vec4<f32>(min(vec4(flags) & vec4(1u, 2u, 4u, 8u), vec4(1u)));
+}
+
+// 1 where lc is on the rectangle's side of the sides it's joined at, 0 past one.
+fn joined_side(rect: vec4<f32>, flags: u32, lc: vec2<f32>) -> f32 {
     let inside = vec4(
         step(rect.y, lc.y),
         1.0 - step(rect.x + rect.z, lc.x),
         1.0 - step(rect.y + rect.w, lc.y),
         step(rect.x, lc.x),
     );
-    let keep = mix(vec4(1.0), inside, j);
-    let g = j * JOIN_PAST;
-    let grown = vec4(rect.x - g.w, rect.y - g.x, rect.z + g.y + g.w, rect.w + g.x + g.z);
-    return keep.x * keep.y * keep.z * keep.w * coverage_x(grown, radii, x, p);
+    let keep = mix(vec4(1.0), inside, joined_sides(flags));
+    return keep.x * keep.y * keep.z * keep.w;
+}
+
+// The rectangle grown past the sides it's joined at, so that none of them is an edge.
+fn joined_rect(rect: vec4<f32>, flags: u32) -> vec4<f32> {
+    let g = joined_sides(flags) * JOIN_PAST;
+    return vec4(rect.x - g.w, rect.y - g.x, rect.z + g.y + g.w, rect.w + g.x + g.z);
 }
 
 // Fill joins occupy aux1.x bits 5..8; ordinary fills take their existing coverage path.
@@ -1689,6 +1773,18 @@ fn exact_clip(k: Clip, p: vec2<f32>, paths: bool) -> f32 {
         if all(p >= r.xy) && all(p + 1.0 <= r.zw) {
             return ruin_stop(at).offset;
         }
+        if k.xform != 0u {
+            let f = xform(k.xform);
+            if f.t.w == PROJECTIVE {
+                // As far as the pixel's square reaches along the box's own axes.
+                let fr = frame(f, p + 0.5);
+                let half = 0.5 * (abs(fr.j.xy) + abs(fr.j.zw));
+                let box = polygon_box(k);
+                if fr.w > 0.0 && all(fr.l - half >= box.xy) && all(fr.l + half <= box.zw) {
+                    return ruin_stop(at).offset;
+                }
+            }
+        }
     }
     let parts = u32(k.radii.y);
     var c = 0.0;
@@ -1743,7 +1839,7 @@ fn polygon_coverage(at: u32, n: u32, even_odd: bool, x: u32, p: vec2<f32>) -> f3
     if n == 0u {
         return 0.0;
     }
-    let f = xform(x);
+    let f = tangent(x, p + 0.5);
     var prev = to_device(f, stop_pair(at + n - 1u));
     var a = 0.0;
     for (var i = 0u; i < n; i++) {
@@ -1766,7 +1862,7 @@ fn cut_coverage(at: u32, n: u32, edges: u32, x: u32, p: vec2<f32>) -> f32 {
     if n < 3u {
         return 0.0;
     }
-    let f = xform(x);
+    let f = tangent(x, p + 0.5);
     let o = to_device(f, stop_pair(at));
     var area = 0.0;
     var a = to_device(f, stop_pair(at + 1u));
@@ -1868,7 +1964,7 @@ fn shape_coverage(kind: u32, at: u32, matrix: bool, x: u32, p: vec2<f32>) -> f32
             return coverage_x(rect, radii, x, p);
         }
     }
-    let f = xform(x);
+    let f = tangent(x, p + 0.5);
     let moves = f.t.w == 0.0;
     var l = local(x, p + 0.5);
     if moves {
@@ -2126,6 +2222,16 @@ fn brightest(a: f32, c: vec4<f32>) -> f32 {
 // to composite over b as any color is (cpu `mix::mixed`, which this ports): (1 - b.a) s + b.a B(cb, cs), straight,
 // times s.a. The modes are numbered as `BlendMode`'s.
 fn blend_mixed(mode: u32, b: vec4<f32>, s: vec4<f32>) -> vec4<f32> {
+    // `plus-lighter`: what composites over b to their sum. A color too faint for its alpha to be more than none is in the
+    // sum too: by itself it'd be added as light, which is several steps of a dark color.
+    if mode == 16u {
+        let sum = min(b + s, vec4(1.0));
+        if sum.a >= 1.0 {
+            return sum;
+        }
+        let a = s.a / (1.0 - b.a);
+        return vec4(s.rgb + b.rgb * a, a);
+    }
     if mode == 0u || s.a <= 0.0 {
         return s;
     }
@@ -2333,6 +2439,61 @@ fn image_color(v: Varyings, point: vec2<f32>) -> vec4<f32> {
     let top = mix(image_texel(base, size, flags, k, v.tail.z), image_texel(base, size, flags, k + vec2(1, 0), v.tail.z), f.x);
     let bottom = mix(image_texel(base, size, flags, k + vec2(0, 1), v.tail.z), image_texel(base, size, flags, k + vec2(1, 1), v.tail.z), f.x);
     return mix(top, bottom, f.y);
+}
+
+// Level k of a color glyph's levels at u, in the biggest's texels, `size` being its size: at the left of its texture, and each
+// other half as big as the one before, down its right.
+fn world_glyph_level(u: vec2<f32>, size: vec2<u32>, k: u32, source: u32) -> vec4<f32> {
+    let small = vec2<f32>(size >> vec2(k));
+    var corner = vec2(0.0);
+    if k > 0u {
+        corner = vec2(f32(size.x), f32(size.y - (size.y >> (k - 1u))));
+    }
+    return ruin_picture(corner + clamp(u / f32(1u << k), vec2(0.5), small - 0.5), source);
+}
+
+// A color glyph's color at local point lc, from the levels as big as the pixel sees it: a few points along the way the pixel
+// reaches farthest over it, each as wide as the pixel is the other way, so that one seen from the side is neither blurred nor
+// left to shimmer.
+fn world_glyph(v: Varyings, lc: vec2<f32>) -> vec4<f32> {
+    let size = vec2(v.aux1.y & 0xffffu, v.aux1.y >> 16u);
+    let u = (lc - v.aux0.xy) * v.aux0.zw;
+    let j = frame(ruin_xform(v.head.w), pixel_center).j;
+    let a = j.xy * v.aux0.zw;
+    let b = j.zw * v.aux0.zw;
+    // The ellipse a pixel's circle is in texels.
+    let p = a.x * a.x + b.x * b.x;
+    let q = a.y * a.y + b.y * b.y;
+    let r = a.x * a.y + b.x * b.y;
+    let lean = 0.5 * (p - q);
+    let apart = sqrt(lean * lean + r * r);
+    let wide = sqrt(max(0.5 * (p + q) + apart, 1e-8));
+    let thin = sqrt(max(0.5 * (p + q) - apart, 1e-8));
+    var way = vec2(lean + apart, r);
+    if lean < 0.0 {
+        way = vec2(r, apart - lean);
+    }
+    let reach = length(way);
+    if reach > 1e-12 {
+        way /= reach;
+    } else {
+        way = vec2(1.0, 0.0);
+    }
+    let points = clamp(ceil(wide / max(thin, 1.0) - 0.05), 1.0, 8.0);
+    // Most of a level bigger: blending texels softens them already.
+    let level = clamp(log2(max(max(thin, wide / points), 1.0)) - 0.75, 0.0, f32(WORLD_GLYPH_LAST));
+    let k = u32(level);
+    let f = level - f32(k);
+    var sum = vec4(0.0);
+    for (var i = 0.0; i < points; i += 1.0) {
+        let at = u + way * (wide * ((i + 0.5) / points - 0.5));
+        var c = world_glyph_level(at, size, k, v.tail.z);
+        if f > 0.0 {
+            c = mix(c, world_glyph_level(at, size, min(k + 1u, WORLD_GLYPH_LAST), v.tail.z), f);
+        }
+        sum += c;
+    }
+    return sum / points;
 }
 
 // Where to blend from on an axis at u texels along it, for texels that are squares k drawn pixels wide (cpu.rs
@@ -2763,26 +2924,6 @@ fn sample(start: u32, count: u32, t: f32) -> vec4<f32> {
     return premul(ruin_stop(start + count - 1u).color);
 }
 
-// How much what's drawn in clip c is faded (lib.rs `ClipRecord::fade`): the opacities of the fades it's in,
-// each its transition's now if it has one (paint `animated`), multiplied.
-fn fade_of(c: u32) -> f32 {
-    var a = 1.0;
-    var k = ruin_clip(c).alpha;
-    while k != 0u && a > 0.0 {
-        let r = ruin_clip(k);
-        var o = r.rect.x;
-        let t = r.flags >> 16u;
-        if t != 0u {
-            let tr = track_mix(t);
-            let start = bitcast<f32>(tr.a.x);
-            o = clamp(start + (bitcast<f32>(tr.b.x) - start) * tr.e, 0.0, 1.0);
-        }
-        a *= o;
-        k = ruin_clip(r.parent).alpha;
-    }
-    return a;
-}
-
 // The premultiplied color fragment v gives its pixel, to blend source-over (One, OneMinusSrcAlpha).
 // A BLUR's layer at q, its pixel's offset from the corner of its rectangle (aux0): transparent outside it. In its
 // texture, the rectangle's corner is at radii.xy.
@@ -2900,14 +3041,14 @@ fn ruin_fragment(v: Varyings) -> vec4<f32> {
 // What `ruin_fragment` draws for anything but a path and what `ruin_filtered` says: what `ruin_page_fragment` does,
 // in a clip path covered from its edges too.
 fn ruin_clipped_fragment(v: Varyings) -> vec4<f32> {
-    return shade(v, true, WHOLE) * v.alpha;
+    return shade(v, PATH_CLIPS, WHOLE) * v.alpha;
 }
 
 // What `ruin_fragment` draws for anything but what `ruin_filtered` says, and not a path nor in a clip path
 // covered from its edges (`RenderCore::shading`): the wgpu renderer's main pipeline, kept free of a filter's blur
 // loops and of the code that covers paths, which take registers the rest of the shader then can't have.
 fn ruin_page_fragment(v: Varyings) -> vec4<f32> {
-    return shade(v, false, WHOLE) * v.alpha;
+    return shade(v, CLIPS, WHOLE) * v.alpha;
 }
 
 // What `shade` draws of a page: all of it, or the kinds of item in one of its three parts.
@@ -2916,20 +3057,26 @@ const BOXES: u32 = 1u;
 const GRADIENTS: u32 = 2u;
 const PICTURES: u32 = 3u;
 
+// Which clips `shade` puts what it draws in: none, for a caller that does so itself (world.wgsl); its own, but for clip
+// paths covered from their edges; or all of them.
+const NO_CLIPS: u32 = 0u;
+const CLIPS: u32 = 1u;
+const PATH_CLIPS: u32 = 2u;
+
 // What `ruin_page_fragment` draws, in three shaders that each compile in about half its time: gradients; images,
 // layers and masks; and everything else (`RenderCore::set_page_parts`). They draw a page until that one has
 // compiled, not after: a page that goes back and forth between them switches shaders each time, which costs a GPU
 // more than they save it.
 fn ruin_boxes_fragment(v: Varyings) -> vec4<f32> {
-    return shade(v, false, BOXES) * v.alpha;
+    return shade(v, CLIPS, BOXES) * v.alpha;
 }
 
 fn ruin_gradients_fragment(v: Varyings) -> vec4<f32> {
-    return shade(v, false, GRADIENTS) * v.alpha;
+    return shade(v, CLIPS, GRADIENTS) * v.alpha;
 }
 
 fn ruin_pictures_fragment(v: Varyings) -> vec4<f32> {
-    return shade(v, false, PICTURES) * v.alpha;
+    return shade(v, CLIPS, PICTURES) * v.alpha;
 }
 
 // What `ruin_fragment` draws for a plain item (`RenderCore::plain`): a fill, a glyph, or a gradient sampled once a
@@ -2974,6 +3121,11 @@ fn ruin_plain_fragment(v: Varyings) -> vec4<f32> {
 // What `ruin_fragment` draws for a path (`RenderCore::runs`), with only the code a path needs: a pipeline of its
 // own, so its fragments don't run with the registers the rest of the shader takes.
 fn ruin_path_fragment(v: Varyings) -> vec4<f32> {
+    return path_shade(v, PATH_CLIPS);
+}
+
+// That, in the clips that `clips` says (a constant, as `shade`'s).
+fn path_shade(v: Varyings, clips: u32) -> vec4<f32> {
     let p = floor(v.position.xy) + ruin_globals().origin;
     let center = p + 0.5;
     pixel_center = center;
@@ -2987,9 +3139,11 @@ fn ruin_path_fragment(v: Varyings) -> vec4<f32> {
         // A quad seen in perspective isn't cut to its clip's bounds as a flat one is (`ruin_vertex`): what's past
         // them, or behind the eye, is skipped here, before any work.
         if f.t.w == PROJECTIVE {
-            let cb = ruin_clip(v.head.z).bounds;
-            if any(p + 1.0 <= cb.xy) || any(p >= cb.zw) {
-                return vec4(0.0);
+            if clips != NO_CLIPS {
+                let cb = ruin_clip(v.head.z).bounds;
+                if any(p + 1.0 <= cb.xy) || any(p >= cb.zw) {
+                    return vec4(0.0);
+                }
             }
             if f.im.x * center.x + f.im.y * center.y + f.im.z <= 0.0 {
                 return vec4(0.0);
@@ -3002,7 +3156,10 @@ fn ruin_path_fragment(v: Varyings) -> vec4<f32> {
     if lc.x < v.rect.x || lc.y < v.rect.y || lc.x >= v.rect.x + v.rect.z || lc.y >= v.rect.y + v.rect.w {
         return vec4(0.0);
     }
-    let cov = max(path_coverage(u32(v.aux0.x), lc, pixel_axes(x)), 0.0) * clip_coverage(v.head.z, p, true);
+    var cov = max(path_coverage(u32(v.aux0.x), lc, pixel_axes(x)), 0.0);
+    if clips != NO_CLIPS {
+        cov *= clip_coverage(v.head.z, p, clips == PATH_CLIPS);
+    }
     var src = premul(v.head.x);
     if v.tail.w != 0u {
         src = path_paint(v, lc);
@@ -3010,10 +3167,36 @@ fn ruin_path_fragment(v: Varyings) -> vec4<f32> {
     return ink(src) * cov * v.alpha;
 }
 
+// How much of a pixel, its center at local point lc and a unit there `scale` pixels, glyph v covers, drawn from its
+// multi-channel distance field in the image atlas (`ruin::text` `field_coverage`): the field's top-left texel in aux1.x
+// and size in aux1.y (16 bits each), its texels to a unit in aux0.z. Sampled bilinearly, clamped to its edge texels; the
+// median of red, green and blue is the distance, 0.5 on the outline, over FIELD_RANGE texels, softened over a pixel or
+// over the whole range when that's less, so a glyph drawn tiny doesn't sit in a faint box. With aux0.x, the band around
+// its outline half as wide as that many FIELD_RANGEs: a thin text stroke (`ruin::text` `band_coverage`).
+fn field_coverage(v: Varyings, lc: vec2<f32>, scale: f32) -> f32 {
+    let base = vec2<i32>(vec2(v.aux1.x & 0xffffu, v.aux1.x >> 16u));
+    let size = vec2<i32>(vec2(v.aux1.y & 0xffffu, v.aux1.y >> 16u));
+    let q = (lc - v.rect.xy) * v.aux0.z - 0.5;
+    let i = floor(q);
+    let f = q - i;
+    let k = vec2<i32>(i);
+    let top = mix(image_texel(base, size, 0u, k, v.tail.z), image_texel(base, size, 0u, k + vec2(1, 0), v.tail.z), f.x);
+    let bottom = mix(image_texel(base, size, 0u, k + vec2(0, 1), v.tail.z), image_texel(base, size, 0u, k + vec2(1, 1), v.tail.z), f.x);
+    let s = mix(top, bottom, f.y);
+    let d = max(min(s.r, s.g), min(max(s.r, s.g), s.b)) - 0.5;
+    let steep = max(FIELD_RANGE * scale / v.aux0.z, 1.0);
+    let band = v.aux0.x;
+    if band > 0.0 {
+        let within = clamp(vec3(d + band, d - band, band - 0.5) * steep + 0.5, vec3(0.0), vec3(1.0));
+        return max(within.x - within.y - within.z, 0.0);
+    }
+    return clamp(d * steep + 0.5, 0.0, 1.0);
+}
+
 // The premultiplied color of the fragment v covers, before the fades it's in (a path's is `ruin_path_fragment`);
-// clip paths' parts covered from their edges only when `paths` is, and only the kinds of item in `part` of the page
-// (both constants at each call, so each entry point has only the code it uses).
-fn shade(v: Varyings, paths: bool, part: u32) -> vec4<f32> {
+// in the clips that `clips` says, and only the kinds of item in `part` of the page (both constants at each call, so each
+// entry point has only the code it uses).
+fn shade(v: Varyings, clips: u32, part: u32) -> vec4<f32> {
     // The page pixel this fragment covers, by its top-left corner (cpu.rs works in whole pixels).
     let p = floor(v.position.xy) + ruin_globals().origin;
     let center = p + 0.5;
@@ -3031,9 +3214,11 @@ fn shade(v: Varyings, paths: bool, part: u32) -> vec4<f32> {
         // A quad seen in perspective isn't cut to its clip's bounds as a flat one is (`ruin_vertex`): what's past
         // them, or behind the eye, is skipped here, before any work.
         if f.t.w == PROJECTIVE {
-            let cb = ruin_clip(v.head.z).bounds;
-            if any(p + 1.0 <= cb.xy) || any(p >= cb.zw) {
-                return vec4(0.0);
+            if clips != NO_CLIPS {
+                let cb = ruin_clip(v.head.z).bounds;
+                if any(p + 1.0 <= cb.xy) || any(p >= cb.zw) {
+                    return vec4(0.0);
+                }
             }
             if f.im.x * center.x + f.im.y * center.y + f.im.z <= 0.0 {
                 return vec4(0.0);
@@ -3183,23 +3368,7 @@ fn shade(v: Varyings, paths: bool, part: u32) -> vec4<f32> {
         }
         case FIELD: {
             if part != WHOLE && part != BOXES { break; }
-            // A glyph drawn from its multi-channel distance field in the image atlas (`ruin::text`
-            // `field_coverage`): the field's top-left texel in aux1.x and size in aux1.y (16 bits each), its
-            // texels to a unit in aux0.z. Sampled bilinearly, clamped to its edge texels; the median of red, green
-            // and blue is the distance, 0.5 on the outline, over FIELD_RANGE texels, softened over a pixel or over
-            // the whole range when that's less, so a glyph drawn tiny doesn't sit in a faint box.
-            let base = vec2<i32>(vec2(v.aux1.x & 0xffffu, v.aux1.x >> 16u));
-            let size = vec2<i32>(vec2(v.aux1.y & 0xffffu, v.aux1.y >> 16u));
-            let q = (lc - v.rect.xy) * v.aux0.z - 0.5;
-            let i = floor(q);
-            let f = q - i;
-            let k = vec2<i32>(i);
-            let top = mix(image_texel(base, size, 0u, k, v.tail.z), image_texel(base, size, 0u, k + vec2(1, 0), v.tail.z), f.x);
-            let bottom = mix(image_texel(base, size, 0u, k + vec2(0, 1), v.tail.z), image_texel(base, size, 0u, k + vec2(1, 1), v.tail.z), f.x);
-            let s = mix(top, bottom, f.y);
-            let d = max(min(s.r, s.g), min(max(s.r, s.g), s.b)) - 0.5;
-            let scale = pixel_scale(x);
-            cov = clamp(d * max(FIELD_RANGE * scale / v.aux0.z, 1.0) + 0.5, 0.0, 1.0);
+            cov = field_coverage(v, lc, pixel_scale(x));
             src = premul(color);
         }
         case LAYER: {
@@ -3234,8 +3403,14 @@ fn shade(v: Varyings, paths: bool, part: u32) -> vec4<f32> {
                 let k = p - v.rect.xy;
                 let b = encoded(ruin_mask_layer(vec2<i32>(k + v.radii.zw)));
                 cov = param;
-                let s = encoded(ruin_layer(vec2<i32>(k + v.radii.xy), v.tail.z));
-                src = ink(blend_mixed(v.tail.w >> MASKED_BLEND_SHIFT, b, s));
+                var s = encoded(ruin_layer(vec2<i32>(k + v.radii.xy), v.tail.z));
+                let mode = v.tail.w >> MASKED_BLEND_SHIFT;
+                // A sum is of the layer as faded as it is, not a sum that's faded.
+                if mode == 16u {
+                    s *= param;
+                    cov = 1.0;
+                }
+                src = ink(blend_mixed(mode, b, s));
             } else {
                 // What a mask masks, its layer's top-left corner at rect.xy, shown as much as the mask's layer (at
                 // aux0.xy, aux0.zw in size) says: by its alpha, or by its luminance (flag 1), inverted (flag 2).
@@ -3275,7 +3450,11 @@ fn shade(v: Varyings, paths: bool, part: u32) -> vec4<f32> {
             cov *= tile_gaps(v.aux0.xy, tile_size, v.tile_gap, v.rect, x, lc);
             var t = vec4<f32>(vec4(v.aux1.w & 0xffu, (v.aux1.w >> 8u) & 0xffu, (v.aux1.w >> 16u) & 0xffu, v.aux1.w >> 24u)) / 255.0;
             if (v.aux1.z & IMAGE_GLYPH) != 0u { t.a = f32(v.head.x >> 24u) / 255.0; }
-            src = image_color(v, lc) * vec4(t.rgb * t.a, t.a);
+            if (v.aux1.z & IMAGE_LEVELS) != 0u {
+                src = world_glyph(v, lc) * t.a;
+            } else {
+                src = image_color(v, lc) * vec4(t.rgb * t.a, t.a);
+            }
         }
         case HOST: {
             if part != WHOLE && part != BOXES { break; }
@@ -3283,7 +3462,7 @@ fn shade(v: Varyings, paths: bool, part: u32) -> vec4<f32> {
             let texel = vec2<i32>(p - v.aux0.xy);
             cov = coverage(v.rect, v.radii, p);
             src = ruin_layer(texel, v.tail.z);
-            if !host_masked(v.radii, v.alpha, v.head.z) { return src; }
+            if clips != NO_CLIPS && !host_masked(v.radii, v.alpha, v.head.z) { return src; }
         }
         default: {}
     }
@@ -3291,6 +3470,9 @@ fn shade(v: Varyings, paths: bool, part: u32) -> vec4<f32> {
     if ruin_linear_blend() && kind != LAYER && kind != BLUR && kind != MASKED && kind != HOST {
         src = ink(src);
     }
-    cov = max(cov, 0.0) * clip_coverage(v.head.z, p, paths);
+    cov = max(cov, 0.0);
+    if clips != NO_CLIPS {
+        cov *= clip_coverage(v.head.z, p, clips == PATH_CLIPS);
+    }
     return src * cov;
 }

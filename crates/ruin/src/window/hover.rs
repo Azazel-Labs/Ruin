@@ -35,7 +35,9 @@ pub(crate) fn control(area: &TapArea, scroll: f32) -> Control {
 #[cfg(target_os = "ios")]
 #[derive(Debug, Default)]
 pub(crate) struct Told {
-    /// How it's told, on a device that lights up controls.
+    /// The window's thread, which alone may ask UIKit things.
+    window: Option<winit::event_loop::EventLoopProxy<super::HostEvent>>,
+    /// The same, on a device that lights up controls.
     to: Option<winit::event_loop::EventLoopProxy<super::HostEvent>>,
     controls: Vec<Control>,
     scroll: f32,
@@ -47,6 +49,14 @@ impl Told {
     /// the window's thread.
     pub(crate) fn send_to(&mut self, proxy: &winit::event_loop::EventLoopProxy<super::HostEvent>) {
         self.to = super::uikit::lights_up().then(|| proxy.clone());
+        self.window = Some(proxy.clone());
+    }
+
+    /// Has the phone's motor tick.
+    pub(super) fn tick(&self) {
+        if let Some(window) = &self.window {
+            _ = window.send_event(super::HostEvent::Tick);
+        }
     }
 }
 
@@ -73,26 +83,4 @@ impl super::Page {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::document::{Document, NodeId};
-    use crate::layout::Rect;
-
-    #[test]
-    fn a_control_is_where_the_window_shows_it() {
-        let node: NodeId = Document::from_html("a.html", "<p id=a>a").element_by_id("a").unwrap();
-        let area = TapArea {
-            node,
-            rect: Rect::new(20.0, 640.0, 100.0, 44.0),
-            radii: [[12.0, 12.0], [12.0, 12.0], [12.0, 4.0], [12.0, 12.0]],
-        };
-        let expected = Control {
-            x: 20.0,
-            y: 40.0,
-            w: 100.0,
-            h: 44.0,
-            radius: 4.0,
-        };
-        assert_eq!(control(&area, 600.0), expected);
-    }
-}
+mod tests;

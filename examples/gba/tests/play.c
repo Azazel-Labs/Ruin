@@ -2,13 +2,15 @@
 // each picture that examples/frames.rs says it should show. Prints how long the console worked in each frame, and fails if
 // a picture is late, half drawn or wrong, or a frame has no time left.
 // `FILM=folder` saves every other picture, and `PROFILE=file` says how many cycles each address of the program took, in
-// all of it or, with `STEP=name`, a step or the "start".
+// all of it or, with `STEP=name`, a step or the "start". `BIOS=file` starts through that, as a console does, rather than
+// at the cartridge: mGBA then checks the cartridge's logo too, and says when it's wrong.
 #include <mgba/core/config.h>
 #include <mgba/core/core.h>
 #include <mgba/core/log.h>
 #include <mgba/core/timing.h>
 #include <mgba/internal/arm/arm.h>
 #include <mgba-util/vfs.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,9 +25,12 @@ static mColor pixels[W * H];
 static unsigned expected[MOST_FRAMES], shown[MOST_FRAMES], count, frames;
 // Where the program was last, and before it last jumped.
 static unsigned at[2];
+static int through_bios;
 
 static void quiet(struct mLogger* l, int category, enum mLogLevel level, const char* format, va_list args) {
 	(void) l;
+	// What a BIOS that isn't Nintendo's does is its own business: only the cartridge is checked.
+	if (strstr(format, "BIOS checksum") || (through_bios && at[0] < 0x4000)) return;
 	if (level & (mLOG_FATAL | mLOG_ERROR | mLOG_GAME_ERROR | mLOG_WARN)) {
 		printf("[%s] ", mLogCategoryName(category));
 		vprintf(format, args);
@@ -55,6 +60,8 @@ static unsigned play(void) {
 		int cost = mTimingCurrentTime(core->timing) - from;
 		// An instruction takes tens of cycles. One that takes more is where it stops until the next picture.
 		if (cost > 500) continue;
+		// A BIOS may wait for the next picture by looking again and again.
+		if (through_bios && pc < 0x4000) continue;
 		worked += cost;
 		if (counting && pc >> 24 == 8 && (pc & 0xffffff) < ROM_SIZE) spent[(pc & 0xffffff) / 2] += cost;
 		if (counting && pc >> 24 == 3) spent[(ROM_SIZE + (pc & (IWRAM_SIZE - 1))) / 2] += cost;
@@ -94,6 +101,14 @@ int main(int argc, char** argv) {
 	mCoreInitConfig(core, NULL);
 	core->setVideoBuffer(core, pixels, W);
 	if (!mCoreLoadFile(core, argv[1])) return puts("can't load it"), 1;
+	const char* bios = getenv("BIOS");
+	if (bios) {
+		struct VFile* file = VFileOpen(bios, O_RDONLY);
+		if (!file || !core->loadBIOS(core, file, 0)) return puts("can't load the BIOS"), 1;
+		core->opts.skipBios = false;
+	}
+	// A BIOS shows its own pictures first.
+	unsigned longest = bios ? 1200 : 120;
 	FILE* f = fopen(argv[2], "r");
 	if (!f) return puts("no FRAMES"), 1;
 	while (count < MOST_FRAMES && fscanf(f, "%x", &expected[count]) == 1) count++;
@@ -104,20 +119,21 @@ int main(int argc, char** argv) {
 	counting = spent && (!step || !strcmp(step, "start"));
 	char path[1024];
 	core->reset(core);
+	through_bios = bios != NULL;
 	for (unsigned i = LOW; i < TOP; i += 4) core->busWrite32(core, i, UNUSED);
 
 	// Until the first picture.
 	do {
 		play();
-	} while (number() != expected[0] && ++frames < 120);
-	if (frames == 120) {
+	} while (number() != expected[0] && ++frames < longest);
+	if (frames == longest) {
 		save("out/stuck.ppm");
 		return printf("the first picture isn't what it should be, or never came: see out/stuck.ppm, and pc %08x\n",
 			((struct ARMCore*) core->cpu)->gprs[15]), 1;
 	}
 	printf("%-12s %6.1f ms\n", "start", frames * 16.74);
 	int bad = 0;
-	if (frames > 12) bad = 1, puts("  that's too slow");
+	if (frames > 12 && !bios) bad = 1, puts("  that's too slow");
 	frames = 0;
 
 	char line[256];
@@ -158,7 +174,8 @@ int main(int argc, char** argv) {
 	}
 	unsigned low = LOW;
 	while (low < TOP && core->busRead32(core, low) == UNUSED) low += 4;
-	printf("the stack: %u bytes at most\n", TOP - low);
+	// A BIOS clears the memory first.
+	if (!bios) printf("the stack: %u bytes at most\n", TOP - low);
 	if (spent && (f = fopen(getenv("PROFILE"), "w"))) {
 		for (unsigned i = 0; i < (ROM_SIZE + IWRAM_SIZE) / 2; i++) {
 			unsigned at = i * 2 < ROM_SIZE ? 0x08000000 + i * 2 : 0x03000000 + i * 2 - ROM_SIZE;

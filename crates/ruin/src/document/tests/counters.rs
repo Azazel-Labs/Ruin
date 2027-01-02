@@ -20,6 +20,15 @@ fn counters_match_captured_chrome_generated_text() {
     for line in include_str!("data/counters-browser.tsv").lines() {
         let (key, want) = line.split_once('\t').unwrap();
         let (name, pseudo) = key.split_once(':').unwrap();
+        // What comes after a sibling's reset goes on from it, as CSS 2's tests and the newest draft of css-lists-3 have it:
+        // Chrome goes back to the parent's counter.
+        let want = match key {
+            "flat-four:before" => "3.12:12",
+            "flat-four:after" => "/3.12",
+            "duplicates-next:before" => "0.9:9",
+            "duplicates-next:after" => "/0.9",
+            _ => want,
+        };
         assert_eq!(mark(&d, name, usize::from(pseudo == "after")), want, "{key}");
     }
     assert_eq!(mark(&d, "hidden", 0), "");
@@ -125,6 +134,28 @@ main{counter-reset:n} .inc{counter-increment:n} .view::before{content:attr(title
     }
     assert!(d.diagnostics().is_empty(), "{:?}", d.diagnostics());
 }
+/// What the docs and the changelog say of headings numbered with one counter: a heading after a `div` that resets it goes on
+/// from that `div`'s count, and an element around the two, or a second counter, ends it.
+#[test]
+fn a_heading_after_a_sibling_that_resets_its_counter_goes_on_from_there() {
+    let all = |css: &str, body: &str| {
+        let html = format!("<style>{css}</style><main>{body}</main>");
+        let mut d = Document::from_html("sections.html", &html);
+        step(&mut d, |_| {});
+        assert!(d.diagnostics().is_empty(), "{:?}", d.diagnostics());
+        ["a", "b", "c", "d", "e", "f"].map(|n| mark(&d, n, 0)).join(" ")
+    };
+    let one = "main,.sub{counter-reset:s} h2,h3{counter-increment:s} h2::before,h3::before{content:counters(s,'.')}";
+    let flat = "<h2 id='a'>A</h2><div class='sub'><h3 id='b'>a</h3><h3 id='c'>b</h3></div>\
+        <h2 id='d'>B</h2><div class='sub'><h3 id='e'>a</h3></div><h2 id='f'>C</h2>";
+    assert_eq!(all(one, flat), "1 1.1 1.2 1.3 1.1 1.2");
+    let grouped = "<section><h2 id='a'>A</h2><div class='sub'><h3 id='b'>a</h3><h3 id='c'>b</h3></div></section>\
+        <section><h2 id='d'>B</h2><div class='sub'><h3 id='e'>a</h3></div></section><section><h2 id='f'>C</h2></section>";
+    assert_eq!(all(one, grouped), "1 1.1 1.2 2 2.1 3");
+    let two = "main{counter-reset:s} .sub{counter-reset:t} h2{counter-increment:s} h3{counter-increment:t}\
+        h2::before{content:counter(s)} h3::before{content:counter(s)'.'counter(t)}";
+    assert_eq!(all(two, flat), "1 1.1 1.2 2 2.1 3");
+}
 #[test]
 fn counter_changes_are_not_inherited_except_by_explicit_css_wide_values() {
     let mut d = Document::from_html(
@@ -136,7 +167,7 @@ main{counter-reset:n;counter-increment:n 2} .view::before{content:counters(n,'.'
 </style><main><div class="view" id="a">A</div><div class="view" id="b">B</div><div class="view" id="c">C</div><div class="view" id="d">D</div><div class="view" id="e">E</div></main>"#,
     );
     step(&mut d, |_| {});
-    for (name, want) in [("a", "4"), ("b", "6"), ("c", "6"), ("d", "6.0"), ("e", "6")] {
+    for (name, want) in [("a", "4"), ("b", "6"), ("c", "6"), ("d", "6.0"), ("e", "6.0")] {
         assert_eq!(mark(&d, name, 0), want, "{name}");
     }
 }

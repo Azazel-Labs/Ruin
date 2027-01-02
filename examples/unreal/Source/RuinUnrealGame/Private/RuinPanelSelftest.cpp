@@ -10,24 +10,84 @@
 #include "RuinPanelComponent.h"
 #include "RuinPointerComponent.h"
 
+/** A see-through page in front of another: the pointer is on whichever has something where it points. */
+static FString CheckSeeThrough(UWorld* World)
+{
+	const auto Write = [](const TCHAR* Name, const TCHAR* Html)
+	{
+		const FString Page = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / Name);
+		FFileHelper::SaveStringToFile(Html, *Page);
+		return Page;
+	};
+	const FString Pages[] = {
+		Write(TEXT("panel-front.html"), TEXT("<style>body{margin:0}button{position:absolute;left:0;top:0;width:200px;height:300px}</style><button id=go>Go</button>")),
+		Write(TEXT("panel-back.html"), TEXT("<body style='background: #123'></body>")) };
+	AActor* Owner = World->SpawnActor<AActor>();
+	TArray<URuinPanelComponent*> Panels;
+	for (int32 I = 0; I < 2; ++I)
+	{
+		URuinPanelComponent* Panel = NewObject<URuinPanelComponent>(Owner);
+		Panel->Page = Pages[I];
+		Panel->PageSize = FIntPoint(400, 300);
+		Panel->Width = 80;
+		Panel->SetWorldLocation(FVector(-20 * I, 0, 12000));
+		Panel->RegisterComponent();
+		Panel->GetView();
+		Panel->TickComponent(1 / 60.f, LEVELTICK_All, nullptr);
+		Panels.Add(Panel);
+	}
+	URuinPointerComponent* Pointer = NewObject<URuinPointerComponent>(Owner);
+	Pointer->From = ERuinPointerFrom::Ray;
+	Pointer->RegisterComponent();
+	const auto PanelAt = [&](const FVector2D& Point)
+	{
+		Pointer->SetRay(Panels[0]->PointInWorld(Point) + FVector(100, 0, 0), FVector(-1, 0, 0));
+		Pointer->TickComponent(1 / 60.f, LEVELTICK_All, nullptr);
+		return Pointer->GetPanel();
+	};
+	FString Wrong;
+	const auto Need = [&](bool bRight, const TCHAR* What) { if (!bRight) { Wrong += FString::Printf(TEXT("see-through panel: %s; "), What); } };
+	const FVector2D Button(100, 150), Clear(300, 150);
+	Need(PanelAt(Button) == Panels[0], TEXT("its button doesn't get the pointer"));
+	Need(PanelAt(Clear) == Panels[1], TEXT("it keeps the pointer from the page behind it"));
+	// A press that began on it is its own until it ends.
+	PanelAt(Button);
+	Pointer->Press(0, ERuinPress::Down);
+	Need(PanelAt(Clear) == Panels[0], TEXT("a press goes on to the page behind it"));
+	Pointer->Press(0, ERuinPress::Up);
+	Panels[0]->bTakesPointer = false;
+	Need(PanelAt(Button) == Panels[1], TEXT("the pointer finds it when it shouldn't"));
+	Panels[0]->bTakesPointer = true;
+	Panels[1]->bTakesPointer = false;
+	Need(PanelAt(Clear) == Panels[0], TEXT("with nothing behind it, the pointer isn't over it"));
+	Owner->Destroy();
+	for (const FString& Page : Pages) { IFileManager::Get().Delete(*Page); }
+	return Wrong;
+}
+
 FString CheckRuinPanels(UWorld* World)
 {
 	const FString Page = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("panel-selftest.html"));
 	const FString Html = TEXT("<style>body{margin:0}button{display:block;width:200px;height:60px;margin:20px}</style>")
-		TEXT("<button data-for=\"n in all\" data-attr-id=\"'b' + n\" data-on-activated=\"press(n)\">{{n}}</button>");
+		TEXT("{for n in all}<button id=\"{'b' + n}\" on:activated=\"{press(n)}\">{n}</button>{/for}");
 	if (!FFileHelper::SaveStringToFile(Html, *Page))
 	{
 		return TEXT("can't write the panel's page");
 	}
 	AActor* Owner = World->SpawnActor<AActor>();
-	FString Wrong;
-	for (const float Curve : { 0.f, 40.f, -30.f, 200.f })
+	FString Wrong = CheckSeeThrough(World);
+	const TPair<ERuinBend, float> Bends[] = { { ERuinBend::SideToSide, 0 }, { ERuinBend::SideToSide, 40 },
+		{ ERuinBend::SideToSide, -30 }, { ERuinBend::SideToSide, 200 }, { ERuinBend::TopToBottom, 40 },
+		{ ERuinBend::TopToBottom, -30 }, { ERuinBend::Dome, 40 }, { ERuinBend::Dome, -30 }, { ERuinBend::Dome, 170 } };
+	for (const TPair<ERuinBend, float>& Bent : Bends)
 	{
+		const float Curve = Bent.Value;
 		URuinPanelComponent* Panel = NewObject<URuinPanelComponent>(Owner);
 		Panel->Page = Page;
 		Panel->PageSize = FIntPoint(400, 300);
 		Panel->Width = 80;
 		Panel->Curve = Curve;
+		Panel->Bend = Bent.Key;
 		// Away from everything, and turned every way: what's worked out must not lean on the world's axes.
 		Panel->SetWorldTransform(FTransform(FRotator(20, 130, 15), FVector(0, 0, 5000 + Curve * 10)));
 		Panel->RegisterComponent();
@@ -39,7 +99,7 @@ FString CheckRuinPanels(UWorld* World)
 		}));
 		View->SetNumbers(TEXT("all"), { 1, 2, 3 });
 		const auto Tick = [&] { Panel->TickComponent(1 / 60.f, LEVELTICK_All, nullptr); };
-		const auto Fail = [&](const TCHAR* What) { Wrong += FString::Printf(TEXT("panel curved %.0f: %s; "), Curve, What); };
+		const auto Fail = [&](const TCHAR* What) { Wrong += FString::Printf(TEXT("panel curved %.0f (%s): %s; "), Curve, *UEnum::GetValueAsString(Bent.Key), What); };
 		Tick();
 
 		// From the middle of its curve or in front of it, each point of the page is where it's drawn.
@@ -73,8 +133,8 @@ FString CheckRuinPanels(UWorld* World)
 		Pointer->RegisterComponent();
 		Pointer->SetRay(Eye, Panel->PointInWorld(Where.GetCenter()) - Eye);
 		Pointer->TickComponent(1 / 60.f, LEVELTICK_All, nullptr);
-		Pointer->Press(0, true);
-		Pointer->Press(0, false);
+		Pointer->Press(0, ERuinPress::Down);
+		Pointer->Press(0, ERuinPress::Up);
 		Tick();
 		if (Pointer->GetPanel() != Panel || Pressed != TArray<int32>{ 2 })
 		{
@@ -86,8 +146,8 @@ FString CheckRuinPanels(UWorld* World)
 		View->FocusElement(TEXT("b2"));
 		for (const FKey& Key : { EKeys::Gamepad_DPad_Down, EKeys::Gamepad_FaceButton_Bottom })
 		{
-			Panel->KeyInput(Key, true);
-			Panel->KeyInput(Key, false);
+			Panel->KeyInput(Key, ERuinPress::Down);
+			Panel->KeyInput(Key, ERuinPress::Up);
 			Tick();
 		}
 		if (Pressed != TArray<int32>{ 3 })

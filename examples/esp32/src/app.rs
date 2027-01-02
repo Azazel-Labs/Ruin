@@ -173,13 +173,23 @@ impl App {
 
     /// Draws what changed since the last time, giving each strip of it to the display. `pixels` holds one strip.
     pub fn draw(&mut self, pixels: &mut [u16], mut show: impl FnMut(Area, &[u16])) {
-        while let Some(area) = self.stale.pop() {
-            strips(&self.page, area, pixels, &mut show);
+        while let Some((page, area)) = self.next_stale() {
+            strips(page, area, pixels, &mut show);
         }
+    }
+
+    /// An area that changed since the last time, and the page to draw it from, for a program that draws in its own way.
+    pub fn next_stale(&mut self) -> Option<(&Page<Ui>, Area)> {
+        self.stale.pop().map(|area| (&self.page, area))
     }
 
     pub fn draw_all(&self, pixels: &mut [u16], mut show: impl FnMut(Area, &[u16])) {
         strips(&self.page, SCREEN, pixels, &mut show);
+    }
+
+    /// Has the next [`App::draw`] draw all of the page.
+    pub fn redraw_all(&mut self) {
+        self.redraw(SCREEN);
     }
 
     pub fn is_stale(&self) -> bool {

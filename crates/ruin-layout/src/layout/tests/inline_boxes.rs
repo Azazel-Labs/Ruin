@@ -95,6 +95,27 @@ fn an_inline_block_shrinks_to_fit_and_sits_on_its_last_line() {
     assert!(close(inner.rect.y + last.baseline, places[0].1));
 }
 
+/// `min-content` and `max-content` are as wide in a line as they are out of one.
+#[test]
+fn an_inline_block_as_narrow_or_wide_as_its_content_is_so_whatever_the_room() {
+    let html = r#"<div id="p"><span id="b">hello big <i>world</i></span></div>"#;
+    let width = |how: &str, own: &str, room: &str| {
+        let css = format!("{CSS} #p {{ width: {room} }} #b {{ display: {how}; width: {own}; margin: 0 5px }}");
+        let p = page(html, &css, fixed(400.0, 300.0));
+        p.by_id("b").rect.w
+    };
+    for own in ["min-content", "max-content"] {
+        for room in ["300px", "30px", "max-content"] {
+            assert_eq!(
+                width("inline-block", own, room),
+                width("block", own, room),
+                "{own} in {room}"
+            );
+        }
+    }
+    assert!(width("inline-block", "min-content", "300px") < width("inline-block", "max-content", "300px"));
+}
+
 #[test]
 fn lines_break_between_inline_boxes() {
     let p = page(
@@ -108,6 +129,19 @@ fn lines_break_between_inline_boxes() {
     assert!(close(r("c").x, r("a").x));
     assert!(close(r("c").y, r("d").y));
     assert!(r("b").x >= r("a").right());
+}
+
+/// Unicode keeps a bracket that opens on the line of what's after it, spaces and all. CSS lets a line break at a box.
+#[test]
+fn a_line_breaks_between_a_bracket_and_a_box_after_its_space() {
+    let p = page(
+        r#"<div id="p"><i id="a"></i>( <i id="b"></i></div>"#,
+        &format!("{CSS} #p {{ width: 60px }} i {{ display: inline-block; width: 45px; height: 10px }}"),
+        fixed(400.0, 300.0),
+    );
+    let r = |id| p.by_id(id).rect;
+    assert!(r("b").y > r("a").y);
+    assert_eq!(r("b").x, r("a").x);
 }
 
 #[test]
@@ -361,4 +395,235 @@ fn a_field_with_uneven_padding_sits_on_its_text() {
         close(uneven.h, even.h + 10.0) && close(uneven.y, even.y),
         "{even:?} {uneven:?}"
     );
+}
+
+/// A line of nothing but an inline box is made from the last one alike: among others, each is as it is on a page of
+/// its own, and its block's.
+#[test]
+fn a_line_of_one_box_after_others_is_as_it_is_alone() {
+    let css = "body { margin: 0; width: 300px; font-size: 16px } p { margin: 0 }
+        button, b { font-size: 12px } b { display: inline-block; width: 30px; height: 9px }
+        .big { font-size: 30px } .far { text-indent: 40px } .lh { line-height: 3 } .mid b { vertical-align: middle }
+        .low b { vertical-align: -5px } .end { text-align: right } .rtl { direction: rtl } .pre { white-space: pre }
+        .trim { text-box: trim-both cap alphabetic }";
+    let mut cards = Vec::new();
+    for class in ["", "big", "far", "lh", "mid", "low", "end", "rtl", "pre", "trim"] {
+        for inside in ["<p>a</p><b></b>", "<b></b>", "<p>a</p><button>Go</button>"] {
+            cards.push(format!(r#"<div class="{class}">{inside}</div>"#));
+        }
+    }
+    let lines = |p: &Page| -> Vec<(TextLayout, NodeId)> {
+        let boxed = p.result.texts.iter().filter(|t| t.content.has_boxes());
+        boxed.map(|t| (t.clone(), t.node_of(0).unwrap())).collect()
+    };
+    // Each twice running, then all once more, in the other order.
+    let twice = cards.iter().flat_map(|c| [c, c]).chain(cards.iter().rev());
+    let order: Vec<&String> = twice.collect();
+    let html: String = order.iter().map(|c| c.as_str()).collect();
+    let all = page(&html, css, fixed(400.0, 9000.0));
+    let found = lines(&all);
+    assert_eq!(found.len(), order.len());
+    for ((t, node), card) in found.iter().zip(order) {
+        let alone = page(card, css, fixed(400.0, 9000.0));
+        let (one, own) = lines(&alone).remove(0);
+        assert_eq!((*node, own), (t.owner, one.owner), "{card}");
+        assert_eq!(
+            (t.rect.x, t.rect.w, t.rect.h),
+            (one.rect.x, one.rect.w, one.rect.h),
+            "{card}"
+        );
+        assert_eq!(t.align, one.align, "{card}");
+        assert_eq!(t.content.runs, one.content.runs, "{card}");
+        let places = |t: &TextLayout| -> Vec<[f32; 2]> { t.paragraph.glyphs.iter().map(|g| [g.x, g.y]).collect() };
+        assert_eq!(places(t), places(&one), "{card}");
+        assert_eq!(t.content.run_styles, one.content.run_styles, "{card}");
+    }
+}
+
+/// Boxes of one size that are alone on their lines share what's kept of their lines, each with an element of its own;
+/// restyling some, or changing what's in them, leaves the others as they were.
+#[test]
+fn boxes_alone_on_their_lines_share_their_text() {
+    let card = |i: usize| {
+        format!(
+            r#"<div class="card"><p>a</p><b id="b{i}">{}</b></div>"#,
+            if i == 5 { "wide one" } else { "x" }
+        )
+    };
+    let html: String = (0..12).map(card).collect();
+    let css = "body { margin: 0; width: 300px } p { margin: 0 } b { display: inline-block; padding: 2px }";
+    let vp = fixed(400.0, 3000.0);
+    let (mut tree, atoms, plain) = styled(&html, css, vp);
+    let (_, _, two) = styled(&html, &format!("{css} #b2, #b9 {{ padding: 9px }}"), vp);
+    let find = |tree: &Tree, id: &str| {
+        let a = atoms.get(id).unwrap();
+        let mut all = tree.descendants(tree.root());
+        all.find(|&n| tree.element(n).is_some_and(|e| e.id == Some(a))).unwrap()
+    };
+    let (b2, b9) = (find(&tree, "b2"), find(&tree, "b9"));
+    let inner = tree.children(find(&tree, "b7")).next().unwrap();
+    // How many records its lone boxes have between them.
+    let records = |l: &LayoutResult| {
+        let of_boxes = l.texts.iter().filter(|t| t.content.has_boxes());
+        let at: Vec<_> = of_boxes
+            .inspect(|t| assert_eq!(t.node_of(0), Some(t.owner)))
+            .map(|t| t.content.as_ptr())
+            .collect();
+        assert_eq!(at.len(), 12);
+        at.iter().collect::<std::collections::HashSet<_>>().len()
+    };
+    let mut engine = TextEngine::new();
+    let mut live = Layouter::default();
+    let mut last = live.layout(&tree, &atoms, &plain, &mut engine, vp, None);
+    assert_eq!(records(&last), 2);
+    let (mut texts, mut moved) = (Vec::new(), Vec::new());
+    for (f, (styles, text)) in [
+        (&two, None),
+        (&two, Some("longer")),
+        (&plain, None),
+        (&plain, Some("x")),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let changed = match text {
+            Some(s) => {
+                let NodeKind::Text(t) = &mut tree.get_mut(inner).unwrap().kind else {
+                    panic!("text")
+                };
+                t.set(s);
+                vec![inner]
+            }
+            None => vec![b2, b9],
+        };
+        texts.clear();
+        let new = live.update(
+            &tree,
+            &atoms,
+            styles,
+            &mut engine,
+            vp,
+            &changed,
+            &mut last,
+            &mut moved,
+            &mut texts,
+        );
+        if let Some(new) = new {
+            live.recycle(std::mem::replace(&mut last, new));
+        }
+        moved.clear();
+        let fresh = layout(&tree, &atoms, styles, &mut TextEngine::new(), vp);
+        assert_same_layout(&last, &fresh, &format!("step {f}"));
+        assert!(records(&last) <= 5, "step {f}");
+        assert_eq!(
+            records(&fresh),
+            if f == 1 {
+                4
+            } else if f == 3 {
+                2
+            } else {
+                3
+            },
+            "step {f}"
+        );
+    }
+}
+
+/// A leaf of one text is made from one alike before it: among others, each is as it is on a page of its own.
+#[test]
+fn a_text_after_others_alike_is_as_it_is_alone() {
+    let css = "body { margin: 0; width: 200px; font-size: 16px } p { margin: 0 }
+        .big { font-size: 30px } .far { text-indent: 40px } .lh { line-height: 3 } .end { text-align: right }
+        .rtl { direction: rtl } .pre { white-space: pre } .thin { white-space: nowrap; letter-spacing: 3px }
+        .cut { white-space-collapse: discard } .upper { text-transform: uppercase }
+        .num { font-variant-numeric: tabular-nums } .trim { text-box: trim-both cap alphabetic }
+        .one { -webkit-line-clamp: 1; line-clamp: 1 } .fit { text-wrap: balance }";
+    let mut cards = Vec::new();
+    for class in [
+        "", "big", "far", "lh", "end", "rtl", "pre", "thin", "cut", "upper", "num", "trim", "one", "fit",
+    ] {
+        for text in [
+            "One",
+            "Two and some more words that wrap",
+            " a  b ",
+            "sm\u{f8}rrebr\u{f8}d \u{5d0}",
+            "a\nb",
+        ] {
+            cards.push(format!(r#"<p class="{class}">{text}</p>"#));
+            // Not the first in its block, and beside a text that isn't alone in its leaf.
+            cards.push(format!(r#"<div class="{class}"><p>x</p>{text}</div>"#));
+            cards.push(format!(r#"<p class="{class}">{text}<i>{text}</i></p>"#));
+        }
+    }
+    let twice = cards.iter().flat_map(|c| [c, c]).chain(cards.iter().rev());
+    let order: Vec<&String> = twice.collect();
+    let html: String = order.iter().map(|c| c.as_str()).collect();
+    let all = page(&html, css, fixed(400.0, 90000.0));
+    let mut found = all.result.texts.iter();
+    for card in order {
+        for one in &page(card, css, fixed(400.0, 9000.0)).result.texts {
+            let t = found.next().expect("as many texts");
+            assert_eq!(t.content.text, one.content.text, "{card}");
+            assert_eq!(t.content.runs, one.content.runs, "{card}");
+            assert_eq!(
+                (t.rect.x, t.rect.w, t.rect.h),
+                (one.rect.x, one.rect.w, one.rect.h),
+                "{card}"
+            );
+            assert_eq!((t.align, t.align_width), (one.align, one.align_width), "{card}");
+            let places = |t: &TextLayout| -> Vec<[f32; 2]> { t.paragraph.glyphs.iter().map(|g| [g.x, g.y]).collect() };
+            assert_eq!(places(t), places(one), "{card}");
+            assert_eq!(t.content.run_styles.len(), one.content.run_styles.len(), "{card}");
+            let plain = t.content.spans.is_empty();
+            assert!(!plain || t.nodes().all(|n| n == t.owner), "{card}");
+            for (a, b) in t.content.run_styles.iter().zip(one.content.run_styles.iter()) {
+                let a = RunStyle { node: b.node, ..*a };
+                assert!(a == *b, "{card}");
+            }
+        }
+    }
+    assert!(found.next().is_none());
+}
+
+/// `z-index` is for positioned boxes, and flex and grid items: an inline box that's neither is drawn in its place.
+#[test]
+fn a_z_index_does_not_lift_an_inline_box_that_is_not_positioned() {
+    let order = |css: &str| -> Vec<String> {
+        let html = r#"<div id="d">a <b id="x"></b> b <b id="y"></b><p id="p">c</p></div>"#;
+        let css = format!("{CSS} b {{ display: inline-block; width: 9px; height: 9px }} {css}");
+        let p = page(html, &css, fixed(400.0, 300.0));
+        let ids = p.ids(p.result.children(p.by_id("d")));
+        ids.into_iter().map(String::from).collect()
+    };
+    assert_eq!(order("#x { z-index: 2 }"), ["x", "y", "p"]);
+    assert_eq!(order("#x { position: relative }"), ["y", "p", "x"]);
+}
+
+/// `min-content` and `max-content` are the box's narrowest and widest, whatever room its line has.
+#[test]
+fn an_inline_block_can_be_as_narrow_as_its_longest_word() {
+    let width = |css: &str| {
+        let p = page(
+            r#"<div id="p">x <span id="b">some words of text</span></div>"#,
+            &format!("{CSS} #b {{ display: inline-block; {css} }}"),
+            fixed(400.0, 300.0),
+        );
+        p.by_id("b").rect.w
+    };
+    let (least, most) = (width("width: min-content"), width("width: max-content"));
+    assert!(least < most / 2.0, "{least} of {most}");
+    assert!(close(width("width: auto"), most));
+    assert!(close(width("width: max-content; margin-right: 280px"), most));
+}
+
+/// Lines that run down the page have no baseline along a line that runs across it: the box stands on its margin's end.
+#[test]
+fn a_box_of_vertical_text_stands_on_the_line() {
+    let p = page(
+        r#"<div id="p">ab <span id="b">word</span> cd</div>"#,
+        &format!("{CSS} #b {{ display: inline-block; writing-mode: vertical-rl; margin-bottom: 4px }}"),
+        fixed(400.0, 300.0),
+    );
+    let (_, places) = p.box_places();
+    assert!(close(p.by_id("b").rect.bottom() + 4.0, places[0].1));
 }

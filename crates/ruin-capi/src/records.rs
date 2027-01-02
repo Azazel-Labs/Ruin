@@ -14,7 +14,8 @@
 //!    `width * 4` bytes) and `ruin_core_writes` in order (a later write may cover an earlier one), lets go of the
 //!    textures `ruin_core_texture_drops` names once the GPU is done with them, makes and fills one for each of
 //!    `ruin_core_texture_writes` (a picture bigger than an icon has a texture of its own; a write with a `key` is the
-//!    host's own texture, used as it is), then calls `ruin_core_clear_writes`;
+//!    host's own texture, used as it is; one with no pixels is a 3D view the backend draws, after
+//!    `ruin_core_set_draws_3d`), then calls `ruin_core_clear_writes`;
 //! 3. makes a texture of each of `ruin_core_targets`' sizes for the layer passes to draw into, in the target
 //!    format, after any update that rebuilt the passes (it may simply do so whenever the sizes change);
 //! 4. draws the targets from the last to the first, then its own target (target 0): each is one render pass,
@@ -101,7 +102,7 @@
 //!   [`RUIN_BINDING_IMAGES`] the image atlas, a 2D float texture. The
 //!   uniform and the storage buffers are read by both the vertex and the fragment stage; the textures only by
 //!   the fragment stage.
-//!   A core that keeps colors past white (`ruin_core_keep_light`) has one more, [`RUIN_BINDING_LIGHTS`]: a word whose alpha
+//!   A core that keeps colors past white (`ruin_core_set_keeps_light`) has one more, [`RUIN_BINDING_LIGHTS`]: a word whose alpha
 //!   is 1 names a color of that texture by its other 24 bits, and `ruin_light(i)` reads it, straight and sRGB-encoded, on
 //!   past 1 along its curve.
 //! - Group [`RUIN_GROUP_LAYER`]: [`RUIN_BINDING_LAYER`] and [`RUIN_BINDING_MASK_LAYER`], 2D float textures.
@@ -117,7 +118,7 @@
 //!
 //! Both vertex shaders give clip space with +y up, as Direct3D, Metal and wgpu take it; Vulkan's has +y down, so a
 //! Vulkan backend negates y in its entry point (the HLSL bindings do when `RUIN_CLIP_Y_DOWN` is defined) or
-//! flips its viewport. A backend that draws on the CPU, as `examples/c/main.c` does, reads the records below.
+//! flips its viewport. A backend that draws on the CPU, as `examples/c/backend.h` does, reads the records below.
 //!
 //! The records' sizes are asserted in Rust and in the header; colors are straight-alpha RGBA8 packed in a
 //! `uint32_t`, red in the low byte. Positions are in device pixels: CSS pixels times the scale, with page pixel
@@ -426,6 +427,11 @@ pub const RUIN_IMAGE_LINEAR: u32 = 4096;
 pub const RUIN_IMAGE_OPAQUE: u32 = 8192;
 /// An image's flag in `aux1[2]`: its texels are gray, as red says.
 pub const RUIN_IMAGE_GRAY: u32 = 16384;
+/// An image's flag in `aux1[2]`, beside [`RUIN_IMAGE_GLYPH`] on a page in a 3D scene: its texture holds the glyph 7 times.
+/// The biggest, whose size `aux1[1]` packs, is at the left; each other is half as big as the one before, down the
+/// right of it: with that size `(w, h)`, copy `k` is `(w >> k, h >> k)` from `(w, h - (h >> (k - 1)))`. Each pixel reads the
+/// two copies nearest to how big it sees the glyph (`world_glyph` in the paint shader).
+pub const RUIN_IMAGE_LEVELS: u32 = 32768;
 
 /// What a picture's texture is made of ([`RuinTextureWrite`](crate::render::RuinTextureWrite)): RGBA8 unorm.
 pub const RUIN_TEXEL_RGBA8: u32 = 0;
@@ -444,7 +450,7 @@ pub const RUIN_TEXEL_BC6H: u32 = 6;
 /// BC7 blocks, 16 bytes each.
 pub const RUIN_TEXEL_BC7: u32 = 7;
 /// RGBA16F, half floats, 8 bytes each: a picture brighter than white, premultiplied and sRGB-encoded on past 1. Only a
-/// core that keeps light (`ruin_core_keep_light`) has one.
+/// core that keeps light (`ruin_core_set_keeps_light`) has one.
 pub const RUIN_TEXEL_RGBA16F: u32 = 16;
 /// A sharp shadow's flag in `flags`: fills a child's seam against its parent's border.
 /// Its radius binding stores the parent's inner bound rectangle in `to` and the
@@ -541,7 +547,8 @@ pub struct RuinTrack {
     /// A transition's easing kind (0 a curve, 1 steps, 2 linear points) with its step position `<< 8`,
     /// its step/point count, and its start
     /// and duration (f32 bits, seconds). A keyframe animation's has [`RUIN_TRACK_ANIMATION`] in `head[0]`, and
-    /// in `head[1]` its stop count, direction `<< 8`, fill `<< 10` and whether it's paused (`1 << 12`).
+    /// in `head[1]` its stop count (the low 8 bits, and what's over 255 `<< 13`), direction `<< 8`, fill `<< 10` and
+    /// whether it's paused (`1 << 12`).
     /// A border-color longhand sets [`RUIN_TRACK_BORDER_COLOR`] in `head[0]`, with its side
     /// (top/right/bottom/left = 0/1/2/3) at [`RUIN_TRACK_BORDER_SIDE_SHIFT`].
     pub head: [u32; 4],
@@ -820,6 +827,16 @@ pub const RUIN_SHADING_FILTER: u32 = 4;
 pub const RUIN_SHADING_CLIPPED: u32 = 5;
 /// `ruin_clipped_filter_fragment`: a filter's passes, in a `clip-path` that curves.
 pub const RUIN_SHADING_CLIPPED_FILTER: u32 = 6;
+/// `ruin_boxes_fragment`: boxes, borders, shadows and text, of what `ruin_page_fragment` draws, once
+/// its page goes into a 3D scene (`ruin_core_world_runs`).
+pub const RUIN_SHADING_BOXES: u32 = 7;
+/// `ruin_gradients_fragment`: its gradients.
+pub const RUIN_SHADING_GRADIENTS: u32 = 8;
+/// `ruin_pictures_fragment`: its pictures, layers and masks.
+pub const RUIN_SHADING_PICTURES: u32 = 9;
+/// `ruin_world_plain_gradients_fragment`: gradients of a page in a 3D scene that aren't tiled or repeated, in no clip
+/// that cuts them (`ruin_core_world_runs` alone).
+pub const RUIN_SHADING_PLAIN_GRADIENTS: u32 = 10;
 
 /// A run of instances and the fragment function to draw it with (`ruin_core_runs`).
 #[repr(C)]

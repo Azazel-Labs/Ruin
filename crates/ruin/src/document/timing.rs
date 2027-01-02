@@ -1,5 +1,6 @@
 //! How long an update spends in each stage, when the host asks (see [`Document::set_update_timing`]).
 
+use crate::Change;
 use std::time::Duration;
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use std::time::Instant;
@@ -43,11 +44,11 @@ impl crate::document::Document {
     /// Turns timing each [`Document::update`](crate::document::Document::update)'s stages on or off; it's off until turned
     /// on. On, an update reads the clock a few times per pass (tens of nanoseconds each) and allocates nothing;
     /// off, it reads none. See [`Document::update_timings`](crate::document::Document::update_timings).
-    pub fn set_update_timing(&mut self, on: bool) {
-        self.timing.on = on;
+    pub fn set_update_timing(&mut self, on: bool) -> Change {
         if !on {
             self.timing.last = UpdateTimings::default();
         }
+        Change::set(&mut self.timing.on, on)
     }
 
     /// Whether updates time their stages: see [`Document::set_update_timing`](crate::document::Document::set_update_timing).

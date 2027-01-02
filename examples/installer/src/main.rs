@@ -112,10 +112,11 @@ impl Installer {
             return;
         };
         let changed = frame.set_keyboard_names(&KeyboardNames::layout(LAYOUTS[picked].0));
-        if changed.is_ok() {
+        let why = changed.result().err();
+        if why.is_none() {
             self.layout = picked;
         }
-        say(doc, "keyboard-error", &changed.err().unwrap_or_default());
+        say(doc, "keyboard-error", &why.unwrap_or_default());
     }
 
     fn picked_disk(&self, doc: &Document) -> Option<&Disk> {

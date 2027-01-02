@@ -41,11 +41,11 @@ fn a_formulas_styles_change_in_place() {
     let m = id(&doc, "m");
     let was = rect(&doc, m);
     for name in ["large", "shown", "red", "spaced", "ruled", "plain"] {
-        step(&mut doc, |d| assert!(d.set_class(p, name, true)));
+        step(&mut doc, |d| assert!(d.set_class(p, name, true).changed()));
         if name == "large" {
             assert!(rect(&doc, m).w > was.w * 1.3, "{:?} from {was:?}", rect(&doc, m));
         }
-        step(&mut doc, |d| assert!(d.set_class(p, name, false)));
+        step(&mut doc, |d| assert!(d.set_class(p, name, false).changed()));
         assert_eq!(rect(&doc, m), was, "{name} off");
     }
 }
@@ -120,8 +120,8 @@ fn a_formulas_color_fades() {
     let mut doc = page();
     let (p, top) = (id(&doc, "p"), id(&doc, "top"));
     doc.set_time(0.0);
-    step(&mut doc, |d| assert!(d.set_class(top, "slow", true)));
-    step(&mut doc, |d| assert!(d.set_class(p, "red", true)));
+    step(&mut doc, |d| assert!(d.set_class(top, "slow", true).changed()));
+    step(&mut doc, |d| assert!(d.set_class(p, "red", true).changed()));
     for t in [0.25, 0.5, 0.75, 1.5] {
         step(&mut doc, |d| d.set_time(t));
     }

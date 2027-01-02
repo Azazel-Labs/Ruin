@@ -4,6 +4,7 @@ use super::*;
 use crate::style::navigation::NavigationTarget;
 use crate::style::transition::AnimatedValue;
 use std::cell::Cell;
+use std::cmp::Ordering;
 
 impl Media {
     /// The nearest live width track not hidden by an explicit declaration.
@@ -60,7 +61,7 @@ impl Media {
 /// cache where one through the tracks doesn't; a property no track animates isn't searched for at all.
 #[derive(Default)]
 pub(crate) struct Running {
-    pub(crate) kinds: u64,
+    pub(crate) kinds: u128,
     pub(crate) keys: Vec<(NodeId, Animatable)>,
     /// The last element looked for and where its keys are: a box looks for several of its properties in a row.
     last: Cell<Option<(NodeId, u32, u32)>>,
@@ -82,12 +83,23 @@ impl Running {
     /// Where `node`'s keys are, searched for once for the properties looked for after.
     #[inline]
     fn of_node(&self, node: NodeId) -> Range<usize> {
-        if let Some((n, start, end)) = self.last.get()
-            && n == node
-        {
-            return start as usize..end as usize;
+        // Boxes are mostly drawn in their elements' order, so the next one's keys often come right after.
+        let mut within = 0..self.keys.len();
+        if let Some((n, start, end)) = self.last.get() {
+            match n.cmp(&node) {
+                Ordering::Equal => return start as usize..end as usize,
+                Ordering::Less => within.start = end as usize,
+                Ordering::Greater => within.end = start as usize,
+            }
         }
-        let start = self.keys.partition_point(|&(n, _)| n < node);
+        let keys = &self.keys[within.clone()];
+        let next = keys.first().is_none_or(|&(n, _)| n >= node);
+        let start = within.start
+            + if next {
+                0
+            } else {
+                keys.partition_point(|&(n, _)| n < node)
+            };
         let end = start + self.keys[start..].iter().take_while(|&&(n, _)| n == node).count();
         self.last.set(Some((node, start as u32, end as u32)));
         start..end
@@ -104,8 +116,18 @@ impl Running {
 
 /// Property `p`'s bit in [`Running::kinds`].
 #[inline]
-pub(crate) fn kind(p: Animatable) -> u64 {
-    1 << p as u32
+pub(crate) const fn kind(p: Animatable) -> u128 {
+    p.bit()
+}
+
+/// The bits of all of `properties` in [`Running::kinds`].
+pub(crate) const fn kinds(properties: &[Animatable]) -> u128 {
+    let (mut all, mut k) = (0, 0);
+    while k < properties.len() {
+        all |= kind(properties[k]);
+        k += 1;
+    }
+    all
 }
 
 impl Builder<'_> {
@@ -115,14 +137,28 @@ impl Builder<'_> {
         self.running.kinds & kind(p) != 0
     }
 
+    /// Whether a track animates one of `node`'s `properties`. Asked of many boxes, look first whether any on the page
+    /// is ([`kinds`]).
+    pub(crate) fn tracks_any(&self, node: NodeId, properties: &[Animatable]) -> bool {
+        properties.iter().any(|&p| self.track(node, p).is_some())
+    }
+
     /// [`Media::track`], found without a search when no track animates `p`.
     #[inline]
     pub(crate) fn track(&self, node: NodeId, p: Animatable) -> Option<usize> {
         if self.animates(p) {
-            self.running.find(node, p)
+            self.find_track(node, p)
         } else {
             None
         }
+    }
+
+    fn find_track(&self, node: NodeId, p: Animatable) -> Option<usize> {
+        // What paint draws at its value now isn't the renderers' to play ([`Builder::sampled`]).
+        let shapes = Shapes::among(self.running.kinds);
+        self.running
+            .find(node, p)
+            .filter(|_| !samples_corners(|| self.styles.get(node), self.media, shapes, node, p))
     }
 
     /// [`Media::animates`]: whether any track animates `node`.
@@ -163,3 +199,6 @@ impl Builder<'_> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

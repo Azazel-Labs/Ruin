@@ -1,19 +1,24 @@
 //! Generic CSS alignment code that is shared between both the Flexbox and CSS Grid algorithms.
 use crate::flow::style::{AlignContent, AlignContentKeyword, AlignItems, AlignItemsKeyword, AlignmentSafety, Overflow};
+use crate::flow::tree::Baselines;
 
-/// The first baseline of a child box (measured from the top of its border box, like [`crate::flow::Baselines`]) as used
-/// for baseline alignment and for determining its container's baseline, given the baseline it reported, its
-/// border-box height, and its vertical `overflow`.
+/// The first and last baselines of a child box (measured from the top of its border box) as used for baseline
+/// alignment and for determining its container's, given those it reported, its border-box height, and its vertical
+/// `overflow`.
 ///
 /// Scroll containers' baselines are determined from their content as if scrolled to the initial position, but are
 /// additionally clamped to their border box. A scroll container with no baseline synthesizes one from its border-box
 /// bottom edge. See <https://github.com/w3c/csswg-drafts/issues/7660>
 #[inline]
-pub(crate) fn child_first_baseline(first_baseline: Option<f32>, height: f32, overflow_y: Overflow) -> Option<f32> {
+pub(crate) fn child_baselines(baselines: Baselines, height: f32, overflow_y: Overflow) -> Baselines {
     if overflow_y.is_scroll_container() {
-        Some(first_baseline.unwrap_or(height).min(height).max(0.0))
+        let clamped = |baseline: Option<f32>| Some(baseline.unwrap_or(height).min(height).max(0.0));
+        Baselines {
+            first: clamped(baselines.first),
+            last: clamped(baselines.last),
+        }
     } else {
-        first_baseline
+        baselines
     }
 }
 

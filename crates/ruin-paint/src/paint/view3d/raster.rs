@@ -15,7 +15,7 @@ use std::collections::HashMap;
 
 use super::Vec3;
 use super::flat::Chunk;
-use super::model::{MeshPiece, Placement, Sighted, is_matte, sighted, unpack_dir};
+use super::model::{MeshPiece, Placement, Sighted, is_closed, is_matte, sighted, unpack_dir};
 use super::piece::{CUBE, CUBE_FACES, Piece, add, capsule_mesh, cross, dot, scale, sub, unit};
 use super::render3d::{Frame3d, Render3d, SHINE, lit, shone};
 
@@ -30,15 +30,27 @@ const MAX_WORKERS: usize = 8;
 /// one on the calling thread alone, as starting a thread can cost more than drawing it.
 pub(super) const WORK_A_THREAD: usize = 1 << 17;
 
-/// A triangle on the image, its corners in sample coordinates (`x, y`, then 1 / depth), and its corners' colors,
-/// premultiplied, each by its corner's 1 / depth so they're interpolated with perspective.
+/// A triangle on the image, its corners in sample coordinates (`x, y`, then their nearness, [`Frame3d::nearness`]), and
+/// its corners' colors, premultiplied, each by its corner's nearness so they're interpolated with perspective, but in an
+/// orthographic view (`even`), which has none.
 struct Tri {
     p: [[f32; 3]; 3],
     c: [[f32; 4]; 3],
     /// Its rows of samples, first and past the last.
     rows: [usize; 2],
-    /// Of a faded model: over what's behind it rather than in place of it.
-    faded: bool,
+    over: Over,
+    even: bool,
+}
+
+/// What a triangle does where it's nearer than what's there.
+#[derive(Clone, Copy, PartialEq)]
+enum Over {
+    /// It's drawn in place of it.
+    Replaces,
+    /// A faded model's: it's drawn over it.
+    Blends,
+    /// It leaves its depth alone, for a faded model's triangles after it.
+    Hides,
 }
 
 /// What's drawn into a view's image.
@@ -49,6 +61,10 @@ struct Target {
     /// The image's size in samples.
     size: (usize, usize),
     tris: Vec<Tri>,
+    /// Where solids end: closed ones' far sides, and all of what isn't closed. A line that a solid hides is inside it
+    /// where it's nearer than these, and behind it where it isn't. Kept only where a view has lines solids may hide.
+    backs: Vec<Tri>,
+    keeps_backs: bool,
     /// Flat shapes' triangles, in the order drawn.
     flats: Vec<flats::FlatTri>,
     /// Capsule meshes made, by points round.
@@ -91,6 +107,8 @@ pub(super) fn draw_on(r: &Render3d, jobs: &dyn crate::jobs::Jobs, least: usize) 
         ss,
         size: (w as usize * ss.0, h as usize * ss.1),
         tris: Vec::new(),
+        backs: Vec::new(),
+        keeps_backs: hides(r),
         flats: Vec::new(),
         meshes: HashMap::new(),
     };
@@ -103,19 +121,26 @@ pub(super) fn draw_on(r: &Render3d, jobs: &dyn crate::jobs::Jobs, least: usize) 
         }
     }
     let models = sighted(&r.pieces, &frame);
-    // The faded ones over all the others.
-    for faded in [false, true] {
-        for m in models.iter().filter(|m| (m.place.opacity < 1.0) == faded) {
-            t.frame = frame.placed(m.place);
-            m.model.rounds.iter().for_each(|i| t.round(i));
-            m.model.blocks.iter().for_each(|i| t.block(i));
-            t.triangles(&m.model.mesh);
-        }
+    let (faded, whole): (Vec<_>, Vec<_>) = models.iter().partition(|m| m.place.opacity < 1.0);
+    whole.into_iter().for_each(|m| t.model(m, &frame));
+    // The faded ones over all the others, each as its near side alone, whatever order its shapes come in: its depth
+    // first, then its colors where nothing of it is nearer. Kept in step with `Passes3d::draw`.
+    for one in faded.chunk_by(|a, b| a.nth == b.nth) {
+        let from = t.tris.len();
+        one.iter().for_each(|m| t.model(m, &frame));
+        let colors = t.tris.split_off(from);
+        t.tris.extend(colors.iter().map(|t| t.hiding(&frame)));
+        t.tris.extend(colors);
     }
     t.frame = frame;
     t.flats = t.flat_triangles(r, &models, jobs, least);
     t.draw(&mut out, (w as usize, h as usize), jobs, least);
     out
+}
+
+/// Whether `r` has lines that solids may hide.
+fn hides(r: &Render3d) -> bool {
+    (r.pieces.list.iter()).any(|s| s.hides || matches!(&s.piece, Piece::Model(m) if m.model.hides))
 }
 
 /// Whether point `at` (in `frame`'s image pixels) is on what `chunk` draws through `frame`, or within `slop` pixels
@@ -132,39 +157,85 @@ fn v3(i: &[f32], at: usize) -> Vec3 {
     [i[at], i[at + 1], i[at + 2]]
 }
 
+impl Tri {
+    /// This one's depth alone, a hair farther than it is, so that it doesn't hide itself.
+    fn hiding(&self, frame: &Frame3d) -> Tri {
+        Tri {
+            p: self.p.map(|[x, y, z]| [x, y, frame.nudged(z, -1.0)]),
+            over: Over::Hides,
+            ..*self
+        }
+    }
+}
+
 impl Target {
-    /// Scene point `p` in sample coordinates and 1 / its depth, or `None` behind the near plane.
+    /// Adds the solids of model `m`, seen through `frame`.
+    fn model(&mut self, m: &Sighted, frame: &Frame3d) {
+        self.frame = frame.placed(m.place);
+        m.model.blocks.iter().for_each(|i| self.block(i));
+        m.model.rounds.iter().for_each(|i| self.round(i));
+        self.triangles(&m.model.mesh);
+    }
+
+    /// Scene point `p` in sample coordinates and its nearness ([`Frame3d::nearness`]), or `None` behind the near plane.
     fn project(&self, p: Vec3) -> Option<[f32; 3]> {
         let q = self.frame.view(p);
         if q[2] < self.frame.near {
             return None;
         }
+        Some(self.shown(q))
+    }
+
+    /// Point `q` of the camera's coordinates in sample coordinates, and its nearness.
+    fn shown(&self, q: Vec3) -> [f32; 3] {
         let s = self.frame.screen(q);
-        Some([s[0] * self.ss.0 as f32, s[1] * self.ss.1 as f32, 1.0 / q[2]])
+        let near = self.frame.nearness(q[2]);
+        [s[0] * self.ss.0 as f32, s[1] * self.ss.1 as f32, near]
     }
 
     /// Adds the triangle between projected corners `p`, colored `c` (sRGB, straight alpha).
     fn tri(&mut self, p: [[f32; 3]; 3], c: [[f32; 4]; 3]) {
+        if let Some(t) = self.made(p, c) {
+            self.tris.push(t);
+        }
+    }
+
+    /// Adds the triangle between projected corners `p` to what says where solids end.
+    fn back(&mut self, p: [[f32; 3]; 3]) {
+        if !self.keeps_backs {
+            return;
+        }
+        if let Some(t) = self.made(p, [[0.0; 4]; 3]) {
+            self.backs.push(Tri { over: Over::Hides, ..t });
+        }
+    }
+
+    fn made(&self, p: [[f32; 3]; 3], c: [[f32; 4]; 3]) -> Option<Tri> {
         let y0 = p.iter().map(|q| q[1]).fold(f32::INFINITY, f32::min);
         let y1 = p.iter().map(|q| q[1]).fold(f32::NEG_INFINITY, f32::max);
         let bottom = self.size.1 as f32;
         if !(y1 >= 0.0 && y0 <= bottom) {
-            return;
+            return None;
         }
         let rows = [
             (y0 - 0.5).max(0.0).ceil() as usize,
             ((y1 - 0.5).floor() + 1.0).clamp(0.0, bottom) as usize,
         ];
         if rows[0] >= rows[1] {
-            return;
+            return None;
         }
+        let even = self.frame.even();
         let c = std::array::from_fn(|k| {
             let [r, g, b, a] = c[k];
-            let w = p[k][2];
+            let w = if even { 1.0 } else { p[k][2] };
             [r * a * w, g * a * w, b * a * w, a * w]
         });
-        let faded = self.frame.place.opacity < 1.0;
-        self.tris.push(Tri { p, c, rows, faded });
+        let over = if self.frame.place.opacity < 1.0 {
+            Over::Blends
+        } else {
+            Over::Replaces
+        };
+        Some(Tri { p, c, rows, over, even })
     }
 
     /// An opaque sphere or capsule ([`super::piece::ROUND_FLOATS`]), tessellated as finely as its size needs,
@@ -185,7 +256,7 @@ impl Target {
         let light = v3(i, 12);
         // Its axes: the second end's way, or for a sphere toward the eye, so its outline is an even polygon.
         let eye = || {
-            let d = sub(f.eye, a);
+            let d = f.toward_eye(a);
             unit(if world { f.place.unspin(d) } else { d })
         };
         let z = unit(along).or_else(eye).unwrap_or([0.0, 0.0, 1.0]);
@@ -213,7 +284,7 @@ impl Target {
                     (n, out)
                 };
                 let p = add(if v[3] == 0.0 { a } else { b }, out);
-                let eye = unit(sub(f.eye, p)).unwrap_or(f.forward);
+                let eye = unit(f.toward_eye(p)).unwrap_or(f.forward);
                 Some((self.project(p)?, lit(color, n, light, eye)))
             })
             .collect();
@@ -230,6 +301,7 @@ impl Target {
             // Counterclockwise from outside is clockwise on the image, its y down: the others face away.
             let area = (b.0[0] - a.0[0]) * (c.0[1] - a.0[1]) - (b.0[1] - a.0[1]) * (c.0[0] - a.0[0]);
             if area > 0.0 {
+                self.back([a.0, b.0, c.0]);
                 continue;
             }
             self.tri([a.0, b.0, c.0], [a.1, b.1, c.1]);
@@ -267,11 +339,14 @@ impl Target {
             if dot(n, sub(corners[face[0]], c)) < 0.0 {
                 n = scale(n, -1.0);
             }
-            if dot(f.place.facing(n), sub(put[face[0]], f.eye)) >= 0.0 {
+            if dot(f.place.facing(n), f.toward_eye(put[face[0]])) <= 0.0 {
+                let q = face.map(|i| projected[i]);
+                self.back([q[0], q[1], q[2]]);
+                self.back([q[0], q[2], q[3]]);
                 continue;
             }
             let n = f.place.spin(n);
-            let lit = |p: Vec3| lit(color, n, light, unit(sub(f.eye, p)).unwrap_or(f.forward));
+            let lit = |p: Vec3| lit(color, n, light, unit(f.toward_eye(p)).unwrap_or(f.forward));
             let q = face.map(|i| (projected[i], lit(put[i])));
             self.tri([q[0].0, q[1].0, q[2].0], [q[0].1, q[1].1, q[2].1]);
             self.tri([q[0].0, q[2].0, q[3].0], [q[0].1, q[2].1, q[3].1]);
@@ -290,21 +365,20 @@ impl Target {
                 c[3] *= f.place.opacity;
                 if let (Some(n), Some(l)) = (unit(unpack_dir(v[4])), unit(unpack_dir(v[5]))) {
                     let shine = if is_matte(v[5]) { 0.0 } else { SHINE };
-                    let eye = unit(sub(f.eye, p)).unwrap_or(f.forward);
+                    let eye = unit(f.toward_eye(p)).unwrap_or(f.forward);
                     c = shone(c, f.place.spin(n), l, eye, shine);
                 }
                 (f.view(p), c)
             })
             .collect();
-        let shown = |q: &Corner| {
-            let s = f.screen(q.0);
-            [s[0] * self.ss.0 as f32, s[1] * self.ss.1 as f32, 1.0 / q.0[2]]
-        };
-        let shown: Vec<[f32; 3]> = corners.iter().map(shown).collect();
+        let shown: Vec<[f32; 3]> = corners.iter().map(|q| self.shown(q.0)).collect();
         for t in m.index.as_chunks::<3>().0 {
             let t = t.map(|i| i as usize);
+            let closed = is_closed(m.verts[t[0]][4]);
             if t.iter().all(|&i| corners[i].0[2] >= f.near) {
-                self.tri(t.map(|i| shown[i]), t.map(|i| corners[i].1));
+                let p = t.map(|i| shown[i]);
+                self.tri(p, t.map(|i| corners[i].1));
+                self.end(p, closed);
                 continue;
             }
             // What of it is ahead of the near plane: nothing, a triangle or two.
@@ -322,15 +396,20 @@ impl Target {
                     cut.push((q, std::array::from_fn(|i| l(a.1[i], b.1[i]))));
                 }
             }
-            let at: Vec<[f32; 3]> = (cut.iter())
-                .map(|q| {
-                    let s = f.screen(q.0);
-                    [s[0] * self.ss.0 as f32, s[1] * self.ss.1 as f32, 1.0 / q.0[2]]
-                })
-                .collect();
+            let at: Vec<[f32; 3]> = cut.iter().map(|q| self.shown(q.0)).collect();
             for k in 1..cut.len().saturating_sub(1) {
-                self.tri([at[0], at[k], at[k + 1]], [cut[0].1, cut[k].1, cut[k + 1].1]);
+                let p = [at[0], at[k], at[k + 1]];
+                self.tri(p, [cut[0].1, cut[k].1, cut[k + 1].1]);
+                self.end(p, closed);
             }
+        }
+    }
+
+    /// Adds a mesh's triangle to where solids end, but the near side of a closed one.
+    fn end(&mut self, p: [[f32; 3]; 3], closed: bool) {
+        let area = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]);
+        if !closed || area > 0.0 {
+            self.back(p);
         }
     }
 
@@ -410,7 +489,7 @@ impl Target {
         // Each band's triangles (solids' by their place in `tris`, then flat ones' after them), and the columns of
         // samples they reach.
         let mut bands: Vec<(Vec<u32>, [usize; 2])> = vec![(Vec::new(), [sw, 0]); sh.div_ceil(BAND)];
-        let solids = self.tris.iter().map(|t| (t.p, t.rows));
+        let solids = self.tris.iter().chain(&self.backs).map(|t| (t.p, t.rows));
         let flats = self.flats.iter().map(|t| (t.p, t.rows));
         // The samples in the triangles' boxes: a rough measure of the work.
         let mut work = 0usize;
@@ -424,7 +503,8 @@ impl Target {
                 *span = [span[0].min(x0), span[1].max(x1)];
             }
         }
-        let n = self.tris.len();
+        let ends = self.tris.len();
+        let n = ends + self.backs.len();
         let (ssx, ssy) = self.ss;
         let pw = size.0;
         // Each band is drawn apart from the others, into its own rows of `out`, so the pixels are the same however
@@ -446,6 +526,7 @@ impl Target {
             // band's are averaged down, so only what a band drew is ever cleared.
             let mut depth = vec![0f32; if n > 0 { sw * BAND } else { 0 }];
             let mut color = vec![[0f32; 4]; sw * BAND];
+            let mut back = vec![0f32; if self.backs.is_empty() { 0 } else { sw * BAND }];
             while let Some(item) = items.get(next.fetch_add(1, Ordering::Relaxed)) {
                 let mut item = item.lock().unwrap_or_else(PoisonError::into_inner);
                 let (b, (tris, span), out) = &mut *item;
@@ -463,8 +544,17 @@ impl Target {
                 }
                 match depth {
                     Some(depth) => {
-                        for &k in &tris[..solids] {
+                        let near = tris.partition_point(|&k| (k as usize) < ends);
+                        for &k in &tris[..near] {
                             raster(&self.tris[k as usize], rows, self.ss, sw, depth, &mut color);
+                        }
+                        if !back.is_empty() {
+                            for y in 0..rows[1] - rows[0] {
+                                back[y * sw + span[0]..y * sw + span[1]].fill(0.0);
+                            }
+                        }
+                        for &k in &tris[near..solids] {
+                            raster(&self.backs[k as usize - ends], rows, self.ss, sw, &mut back, &mut color);
                         }
                         for &k in &tris[solids..] {
                             flats::raster(
@@ -472,7 +562,7 @@ impl Target {
                                 rows,
                                 self.ss,
                                 sw,
-                                Some(&*depth),
+                                Some((&*depth, &back)),
                                 &mut color,
                             );
                         }
@@ -533,9 +623,23 @@ pub(super) fn threads_for(threads: usize, work: usize, bands: usize, least: usiz
         .max(1)
 }
 
-/// A triangle's edge: a corner, the step to the next, and the least value of its edge function a sample on it
+/// A triangle's edge: one of its two corners, the step from its first to its next, and the least value of its edge function a sample on it
 /// may have to be inside (the top-left rule).
 pub(super) type Edge = ([f32; 3], f32, f32, f32);
+
+/// The edge from `p` to `q` of a triangle wound so that its inside is where (q - p) x (s - p) is positive for a sample
+/// s. It keeps samples on it when it's a top edge (flat, going right, as y goes down) or a left one (going up), as a
+/// GPU's do: a view that looks straight at a grid has whole lines of them.
+///
+/// It's measured from the same corner whichever way it runs. So for the two triangles that share it, a sample's values are
+/// exact opposites, and rounding can't leave the sample outside both: a hole.
+pub(super) fn edge(p: [f32; 3], q: [f32; 3]) -> Edge {
+    let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
+    let keep = (dy == 0.0 && dx > 0.0) || dy < 0.0;
+    let from = if (q[0], q[1]) < (p[0], p[1]) { q } else { p };
+    // The least number there is: past 0, so what isn't in one triangle is in the other.
+    (from, dx, dy, if keep { 0.0 } else { f32::from_bits(1) })
+}
 
 /// The columns in `x0..x1` whose samples on the row through `sy` may be inside the triangle with `edges`: where
 /// every edge function is at least its bias there, a column wider each side so rounding never loses one. Thin
@@ -603,13 +707,6 @@ fn raster(t: &Tri, rows: [usize; 2], ss: (usize, usize), sw: usize, depth: &mut 
     };
     let ca = t.c[0];
     let area = area.abs();
-    // Edge from p to q, for point s: (q - p) x (s - p), positive inside.
-    let edge = |p: [f32; 3], q: [f32; 3]| {
-        let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
-        // Top-left: a top edge (flat, going right) or a left edge (going down) keeps samples on it.
-        let keep = (dy == 0.0 && dx > 0.0) || dy > 0.0;
-        (p, dx, dy, if keep { 0.0 } else { f32::EPSILON })
-    };
     // Weights: for corner a the edge b to c, and so on.
     let edges = [edge(b, c), edge(c, a), edge(a, b)];
     let xs = [a[0], b[0], c[0]];
@@ -652,11 +749,14 @@ fn raster(t: &Tri, rows: [usize; 2], ss: (usize, usize), sw: usize, depth: &mut 
                         continue;
                     }
                     depth[at] = z;
+                    if t.over == Over::Hides {
+                        continue;
+                    }
                     let src = *shade.get_or_insert_with(|| {
-                        let k = 1.0 / z;
+                        let k = if t.even { 1.0 } else { 1.0 / z };
                         std::array::from_fn(|i| (w[0] * ca[i] + w[1] * cb[i] + w[2] * cc[i]) * k)
                     });
-                    color[at] = if t.faded {
+                    color[at] = if t.over == Over::Blends {
                         std::array::from_fn(|i| src[i] + color[at][i] * (1.0 - src[3]))
                     } else {
                         src

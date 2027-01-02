@@ -20,6 +20,45 @@ struct Recorder {
     names: Vec<&'static str>,
     frame: [f64; MAX],
     frames: Vec<[f64; MAX]>,
+    /// The thread's account when the frame started, and what each frame added to it.
+    account: Option<Account>,
+    spent: Vec<Option<Account>>,
+}
+
+/// What Linux has counted for a thread: a slow frame that kept a processor was slow by its own work, and one that waited
+/// for a processor was slow by the machine's.
+#[derive(Clone, Copy)]
+struct Account {
+    /// Nanoseconds on a processor.
+    ran: u64,
+    /// Nanoseconds ready to run, with another thread on the processor.
+    waited: u64,
+    /// Pages of memory it touched that weren't there yet.
+    faults: u64,
+}
+
+impl Account {
+    /// This thread's so far, or none where the system doesn't say.
+    fn now() -> Option<Account> {
+        if !cfg!(target_os = "linux") {
+            return None;
+        }
+        let times = std::fs::read_to_string("/proc/thread-self/schedstat").ok()?;
+        let mut times = times.split_whitespace().map(|n| n.parse().ok());
+        let (ran, waited) = (times.next()??, times.next()??);
+        // The thread's name, in parentheses, may have spaces in it: the fields are counted from after it.
+        let stat = std::fs::read_to_string("/proc/thread-self/stat").ok()?;
+        let faults = stat.rsplit_once(')')?.1.split_whitespace().nth(7)?.parse().ok()?;
+        Some(Account { ran, waited, faults })
+    }
+
+    fn since(self, start: Account) -> Account {
+        Account {
+            ran: self.ran - start.ran,
+            waited: self.waited - start.waited,
+            faults: self.faults - start.faults,
+        }
+    }
 }
 
 thread_local! {
@@ -42,6 +81,7 @@ pub fn begin() {
     }
     RECORDER.with_borrow_mut(|r| {
         r.frame = [0.0; MAX];
+        r.account = Account::now();
         r.last = Some(Instant::now());
     });
 }
@@ -104,6 +144,10 @@ pub fn end(rest: &'static str) {
     RECORDER.with_borrow_mut(|r| {
         let frame = r.frame;
         r.frames.push(frame);
+        let spent = Account::now()
+            .zip(r.account.take())
+            .map(|(now, start)| now.since(start));
+        r.spent.push(spent);
         r.last = None;
     });
 }
@@ -116,12 +160,44 @@ pub fn skip() {
     RECORDER.with_borrow_mut(|r| r.last = None);
 }
 
+/// The slowest few frames since the last [`take`], each with its place in the run and its stages in µs, slowest
+/// first: a stage's mean leaves them out, and which stage they spent it in and how far apart they are say why. On Linux
+/// each also has how long its thread was on a processor and waited for one; the rest it slept, as it does for other
+/// threads' work.
+pub fn slowest() -> String {
+    const SHOWN: usize = 6;
+    RECORDER.with_borrow(|r| {
+        let mut frames: Vec<(usize, f64)> = (r.frames.iter().map(|f| f.iter().sum()).enumerate()).collect();
+        frames.sort_by(|a, b| b.1.total_cmp(&a.1));
+        frames.truncate(SHOWN);
+        let line = |(i, total): (usize, f64)| {
+            let stages = (r.names.iter().zip(&r.frames[i])).map(|(name, us)| format!("{name} {us:.0}"));
+            let stages: Vec<String> = stages.collect();
+            let spent = r.spent.get(i).copied().flatten().map(|a| {
+                format!(
+                    "; ran {} µs, waited for a processor {} µs, {} new pages",
+                    a.ran / 1000,
+                    a.waited / 1000,
+                    a.faults
+                )
+            });
+            format!(
+                "  frame {i}: {total:.0} µs ({}{})\n",
+                stages.join(", "),
+                spent.unwrap_or_default()
+            )
+        };
+        frames.into_iter().map(line).collect()
+    })
+}
+
 /// The stages of the frames since the last call, in the order they first ran, each with its mean time per frame
 /// in µs; empty when stage timing is off.
 pub fn take() -> Vec<(&'static str, f64)> {
     RECORDER.with_borrow_mut(|r| {
         let frames = std::mem::take(&mut r.frames);
         let names = std::mem::take(&mut r.names);
+        r.spent.clear();
         if frames.is_empty() {
             return Vec::new();
         }

@@ -6,10 +6,11 @@
 use crate::document::{
     RUIN_DAMAGE_FULL, RUIN_DAMAGE_NONE, RUIN_DAMAGE_PAINT, RUIN_DAMAGE_SPLICE, RuinDamage, RuinDocument,
 };
-use crate::ffi::{Fail, Handle, RUIN_ERROR_STATE, RuinStatus, free, guard, handle, put, status, with_status};
+use crate::ffi::{Fail, Handle, RUIN_ERROR_STATE, RuinStatus, free, guard, handle, put, second, status, with_status};
 use crate::render::RuinCore;
+use ruin::atomic::AtomicU64;
 use ruin::{Damage, FrameDelta, Mirror};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
 /// A reusable, owned frame packet. After recording, it may cross threads or be read by several renderers.
 /// Recording/freeing requires exclusive access; never overwrite/free it while a consumer is reading it.
@@ -146,9 +147,16 @@ pub unsafe extern "C" fn ruin_frame_info(frame: *const RuinFrame, out: *mut Ruin
     })
 }
 
+/// How much of a document [`ruin_document_record_frame`] records.
+pub type RuinFrameKind = u32;
+/// What changed since the recorder's last frame, or all of it when that can't be told.
+pub const RUIN_FRAME_KIND_CHANGES: RuinFrameKind = 0;
+/// All of it, as after dropped packets or for a new renderer.
+pub const RUIN_FRAME_KIND_FULL: RuinFrameKind = 1;
+
 /// Record the last completed document update into frame, reusing its storage. It owns everything needed by
 /// the render core and remains valid after later updates or after freeing doc/recorder. No update is run here.
-/// full requests an independent snapshot, suitable after dropped packets or for a new renderer. The first
+/// [`RUIN_FRAME_KIND_FULL`] asks for an independent snapshot, suitable after dropped packets or for a new renderer. The first
 /// capture, a different document, skipped document updates, or a changed scale also records a full snapshot.
 /// Capturing the same update again records a clock-only packet. Each capture advances the stream sequence.
 /// Multiple recorders may independently capture a document. A frame is reusable with any recorder.
@@ -159,7 +167,7 @@ pub unsafe extern "C" fn ruin_document_record_frame(
     doc: *mut RuinDocument,
     recorder: *mut RuinFrameRecorder,
     frame: *mut RuinFrame,
-    full: bool,
+    kind: RuinFrameKind,
 ) -> RuinStatus {
     // SAFETY: all three independently allocated handles are live/exclusive or null. A recording panic poisons
     // the frame; recorder bookkeeping is committed only after recording succeeds.
@@ -174,7 +182,7 @@ pub unsafe extern "C" fn ruin_document_record_frame(
                 .sequence
                 .checked_add(1)
                 .ok_or_else(|| Fail::range("frame sequence exhausted"))?;
-            let full = full
+            let full = second(kind, "RuinFrameKind")?
                 || r.document != d.id
                 || r.scale != d.scale
                 || (r.update != d.seq && r.update.checked_add(1) != Some(d.seq));

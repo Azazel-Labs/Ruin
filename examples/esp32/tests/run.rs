@@ -2,8 +2,9 @@
 //! Ruin's own, and a check that drawing and laying out only what changed match doing all of it. `wokwi.py` compares the
 //! simulated display with the pictures.
 use ruin_small::Area;
+use ruin_small::color16::Letter;
 use thermostat::app::App;
-use thermostat::paint::{H, W};
+use thermostat::paint::{Brush, Canvas, H, Processor, W, draw};
 
 const ROWS: usize = 16;
 
@@ -122,4 +123,61 @@ fn drawing_what_changed_is_drawing_it_all() {
         r.frame(touch);
     }
     assert!(r.checked > 100, "the layout was checked {} times", r.checked);
+}
+
+/// A device's own ways to fill and to draw letters, which count what they're given.
+#[derive(Default)]
+struct Own {
+    filled: i32,
+    letters: usize,
+}
+
+impl Brush<i32> for Own {
+    fn fill(&mut self, canvas: &mut Canvas, part: Area, color: i32) {
+        assert!(
+            !part.is_empty() && canvas.area.holds(part),
+            "{part:?} isn't in {:?}",
+            canvas.area
+        );
+        let [l, t, r, b] = part.0;
+        self.filled += (r - l) * (b - t);
+        for y in t..b {
+            canvas.row(part, y).fill(color as u16);
+        }
+    }
+
+    fn letter(&mut self, canvas: &mut Canvas, clip: Area, letter: Letter, color: i32) {
+        assert!(canvas.area.holds(clip));
+        self.letters += 1;
+        Processor.letter(canvas, clip, letter, color);
+    }
+}
+
+/// Whatever a device does its own way, and however it cuts the page into strips, it gets the same picture.
+#[test]
+fn a_device_draws_its_own_way() {
+    let mut app = App::new();
+    let mut picture = |tall: i32, wide: i32, own: Option<&mut Own>| {
+        app.redraw_all();
+        let (page, area) = app.next_stale().unwrap();
+        let mut screen = vec![0x1234; (W * H) as usize];
+        let mut memory = vec![0; (tall * wide) as usize];
+        let mut own = own;
+        for strip in area.columns(wide).flat_map(|a| a.rows(tall)) {
+            let mut canvas = Canvas::new(&mut memory, strip);
+            match &mut own {
+                Some(own) => draw(page, &mut canvas, *own),
+                None => draw(page, &mut canvas, &mut Processor),
+            }
+            put(&mut screen, strip, canvas.pixels);
+        }
+        screen
+    };
+    let rows = picture(16, W, None);
+    let mut own = Own::default();
+    assert!(picture(16, W, Some(&mut own)) == rows);
+    // The page's background alone is all of the screen.
+    assert!(own.filled > W * H && own.letters > 20, "{} {}", own.filled, own.letters);
+    assert!(picture(H, 32, Some(&mut own)) == rows);
+    assert!(picture(64, 50, None) == rows);
 }

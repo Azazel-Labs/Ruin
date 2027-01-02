@@ -80,7 +80,17 @@ fn colors_pick_from_the_square_the_strips_and_the_hex_code() {
     up(&mut doc, (r.x + r.w + 30.0, at.1));
     colors(&mut doc, &mut cx, &mut c, &mut tint);
     assert!(close(c, [0.0, 0.5, 0.5, 1.0]), "{c:?}");
+    // Escape closes it after a drag in it too, and the focus goes back to its button.
+    key(&mut doc, Key::Escape);
+    colors(&mut doc, &mut cx, &mut c, &mut tint);
+    colors(&mut doc, &mut cx, &mut c, &mut tint);
+    assert!(!has_class(&doc, popup, "open"));
+    assert_eq!(doc.focused(User::FIRST), Some(swatch));
+    click_on(&mut doc, swatch);
+    colors(&mut doc, &mut cx, &mut c, &mut tint);
+    colors(&mut doc, &mut cx, &mut c, &mut tint);
     // The opacity strip's middle.
+    let strips = with_class(&doc, popup, "ru-strip");
     click_on(&mut doc, strips[1]);
     colors(&mut doc, &mut cx, &mut c, &mut tint);
     assert!((c[3] - 0.5).abs() < 0.01, "{c:?}");
@@ -110,6 +120,7 @@ fn colors_pick_from_the_square_the_strips_and_the_hex_code() {
         .collect();
     assert_eq!(shown, "#FF800080");
     // What the closed colors draw is what a fresh page with the same colors draws.
+    doc.focus(User::FIRST, None, FocusFrom::Keyboard);
     hover(&mut doc, (890.0, 590.0));
     for _ in 0..2 {
         colors(&mut doc, &mut cx, &mut c, &mut tint);
@@ -195,11 +206,11 @@ fn list_boxes_choose_one_or_many() {
     click_on(&mut doc, r[1]);
     build(&mut doc, &mut cx, &mut one_of, &mut many);
     assert_eq!(many, [false, true, false, false, false]);
-    hold(&mut doc, Modifiers::new(true, false, false, false));
+    hold(&mut doc, Modifiers::SHIFT);
     click_on(&mut doc, r[3]);
     build(&mut doc, &mut cx, &mut one_of, &mut many);
     assert_eq!(many, [false, true, true, true, false]);
-    hold(&mut doc, Modifiers::new(false, true, false, false));
+    hold(&mut doc, Modifiers::CTRL);
     click_on(&mut doc, r[2]);
     build(&mut doc, &mut cx, &mut one_of, &mut many);
     assert_eq!(many, [false, true, false, true, false]);
@@ -371,6 +382,11 @@ fn tables_sort_size_select_and_build_only_the_rows_in_view() {
     g.frame(&mut doc, &mut cx);
     assert_eq!(g.selected, Some(2));
     assert!(has_class(&doc, rows[2], "on"));
+    // So does one on the text in its cell.
+    let text = with_class(&doc, rows[1], "ru-text")[0];
+    click_on(&mut doc, text);
+    g.frame(&mut doc, &mut cx);
+    assert_eq!(g.selected, Some(1));
     // A fresh page of the same table draws the same.
     hover(&mut doc, (890.0, 590.0));
     g.frame(&mut doc, &mut cx);

@@ -5,7 +5,7 @@ use winit::event::MouseScrollDelta;
 
 use crate::document::{Input as PageInput, User};
 use crate::window::gfx::View;
-use crate::window::{AppInput, LINE, Page};
+use crate::window::{AppInput, Page};
 
 impl Page {
     /// The renderer's view: the target's size, and the page pixel at its top-left corner.
@@ -31,12 +31,7 @@ impl Page {
     }
 
     pub(super) fn wheel(&mut self, delta: MouseScrollDelta) {
-        let scale = self.scale;
-        // The system's deltas are positive up; the page's, down.
-        let (dx, dy) = match delta {
-            MouseScrollDelta::LineDelta(x, y) => (-x * LINE, -y * LINE),
-            MouseScrollDelta::PixelDelta(p) => (-p.x as f32 / scale, -p.y as f32 / scale),
-        };
+        let (dx, dy) = crate::winit::wheel(delta, self.scale);
         // The innermost scroll container under the pointer that can move takes the wheel, or else the page does.
         let r = self.doc.input(User::FIRST, PageInput::Wheel { dx, dy });
         let (scroll, unscrolled) = (self.scroll, r.unscrolled);

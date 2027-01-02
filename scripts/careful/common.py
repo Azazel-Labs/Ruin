@@ -26,7 +26,7 @@ def waiting():
 
 
 def allowed(what):
-    """Whether a note says that `what` is known to have changed (changes/README.md)."""
+    """Whether a note says that `what` is meant to have changed (changes/README.md)."""
     return what in changes.allowed(waiting())
 
 

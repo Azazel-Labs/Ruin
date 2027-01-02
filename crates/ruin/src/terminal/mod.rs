@@ -33,6 +33,8 @@ mod screen;
 mod tests;
 mod tty;
 
+use crate::Change;
+use crate::base64::base64;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
@@ -163,8 +165,8 @@ impl Frame {
     }
 
     /// Names the terminal's tab or window.
-    pub fn set_title(&mut self, title: &str) {
-        self.title = Some(title.to_owned());
+    pub fn set_title(&mut self, title: &str) -> Change {
+        Change::set(&mut self.title, Some(title.to_owned()))
     }
 
     /// Whether the terminal shows pictures, so the page can be drawn in pixels.
@@ -181,8 +183,8 @@ impl Frame {
     }
 
     /// Draws the page with something else, from this frame on.
-    pub fn set_drawing(&mut self, drawing: Drawing) {
-        self.drawing = drawing;
+    pub fn set_drawing(&mut self, drawing: Drawing) -> Change {
+        Change::set(&mut self.drawing, drawing)
     }
 
     /// Closes the page after this frame, and gives the terminal back.
@@ -487,9 +489,12 @@ impl Host {
 
             // A size nothing tells of is looked for.
             let look = (watch.is_some() || cfg!(windows)).then_some(look);
-            let frame = self
-                .moves()
-                .then(|| held.unwrap_or(last.map_or(now, |at| at + between)));
+            let frame = match self.moves() {
+                true => Some(held.unwrap_or(last.map_or(now, |at| at + between))),
+                // An animated picture's next frame.
+                false => (self.page.doc.next_frame_at())
+                    .map(|t| now + Duration::try_from_secs_f64(t - self.page.now()).unwrap_or_default()),
+            };
             let until = [look, again, frame].into_iter().flatten().min();
             match tty.hear(until, &mut said) {
                 Woke::Time => {}
@@ -501,7 +506,7 @@ impl Host {
 
     /// Whether there's another frame to show.
     fn moves(&self) -> bool {
-        self.page.redraw || self.page.doc.is_animating()
+        self.page.redraw || self.page.doc.next_frame_at().is_some_and(|t| t <= self.page.now())
     }
 
     fn replace(&mut self, doc: Document) {
@@ -652,19 +657,5 @@ impl Host {
             }
         }
         self.page.doc.give_back_damage(damage);
-    }
-}
-
-/// `bytes` as base64, which is how a terminal takes them.
-fn base64(bytes: &[u8], out: &mut Vec<u8>) {
-    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    for three in bytes.chunks(3) {
-        let n = three.iter().fold(0, |n, b| (n << 8) | u32::from(*b)) << (8 * (3 - three.len()));
-        for i in 0..4 {
-            out.push(match i <= three.len() {
-                true => LETTERS[((n >> (18 - 6 * i)) & 63) as usize],
-                false => b'=',
-            });
-        }
     }
 }

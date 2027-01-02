@@ -4,13 +4,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::list::{FoundBy, How, RustPart, Tool, Version, Way};
+use super::openharmony;
 use crate::{android, newer, said, version};
 
 /// Where to look.
 pub(crate) struct Places {
-    /// The repository, and its main checkout when this one is a worktree.
+    /// The repository.
     pub(crate) root: PathBuf,
-    pub(crate) main: PathBuf,
     /// The folder tools are installed in, once one was chosen.
     pub(crate) sdks: Option<PathBuf>,
     /// The Android SDK, there or where Android Studio put it.
@@ -44,13 +44,7 @@ fn found(version: impl Into<String>, at: PathBuf) -> Option<Found> {
 
 impl Places {
     pub(crate) fn new(root: &Path, sdks: Option<PathBuf>) -> Places {
-        let git = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
-        let main = said(Command::new("git").current_dir(root).args(git))
-            .ok()
-            // Git writes Windows' paths with slashes.
-            .and_then(|dir| Some(Path::new(dir.trim()).parent()?.components().collect()));
         Places {
-            main: main.unwrap_or_else(|| root.to_owned()),
             android: android::root(sdks.as_deref()),
             rust: rust(root),
             root: root.to_owned(),
@@ -80,6 +74,9 @@ impl Places {
         let version = match tool.name {
             "java" => return java(&at.join("bin").join(exe("java"))),
             "mgba" => mgba(&at)?,
+            "melonds" => melonds(&at)?,
+            "openfpga-sdk" => openfpga(&at)?,
+            "openharmony-sdk" => openharmony::sdk(&at)?,
             "playdate-sdk" => playdate(&at)?,
             // Its name has it.
             "godot" => number(&at.file_name()?.to_string_lossy()),
@@ -91,14 +88,19 @@ impl Places {
     /// The ones in the folder for them: `FOLDER/NAME/VERSION`.
     fn ours(&self, tool: &'static Tool) -> Vec<Found> {
         let How::Archive { program, .. } = tool.how else {
-            let Some(dir) = self.sdks.as_ref().filter(|_| tool.name == "mgba") else {
-                return vec![];
+            let version: fn(&Path) -> Option<String> = match tool.name {
+                "mgba" => mgba,
+                "melonds" => melonds,
+                "openharmony-sdk" => openharmony::sdk,
+                "openharmony-ability" => openharmony::ability,
+                _ => return vec![],
             };
-            let dir = dir.join("mgba");
+            let Some(dir) = &self.sdks else { return vec![] };
+            let dir = dir.join(tool.name);
             let all = folders(&dir).into_iter().chain([dir]);
             let known = |at: PathBuf| {
                 Some(Found {
-                    version: mgba(&at)?,
+                    version: version(&at)?,
                     at,
                     ours: true,
                 })
@@ -183,10 +185,6 @@ impl Places {
                 .into_iter()
                 .filter_map(|at| found(unreal(&at)?, at))
                 .max_by_key(|f| version(&f.version)),
-            "ferreal" => {
-                let at = beside(&self.main, "Ferreal");
-                at.join("Cargo.toml").is_file().then(|| found("", at))?
-            }
             "pebble-tool" => {
                 let at = on_path("pebble").or_else(|| {
                     let at = home?.join(".local").join("bin").join("pebble");
@@ -222,7 +220,20 @@ impl Places {
                 on_path("cloud-localds")?;
                 found("", on_path("qemu-system-x86_64")?)
             }
-            "mgba" | "godot" | "linux-screen" | "linux-vm" | "xcode" => None,
+            "qemu" => {
+                let at = on_path("qemu-system-x86_64")?;
+                found(says(&at)?, at)
+            }
+            "mgba"
+            | "melonds"
+            | "godot"
+            | "openfpga-sdk"
+            | "linux-screen"
+            | "linux-vm"
+            | "openharmony-ability"
+            | "openharmony-sdk"
+            | "oniro-emulator"
+            | "xcode" => None,
             // The rest are programs of their own name.
             name => {
                 let at = on_path(name)?;
@@ -329,11 +340,30 @@ fn playdate(dir: &Path) -> Option<String> {
     Some(text.trim().to_owned())
 }
 
+/// The version of openfpgaOS's SDK in `dir`, which its list of files has in its first line.
+fn openfpga(dir: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(dir.join("runtime").join("MANIFEST")).ok()?;
+    let (_, after) = text.lines().next()?.split_once("SDK ")?;
+    Some(number(after))
+}
+
 /// The version of mGBA whose library was built in `dir`: its list of changes starts with it.
 fn mgba(dir: &Path) -> Option<String> {
     dir.join("build").join("libmgba.a").is_file().then_some(())?;
     let changes = std::fs::read_to_string(dir.join("src").join("CHANGES")).ok()?;
     Some(number(changes.split(':').next()?))
+}
+
+fn melonds(dir: &Path) -> Option<String> {
+    dir.join("build")
+        .join("src")
+        .join("libcore.a")
+        .is_file()
+        .then_some(())?;
+    let project = std::fs::read_to_string(dir.join("src").join("CMakeLists.txt")).ok()?;
+    Some(number(
+        project.split_once("project(melonDS")?.1.split_once("VERSION ")?.1,
+    ))
 }
 
 /// Where Unreal Engines may be: where the launcher puts them, and where Windows' registry says.
@@ -445,11 +475,6 @@ fn matches(pattern: &str, name: &str) -> bool {
             .strip_prefix(start)
             .is_some_and(|n| (0..=n.len()).any(|i| n.is_char_boundary(i) && matches(rest, &n[i..]))),
     }
-}
-
-/// The folder called `name` next to `dir`.
-pub(crate) fn beside(dir: &Path, name: &str) -> PathBuf {
-    dir.parent().unwrap_or(dir).join(name)
 }
 
 pub(crate) fn env(name: &str) -> Option<PathBuf> {

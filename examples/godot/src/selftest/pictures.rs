@@ -8,9 +8,9 @@ use godot::classes::sub_viewport::UpdateMode;
 use godot::classes::{ImageTexture, RenderingServer, SubViewport, Texture2D, Texture2Drd};
 use godot::prelude::*;
 use ruin::Document;
-use ruin::image::{Format, Image, Texels};
+use ruin::image::{Alpha, Format, Image, Texels};
+use ruin::test::{Comparison, Drawing};
 
-use super::{Compared, compare};
 use crate::gpu::{Gpu, make_texture};
 use crate::page::Page;
 use crate::textures::Textures;
@@ -49,7 +49,7 @@ fn blocks(format: Format) -> Option<Image> {
             block[0] = block[0] & 0x80 | 0x40;
         }
     }
-    Image::from_blocks(SIDE, SIDE, format, vec![bytes], false).ok()
+    Image::from_blocks(SIDE, SIDE, format, vec![bytes], Alpha::Straight).ok()
 }
 
 /// RGBA texels, opaque and the same in fours, so that a half and a quarter of the size are exact.
@@ -75,22 +75,43 @@ fn drawn_by_cpu(image: Arc<Image>) -> Option<ruin::Image> {
     page.cpu_image(1.0)
 }
 
+/// Whether a picture whose blocks are of `format` is drawn as near to the CPU's as its graphics card has to be.
+///
+/// A card may mix the colors between a BC1 to BC5 block's two in its own way: an RTX 2080 Ti's are up to 7 levels of 255
+/// off. Direct3D's specification ("Error Tolerance" in 19.5.2) allows less than 1/255 and 0.03 of the way between the two
+/// together, so 8 levels at most, and has BC7 exact. Vulkan's names no limit.
+fn near(format: Option<Format>, compared: &Comparison) -> bool {
+    match format {
+        Some(Format::Bc1 | Format::Bc1Opaque | Format::Bc2 | Format::Bc3 | Format::Bc4 | Format::Bc5) => {
+            compared.worst <= 8 && compared.within(0.02, f64::INFINITY)
+        }
+        Some(Format::Bc7) | None => compared.matches(),
+    }
+}
+
 /// What went wrong with `page`'s picture against `want`: nothing when it's the same.
 fn differs(what: &str, page: &mut Page, want: Option<ruin::Image>) -> Option<String> {
+    differs_by(what, page, want, Comparison::matches)
+}
+
+/// [`differs`], with a rule of its own for what's the same.
+fn differs_by(
+    what: &str,
+    page: &mut Page,
+    want: Option<ruin::Image>,
+    same: impl Fn(&Comparison) -> bool,
+) -> Option<String> {
     let (Some(want), Some((w, h, pixels))) = (want, page.gpu().and_then(|g| g.read_root())) else {
         return Some(format!("{what}: no picture"));
     };
-    let Compared {
-        worst, off, same, want, ..
-    } = compare(&want, (w, h), &pixels);
-    godot_print!("ruin selftest: {what}: max difference {worst}, {off} pixels past 2");
-    if same {
+    let drawing = Drawing::premultiplied(w, h, &pixels);
+    let compared = drawing.compare(&want);
+    godot_print!("ruin selftest: {what}: {compared}");
+    if same(&compared) {
         return None;
     }
-    let stem = what.replace([' ', ','], "-");
-    super::save(&format!("user://ruin-selftest/{stem}-gpu.png"), w, h, &pixels);
-    super::save(&format!("user://ruin-selftest/{stem}-cpu.png"), w, h, &want);
-    Some(format!("{what}: {off} pixels differ, by up to {worst}"))
+    super::save(&drawing, &want, what);
+    Some(format!("{what}: {compared}"))
 }
 
 /// The page with a texture of the game's, compared with the CPU's of the same `texels`, `levels` mip levels of them.
@@ -151,7 +172,10 @@ fn run(node: &mut Gd<Node>, failures: &mut Vec<String>) -> Result<(), String> {
         let mut page = open()?;
         page.doc.set_image("pic", image.clone());
         page.frame(SIZE, 1.0, 0.0);
-        failures.extend(differs(&format!("a picture in {name}"), &mut page, drawn_by_cpu(image)));
+        let format = image.format();
+        let near = |compared: &Comparison| near(format, compared);
+        let what = format!("a picture in {name}");
+        failures.extend(differs_by(&what, &mut page, drawn_by_cpu(image), near));
     }
 
     // A file's texture, with the mip levels Godot makes of it.

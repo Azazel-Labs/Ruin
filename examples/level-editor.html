@@ -1,0 +1,115 @@
+<!doctype html>
+<html>
+<head>
+<title>Level editor</title>
+<style>
+  /* A level editor's viewport. The scene is a 3D view, a box with a camera of its own, that a small Rust app
+     (level_editor_demo.rs) draws into each frame with the gizmo over it: arrows, rings and boxes that move, turn and
+     scale what's picked. The app keeps a list of transforms and hands the picked ones to the gizmo as it draws it, which
+     is all there is to it: the drags, the steps and what undo needs come back from that one call. The rest is the page:
+     the toolbar, the list and the numbers are markup and CSS. */
+  :root {
+    --ink: oklch(93% 0.01 260);
+    --dim: oklch(68% 0.02 260);
+    --panel: oklch(23% 0.015 265);
+    --line: oklch(100% 0 0 / 0.08);
+    --accent: oklch(84% 0.16 88);
+  }
+  body {
+    margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden; user-select: none;
+    color: var(--ink); background: oklch(17% 0.012 265); font: 13px sans-serif;
+  }
+  button { font: inherit; color: inherit; background: none; border: 0; border-radius: 6px; cursor: pointer }
+  .bar {
+    display: flex; align-items: center; gap: 14px; padding: 8px 12px; background: var(--panel);
+    border-bottom: 1px solid var(--line);
+    h1 { margin: 0 10px 0 2px; font-size: 14px; font-weight: 600 }
+    .set { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: oklch(0% 0 0 / 0.25) }
+    button {
+      display: flex; gap: 7px; align-items: center; padding: 5px 11px; color: var(--dim);
+      transition: color 120ms, background-color 120ms;
+    }
+    button:hover { color: var(--ink); background: oklch(100% 0 0 / 0.07) }
+    button.on { color: oklch(22% 0.04 88); background: var(--accent) }
+    button.on:hover { background: oklch(89% 0.14 90) }
+    button:disabled { opacity: 0.35 }
+    kbd { font: inherit; font-size: 10px; opacity: 0.6 }
+    .undo { margin-left: auto }
+  }
+  main { flex: 1; min-height: 0; display: flex }
+  aside { flex: none; width: 196px; padding: 12px 10px; background: var(--panel); overflow: auto }
+  .things { border-right: 1px solid var(--line) }
+  .about { border-left: 1px solid var(--line) }
+  h2 { margin: 2px 6px 9px; font-size: 11px; font-weight: 600; color: var(--dim) }
+  .things button { display: block; width: 100%; padding: 6px 8px; text-align: left }
+  .things button:hover { background: oklch(100% 0 0 / 0.06) }
+  .things button.on { background: oklch(84% 0.16 88 / 0.18); color: var(--accent) }
+
+  #stage {
+    flex: 1; min-width: 0; position: relative; overflow: hidden; outline: none; touch-action: none; cursor: grab;
+    background: linear-gradient(oklch(46% 0.05 250), oklch(70% 0.035 235) 58%, oklch(38% 0.02 250) 58.2%);
+  }
+  #stage.sizing { cursor: pointer }
+  #stage.held, #stage:active { cursor: grabbing }
+  .hint {
+    position: absolute; left: 12px; bottom: 11px; padding: 5px 9px; border-radius: 7px; font-size: 11px;
+    background: oklch(15% 0.02 260 / 0.65); pointer-events: none;
+  }
+
+  .about .name { margin: 0 6px 12px; font-size: 16px }
+  .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 0 4px 14px }
+  .row span {
+    padding: 5px 6px; border-radius: 5px; background: oklch(0% 0 0 / 0.25); text-align: right;
+    font-size: 12px; font-variant-numeric: tabular-nums; border-left: 2px solid;
+  }
+  .row span:nth-child(1) { border-color: #f2495c }
+  .row span:nth-child(2) { border-color: #74c947 }
+  .row span:nth-child(3) { border-color: #4a90ff }
+  @media (max-width: 760px) {
+    .bar { flex-wrap: wrap; gap: 6px }
+    .bar h1, .bar kbd, .things { display: none }
+    main { flex-direction: column }
+    .about { width: auto; border: 0 }
+    .hint { display: none }
+  }
+</style>
+</head>
+<body>
+<div class="bar">
+  <h1>Courtyard</h1>
+  <div class="set">
+    <button id="t-move" class="on">Move <kbd>W</kbd></button>
+    <button id="t-rotate">Rotate <kbd>E</kbd></button>
+    <button id="t-scale">Scale <kbd>R</kbd></button>
+    <button id="t-all">All <kbd>T</kbd></button>
+  </div>
+  <div class="set">
+    <button id="s-world" class="on">World</button>
+    <button id="s-local">Local <kbd>X</kbd></button>
+  </div>
+  <div class="set"><button id="snap">Snap <kbd>Ctrl</kbd></button></div>
+  <div class="set undo">
+    <button id="undo" disabled>Undo <kbd>Z</kbd></button>
+    <button id="redo" disabled>Redo <kbd>Y</kbd></button>
+  </div>
+</div>
+<main>
+  <aside class="things">
+    <h2>Scene</h2>
+    <div id="things"></div>
+  </aside>
+  <div id="stage" tabindex="0" navkeys="app" role="application" aria-label="The level: W, E, R and T pick a tool">
+    <div class="hint">Click to pick, Shift for more or a box of them. Drag to look round. Alt sizes from the middle.</div>
+  </div>
+  <aside class="about">
+    <div class="name" id="name">Nothing picked</div>
+    <h2>Position</h2>
+    <div class="row"><span id="p0">–</span><span id="p1">–</span><span id="p2">–</span></div>
+    <h2>Rotation</h2>
+    <div class="row"><span id="r0">–</span><span id="r1">–</span><span id="r2">–</span></div>
+    <h2>Scale</h2>
+    <div class="row"><span id="c0">–</span><span id="c1">–</span><span id="c2">–</span></div>
+  </aside>
+</main>
+</body>
+</html>

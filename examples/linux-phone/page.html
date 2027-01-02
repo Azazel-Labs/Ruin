@@ -1,0 +1,55 @@
+<!doctype html>
+<html>
+<head>
+<title>Plot 14</title>
+<!-- One page in the phone's own look: GNOME's on Phosh, KDE's on Plasma Mobile. See the other with `ruin view page.html
+     --platform kde`, and the dark one with `--color-scheme dark`. -->
+<link rel="stylesheet" href="ruin:native">
+<style>
+  svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+  .bed { width: 36px; height: 36px; flex: none; border-radius: 10px }
+  .beans { background: linear-gradient(160deg, #5f9f43, #2f6b3a) }
+  .squash { background: linear-gradient(160deg, #f0a23a, #c25a1c) }
+  .beets { background: linear-gradient(160deg, #b0385f, #6a1d45) }
+  .write { display: flex; gap: 8px; margin: 0 0 12px }
+  .write input { flex: 1; min-width: 0; margin: 0 }
+  .write button { width: auto; margin: 0 }
+  .note { white-space: normal }
+  /* Turned on its side, a phone has room for two columns and not much height. */
+  @media (orientation: landscape) and (min-width: 560px) {
+    main { max-width: none; display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; align-items: start }
+  }
+</style>
+</head>
+<body>
+<header class="native-bar">
+  <h1>Plot 14</h1>
+</header>
+<main>
+  <div>
+    <h2>Beds</h2>
+    <section class="native-group">
+      <label class="native-row"><span class="bed beans" aria-hidden="true"></span><span class="native-label">Runner beans<small>Water every evening</small></span><input type="checkbox" role="switch" id="beans"></label>
+      <label class="native-row"><span class="bed squash" aria-hidden="true"></span><span class="native-label">Squash<small>Feed on Sundays</small></span><input type="checkbox" role="switch" id="squash" checked></label>
+      <label class="native-row"><span class="bed beets" aria-hidden="true"></span><span class="native-label">Beetroot<small>Thin the rows</small></span><input type="checkbox" role="switch" id="beets"></label>
+    </section>
+    <p class="native-hint" id="done">{done} of 3 done today</p>
+  </div>
+  <div>
+    <h2>The shed</h2>
+    <section class="native-group">
+      <label class="native-row"><span class="native-label">Padlock code</span><input type="password" id="code" value="{code}" placeholder="4 digits" style="width: 110px"></label>
+    </section>
+    <p class="native-hint" id="code-hint">{hint}</p>
+    <h2>Diary</h2>
+    <div class="write">
+      <input id="note" value="{note}" placeholder="What happened today?" aria-label="A new note">
+      <button id="add" class="native-primary" on:activated="{add()}">Add</button>
+    </div>
+    <section class="native-group" id="notes">
+      {for entry in notes}<div class="native-row"><span class="native-label note">{entry.text}<small>{entry.day}</small></span></div>{/for}
+    </section>
+  </div>
+</main>
+</body>
+</html>

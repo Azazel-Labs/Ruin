@@ -45,7 +45,7 @@ impl GridAutoFlow {
 /// A grid line placement specification which is generic over the coordinate system that it uses to define
 /// grid line positions.
 ///
-/// `GenericGridPlacement<GridLine>` is aliased as GridPlacement and is exposed to users of Taffy to define styles.
+/// `GenericGridPlacement<GridLine>` is aliased as NonNamedGridPlacement: a [`GridPlacement`] with its named lines resolved.
 /// `GenericGridPlacement<OriginZeroLine>` is aliased as OriginZeroGridPlacement and is used internally for placement computations.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum GenericGridPlacement<LineType: GridCoordinate> {
@@ -65,7 +65,7 @@ pub(crate) type OriginZeroGridPlacement = GenericGridPlacement<OriginZeroLine>;
 /// been resolved by the time values of this type are constructed).
 pub(crate) type NonNamedGridPlacement = GenericGridPlacement<GridLine>;
 
-/// A grid line placement specification. Used for grid-[row/column]-[start/end]. Named tracks are not implemented.
+/// A grid line placement specification. Used for grid-[row/column]-[start/end].
 ///
 /// Defaults to `GridPlacement::Auto`
 ///
@@ -113,6 +113,28 @@ impl<S: CheapCloneStr> TaffyGridSpan for Line<GridPlacement<S>> {
         Line {
             start: GridPlacement::<S>::from_span(span),
             end: GridPlacement::<S>::Auto,
+        }
+    }
+}
+
+impl Line<OriginZeroGridPlacement> {
+    /// The same, but `span` tracks long where it doesn't say how long it is
+    pub(crate) fn spanning(self, span: u16) -> Self {
+        use GenericGridPlacement::{Auto, Line as At, Span};
+        match (self.start, self.end) {
+            (Auto, Auto) => Line {
+                start: Span(span),
+                end: Auto,
+            },
+            (At(_), Auto) => Line {
+                start: self.start,
+                end: Span(span),
+            },
+            (Auto, At(_)) => Line {
+                start: Span(span),
+                end: self.end,
+            },
+            _ => self,
         }
     }
 }

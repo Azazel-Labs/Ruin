@@ -2,7 +2,7 @@
 #![no_std]
 extern crate alloc as heap;
 pub use core::*;
-pub use heap::{boxed, string, vec};
+pub use heap::{boxed, rc, string, vec};
 
 pub mod collections {
     pub use hashbrown::HashMap;
@@ -33,6 +33,8 @@ pub mod collections {
 }
 
 pub mod sync {
+    #[cfg(not(target_os = "none"))]
+    pub use heap::sync::Arc;
     pub use portable_atomic as atomic;
 }
 
@@ -58,7 +60,7 @@ pub mod thread {
 
 #[macro_export]
 macro_rules! thread_local {
-    ($($(#[$a:meta])* static $n:ident: $t:ty = const $e:block;)*) => {
-        $($(#[$a])* static $n: $crate::thread::LocalKey<$t> = $crate::thread::LocalKey::new($e);)*
+    ($($(#[$a:meta])* $v:vis static $n:ident: $t:ty = const $e:block;)*) => {
+        $($(#[$a])* $v static $n: $crate::thread::LocalKey<$t> = $crate::thread::LocalKey::new($e);)*
     };
 }

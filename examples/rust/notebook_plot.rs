@@ -347,7 +347,7 @@ impl Solid {
 
     pub fn draw(&self, doc: &mut Document) {
         let camera = Camera::orbit([0.0; 3], self.yaw, self.pitch, 6.0).fov_deg(32.0);
-        doc.set_camera(self.node, camera);
+        doc.set_camera3d(self.node, camera);
         // The whole box, whichever way it's turned, so turning it doesn't move it nearer or farther.
         let half = HIGH / 2.0;
         let ends = [
@@ -356,7 +356,7 @@ impl Solid {
             [1.0, -half, -1.0],
             [-1.0, half, 1.0],
         ];
-        doc.fit_camera(self.node, Fit::points(&ends).steady().margin(Px(10.0)));
+        doc.fit_camera3d(self.node, Fit::points(&ends).steady().margin(Px(10.0)));
         let eye = doc.view3d(self.node).map_or(camera.eye, |v| v.camera.eye);
         doc.draw3d(self.node, |d| {
             self.floor(d, eye);

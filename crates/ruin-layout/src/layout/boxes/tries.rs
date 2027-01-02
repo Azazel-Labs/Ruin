@@ -59,6 +59,8 @@ impl Flips {
                     FlexEnd => FlexStart,
                     SelfStart => SelfEnd,
                     SelfEnd => SelfStart,
+                    Baseline => End,
+                    LastBaseline => Start,
                     k => k,
                 };
             }

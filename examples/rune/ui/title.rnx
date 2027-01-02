@@ -1,0 +1,63 @@
+//! The first thing you see: a name to type, and the harbour to take over.
+
+pub fn Title(p) {
+    let game = p.game;
+    let ui = p.ui;
+    let begin = || {
+        match game.begin(ui.name) {
+            Ok(_) => {
+                ui.name_error = "";
+                ui.screen = "harbour";
+            }
+            Err(why) => ui.name_error = why,
+        }
+    };
+    <main class="title">
+        <div class="moon"></div>
+        <div class="title-card">
+            <h1>Low Tide</h1>
+            <p>The old harbour master has retired to somewhere dry. There's a boat, a chart, and six wrecks in the bay.</p>
+            <label for="name">Who's taking over?</label>
+            <div class="row">
+                <input
+                    id="name"
+                    placeholder="Your name"
+                    autofocus
+                    value={ui.name}
+                    oninput={|text| ui.name = text}
+                    onsubmit={|_| begin()}
+                />
+                <button class="main" onclick={begin}>Take the keys</button>
+            </div>
+            <p class="wrong" role="alert">{ui.name_error}</p>
+            {if game.player != "" {
+                <button class="quiet" onclick={|| ui.screen = "harbour"}>Back to {game.player}’s harbour</button>
+            }}
+        </div>
+        <div class="sea"></div>
+    </main>
+}
+
+<style>
+    .title {
+        position: relative; height: 100%; display: grid; place-items: center; overflow: hidden;
+        background: linear-gradient(#06141b, #123b46 62%, #1d5560);
+    }
+    .title-card { position: relative; z-index: 1; width: 480px; display: flex; flex-direction: column; gap: 12px; }
+    .title h1 { font-size: 64px; line-height: 1; letter-spacing: -2px; }
+    .title-card > p { color: var(--mist); font-size: 17px; }
+    .title-card label { margin-top: 16px; font-weight: 600; }
+    .title-card .wrong { min-height: 22px; font-size: 14px; color: var(--rust); }
+    .title-card > button { align-self: flex-start; }
+    .row { display: flex; gap: 8px; }
+    .row input { flex: 1; min-width: 0; }
+    .moon {
+        position: absolute; right: 14%; top: 12%; width: 110px; height: 110px; border-radius: 50%;
+        background: #ffe3b5; box-shadow: 0 0 90px 20px rgb(255 190 110 / 45%);
+    }
+    .sea {
+        position: absolute; left: -10%; right: -10%; bottom: -60px; height: 150px; border-radius: 50% 50% 0 0;
+        background: var(--deep); animation: tide 9s ease-in-out infinite alternate;
+    }
+    @keyframes tide { to { transform: translateY(28px); } }
+</style>

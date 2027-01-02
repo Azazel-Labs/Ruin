@@ -69,7 +69,8 @@ pub(crate) fn snap_font(style: &mut ComputedStyle) {
     }
     style.font_size = to(style.font_size);
     let now = style.font_size;
-    style.font_size_base = style.font_size_base.map(to).filter(|&own| own != now);
+    let own = style.font_size_base().map(to).filter(|&own| own != now);
+    style.set_own(|o| o.font_size = own);
 }
 
 /// Brings the rest of what an element computes to onto the grid.
@@ -243,7 +244,7 @@ fn snap_boxes(style: &mut ComputedStyle, ctx: &LengthCtx) {
             LengthAuto::Auto => LengthAuto::Auto,
         };
     }
-    style.row_gap = space(style.row_gap, true, ctx);
+    style.row_gap = style.row_gap.map(|g| space(g, true, ctx));
     style.column_gap = style.column_gap.map(|g| space(g, false, ctx));
     // What a box of a set height has to keep for a row of text in it: its borders are cells now, where they were
     // pixels.
@@ -256,6 +257,7 @@ fn snap_boxes(style: &mut ComputedStyle, ctx: &LengthCtx) {
     };
     let least = [within([1, 3], CELL.0), within([0, 2], CELL.1)];
     let sized = |s: Size, down: bool| match s {
+        Size::FitContentLimit(l) => Size::FitContentLimit(size(l.length(), down, ctx).into()),
         Size::Length(l) => Size::Length(match (size(l, down, ctx), least[usize::from(down)]) {
             (Length::Px(v), Some(least)) if v > 0.0 => Length::Px(v.max(least)),
             (l, _) => l,
@@ -269,9 +271,11 @@ fn snap_boxes(style: &mut ComputedStyle, ctx: &LengthCtx) {
     style.min_height = sized(style.min_height, true);
     style.max_height = sized(style.max_height, true);
     // Along a row or a column, by the parent's direction: whole rows are whole columns too.
-    if let Size::Length(l) = style.flex_basis {
-        style.flex_basis = Size::Length(size(l, true, ctx));
-    }
+    style.flex_basis = match style.flex_basis {
+        Size::Length(l) => Size::Length(size(l, true, ctx)),
+        Size::FitContentLimit(l) => Size::FitContentLimit(size(l.length(), true, ctx).into()),
+        s => s,
+    };
 }
 
 fn snap_tracks(style: &mut ComputedStyle, ctx: &LengthCtx) {

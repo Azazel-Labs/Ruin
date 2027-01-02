@@ -1,6 +1,7 @@
 use super::*;
 use crate::document::inspect::PseudoElement;
 use crate::style::props::CssWide;
+use crate::style::props::Decl;
 
 fn report(page: &Document, id: &str) -> CascadeReport {
     page.inspect_cascade(page.element_by_id(id).unwrap(), tests::viewport())

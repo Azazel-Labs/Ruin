@@ -1,7 +1,7 @@
 //! The event log: what input did to the page's elements, and where its keyframe animations got to, read once a
 //! frame instead of acting on each [`RuinResponse`](crate::document::RuinResponse) as it comes.
 //!
-//! It's off until [`ruin_document_set_event_log`] turns it on. Each input adds what it did; read the events
+//! It's kept from the start; [`ruin_document_set_event_log`] turns it off. Each input adds what it did; read the events
 //! between the input and the next `ruin_document_update`, which starts the next frame's list. Animation events
 //! are the last update's, until the next.
 
@@ -9,12 +9,11 @@
 #![cfg_attr(abi, values(RuinTransitionEventKind = RUIN_TRANSITION_*, RuinAnimationEventKind = RUIN_ANIMATION_*))]
 #![cfg_attr(abi, values(RuinPseudo = RUIN_PSEUDO_*))]
 
-use std::ffi::c_char;
-
 use ruin::{AnimationEventKind, EventKind, SceneEvent};
 
 use crate::document::{RuinDocument, RuinNode, handle_of};
-use crate::ffi::{Fail, RuinStatus, keep, put, with, with_status};
+use crate::ffi::{Fail, RuinChange, RuinStatus, RuinStr, keep, put, with, with_change, with_status};
+use crate::input::mod_bits;
 
 /// A button or link was activated, by a click, a key or a gamepad.
 pub const RUIN_EVENT_ACTIVATED: u32 = 0;
@@ -63,6 +62,15 @@ pub const RUIN_EVENT_NAV_BLOCKED: u32 = 18;
 /// An event of the host's or the page's own, raised by `ruin_document_emit` (or `Document::emit` from Rust):
 /// `name` says which, and `text` carries its detail.
 pub const RUIN_EVENT_CUSTOM: u32 = 19;
+/// A dialog or popover opened: by `ruin_document_show_modal` and its kin, or a button that names it.
+pub const RUIN_EVENT_OPENED: u32 = 20;
+/// A dialog or popover isn't open any more: by the same, Escape, or a press outside it.
+pub const RUIN_EVENT_HIDDEN: u32 = 21;
+/// A dialog is closing because the user pressed Escape or outside it, not by one of its buttons. A
+/// [`RUIN_EVENT_CLOSE`] follows.
+pub const RUIN_EVENT_CANCEL: u32 = 22;
+/// A dialog closed: `ruin_document_dialog_return_value` has what with.
+pub const RUIN_EVENT_CLOSE: u32 = 23;
 /// For [`RUIN_EVENT_SCENE`]: the primary button (or a touch) went down on the node, at `x`, `y`.
 pub const RUIN_SCENE_PRESS: u32 = 0;
 /// For [`RUIN_EVENT_SCENE`]: the pointer moved to `x`, `y` with the button still down on the node it pressed.
@@ -128,12 +136,13 @@ pub const RUIN_NAV_CONTEXT_MENU: u32 = 22;
 /// Something newer than this header knows.
 pub const RUIN_EVENT_OTHER: u32 = 255;
 
-/// Something one user's input did to an element.
+/// Something one user's input did to an element. A later release may add fields after the last, which is why
+/// [`ruin_document_event`] asks for its size.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RuinEvent {
     /// The element. For a press, a drag and a release, the deepest element under the pointer when it went down;
-    /// look up from it for what matters. It may have been removed since, and then names nothing.
+    /// `id` says what it's in. It may have been removed since, and then names nothing.
     pub node: RuinNode,
     /// What happened: [`RUIN_EVENT_ACTIVATED`] and the rest.
     #[cfg_attr(abi, values(RuinEventKind))]
@@ -158,8 +167,7 @@ pub struct RuinEvent {
     /// For [`RUIN_EVENT_TEXT`], and for [`RUIN_EVENT_CUSTOM`]'s detail, UTF-8 bytes owned by the document, not
     /// NUL-terminated.
     /// Valid until the next document update, disabling its log, or freeing it. Copy to retain it.
-    pub text: *const c_char,
-    pub text_len: usize,
+    pub text: RuinStr,
     /// Document clock at text input, in seconds, for type-ahead timeouts.
     pub time: f64,
     /// For [`RUIN_EVENT_WHEEL`], how far the wheel would have scrolled, down and right positive, in target
@@ -171,11 +179,21 @@ pub struct RuinEvent {
     pub scene_node: u64,
     #[cfg_attr(abi, values(RuinSceneEventKind))]
     pub scene_event: u32,
+    /// The modifier keys the user held when it happened, [`RUIN_MOD_SHIFT`](crate::input::RUIN_MOD_SHIFT) and the
+    /// rest, or'd, as `ruin_document_key` last said: for a click that adds to a selection.
+    #[cfg_attr(abi, values(RuinMods))]
+    pub mods: u32,
     /// For [`RUIN_EVENT_CUSTOM`], its name, as `text` is held: UTF-8 bytes owned by the document, not
     /// NUL-terminated.
-    pub name: *const c_char,
-    pub name_len: usize,
+    pub name: RuinStr,
+    /// The `id` of the element or, when it has none, of the nearest one around it that has: `buy` for the picture
+    /// in `<button id=buy>`. So `ruin_str_is(e.id, "buy")` says which button it was. Empty when none has one, or the
+    /// element is gone by now. Held as `text` is.
+    pub id: RuinStr,
 }
+
+/// The smallest `size` that [`ruin_document_event`] takes: a [`RuinEvent`]'s in the first release that asked.
+const FIRST_EVENT_SIZE: usize = std::mem::offset_of!(RuinEvent, id) + size_of::<RuinStr>();
 
 /// A navigation key's `RUIN_NAV_*` number.
 pub(crate) fn nav_code(key: ruin::Key) -> u32 {
@@ -228,7 +246,7 @@ pub const RUIN_TRANSITION_CANCEL: u32 = 3;
 /// A transition event newer than this header knows.
 pub const RUIN_TRANSITION_OTHER: u32 = 255;
 
-/// A retained transition notification from the last live update; enable the document event log to read it.
+/// A retained transition notification from the last live update.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct RuinTransitionEvent {
@@ -239,9 +257,7 @@ pub struct RuinTransitionEvent {
     /// Active seconds, excluding delay.
     pub elapsed: f32,
     /// UTF-8 property name followed by NUL; valid until the next call on this document.
-    /// Border colors/radii currently report their shared track name, border-color/border-radius.
-    pub property: *const c_char,
-    pub property_len: usize,
+    pub property: RuinStr,
     /// RUIN_PSEUDO_NONE, BEFORE, AFTER, MARKER, BEFORE_MARKER or AFTER_MARKER.
     #[cfg_attr(abi, values(RuinPseudo))]
     pub pseudo: u32,
@@ -285,8 +301,7 @@ pub unsafe extern "C" fn ruin_document_transition_event(
                     _ => RUIN_TRANSITION_OTHER,
                 },
                 elapsed: e.elapsed,
-                property: property.ptr,
-                property_len: property.len,
+                property,
                 pseudo: pseudo_kind(e.pseudo),
             };
             Ok(true)
@@ -303,6 +318,20 @@ fn pseudo_kind(pseudo: ruin::style::selector::PseudoElement) -> u32 {
         Marker => RUIN_PSEUDO_MARKER,
         BeforeMarker => RUIN_PSEUDO_BEFORE_MARKER,
         AfterMarker => RUIN_PSEUDO_AFTER_MARKER,
+        // None of these animates: a placeholder and a control's parts are elements, which do themselves.
+        Selection | TargetText | SpellingError | GrammarError | Highlight => RUIN_PSEUDO_NONE,
+        Placeholder | FirstLetter | FirstLine | ControlPart | Scrollbar => RUIN_PSEUDO_NONE,
+        ScrollMarkerGroup => RUIN_PSEUDO_SCROLL_MARKER_GROUP,
+        ScrollMarker => RUIN_PSEUDO_SCROLL_MARKER,
+        ScrollButtonBlockStart => RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_START,
+        ScrollButtonInlineStart => RUIN_PSEUDO_SCROLL_BUTTON_INLINE_START,
+        ScrollButtonInlineEnd => RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END,
+        ScrollButtonBlockEnd => RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END,
+        // Only selectors name buttons by their side of the page, or all at once.
+        ScrollButtonUp | ScrollButtonRight | ScrollButtonDown | ScrollButtonLeft | ScrollButtons => RUIN_PSEUDO_NONE,
+        Backdrop => RUIN_PSEUDO_BACKDROP,
+        // None is left: a test goes through them all.
+        _ => RUIN_PSEUDO_NONE,
     }
 }
 /// The element itself animates.
@@ -317,6 +346,17 @@ pub const RUIN_PSEUDO_MARKER: u32 = 3;
 pub const RUIN_PSEUDO_BEFORE_MARKER: u32 = 4;
 /// The marker of an element's generated after list item.
 pub const RUIN_PSEUDO_AFTER_MARKER: u32 = 5;
+/// A scroll container's `::scroll-marker-group`.
+pub const RUIN_PSEUDO_SCROLL_MARKER_GROUP: u32 = 6;
+/// The element's `::scroll-marker`.
+pub const RUIN_PSEUDO_SCROLL_MARKER: u32 = 7;
+/// A scroll container's `::scroll-button()` to its block start, inline start, inline end and block end.
+pub const RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_START: u32 = 12;
+pub const RUIN_PSEUDO_SCROLL_BUTTON_INLINE_START: u32 = 13;
+pub const RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END: u32 = 14;
+pub const RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END: u32 = 15;
+/// The `::backdrop` of a modal dialog or popover.
+pub const RUIN_PSEUDO_BACKDROP: u32 = 16;
 
 /// Where a keyframe animation got to, as CSS's `animationstart`, `animationiteration`, `animationend` and
 /// `animationcancel`.
@@ -330,33 +370,26 @@ pub struct RuinAnimationEvent {
     pub kind: u32,
     /// Seconds of it played then, not counting its delay (CSS's `elapsedTime`).
     pub elapsed: f32,
-    /// Its `@keyframes` rule's name, `name_len` bytes followed by a NUL byte: valid until the next call on the
-    /// document.
-    pub name: *const c_char,
-    pub name_len: usize,
+    /// Its `@keyframes` rule's name, followed by a NUL byte: valid until the next call on the document.
+    pub name: RuinStr,
     /// The generated target: [`RUIN_PSEUDO_NONE`], [`RUIN_PSEUDO_BEFORE`], [`RUIN_PSEUDO_AFTER`],
     /// [`RUIN_PSEUDO_MARKER`], [`RUIN_PSEUDO_BEFORE_MARKER`] or [`RUIN_PSEUDO_AFTER_MARKER`].
     #[cfg_attr(abi, values(RuinPseudo))]
     pub pseudo: u32,
 }
 
-const _: () = assert!(cfg!(not(target_pointer_width = "64")) || size_of::<RuinEvent>() == 104);
+const _: () = assert!(cfg!(not(target_pointer_width = "64")) || size_of::<RuinEvent>() == 120);
 const _: () = assert!(cfg!(not(target_pointer_width = "64")) || size_of::<RuinAnimationEvent>() == 40);
 
-/// Turns the event log on or off. Turning it off drops what's logged.
+/// Turns the event log off, or on again: it's on from the start. Turning it off drops what's logged, for every reader.
 ///
 /// # Safety
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_event_log(doc: *mut RuinDocument, on: bool) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_event_log(doc: *mut RuinDocument, on: bool) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
-    unsafe {
-        with_status(doc, |d| {
-            d.doc.set_event_log(on);
-            Ok(())
-        })
-    }
+    unsafe { with_change(doc, |d| Ok(d.doc.set_event_log(on))) }
 }
 
 /// How many events input logged since the last update.
@@ -370,19 +403,34 @@ pub unsafe extern "C" fn ruin_document_event_count(doc: *mut RuinDocument) -> us
     unsafe { with(doc, 0, |d| Ok(d.doc.events().len())) }
 }
 
-/// Writes event `index` (oldest first) of those logged since the last update to `out`. False when there's no
-/// such event.
+/// Writes event `index` (oldest first) of those logged since the last update to `out`, which is `size` bytes: pass
+/// `sizeof` your event, `ruin_document_event(doc, i, &e, sizeof e)`. False when there's no such event.
+///
+/// A later release may add fields to the end of [`RuinEvent`]. A program built before that has a smaller one, and only
+/// what it has room for is written. In one built after, the fields this library doesn't know are zero.
 ///
 /// # Safety
 ///
-/// `doc` is null or a live document; `out` is null or writable.
+/// `doc` is null or a live document; `out` is null or `size` writable bytes.
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, required(out))]
-pub unsafe extern "C" fn ruin_document_event(doc: *mut RuinDocument, index: usize, out: *mut RuinEvent) -> bool {
-    // SAFETY: the caller promises `doc` is null or live, and `out` null or writable.
+pub unsafe extern "C" fn ruin_document_event(
+    doc: *mut RuinDocument,
+    index: usize,
+    out: *mut RuinEvent,
+    size: usize,
+) -> bool {
+    // SAFETY: the caller promises `doc` is null or live, and `out` null or `size` writable bytes.
     unsafe {
         with(doc, false, |d| {
-            let out = out.as_mut().ok_or_else(|| Fail::null("out"))?;
+            if out.is_null() {
+                return Err(Fail::null("out"));
+            }
+            if size < FIRST_EVENT_SIZE {
+                return Err(Fail::range(format!(
+                    "`size` is {size}, less than a RuinEvent's {FIRST_EVENT_SIZE}: pass sizeof the event, not of a pointer to it"
+                )));
+            }
             let Some(e) = d.doc.events().get(index) else {
                 return Ok(false);
             };
@@ -390,6 +438,8 @@ pub unsafe extern "C" fn ruin_document_event(doc: *mut RuinDocument, index: usiz
             let mut ev = RuinEvent {
                 node: handle_of(e.node),
                 user: e.user.number().into(),
+                mods: mod_bits(e.mods),
+                id: RuinStr::of(d.doc.closest_id(e.node).unwrap_or("")),
                 ..RuinEvent::default()
             };
             ev.kind = match &e.kind {
@@ -430,6 +480,10 @@ pub unsafe extern "C" fn ruin_document_event(doc: *mut RuinDocument, index: usiz
                     ev.key = nav_code(*toward);
                     RUIN_EVENT_NAV_BLOCKED
                 }
+                EventKind::Toggle { open: true } => RUIN_EVENT_OPENED,
+                EventKind::Toggle { open: false } => RUIN_EVENT_HIDDEN,
+                EventKind::Cancel => RUIN_EVENT_CANCEL,
+                EventKind::Close => RUIN_EVENT_CLOSE,
                 EventKind::ContextMenu { x, y, keyboard } => {
                     ev.keyboard = (*keyboard).into();
                     (ev.x, ev.y) = (x * s, y * s);
@@ -467,21 +521,22 @@ pub unsafe extern "C" fn ruin_document_event(doc: *mut RuinDocument, index: usiz
                     RUIN_EVENT_SCENE
                 }
                 EventKind::Text { text, time } => {
-                    ev.text = text.as_ptr().cast();
-                    ev.text_len = text.len();
+                    ev.text = RuinStr::of(text);
                     ev.time = *time;
                     RUIN_EVENT_TEXT
                 }
                 EventKind::Custom { name, detail } => {
-                    ev.name = name.as_ptr().cast();
-                    ev.name_len = name.len();
-                    ev.text = detail.as_ptr().cast();
-                    ev.text_len = detail.len();
+                    ev.name = RuinStr::of(name);
+                    ev.text = RuinStr::of(detail);
                     RUIN_EVENT_CUSTOM
                 }
                 _ => RUIN_EVENT_OTHER,
             };
-            *out = ev;
+            // As bytes: the caller's event may end sooner than this one, or later.
+            let known = size.min(size_of::<RuinEvent>());
+            let bytes = out.cast::<u8>();
+            std::ptr::copy_nonoverlapping((&raw const ev).cast::<u8>(), bytes, known);
+            bytes.add(known).write_bytes(0, size - known);
             Ok(true)
         })
     }
@@ -497,7 +552,7 @@ pub unsafe extern "C" fn ruin_document_event(doc: *mut RuinDocument, index: usiz
 ///
 /// `doc` is null or a live document; `across` and `down` are each null or writable.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, out(across, down))]
+#[cfg_attr(abi, out(across, down), element(method = fraction_at))]
 pub unsafe extern "C" fn ruin_document_fraction_in(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -565,11 +620,51 @@ pub unsafe extern "C" fn ruin_document_animation_event(
                     _ => RUIN_ANIMATION_OTHER,
                 },
                 elapsed: e.elapsed,
-                name: name.ptr,
-                name_len: name.len,
+                name,
                 pseudo: pseudo_kind(e.pseudo),
             };
             Ok(true)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ruin::style::selector::PseudoElement;
+
+    /// A new pseudo-element either has a number of its own here, or is put in the list of those that never animate.
+    #[test]
+    fn every_pseudo_element_that_animates_has_a_number_of_its_own() {
+        use PseudoElement::*;
+        let without = [
+            None,
+            Selection,
+            Placeholder,
+            ScrollButtonUp,
+            ScrollButtonRight,
+            ScrollButtonDown,
+            ScrollButtonLeft,
+            FirstLetter,
+            FirstLine,
+            TargetText,
+            SpellingError,
+            GrammarError,
+            Highlight,
+            ScrollButtons,
+            ControlPart,
+            Scrollbar,
+        ];
+        let of = |code: fn(u32) -> bool| {
+            PseudoElement::ALL
+                .iter()
+                .copied()
+                .filter(move |&p| code(pseudo_kind(p)))
+        };
+        assert_eq!(of(|c| c == RUIN_PSEUDO_NONE).collect::<Vec<_>>(), without);
+        let mut codes: Vec<u32> = of(|c| c != RUIN_PSEUDO_NONE).map(pseudo_kind).collect();
+        codes.sort_unstable();
+        codes.dedup();
+        assert_eq!(codes.len(), PseudoElement::ALL.len() - without.len());
     }
 }

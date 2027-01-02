@@ -54,12 +54,57 @@ fn svg_shapes_move_with_css_transform_animations_about_their_origin() {
 }
 
 #[test]
+fn css_sizes_a_rect() {
+    let to = |k: f64| {
+        format!(
+            r#"<rect id="r" x="10" y="10" width="{}" height="{}" fill="red"/>"#,
+            20.0 + 30.0 * k,
+            30.0 * k
+        )
+    };
+    matches_still(
+        "@keyframes grow{from{width:20px;height:0}to{width:50px;height:50%}} rect{animation:grow 1s linear both}",
+        r#"<rect x="10" y="10" width="20" height="10" fill="red"/>"#,
+        |t| to(t.min(1.0)),
+    );
+    // A rule wins over the attribute, `auto` leaves it, and each change draws as a fresh frame does.
+    let mut doc = Document::from_html("a.html", &page(".w{width:50px} .h{height:50%}", &to(0.0)));
+    let rect = doc.element_by_id("r").unwrap();
+    for (class, k) in [("w h", 1.0), ("", 0.0), ("h w", 1.0)] {
+        step(&mut doc, |d| _ = d.set_attr(rect, "class", Some(class)));
+        let mut s = Document::from_html("s.html", &page("", &to(k)));
+        let (live, still) = (doc.frame(VP), s.frame(VP));
+        assert!(doc.render(&live, 1.0).pixels == s.render(&still, 1.0).pixels, "{class}");
+    }
+}
+
+#[test]
 fn a_css_transform_takes_the_place_of_the_attribute() {
     matches_still(
         "circle{transform:translate(30px,0)}",
         r#"<circle cx="20" cy="30" r="10" fill="blue" transform="translate(5 5)"/>"#,
         |_| r#"<circle cx="50" cy="30" r="10" fill="blue"/>"#.into(),
     );
+}
+
+#[test]
+fn svg_transform_attributes_share_the_computed_origin_and_reference_box() {
+    for (css, origin) in [
+        ("", "20 15"),
+        ("", "20% 25%"),
+        ("", "15pt 11.25pt"),
+        ("rect{transform-box:fill-box}", "center"),
+        ("rect{transform-box:fill-box}", "10"),
+        ("rect{transform-origin:20px 15px}", "0 0"),
+    ] {
+        matches_still(
+            css,
+            &format!(
+                r#"<rect x="10" y="10" width="15pt" height="7.5pt" fill="green" transform="scale(2)" transform-origin="{origin}"/>"#
+            ),
+            |_| r#"<rect x="0" y="5" width="40" height="20" fill="green"/>"#.into(),
+        );
+    }
 }
 
 #[test]
@@ -198,4 +243,166 @@ fn a_changed_geometry_attribute_or_style_redraws_its_svg() {
     // 5% of the viewport's diagonal over the square root of 2: 5% of about 82.5.
     assert_eq!(doc.hit_test(30.0 + 3.5, 30.0), Some(c));
     assert_ne!(doc.hit_test(30.0 + 5.0, 30.0), Some(c));
+}
+
+/// The clock set back into an animation that ended, as a seek bar does, draws a shape or a group where it was then at
+/// once, not an update later, and so does an animation played again.
+#[test]
+fn a_shape_is_drawn_at_once_when_the_clock_is_set_back() {
+    let css = "@keyframes go{to{transform:translateX(60px)}} .go{animation:go 1s linear}";
+    for shape in [
+        r#"<rect class="go" id="s" width="20" height="10" fill="red"/>"#,
+        r#"<g class="go" id="s"><rect width="20" height="10" fill="red"/></g>"#,
+    ] {
+        let mut doc = Document::from_html("a.html", &page(css, shape));
+        doc.frame(VP);
+        for time in [0.0, 0.5, 1.5, 0.3, 0.6, 2.0, 1.0, 0.9] {
+            doc.set_time(time);
+            doc.update(VP);
+            let live = doc.current().unwrap().clone();
+            assert_eq!(live.display_list, doc.frame(VP).display_list, "at {time}: {shape}");
+        }
+        doc.set_time(3.0);
+        doc.update(VP);
+        let s = doc.element_by_id("s").unwrap();
+        doc.restart_animations(s);
+        doc.update(VP);
+        doc.set_time(3.5);
+        doc.update(VP);
+        let live = doc.current().unwrap().clone();
+        assert_eq!(live.display_list, doc.frame(VP).display_list, "played again: {shape}");
+    }
+}
+
+#[test]
+fn svg_patterns_tile_before_the_shapes_transform_and_clip_to_its_edges() {
+    // A translated grid starts before the shape. Its red tile fills beyond each tile's own right edge.
+    matches_still(
+        "",
+        r##"<defs><pattern id="p" patternUnits="userSpaceOnUse" width="20" height="10" patternTransform="translate(5 0)">
+            <rect x="10" width="60" height="10" fill="red"/>
+            </pattern></defs>
+            <rect x="2" y="4" width="36" height="20" transform="matrix(2 0 0 1 0 0)" fill="url(#p)"/>"##,
+        |_| {
+            r#"<rect x="4" y="4" width="6" height="20" fill="red"/>
+               <rect x="30" y="4" width="20" height="20" fill="red"/>
+               <rect x="70" y="4" width="6" height="20" fill="red"/>"#
+                .into()
+        },
+    );
+}
+
+#[test]
+fn svg_patterns_resolve_their_tiles_and_contents_independently() {
+    for (attrs, width, height) in [
+        ("", "10", "40"),
+        (r#"patternContentUnits="objectBoundingBox""#, "0.25", "1"),
+        (r#"viewBox="0 0 2 4""#, "1", "4"),
+        (r#"viewBox="0 0 2 4" patternContentUnits="objectBoundingBox""#, "1", "4"),
+    ] {
+        matches_still(
+            "",
+            &format!(
+                r##"<pattern id="p" width="50%" height="1" {attrs}>
+                <rect width="{width}" height="{height}" fill="green"/>
+                </pattern><rect x="10" y="8" width="40" height="40" fill="url(#p)"/>"##
+            ),
+            |_| {
+                r#"<rect x="10" y="8" width="10" height="40" fill="green"/>
+                   <rect x="30" y="8" width="10" height="40" fill="green"/>"#
+                    .into()
+            },
+        );
+    }
+}
+
+#[test]
+fn empty_or_excessive_svg_patterns_are_bounded() {
+    for width in ["0", "-2", "0.00000001"] {
+        matches_still(
+            "",
+            &format!(
+                r##"<pattern id="p" width="{width}" height="1">
+                <rect width="50" height="40" fill="red"/></pattern>
+                <rect width="40" height="40" fill="url(#p) blue"/>"##
+            ),
+            |_| String::new(),
+        );
+    }
+}
+
+#[test]
+fn svg_pattern_cycles_use_the_invalid_paints_fallback_and_leave_other_tiles_alone() {
+    for target in ["a", "b"] {
+        let shapes = format!(
+            r##"<defs>
+            <pattern id="a" width="1" height="1"><rect width="20" height="20" fill="url(#{target}) green"/></pattern>
+            <pattern id="b" width="1" height="1"><rect width="20" height="20" fill="url(#a) blue"/></pattern>
+            </defs>
+            <rect width="20" height="20" fill="url(#a)"/>
+            <rect x="30" width="20" height="20" fill="url(#a)"/>"##
+        );
+        let color = if target == "a" { "green" } else { "blue" };
+        matches_still("", &shapes, |_| {
+            format!(
+                r#"<rect width="20" height="20" fill="{color}"/><rect x="30" width="20" height="20" fill="{color}"/>"#
+            )
+        });
+    }
+}
+
+#[test]
+fn svg_patterns_stop_at_the_reference_depth_and_leave_the_next_shape_visible() {
+    let mut shapes = String::new();
+    for depth in 0..24 {
+        shapes.push_str(&format!(
+            r##"<pattern id="p{depth}" width="1" height="1">
+            <rect width="20" height="20" fill="url(#p{})"/></pattern>"##,
+            depth + 1
+        ));
+    }
+    shapes.push_str(
+        r##"<pattern id="p24" width="1" height="1"><rect width="20" height="20" fill="red"/></pattern>
+        <rect width="20" height="20" fill="url(#p0)"/>
+        <rect x="30" width="20" height="20" fill="url(#p24)"/>"##,
+    );
+    matches_still("", &shapes, |_| {
+        r#"<rect x="30" width="20" height="20" fill="red"/>"#.into()
+    });
+}
+
+#[test]
+fn svg_patterns_preflight_the_whole_grid_and_clear_discarded_clips_between_updates() {
+    let shapes = r##"<pattern id="p" width="1" height="1"><g><rect width="40" height="40" fill="red"/></g></pattern>
+        <rect width="40" height="40" fill="url(#p)"/><rect x="50" width="10" height="10" fill="green"/>"##;
+    let mut doc = Document::from_html("grid.html", &page("", shapes));
+    let p = doc.element_by_id("p").unwrap();
+    doc.update(VP);
+    for (width, shown) in [
+        ("0.004", false), // 250 by 250 tiles would run out of elements before the last row.
+        ("0.005", false), // A group and its child already take three visits per tile.
+        ("1e-39", false),
+        ("1e39%", false),
+        ("1px%", false),
+        ("0", false),
+        ("0.5", true),
+    ] {
+        doc.set_attr(p, "width", Some(width));
+        doc.set_attr(p, "height", Some(width));
+        doc.update(VP);
+        let live = doc.current().unwrap().clone();
+        assert!(live.display_list.cmds.len() < 50, "{width}");
+        assert_eq!(live.display_list, doc.frame(VP).display_list, "{width}");
+        let expected = if shown {
+            r#"<rect width="40" height="40" fill="red"/><rect x="50" width="10" height="10" fill="green"/>"#
+        } else {
+            r#"<rect x="50" width="10" height="10" fill="green"/>"#
+        };
+        let mut reference = Document::from_html("ref.html", &page("", expected));
+        let frame = reference.frame(VP);
+        assert!(
+            doc.render(&live, 1.0).pixels == reference.render(&frame, 1.0).pixels,
+            "{width}"
+        );
+    }
 }

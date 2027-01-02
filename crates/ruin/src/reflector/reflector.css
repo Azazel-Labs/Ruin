@@ -23,6 +23,22 @@
 .rf-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .rf-selector { color: var(--ru-strong); font-size: 13px; overflow-wrap: anywhere; }
 .rf-size { color: var(--ru-muted); font-size: 11px; }
+/* The element's box: a ring each for its margin, border and padding, around its content. */
+.rf-rings { margin: 4px 0; color: white; font-size: 11px; line-height: 14px; }
+.rf-rings.none { display: none; }
+.rf-ring { position: relative; display: flex; flex: 1; flex-direction: column; align-items: center; min-width: 0;
+           box-sizing: border-box; padding: 2px 0; }
+.rf-ring-row { display: flex; align-items: center; align-self: stretch; }
+.rf-ring-name { position: absolute; left: 6px; top: 2px; }
+.rf-ring-row > .rf-side { flex: none; min-width: 20px; padding: 0 4px; text-align: center; }
+.rf-ring.margin { background: #5b3c38; }
+.rf-ring.border { background: #76592f; }
+.rf-ring.padding { background: #2f704f; }
+.rf-ring.bare { padding: 0; background: none; }
+.rf-ring.bare > .rf-side, .rf-ring.bare > .rf-ring-name, .rf-ring.bare > .rf-ring-row > .rf-side { display: none; }
+.rf-content { display: flex; flex: 1; flex-wrap: wrap; justify-content: center; gap: 0 4px; min-width: 0;
+              padding: 6px 4px; background: #2c6592; }
+.rf-length.set { font-weight: bold; text-decoration: underline; }
 .rf-text { margin: 0; color: var(--ru-text); overflow-wrap: anywhere; }
 .rf-heading { margin: 8px 0 2px; padding-bottom: 2px; border-bottom: 1px solid var(--ru-line); color: var(--ru-muted);
               font-size: 11px; text-transform: uppercase; }
@@ -97,3 +113,97 @@
 .rf-strip-bar.on, .rf-strip-bar.on:hover { background:var(--ru-accent); outline:1px solid var(--ru-strong); }
 .rf-replay { display:block; width:100%; height:auto; border:1px solid var(--ru-border, #555); }
 .rf-replay.none { display:none; }
+/* Watch it draw: a frame's steps along a track, the picture after one, and what it cost. */
+.rf-watch { display:flex; flex-direction:column; gap:6px; }
+.rf-watch.none, .rf-picture.none, .rf-mark.none, .rf-card.none { display:none; }
+.rf-track { position:relative; overflow:hidden; height:40px; border-radius:4px; background:var(--ru-field); cursor:pointer; }
+.rf-track:focus-visible { outline:1px solid var(--ru-focus); outline-offset:1px; }
+.rf-part { position:absolute; top:0; height:15px; padding:0 3px; border-left:1px solid var(--ru-line-strong);
+           box-sizing:border-box; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10px;
+           color:var(--ru-muted); }
+.rf-part .ru-text, .rf-flag .ru-text { margin:0; padding:0; overflow:hidden; text-overflow:ellipsis; }
+/* Its color is what it costs. Those to come are dimmed, and the one shown is underlined. */
+.rf-piece { position:absolute; top:16px; bottom:2px; box-sizing:border-box; border-right:1px solid var(--ru-field);
+            opacity:0.4; }
+.rf-piece.done, .rf-piece.now, .rf-piece:hover { opacity:1; }
+.rf-piece.now { border-bottom:4px solid var(--ru-accent); }
+.rf-coats.none { display:none; }
+.rf-legend { display:flex; align-items:flex-start; gap:8px; color:var(--ru-muted); font-size:10px; line-height:12px; }
+.rf-legend .ru-text { margin:0; padding:0; }
+.rf-legend-title { flex:none; margin-top:-2px; }
+.rf-legend-scale { position:relative; flex:1; height:22px; }
+.rf-legend-bar { height:8px; border-radius:2px; box-sizing:border-box; border:1px solid var(--ru-line-strong); }
+.rf-tick { position:absolute; top:9px; transform:translateX(-50%); white-space:nowrap; }
+.rf-tick.end { transform:none; }
+.rf-playhead { position:absolute; top:14px; bottom:0; width:2px; margin-left:-1px; background:var(--ru-strong); }
+/* While it plays, the playhead's own animation keeps the panel's frames coming. */
+.rf-playhead.playing { animation:rf-playing 1s linear infinite; }
+@keyframes rf-playing { from { opacity:1; } to { opacity:0.8; } }
+.rf-picture { position:relative; overflow:hidden; cursor:crosshair; }
+.rf-mark { position:absolute; box-sizing:border-box; border:1px solid #ff4fd8; outline:1px solid rgba(0, 0, 0, 0.6); }
+.rf-card { display:flex; flex-direction:column; gap:3px; }
+.rf-card .ru-text { margin:0; padding:0; }
+.rf-share { color:var(--ru-text); }
+.rf-meter { height:6px; border-radius:3px; background:var(--ru-field); overflow:hidden; }
+.rf-meter-fill { height:100%; background:var(--ru-accent); }
+.rf-layer { display:flex; align-items:center; gap:6px; }
+.rf-chip { flex:none; width:14px; height:14px; border:1px solid var(--ru-line-strong); border-radius:3px; }
+/* Take it apart: the frame's parts as sheets in 3D, and a list of them. */
+.rf-scene { position:relative; container-type:inline-size; aspect-ratio:16 / 10; overflow:hidden; border-radius:4px;
+            background:radial-gradient(#39415a, #1b1f2b); cursor:grab; }
+.rf-scene.held { cursor:grabbing; }
+.rf-scene:focus-visible { outline:1px solid var(--ru-focus); outline-offset:1px; }
+.rf-eye { position:absolute; inset:0; perspective:200cqw; }
+.rf-rig { position:absolute; transform-style:preserve-3d; transition:transform .35s; }
+.rf-sheet { position:absolute; inset:0; box-sizing:border-box; border:1px solid rgba(255, 255, 255, 0.25);
+            transition:transform .35s, opacity .25s; }
+.rf-scene.held .rf-rig, .rf-scene.held .rf-sheet { transition:none; }
+.rf-sheet.on { border:2px solid var(--ru-accent); }
+.rf-sheet.dim { opacity:0.18; }
+.rf-sheet img, .rf-thumb img { position:absolute; }
+.rf-sheet img.none, .rf-thumb img.none { display:none; }
+.rf-sheet-name { position:absolute; left:0; top:100%; white-space:nowrap; font-size:11px; color:white;
+                 text-shadow:0 0 2px black, 0 1px 3px black; }
+.rf-sheet-name .ru-text { margin:0; padding:2px 4px; }
+.rf-sheet-row { display:flex; align-items:center; gap:6px; }
+.rf-sheet-row .rf-layer { flex:1; min-width:0; }
+.rf-sheet-row .ru-text { margin:0; padding:0; }
+.rf-thumb { position:relative; flex:none; width:64px; height:36px; border-radius:3px; background:#2b3142; overflow:hidden; }
+.rf-sheet-words { display:flex; flex-direction:column; flex:1; min-width:0; gap:3px; }
+.rf-sheet-row .rf-src { flex:none; width:70px; text-align:right; }
+.rf-sheet-row .on .rf-src { color:white; }
+.rf-into { flex:none; width:118px; font-size:11px; }
+.rf-watch .ru-slider { flex:1; min-width:180px; }
+/* Record to fix: a recording's frames in a strip, the slow moment told in words, and a card for each thing to change. */
+.rf-view { display:flex; flex-direction:column; gap:6px; }
+.rf-view.none, .rf-compared.none, .rf-reel.none, .rf-flags.none, .rf-did.none, .rf-result.none, .rf-props.none,
+.rf-fix-change.none, .rf-bar.none { display:none; }
+.rf-views { gap:0; }
+.rf-views .rf-mode { flex:1; }
+.rf-lead { color:var(--ru-strong); font-size:15px; line-height:1.35; }
+.rf-compared { padding:4px 8px; border-left:3px solid var(--ru-accent); background:var(--ru-accent-soft); }
+.rf-did { color:var(--ru-muted); }
+.rf-reel { display:flex; flex-direction:column; gap:2px; }
+.rf-flags { position:relative; height:16px; }
+.rf-flag { position:absolute; top:0; width:30%; box-sizing:border-box; padding-left:4px; overflow:hidden;
+           border-left:1px solid var(--ru-line-strong); font-size:10px; line-height:16px; text-overflow:ellipsis;
+           white-space:nowrap; }
+.rf-flag.end { padding:0 4px 0 0; border-width:0 1px 0 0; border-right:1px solid var(--ru-line-strong); text-align:right; }
+.rf-reel-bars { display:flex; height:56px; border-bottom:1px solid var(--ru-line-strong); }
+.rf-reel-bar { display:flex; flex:1 1 0; flex-direction:column; align-items:stretch; justify-content:flex-end; min-width:1px;
+               height:100%; padding:0; border:0; border-radius:0; background:none; cursor:pointer; }
+.rf-reel-fill { flex:none; width:100%; background:var(--ru-muted); }
+.rf-reel-bar:hover { background:var(--ru-hover); }
+.rf-reel-bar.slow .rf-reel-fill { background:var(--ru-danger); }
+.rf-reel-bar.on { background:var(--ru-accent-soft); }
+.rf-reel-bar.on .rf-reel-fill { background:var(--ru-accent); }
+.rf-still { cursor:default; }
+.rf-result { display:flex; flex-direction:column; gap:4px; }
+.rf-fixes { display:flex; flex-direction:column; gap:8px; }
+.rf-fix { display:flex; flex-direction:column; gap:4px; padding:8px; border:1px solid var(--ru-line); border-radius:6px;
+          background:var(--ru-field); }
+.rf-fix.on { border-color:var(--ru-accent); }
+.rf-fix-part { color:var(--ru-muted); font-size:10px; }
+.rf-fix-title { color:var(--ru-strong); font-size:13px; overflow-wrap:anywhere; }
+.rf-fix .rf-src { white-space:normal; overflow-wrap:anywhere; }
+.rf-fix-change { color:var(--ru-text); overflow-wrap:anywhere; }

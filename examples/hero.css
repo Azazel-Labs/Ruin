@@ -1,4 +1,5 @@
 /* The README hero and social card (hero.html): a poster drawn by Ruin. */
+svg { display: block; }
 html, body { margin: 0; }
 body {
   user-select: none;

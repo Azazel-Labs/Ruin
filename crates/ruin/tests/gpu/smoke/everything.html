@@ -17,12 +17,16 @@
 -->
 <style>
 @font-face { font-family: smoke-face; src: url(../../../fonts/InterSubset.woff2); }
+@font-face { font-family: smoke-woff; src: url(../../../fonts/InterSubset.woff) format("woff"); }
+@font-face { font-family: smoke-regular; src: url(../../../fonts/InterVariable.ttf); font-weight: 400; }
+@font-face { font-family: smoke-sized; src: url(../../../fonts/InterVariable.ttf); size-adjust: 200%; ascent-override: 90%; descent-override: 10%; line-gap-override: 0%; }
 @property --registered { syntax: '<color>'; inherits: false; initial-value: #00aa00; }
 @layer low, high;
 @layer high { #layered { background: #00aa00; } }
 @layer low { #layered { background: #f00; } }
 
-html { background: #e8e8e8; }
+/* The page's background is a picture, which goes on below the root element, where its color would show. */
+html { margin-bottom: 4px; background: linear-gradient(#e8e8e8, #e8e8e8) #f00; }
 body { margin: 0; padding: 12px; font-family: inter; font-size: 13px; color: #222;
        display: grid; grid-template-columns: repeat(8, 112px); gap: 10px; }
 .t { position: relative; width: 112px; height: 96px; background: #fff; box-sizing: border-box; }
@@ -35,6 +39,10 @@ i { display: block; }
 #models { background: #f00; overflow: clip; }
 /* And one it draws ground of voxels in, with a hole dug through its middle. */
 #voxels { background: #f00; }
+/* And one with a wall in it, and a handle on top of it that is dragged from its middle to its right. */
+#gizmo { background: #f00; }
+/* And one that sees a heat map edge on, until a drag turns its camera to face it. */
+#orbit { background: #f00; }
 #models span { position: absolute; left: 0; top: 0; width: 30px; height: 14px; }
 #models span:state(crowded) { opacity: 0; }
 
@@ -52,6 +60,20 @@ i { display: block; }
 #cq { container-type: inline-size; }
 .cq { width: 50cqw; height: 20cqw; background: #f00; }
 @container (min-width: 100px) { .cq { background: #00aa00; } }
+@function --half(--of <length>, --plus: 0px) returns <length> { result: calc(var(--of) / 2 + var(--plus)); }
+#calls { --step: 30px; --tone: go; background: #f00; }
+#calls i { --step: calc(inherit(--step) * 2); width: --half(var(--step), 26px); height: --half(192px);
+           background: if(style(--tone: go): #00aa00; else: #f00); }
+#calls i + i { background: if(media(width < 1px): #f00; supports(display: grid): #0000ff); }
+#calls { display: flex; }
+@scope (#scoped .in) to (.out) { :scope { background: #00aa00; } i { background: #00aa00; } }
+@scope (#scoped) { i { background: #f00; } .out i { background: #0000ff; } }
+#scoped .in, #scoped .out { height: 32px; } #scoped i { height: 32px; }
+#attr { background: #f00; } #attr i { width: attr(data-w px); height: calc(attr(data-h number) * 1px);
+                                        background: attr(data-c type(<color>), #f00); }
+#random { background: #f00; }
+#random i { background: random-item(fixed 0.5, #f00, #00aa00, #f00); width: random(fixed 0.5, 12px, 212px, 50px); height: random(96px, 20px); }
+#random i + i { height: calc(random(--same, 10px, 80px) - random(--same, 10px, 80px)); }
 #inline { text-align: center; line-height: 30px; }
 #rtl > i { width: 30px; height: 30px; margin-inline-start: 10px; }
 #anchor .anchor { anchor-name: --smoke; position: absolute; left: 10px; top: 10px; width: 30px; height: 20px; }
@@ -60,7 +82,11 @@ i { display: block; }
 #ellipsis div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100px; }
 #lines div { line-height: 20px; }
 #clamp div { line-clamp: 2; overflow: hidden; line-height: 20px; }
+#clamp p { margin: 0; } #clamp p:last-child { background: #f00; }
 #float i { float: right; width: 40px; height: 40px; }
+#float-shape { line-height: 16px; }
+#float-shape i { float: left; width: 80px; height: 80px; shape-outside: polygon(0 0, 100% 0, 0 100%); clip-path: polygon(0 0, 100% 0, 0 100%); }
+#float-shape b { display: inline-block; vertical-align: top; width: 24px; height: 16px; background: #0000ff; }
 #float-in-text p { margin: 0; line-height: 20px; }
 #float-in-text i { float: right; width: 40px; height: 40px; }
 #minmax { display: flex; }
@@ -69,6 +95,14 @@ i { display: block; }
 
 /* Paint */
 #clip i { position: absolute; inset: 0; clip-path: circle(40%); }
+#clip-rect i { position: absolute; left: 8px; top: 8px; width: 80px; height: 80px; clip: rect(10px, 60px, 50px, 20px); }
+#clip-shape i { position: absolute; left: 16px; top: 8px; width: 80px; height: 80px; background: #f00;
+                clip-path: polygon(0 0, 100% 0, 100% 50%, 0 50%); }
+#clip-shape i + i { background: #00aa00;
+                    clip-path: shape(from 0 0, hline to 100%, vline to 50%, curve to 0 50% with 50% 150%, close); }
+#clip-boxes i { position: absolute; left: 8px; top: 8px; width: 24px; height: 40px; border: 10px solid #f00; background: #00aa00;
+                clip-path: padding-box; }
+#clip-boxes i + i { left: 60px; clip-path: polygon(round 10px, 0 0, 100% 0, 100% 100%, 0 100%) padding-box; }
 #radius .r { position: absolute; inset: 8px; border-radius: 30px; overflow: hidden; }
 #radius .r i { height: 100%; }
 #linear { background: linear-gradient(90deg, #0000ff 50%, #00aa00 50%); }
@@ -114,7 +148,17 @@ i { display: block; }
 #shadowtext span { font: 800 30px/40px inter; color: #0000ff; text-shadow: 3px 3px 0 #00aa00; }
 #stroke span { font: 800 30px/40px inter; color: transparent; -webkit-text-stroke: 1px #000; }
 #features span { font-variant-numeric: tabular-nums; font-feature-settings: "ss01"; }
+#axes span { position: absolute; left: 0; top: 0; width: 56px; text-align: center; font-size: 96px; line-height: 96px; color: #00aa00; }
+#axes .set { font-variation-settings: "wght" 900; }
+#axes .made { left: 56px; font-family: smoke-regular; font-weight: 700; }
+#sizes span { position: absolute; left: 6px; top: 8px; font: 40px/normal smoke-sized; color: #00aa00; }
+#sizes i { position: absolute; right: 6px; bottom: 8px; font: 40px inter; font-size-adjust: 0.75; width: 1ex; height: 1ex; background: #00aa00; }
 #pseudo::before { content: ""; display: block; width: 20px; height: 20px; background: #00aa00; }
+/* An image in the place of an element, and alone and among text in generated boxes. What each would be without is red. */
+#shown b { display: block; width: 112px; height: 40px; image-rendering: pixelated; content: url(pair.png); }
+#shown b i { width: 112px; height: 40px; background: #f00; }
+#shown::before { content: url(pair.png); display: block; position: absolute; top: 40px; width: 112px; height: 40px; image-rendering: pixelated; }
+#shown::after { content: "" linear-gradient(#00aa00, #00aa00); position: absolute; top: 80px; width: 112px; height: 16px; overflow: clip; background: #f00; line-height: 0; }
 #pseudo::after { content: counter(smoke) "."; counter-increment: smoke 5; }
 #list ol { margin: 0; padding-left: 30px; }
 #fit span { display: block; width: 80px; text-fit: shrink; font-size: 40px; white-space: nowrap; }
@@ -153,6 +197,10 @@ i { display: block; }
 @keyframes turn-green { to { background-color: #00aa00; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 #anim i { position: absolute; inset: 20px; background: #f00; animation: turn-green 0.4s linear forwards; }
+@function --green() { result: #00aa00; }
+@keyframes call-green { to { background-color: if(style(--none): #f00; else: --green()); } }
+#keycall i { position: absolute; inset: 20px; background: #f00; animation: call-green 0.4s linear forwards; }
+#revert i { height: 96px; background: #00aa00; } #revert i:first-child { background: #f00; background: revert-rule; }
 #spin i { position: absolute; left: 36px; top: 28px; width: 40px; height: 40px; animation: spin 1s linear infinite; }
 
 /* Driven by smoke.rs */
@@ -171,6 +219,8 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 #scroller i { height: 48px; scroll-snap-align: start; }
 #passthrough .over { position: absolute; inset: 0; pointer-events: none; background: #0000ff40; }
 #passthrough button { margin: 30px 20px; }
+#title-bar { window-drag: move; }
+#title-bar b { position: absolute; right: 8px; top: 8px; width: 30px; height: 30px; background: #00aa00; app-region: no-drag; }
 </style>
 </head>
 <body>
@@ -182,6 +232,12 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="grid">
   <i class="a g" data-size="33.33 30" data-at="4 4"></i><i class="b u" data-size="66.67 30" data-at="41.33 4"></i>
   <i class="c y" data-size="104 54" data-at="4 38"></i>
+</div>
+<div class="t" id="last-baseline" data-color="20 18 #0000ff; 60 25 #ffffff; 60 39 #00aa00; 60 56 #ffffff">
+  <div style="display: grid; grid-template-columns: 40px 40px; grid-template-rows: 60px; align-items: last baseline; font-size: 12px; line-height: 20px; color: transparent">
+    <div style="background: #0000ff; padding-bottom: 8px" data-at="0 12">x<br>x</div>
+    <div style="background: #00aa00" data-at="40 32">x</div>
+  </div>
 </div>
 <div class="t" id="wrapflex">
   <i class="g" data-at="6 0"></i><i class="u" data-at="62 0"></i><i class="y" data-at="62 26"></i>
@@ -199,11 +255,14 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="anchor"><i class="anchor u"></i><i class="follower g" data-at="40 30"></i></div>
 <div class="t" id="ellipsis"><div data-size="100 *" data-ink>A line much too long to fit in its box</div></div>
 <div class="t" id="lines"><div data-size="112 60">one<br>two<br>three</div></div>
-<div class="t" id="clamp"><div data-size="112 40">one<br>two<br>three<br>four</div></div>
+<div class="t" id="clamp"><div data-size="112 40"><p>one</p><p>two<br>three</p><p>four</p></div></div>
 <div class="t" id="float"><i class="g" data-at="72 0"></i>Text flows beside the float on the right.</div>
-<div class="t" id="float-in-text"><p data-size="112 20"><b>A <i class="g" data-at="72 0"></i>line</b></p></div>
+<div class="t" id="float-shape"><i class="g"></i><b data-at="80 0"></b><br><b data-at="64 16"></b><br><b data-at="48 32"></b><br><b data-at="32 48"></b><br><b data-at="16 64"></b></div>
+<div class="t" id="float-in-text"><p data-size="112 20"><b>A <i class="g" data-at="72 0"></i>line</b></p>
+  <div style="position: absolute; left: 0; top: 48px; line-height: 16px"><b class="g" style="float: left; width: 20px; height: 24px"></b>A<br clear="all"><b class="g" style="display: block; width: 50px; height: 16px" data-at="0 24"></b></div></div>
 <div class="t" id="minmax"><i class="g" data-size="70 50"></i><i class="u" data-size="70 50"></i></div>
-<div class="t" id="margins"><i class="g" data-at="31 10"></i><i class="u" data-at="31 40"></i></div>
+<div class="t" id="margins"><i class="g" data-at="31 10"></i><i class="u" data-at="31 40"></i>
+  <div style="position: absolute; left: 0; top: 0; width: 20px; line-height: 16px"><div><b class="g" style="display: inline-block; vertical-align: top; width: 20px; height: 16px"></b></div><div style="margin-top: -16px; height: 16px; background: #f00"></div></div></div>
 <div class="t" id="calc">
   <i class="g" style="width: calc(50% + 10px); aspect-ratio: 2" data-size="66 33"></i>
   <i class="u" style="width: clamp(10px, 50%, 40px); height: max(10px, 1em); font-size: 16px" data-size="40 16"></i>
@@ -212,6 +271,8 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 
 <!-- Paint -->
 <div class="t" id="clip"><i class="g" data-color="c #00aa00; 3 3 #ffffff"></i></div>
+<div class="t" id="clip-shape" data-color="20 12 #00aa00; 92 44 #00aa00; 56 64 #00aa00; 24 80 #ffffff; 88 80 #ffffff"><i></i><i></i></div>
+<div class="t" id="clip-boxes" data-color="30 38 #00aa00; 19 19 #00aa00; 13 38 #ffffff; 30 63 #ffffff; 82 38 #00aa00; 71 38 #00aa00; 71 19 #ffffff; 65 38 #ffffff"><i></i><i></i></div>
 <div class="t" id="radius"><div class="r" data-color="2 2 #ffffff; c #00aa00"><i class="g"></i></div></div>
 <div class="t" id="linear" data-color="20 48 #0000ff; 92 48 #00aa00"></div>
 <div class="t" id="radial" data-color="c #00aa00; 4 4 #0000ff"></div>
@@ -228,6 +289,10 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="backdrop" data-color="c #00ffff"><i></i></div>
 <div class="t" id="blend"><i><i data-color="c #000000"></i></i></div>
 <div class="t" id="opacity" data-color="c #7474f4~4"></div>
+<!-- Red for half a second, then green, once. It plays while it's in view, so it's near the top. -->
+<div class="t" id="film" style="background: url(film.gif) 0 0 / 112px 20px no-repeat" data-color="50 10 #00aa00">
+  <img src="film.gif" style="display: block; width: 60px; height: 30px; margin-top: 30px" data-color="c #00aa00">
+</div>
 
 <div class="t" id="mask"><i class="hidden"></i><i class="half g" data-color="20 48 #00aa00; 92 48 #ffffff"></i></div>
 <div class="t" id="borders" data-color="56 1 #00aa00; 56 3 #ffffff; 56 5 #00aa00; 109 48 #00aa00; c #ffffff"></div>
@@ -271,12 +336,31 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="bright">
   <img src="bright.png" style="display: block; width: 80px; height: 60px; image-rendering: pixelated" data-color="10 30 #00ff00; 70 30 #0000bc">
 </div>
+<div class="t" id="written"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='112' height='40'%3E%3Crect width='112' height='40' fill='%2300aa00'/%3E%3C/svg%3E" style="display: block; background: #f00" data-size="112 40" data-color="c #00aa00"></div>
 <div class="t" id="bgimg" style="background: url(../../../../../examples/moba-icons.png) center / cover" data-ink></div>
 <!-- Too big to share a texture, one of them in the GPU's own blocks, and side by side: each has a texture of its own. -->
 <div class="t" id="pictures">
   <img src="../../../../../examples/moba-icons.png" style="display: block; width: 112px; height: 40px; object-fit: cover; background: #f00" data-color="1 1 #071831; 111 39 #231c04">
   <img src="../../../../ruin-paint/tests/image/fixtures/bc7.dds" style="display: block; width: 112px; height: 56px; image-tint: #00ffff" data-color="5 5 #006d61; c #82b8c6; 107 51 #bbe6de">
 </div>
+<div class="t" id="shrunk"><img src="pair.png" width="50" height="50" style="display: block; max-width: 40px; height: auto" data-size="40 20">
+  <svg viewBox="0 0 2 1" style="display: block; max-height: 10px" data-size="20 10"><rect width="2" height="1" fill="#0a0"/></svg></div>
+<div class="t" id="outgrown"><div class="g" style="aspect-ratio: 2; width: 40px" data-size="40 30"><i style="width: 10px; height: 30px"></i></div>
+  <div class="u" style="aspect-ratio: 2; width: 40px; min-height: 0" data-size="40 20"><i style="width: 10px; height: 30px"></i></div></div>
+<!-- The third box is below the second, which is the shorter: over the red. The line between the two is blue. -->
+<div class="t" id="lanes"><div style="display: grid-lanes; grid-template-columns: 50px 50px; gap: 4px; fit-tolerance: 0px; width: 104px; row-rule: 4px solid #0000ff;
+  background: linear-gradient(#f00, #f00) 54px 24px / 50px 20px no-repeat" data-size="104 60" data-color="79 34 #00aa00; 79 22 #0000ff; 52 34 #ffffff">
+  <i style="height: 60px; background: #ccc"></i><i style="height: 20px; background: #ccc"></i><i style="height: 20px; background: #0a0" data-size="50 20"></i></div></div>
+<!-- The second card's second part is as far down as the first card's, whose first part is taller: over the red. -->
+<div class="t" id="subgrid"><div style="display: grid; grid-template-columns: 50px 50px; gap: 4px; width: 104px;
+  background: linear-gradient(#f00, #f00) 54px 34px / 50px 20px no-repeat" data-size="104 54" data-color="79 44 #00aa00; 79 32 #0000ff; 79 20 #ffffff">
+  <div style="display: grid; grid-row: span 2; grid-template-rows: subgrid"><i style="height: 30px; background: #ccc"></i><i style="height: 20px; background: #ccc"></i></div>
+  <div style="display: grid; grid-row: span 2; grid-template-rows: subgrid; row-rule: 4px solid #0000ff"><i style="height: 10px; background: #ccc"></i><i
+    style="height: 20px; background: #0a0" data-size="50 20"></i></div></div></div>
+<!-- A wrapper with no box, whose red isn't drawn: its two cells cover the red under the grid. -->
+<div class="t" id="contents"><div style="display: grid; grid-template-columns: 40px 40px; width: 80px; background: #f00" data-size="80 40"
+  data-color="20 20 #0000ff; 60 20 #00aa00"><p style="display: contents; color: #fff"><i style="height: 40px; background: #00f" data-size="40 40"></i><i
+  style="height: 40px; background: #0a0" data-size="40 40"></i></p></div></div>
 <div class="t" id="lottie"><lottie src="../../../../../examples/loader.json" width="96" height="96" loop data-ink></lottie></div>
 <div class="t" id="markers">
   <svg width="112" height="96" viewBox="0 0 112 96" data-color="50 48 #00aa00; 95 44 #0000ff; 5 48 #ffffff">
@@ -287,18 +371,28 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 
 <!-- Text -->
 <div class="t" id="type"><p data-size="* 24" data-ink>Ruin</p></div>
-<div class="t" id="webfont"><p data-size="* 30" data-ink>Face</p></div>
+<div class="t" id="webfont"><p data-size="* 30" data-ink>Face</p><p style="font-family: smoke-woff" data-size="* 30" data-ink>Face</p></div>
 <div class="t" id="fallback"><span lang="ar" data-ink>مرحبا</span> <span lang="he" data-ink>שלום</span></div>
 <div class="t" id="decor"><span data-ink>wavy</span> <s>struck</s> <u>under</u></div>
 <div class="t" id="shadowtext"><span data-ink>Ab</span></div>
 <div class="t" id="stroke"><span data-ink>Ab</span></div>
 <div class="t" id="features"><span data-ink>0123 <b>bold</b> <i style="display: inline">italic</i></span></div>
+<!-- The stem of an I set to the heaviest weight, and of one thickened for want of a bold: neither point is in a regular I. -->
+<div class="t" id="axes" data-color="35 48 #00aa00; 89 48 #00aa00"><span class="set">I</span><span class="made">I</span></div>
+<div class="t" id="sizes" data-ink><span data-size="* 80">I</span><i data-size="30 30"></i></div>
 <div class="t" id="pseudo" data-color="10 10 #00aa00"></div>
+<div class="t" id="shown" data-color="20 60 #00aa00; 90 60 #0000ff; 20 90 #00aa00"><b data-size="112 40" data-color="20 20 #00aa00; 90 20 #0000ff"><i></i></b></div>
 <div class="t" id="list"><ol><li>one</li><li>two</li></ol><ul><li data-ink>three</li></ul></div>
 <div class="t" id="fit"><span data-size="80 *" data-ink>Shrunk to fit</span></div>
 <div class="t" id="vertical"><div style="writing-mode: vertical-rl; width: 112px; height: 96px">
   <i class="g" style="inline-size: 40px; block-size: 20px" data-size="20 40" data-at="92 0"></i><i class="u" style="inline-size: 40px; block-size: 20px" data-size="20 40" data-at="72 0"></i>
 </div></div>
+<div class="t" id="combined"><p style="margin: 0; writing-mode: vertical-rl; width: 112px; height: 96px; font-size: 30px; line-height: 40px"><span style="text-combine-upright: all; color: #00aa00" data-ink>2026</span><b style="display: inline-block; inline-size: 20px; block-size: 40px; background: #0000ff" data-size="40 20" data-at="72 30"></b></p></div>
+<div class="t" id="clip-rect"><i class="g" data-color="30 20 #00aa00; 58 48 #00aa00; 10 20 #ffffff; 70 20 #ffffff; 30 4 #ffffff; 30 60 #ffffff"></i></div>
+<div class="t" id="reordered" data-color="15 12 #00aa00; 50 12 #0000ff"><p style="margin: 0; line-height: 1"><span style="unicode-bidi: bidi-override; direction: rtl"><b style="display: inline-block; width: 40px; height: 20px; background: #0000ff"></b><b style="display: inline-block; width: 30px; height: 20px; background: #00aa00"></b></span></p></div>
+<div class="t" id="around-a-block" data-color="20 10 #0000ff; 60 10 #00aa00; 60 30 #0000ff; 20 50 #00aa00"><p style="margin: 0; line-height: 0"><b style="display: inline-block; width: 40px; height: 20px; background: #0000ff"></b><span><b style="display: inline-block; width: 40px; height: 20px; background: #00aa00"></b><i style="display: block; height: 20px; background: #0000ff"></i><b style="display: inline-block; width: 40px; height: 20px; background: #00aa00"></b></span></p></div>
+<div class="t" id="moved-text" data-color="15 10 #0000ff; 45 30 #00aa00; 75 10 #0000ff; 45 10 #ffffff"><p style="margin: 0; line-height: 0"><b style="display: inline-block; width: 30px; height: 20px; background: #0000ff"></b><span style="position: relative; top: 20px"><b style="display: inline-block; width: 30px; height: 20px; background: #00aa00"></b></span><b style="display: inline-block; width: 30px; height: 20px; background: #0000ff"></b></p></div>
+<div class="t" id="covered-text" data-color="6 10 #00aa00; 14 10 #00aa00; 22 10 #00aa00"><p style="margin: 0; font-size: 16px; line-height: 20px; color: #ff0000">MM<b style="margin-left: -32px; background: #00aa00; color: #00aa00">MMMMM</b></p></div>
 <div class="t" id="ruby" data-color="40 50 #0000ff; 40 34 #00aa00"><p style="margin: 30px 0 0 20px; line-height: 1"><ruby><b style="display: inline-block; width: 40px; height: 20px; background: #0000ff"></b><rt><b style="display: inline-block; width: 20px; height: 8px; background: #00aa00"></b></rt></ruby></p></div>
 
 <!-- text-box: the line trimmed to the capitals (or the glyphs' ink) pulls the blue bar up over the red one. -->
@@ -316,8 +410,15 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="layers-tile"><i id="layered" data-color="c #00aa00"></i></div>
 <div class="t" id="checked"><input type="checkbox" checked><i data-color="c #00aa00"></i></div>
 
+<div class="t" id="calls"><i data-size="56 96" data-color="c #00aa00"></i><i data-size="56 96" data-color="c #0000ff"></i></div>
+<div class="t" id="scoped"><div class="in"><i data-color="c #00aa00"></i><div class="out"><i data-color="c #0000ff"></i></div></div></div>
+<div class="t" id="attr"><i data-w="112" data-h="96" data-c="#00aa00" data-size="112 96" data-color="c #00aa00"></i></div>
+<div class="t" id="random"><i data-size="112 96" data-color="c #00aa00"></i><i data-size="112 0"></i></div>
+
 <!-- Time -->
 <div class="t" id="anim"><i data-color="c #00aa00"></i></div>
+<div class="t" id="keycall"><i data-color="c #00aa00"></i></div>
+<div class="t" id="revert"><i data-color="c #00aa00"></i></div>
 <div class="t" id="spin"><i class="u" data-ink></i></div>
 
 <!-- Form controls -->
@@ -342,6 +443,9 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 </div>
 <div class="t" id="osk"><input id="pad-field" style="width: 100px"><i data-color="c #00aa00"></i></div>
 <div class="t" id="passthrough"><button id="under" data-hit>Under</button><i class="over"></i></div>
+<div class="t" id="title-bar"><b id="window-button"></b></div>
+<div class="t" id="gizmo" data-color="10 10 #00aa00; c #00aa00; 86 48 #0000ff"></div>
+<div class="t" id="orbit" data-color="10 10 #ffffff; 102 10 #ffffff; 10 86 #000000; 102 86 #000000"></div>
 
 <!-- css-text-spacing: start -->
 <style>
@@ -356,6 +460,11 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 #ts-balance p { width: 100px; text-wrap: balance; background: linear-gradient(#f00, #f00) 40px 20px / 20px 20px no-repeat; }
 #ts-hyphen p { width: 60px; font-size: 13px; }
 #ts-hyphen p + p { hyphens: none; }
+#ts-keep p { width: 1px; }
+#ts-keep p + p { word-break: keep-all; }
+#ts-loose p { width: 1px; }
+#ts-loose p + p { line-break: loose; }
+#ts-spaceless p { width: 1px; }
 #ts-nowrap p { width: 80px; background: linear-gradient(#f00, #f00) 40px 20px / 20px 20px no-repeat; } #ts-nowrap b { white-space: nowrap; }
 #ts-discard p { white-space-collapse: discard; background: linear-gradient(#f00, #f00) 30px 0 / 4px 20px no-repeat; }
 </style>
@@ -365,6 +474,10 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t ts" id="ts-justify"><p><span class="k"></span> <span class="k"></span> <span class="k" data-at="70 0"></span> <span class="k" data-at="0 20"></span></p></div>
 <div class="t ts" id="ts-balance"><p><span class="k"></span> <span class="k"></span> <span class="k" data-at="0 20"></span> <span class="k"></span></p></div>
 <div class="t ts" id="ts-hyphen"><p data-size="60 40" data-ink>extra&shy;ordinary</p><p data-size="60 20">extra&shy;ordinary</p></div>
+<div class="t ts" id="ts-keep"><p data-size="1 80">한국 문장</p><p data-size="1 40">한국 문장</p></div>
+<div class="t ts" id="ts-loose" lang="ja"><p data-size="1 40">字々字</p><p data-size="1 60">字々字</p></div>
+<div class="t ts" id="ts-spaceless"><p data-size="1 40">ภาษาไทย</p><p data-size="1 40">សៀវភៅថ្មី</p></div>
+<div class="t ts" id="ts-manual" style="word-break: manual"><p style="width: 1px" data-size="1 20">ภาษาไทย</p><p style="width: 1px" data-size="1 40">ภาษา<wbr>ไทย</p></div>
 <div class="t ts" id="ts-nowrap"><p data-size="80 40"><span class="k"></span> <b><span class="k"></span> <span class="k"></span></b></p></div>
 <div class="t ts" id="ts-last-break"><p data-size="112 20"><span class="k"></span><br></p></div>
 <div class="t ts" id="ts-discard"><p><span class="k"></span> <span class="k" data-at="30 0"></span></p></div>
@@ -525,6 +638,15 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="motion-box" data-color="80 28 #00aa00; 80 14 #00aa00; 76 72 #ffffff">
   <svg width="112" height="96"><rect x="76" y="12" width="8" height="32" fill="#f00"/><rect class="turned" x="60" y="20" width="40" height="16" fill="#00aa00"/></svg>
 </div>
+<div class="t" id="svg-transform-origin" data-color="40 36 #00aa00; 14 18 #ffffff">
+  <svg width="112" height="96"><rect x="30" y="24" width="20" height="20" fill="#f00"/><rect x="32" y="26" width="16" height="16" fill="#00aa00" transform="scale(2)" transform-origin="40 34"/></svg>
+</div>
+<div class="t" id="svg-pattern" data-color="16 22 #00aa00; 80 22 #00aa00; 16 70 #00aa00; 100 70 #ffffff">
+  <svg width="112" height="96">
+    <defs><pattern id="smoke-tiles" patternUnits="userSpaceOnUse" width="24" height="32"><rect width="24" height="32" fill="#00aa00"/></pattern></defs>
+    <rect x="10" y="16" width="76" height="64" fill="#f00"/><rect x="4" y="16" width="40" height="64" fill="url(#smoke-tiles)" transform="scale(2 1)"/>
+  </svg>
+</div>
 <!-- css-motion: end -->
 <!-- css-text-decor: start -->
 <style>
@@ -558,6 +680,11 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
   <h4 data-size="104 16" data-at="4 4"></h4><i data-size="29.33 30" data-at="4 20"></i><i data-at="41.33 20"></i><i data-at="78.67 20" data-color="c #ffcc00"></i>
 </div>
 <div class="t" id="mctext"><div data-size="112 40">one<br>two<br><b data-at="40 *" data-hit></b><br>four<br>five<br>six</div></div>
+<div class="t" id="mcgrid" data-color="20 58 #00aa00; 80 2 #00aa00; 80 57 #0000ff; 50 20 #ffffff; 20 75 #ffffff">
+  <div style="width: 100px; height: 60px; columns: 2; column-gap: 4px">
+    <div style="display: grid"><div style="box-sizing: border-box; height: 120px; background: #00aa00; border-bottom: 5px solid #0000ff"></div></div>
+  </div>
+</div>
 <!-- css-multicol: end -->
 
 <!-- css-env-color: start -->
@@ -597,6 +724,16 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 #masklayer .boxed i { background: #00aa00; inset: 20px; }
 </style>
 <div class="t" id="masklayer"><i class="placed g" data-color="8 48 #ffffff; 104 48 #00aa00"></i><i class="dark"></i><i class="away"></i><i class="boxed"><i></i></i></div>
+<style>
+#maskpics > * { position: absolute; top: 0; height: 40px; }
+#maskpics .file { left: 0; width: 20px; background: #00aa00; }
+#maskpics .file, #maskpics rect { mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Crect width='5' height='10'/%3E%3C/svg%3E"); }
+#maskpics .ring { left: 24px; width: 32px; box-sizing: border-box; padding: 8px; border-radius: 16px; background: #0000ff; mask: linear-gradient(#000, #000) content-box exclude, linear-gradient(#000, #000); }
+#maskpics .less { left: 60px; width: 20px; background: #f00; mask: linear-gradient(#fff, #fff) subtract, linear-gradient(#fff, #fff) luminance; }
+#maskpics .both { left: 60px; width: 20px; background: #00aa00; mask: linear-gradient(#000 50%, transparent 0) intersect, linear-gradient(90deg, #000 50%, transparent 0); }
+#maskpics svg { left: 84px; }
+</style>
+<div class="t" id="maskpics"><i class="file" data-color="2 20 #00aa00; 7 20 #ffffff; 12 35 #00aa00"></i><i class="ring" data-color="4 20 #0000ff; 9 9 #0000ff; 1 1 #ffffff; 16 20 #ffffff; 28 20 #0000ff"></i><i class="less"></i><i class="both" data-color="5 10 #00aa00; 15 10 #ffffff; 5 30 #ffffff"></i><svg width="20" height="40" data-color="2 20 #00aa00; 7 20 #ffffff"><rect width="20" height="40" fill="#00aa00"/></svg></div>
 <!-- css-masks: end -->
 <!-- extensibility: start -->
 <style>
@@ -627,6 +764,39 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 </style>
 <div class="t" id="touched"><p id="touch-word" style="margin: 4px">Marmalade</p><i data-color="c #00aa00"></i></div>
 <!-- touch selection: end -->
+<!-- first letter: start -->
+<style>
+#first-letter { color: #f00; font: 16px/1 sans-serif; }
+#first-letter span { color: #222; }
+#first-letter::first-letter { float: left; padding-left: 10px; font-size: 48px; line-height: 48px; color: #0000ff;
+                              background: #00aa00; }
+</style>
+<div class="t" id="first-letter" data-color="4 4 #00aa00; 4 44 #00aa00; 4 60 #ffffff">I<span>t starts</span></div>
+<!-- first letter: end -->
+<!-- first line: start -->
+<style>
+#first-line { color: #222; font: 16px/20px inter; }
+#first-line::first-line { color: #00aa00; background: #00aa00; font-size: 40px; line-height: 48px; }
+</style>
+<div class="t" id="first-line" data-color="4 24 #00aa00; 60 24 #00aa00; 100 60 #ffffff">First line here</div>
+<!-- first line: end -->
+<!-- counter padding: start (as wide as 007) -->
+<style>
+@counter-style smoke-pad { system: extends decimal; pad: 3 '0'; }
+#counter-pad span { display: inline-block; font: 20px/40px inter; counter-reset: padded 7; }
+#counter-pad span::before { content: counter(padded, smoke-pad); }
+</style>
+<div class="t" id="counter-pad"><span data-size="36.16 40" data-ink></span></div>
+<!-- counter padding: end -->
+<!-- marked text: start (smoke.rs finds and highlights the words) -->
+<style>
+#marked { color: #f00; font: 20px/48px inter; }
+::highlight(smoke-found) { color: #00aa00; background-color: #00aa00; }
+#marked i { font-style: normal; }
+#marked ::spelling-error { color: #00aa00; text-decoration: line-through 20px #00aa00; }
+</style>
+<div class="t" id="marked" data-color="20 24 #00aa00; 20 72 #00aa00; 100 24 #ffffff">mmmm<br><i>iiiiiiiii</i></div>
+<!-- marked text: end -->
 <!-- emoji: start -->
 <style>
 @font-face { font-family: smoke-emoji; src: url(../../../fonts/emoji/Emoji.ttf); }
@@ -635,6 +805,20 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 </style>
 <div class="t" id="emoji"><span data-color="8 16 #00aa00">😀</span> <span data-color="8 16 #0000ff">❤️</span> <span data-color="8 16 #00aa00">👩‍🚀</span><br><span data-color="8 16 #00aa00">🇫🇷</span> <span data-color="8 16 #00aa00">1️⃣</span> <span data-color="8 16 #00aa00">👍🏽</span></div>
 <!-- emoji: end -->
+<!-- palettes and named letters: start (the font's rocket is red but for these) -->
+<style>
+@font-palette-values --smoke { font-family: smoke-emoji; override-colors: 2 #00aa00; }
+@font-feature-values smoke-emoji { @styleset { smile: 2; } }
+#palettes { font: 20px/30px smoke-emoji; padding: 4px; color: #f00; }
+#palettes span { display: inline-block; width: 20px; }
+#palettes :nth-child(1) { font-palette: dark; }
+#palettes :nth-child(2) { font-palette: light; }
+#palettes :nth-child(3) { font-palette: --smoke; }
+#palettes :nth-child(4) { font-palette: palette-mix(in srgb, --smoke, dark); }
+#palettes :nth-child(5) { font-variant-alternates: styleset(smile); }
+</style>
+<div class="t" id="palettes"><span data-color="8 16 #00aa00">🚀</span><span data-color="8 16 #0000ff">🚀</span><span data-color="8 16 #00aa00">🚀</span><span data-color="8 16 #00aa00">🚀</span><span data-color="8 16 #00aa00">🚀</span></div>
+<!-- palettes and named letters: end -->
 <!-- drawn by the app: start (smoke.rs claims the look and clicks it by name) -->
 <style>
 #host-drawn input { appearance: host(smoke-switch); display: block; margin: 0; width: 112px; height: 40px;
@@ -650,6 +834,67 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 </style>
 <div class="t" id="pad"><img src="pad:xbox/east" data-size="48 48" data-at="0 0" data-color="24 6 #24272d"><img src="pad:left-bumper" data-ink></div>
 <!-- gamepad buttons: end -->
+<!-- a remote's swipes: start (smoke.rs flicks from the first to the last and swipes the slider to its end) -->
+<style>
+#swiped { display: flex; flex-direction: column; background: #f00; }
+#swiped button { width: 112px; height: 16px; border-radius: 0; padding: 0; border: 0; background: #0000ff; outline: none; }
+#swiped i { flex: 1; background: #f00; }
+#swiped button:last-of-type:focus ~ i { background: #00aa00; }
+#swipe-range { position: absolute; width: 112px; height: 8px; margin: 0; opacity: 0; }
+</style>
+<div class="t" id="swiped"><button id="swipe-first"></button><button></button><button id="swipe-last"></button><input id="swipe-range" type="range" tabindex="-1"><i data-color="c #00aa00"></i></div>
+<!-- a remote's swipes: end -->
+<!-- effects on big letters: start (inside the stem of an I its shadow covers all; the tile's bottom half is under a wide stroke) -->
+<style>
+#big-effects { overflow: hidden; background: #f00; color: transparent; font: 800 4000px/4000px inter; }
+#big-effects span { position: absolute; left: -500px; top: -2000px; }
+#big-effects .shade { text-shadow: 0 0 2px #00aa00; }
+#big-effects .line { top: 52px; left: 0; width: 112px; height: 44px; overflow: hidden; font: 60px/44px inter; -webkit-text-stroke: 1200px #0000ff; }
+</style>
+<div class="t" id="big-effects" data-color="56 24 #00aa00; 10 10 #00aa00; 100 40 #00aa00; 56 74 #0000ff; 4 90 #0000ff"><span class="shade">I</span><span class="line">I</span></div>
+<!-- effects on big letters: end -->
+<!-- a thin outline of a big letter: start (the foot of an I, whose outline is 40px wide, as dark as a wide one) -->
+<style>
+#thin-outline { overflow: hidden; background: #00aa00; color: transparent; font: 800 4000px/4000px inter; }
+#thin-outline span { position: absolute; left: -500px; top: -3406.5px; -webkit-text-stroke: 40px #0000ff; }
+</style>
+<div class="t" id="thin-outline" data-color="56 48 #0000ff; 56 38 #0000ff; 56 58 #0000ff; 56 14 #00aa00; 56 82 #00aa00"><span>I</span></div>
+<!-- a thin outline of a big letter: end -->
+<!-- shaped corners and moving backgrounds: start -->
+<style>
+/* Each corner cut shows the green under it; what's kept is blue, and covers the red under that. */
+#shaped { background: #00aa00; }
+#shaped i { position: absolute; width: 40px; height: 40px; border-radius: 16px; background: #0000ff; }
+#shaped .bevel { left: 8px; top: 4px; corner-shape: bevel; }
+#shaped .notch { left: 64px; top: 4px; corner-shape: notch; overflow: hidden; background: none; }
+#shaped .notch b { display: block; height: 40px; background: #0000ff; }
+#shaped .squircle { left: 8px; top: 52px; corner-shape: superellipse(2); border: 6px solid #0000ff; background: #ffcc00; box-sizing: border-box; }
+#shaped .moved { left: 64px; top: 52px; animation: shaped 1s linear both; background: #0000ff; }
+@keyframes shaped { from { corner-shape: round; } to { corner-shape: scoop; } }
+#mixed i { width: 112px; height: 32px; animation: 4s linear -2s paused both; }
+#mixed .between { animation-name: between; }
+#mixed .faded { animation-name: faded; }
+#mixed .lighter { background: #00aa00; }
+#mixed .lighter b { display: block; height: 32px; background: #0000ff; mix-blend-mode: plus-lighter; }
+@keyframes between { from { background-image: linear-gradient(90deg, #000 50%, #00f 50%); } to { background-image: linear-gradient(90deg, #0a0 50%, #000 50%); } }
+@keyframes faded { from { background-image: linear-gradient(#00f, #00f); } to { background-image: radial-gradient(#0a0, #0a0); } }
+</style>
+<div class="t" id="shaped"><i class="bevel" data-color="3 3 #00aa00; 12 12 #0000ff; 36 36 #00aa00"></i><i class="notch" data-color="13 13 #00aa00; 19 3 #0000ff; 27 27 #00aa00"><b></b></i><i class="squircle" data-color="1 1 #00aa00; 5 5 #0000ff; c #ffcc00"></i><i class="moved" data-color="8 8 #00aa00; 14 14 #0000ff; 32 8 #00aa00"></i></div>
+<div class="t" id="mixed"><i class="between" data-color="20 16 #005500; 90 16 #000080"></i><i class="faded" data-color="c #005580"></i><i class="lighter"><b data-color="c #00aaff"></b></i></div>
+<style>
+#placed { background: #00aa00; }
+#placed i { width: 40px; height: 24px; animation: 4s linear -2s paused both; background: #00aa00; }
+#placed .slid { background: linear-gradient(#0000ff, #0000ff) no-repeat #00aa00; background-size: 20px 100%; animation-name: slid; }
+#placed .sized { background: linear-gradient(#0000ff, #0000ff) no-repeat #00aa00; animation-name: sized; }
+#placed .masked { background: #0000ff; mask: linear-gradient(#000, #000) no-repeat; animation-name: masked; }
+#placed .framed { box-sizing: border-box; border: 8px solid #ff0000; border-image: none 1; animation-name: framed; }
+@keyframes slid { from { background-position: 0 0; } to { background-position: 200% 0; } }
+@keyframes sized { from { background-size: 0px 100%; } to { background-size: 40px 100%; } }
+@keyframes masked { from { mask-size: 10px 100%; mask-position: 0 0; } to { mask-size: 30px 100%; mask-position: 200% 0; } }
+@keyframes framed { from { border-image-source: linear-gradient(#0000aa, #0000aa); } to { border-image-source: linear-gradient(#0000ff, #0000ff); } }
+</style>
+<div class="t" id="placed"><i class="slid" data-color="10 12 #00aa00; 30 12 #0000ff"></i><i class="sized" data-color="10 12 #0000ff; 30 12 #00aa00"></i><i class="masked" data-color="10 12 #00aa00; 30 12 #0000ff"></i><i class="framed" data-color="4 12 #0000d5; 20 12 #00aa00"></i></div>
+<!-- shaped corners and moving backgrounds: end -->
 <!-- a checkbox takes no padding: start -->
 <style>
 #check-pad input { width: 40px; height: 40px; margin: 4px; padding: 10px 12px; border: none; border-radius: 0; background: #f00; }
@@ -666,6 +911,34 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 <div class="t" id="one-way" data-color="56 12 #00aa00; 56 84 #00aa00; 20 48 #ffffff; 92 48 #ffffff"><i><b></b></i></div>
 <div class="t" id="mixed-in" data-color="1 1 #0000ff; c #636363"></div>
 <!-- the standard's own tests: end -->
+<!-- tables: start -->
+<style>
+#table table { border-spacing: 4px; }
+#table td { padding: 0; background: #00aa00; }
+#table tr.away { visibility: collapse; }
+#table .away td { background: #f00; }
+#table i { display: block; height: 20px; }
+#table caption { caption-side: bottom; height: 10px; background: #0000ff; }
+#shared table { border-collapse: collapse; border: 4px solid #00aa00; }
+#shared td { padding: 0; border: 2px solid #f00; }
+#shared tr + tr td { border: 4px solid #0000ff; }
+#shared i { display: block; width: 30px; height: 20px; }
+</style>
+<div class="t" id="table"><table data-size="62 60" data-at="0 0" data-color="2 30 #ffffff; 26 10 #ffffff; 30 26 #ffffff"><caption data-size="62 10" data-at="0 50" data-color="c #0000ff"></caption><tr data-at="4 4"><td data-size="20 20" data-at="0 0" data-color="c #00aa00"><i style="width: 20px"></i></td><td data-size="30 20" data-at="24 0" data-color="c #00aa00"><i style="width: 30px"></i></td></tr><tr class="away"><td><i style="width: 10px"></i></td></tr><tr><td colspan="2" data-size="54 18" data-at="0 0" data-color="c #00aa00"><i style="height: 18px"></i></td></tr></table></div>
+<div class="t" id="shared"><table data-size="38 52" data-color="1 10 #00aa00; 19 1 #00aa00; 19 26 #0000ff; 1 38 #0000ff; 19 50 #0000ff; 19 14 #ffffff"><tr><td data-size="34 24" data-at="0 0"><i></i></td></tr><tr><td data-size="34 24" data-at="0 0"><i></i></td></tr></table></div>
+<!-- tables: end -->
+<!-- content left out while nobody sees it: start -->
+<style>
+#skips b { display: block; height: 90px; background: #f00; }
+#skips .u { background: #0000ff; }
+#skips .hidden { content-visibility: hidden; contain-intrinsic-height: 20px; background: #00aa00; }
+#skips .list { height: 60px; margin-top: 8px; overflow-y: auto; }
+#skips .auto { content-visibility: auto; contain-intrinsic-height: 70px; }
+</style>
+<div class="t" id="skips"><div class="hidden" data-size="112 20" data-color="c #00aa00"><b></b></div>
+<div class="list"><div class="auto" data-size="* 90" data-color="20 20 #0000ff"><b class="u"></b></div>
+<div class="auto"><b class="u"></b></div><div class="auto" data-size="* 70" data-at="0 180"><b></b></div></div></div>
+<!-- content left out while nobody sees it: end -->
 <!-- the font's own units: start -->
 <style>
 #font-units { font: 16px monospace; }
@@ -674,5 +947,199 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 </style>
 <div class="t" id="font-units" data-color="4 40 #00aa00; 60 40 #00aa00; 74 40 #00aa00"><p>00000000</p><i></i></div>
 <!-- the font's own units: end -->
+<!-- keyframes: start -->
+<style>
+/* A keyframe without translate leaves the box where it is, and an animation has as many keyframes as it's given. */
+#kept-move b { position: absolute; left: 46px; top: 38px; width: 20px; height: 20px; background: #f00; }
+#kept-move i { position: absolute; left: -200px; top: 28px; width: 40px; height: 40px; background: #00aa00; animation: kept-move 1s -.5s paused; }
+@keyframes kept-move { 0% { translate: 236px 0; scale: 1; } 50% { scale: .5; } 100% { translate: 236px 0; scale: 1; } }
+#many-stops i { width: 112px; height: 96px; animation: many-stops 1s linear -.9s paused; }
+@keyframes many-stops { 0% { background-color: #f00; } 5% { background-color: #f00; } 10% { background-color: #f00; } 15% { background-color: #f00; } 20% { background-color: #f00; } 25% { background-color: #f00; } 30% { background-color: #f00; } 35% { background-color: #f00; } 40% { background-color: #f00; } 45% { background-color: #f00; } 50% { background-color: #f00; } 55% { background-color: #f00; } 60% { background-color: #f00; } 65% { background-color: #f00; } 70% { background-color: #f00; } 75% { background-color: #f00; } 80% { background-color: #00aa00; } 85% { background-color: #00aa00; } 90% { background-color: #00aa00; } 95% { background-color: #00aa00; } 100% { background-color: #00aa00; } }
+</style>
+<div class="t" id="kept-move" data-color="c #00aa00; 40 48 #ffffff"><b></b><i></i></div>
+<div class="t" id="many-stops" data-color="c #00aa00"><i></i></div>
+<!-- keyframes: end -->
+<!-- touch controls: start (smoke.rs holds the stick and the button with two fingers) -->
+<style>
+#touch-controls div { position: absolute; background: #f00; }
+#touch-stick { left: 0; top: 0; width: 60px; height: 60px; --touch-size: 60px; }
+#touch-stick:state(full) { background: #00aa00; }
+#touch-stick i { position: absolute; left: 20px; top: 20px; width: 20px; height: 20px; background: #0000ff;
+                 translate: calc(var(--touch-x) * 20px) calc(var(--touch-y) * 20px); }
+#touch-button { left: 70px; top: 50px; width: 40px; height: 40px; }
+#touch-button:active { background: #00aa00; }
+</style>
+<div class="t" id="touch-controls"><div id="touch-stick" touch-control="left-stick" data-color="50 30 #0000ff; 10 30 #00aa00"><i></i></div><div id="touch-button" touch-control="south" data-color="c #00aa00"></div></div>
+<!-- touch controls: end -->
+<!-- fields' text and what an element comes in from: start (smoke.rs selects the field's text) -->
+<style>
+#chosen input { display: block; width: 100px; margin: 4px; color: #f00; caret-color: #00aa00; }
+#chosen input::selection { color: #00aa00; background: #00aa00; }
+#chosen input::placeholder { color: #00aa00; background: #00aa00; }
+#come-in { background: #f00; transition: background-color 1000s 1000s; }
+@starting-style { #come-in { background: #00aa00; } }
+</style>
+<div class="t" id="chosen"><input id="chosen-field" value="mmmm"><input id="empty-field" placeholder="mmmm"></div>
+<div class="t" id="come-in" data-color="c #00aa00"></div>
+<!-- fields' text and what an element comes in from: end -->
+<!-- lines in gaps: start -->
+<style>
+#grid-lines { display: grid; grid-template: 44px 44px / 52px 52px; grid-gap: 8px; background: #f00;
+              row-rule: 8px solid #00aa00; column-rule: 8px solid #00aa00; }
+#grid-lines i:first-child { grid-column: span 2; }
+#flex-lines { display: flex; flex-wrap: wrap; gap: 8px; column-rule: 2px solid #0000ff; row-rule: 4px solid; color: #00aa00; }
+#flex-lines i { width: 52px; height: 44px; }
+</style>
+<div class="t" id="grid-lines" data-color="56 72 #00aa00; 56 48 #00aa00; 56 20 #0000ff"><i class="u"></i><i class="u"></i><i class="u"></i></div>
+<div class="t" id="flex-lines" data-color="56 20 #0000ff; 53 20 #ffffff; 20 48 #00aa00; 56 72 #ffffff"><i class="y"></i><i class="y"></i><i class="y"></i></div>
+<!-- lines in gaps: end -->
+<!-- languages: start (letters that join stay joined, Urdu's digits, and a line cut short at its left) -->
+<style>
+#languages { font-size: 24px; line-height: 30px; }
+#languages p { margin: 0; width: max-content; }
+#languages .spaced { letter-spacing: 20px; }
+#languages .cut { width: 100px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+</style>
+<div class="t" id="languages" dir="rtl"><p class="spaced" data-ink data-size="49.656 30">كتاب</p><p lang="ur" data-ink data-size="70.704 30">۴۶۷۴۶۷</p><p class="cut" data-ink data-size="100 30">تمام انسان آزاد اور حقوق</p></div>
+<!-- languages: end -->
+<!-- OpenType language system: start -->
+<div class="t" id="language-system" lang="en" style="font-size:24px;line-height:30px;font-language-override:'URD'"><p style="margin:0;width:max-content" data-ink data-size="70.704 30">۴۶۷۴۶۷</p></div>
+<!-- OpenType language system: end -->
+<!-- a sheet that imports another: start -->
+<style>@import "imports/main.css";</style>
+<div class="t" id="imported"><i data-size="60 60" data-color="c #00aa00; 2 2 #00aa00; 57 57 #00aa00"></i></div>
+<!-- a sheet that imports another: end -->
+<!-- everyday properties: start -->
+<style>
+#grid-short { display: grid; grid: 40px 48px / auto-flow 52px; gap: 8px; }
+#will-change { background: #f00; will-change: opacity; }
+#will-change i { position: absolute; z-index: -1; left: 0; top: 0; width: 112px; height: 96px; background: #00aa00; }
+#fits textarea { display: block; field-sizing: content; box-sizing: content-box; width: 60px; padding: 0; border: 0; font-size: 8px; line-height: 10px; background: #00aa00; }
+#fits div { overflow-inline: clip; width: 40px; height: 20px; }
+#fits i { width: 40px; height: 20px; border-right: 60px solid #f00; background: #0000ff; }
+</style>
+<div class="t" id="grid-short"><i class="g" data-size="52 40" data-at="0 0"></i><i class="u" data-size="52 48" data-at="0 48"></i><i class="y" data-size="52 40" data-at="60 0"></i></div>
+<div class="t" id="will-change" data-color="c #00aa00"><i></i></div>
+<div class="t" id="fits"><textarea data-size="60 40">1
+2
+3
+4</textarea><div><i data-color="20 10 #0000ff"></i></div></div>
+<!-- everyday properties: end -->
+<!-- a picture for each density of screen: start (the densest of these is 5 CSS pixels for each of its own) -->
+<style>
+#image-set { background: image-set(linear-gradient(#f00, #f00) 0.1x, "pair.png" 0.2x, linear-gradient(#f00, #f00) 4x type("image/none")) no-repeat #fff; image-rendering: pixelated; }
+</style>
+<div class="t" id="image-set" data-color="2 2 #00aa00; 7 2 #0000ff; 13 2 #ffffff; 2 8 #ffffff"></div>
+<!-- a picture for each density of screen: end -->
+<!-- carousels: start -->
+<style>
+/* It starts at its second item, and smoke.rs presses the button to its right: the third shows, and there's no more. */
+#carousel { overflow: hidden; }
+#carousel .items { display: flex; width: 112px; height: 40px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; scroll-marker-group: after; }
+#carousel .items i { flex: none; width: 112px; height: 40px; scroll-snap-align: start; background: #f00; }
+#carousel .items .start { scroll-initial-target: nearest; }
+#carousel .items .last { background: #00aa00; }
+#carousel .items::scroll-button(right) { content: ""; position: absolute; left: 0; top: 40px; width: 112px; height: 20px; border: none; border-radius: 0; background: #f00; }
+#carousel .items::scroll-button(right):disabled { background: #0000ff; }
+#carousel .items::scroll-marker-group { position: absolute; left: 0; top: 64px; width: 112px; height: 28px; display: flex; gap: 4px; }
+#carousel .items i::scroll-marker { content: ""; width: 28px; height: 28px; background: #f00; }
+#carousel .items i::scroll-marker:target-before { background: #ffcc00; }
+#carousel .items i::scroll-marker:target-current { background: #00aa00; }
+/* #scroller (the snap tile) is a quarter of the way along its timeline: one trigger's range takes that in. */
+@keyframes trigger-go { from { background-color: #f00; } to { background-color: #00aa00; } }
+@keyframes trigger-wait { from { background-color: #0000ff; } to { background-color: #f00; } }
+#triggers { overflow: hidden; timeline-trigger: --trigger-in --scroll-anim-snap 20% 30%, --trigger-out --scroll-anim-snap 60% 80%; }
+#triggers i { height: 40px; background: #f00; animation: 0.1s linear both; }
+#triggers .go { animation-name: trigger-go; animation-trigger: --trigger-in play; }
+#triggers .wait { animation-name: trigger-wait; animation-trigger: --trigger-out play; }
+/* The test clicks the button: .tap plays, .turn has gone there, and .key still waits for a key nobody presses. */
+#event-triggers { position: relative; }
+#event-triggers button { position: absolute; inset: 0; width: 100%; height: 100%; border: none; background: none; event-trigger: --tapped click(), --turned click() / click(), --typed keypress("q"); }
+#event-triggers i { height: 30px; background: #f00; animation: 0.1s linear both; }
+#event-triggers .tap { animation-name: trigger-go; animation-trigger: --tapped replay; }
+#event-triggers .turn { animation-name: trigger-go; animation-trigger: --turned play-forwards play-backwards; }
+#event-triggers .key { animation-name: trigger-wait; animation-trigger: --typed play; }
+</style>
+<div class="t" id="carousel" data-color="56 20 #00aa00; 56 50 #0000ff; 14 78 #ffcc00; 46 78 #ffcc00; 78 78 #00aa00"><div class="items"><i></i><i class="start"></i><i class="last"></i></div></div>
+<div class="t" id="triggers"><i class="go" data-color="c #00aa00"></i><i class="wait" data-color="c #0000ff"></i></div>
+<div class="t" id="event-triggers"><i class="tap" data-color="c #00aa00"></i><i class="turn" data-color="c #00aa00"></i><i class="key" data-color="c #0000ff"></i><button></button></div>
+<!-- carousels: end -->
+<!-- scroll-state queries: start -->
+<style>
+/* The second of three starts it: that's the one snapped to, and there's more both ways. */
+#scroll-state { overflow: hidden; }
+#scroll-state .items { display: flex; width: 112px; height: 90px; overflow: auto hidden; scrollbar-width: none; container: items / scroll-state; scroll-snap-type: x mandatory; }
+#scroll-state .item { flex: none; width: 112px; height: 90px; scroll-snap-align: start; container: item / scroll-state; }
+#scroll-state .start { scroll-initial-target: nearest; }
+#scroll-state .item b { display: block; height: 40px; background: #f00; }
+#scroll-state .item u { display: block; height: 40px; margin-top: 10px; background: #f00; }
+@container item scroll-state(snapped: x) { #scroll-state .item b { background: #00aa00; } }
+@container items scroll-state((scrollable: left) and (scrollable: right) and (scrolled: none)) { #scroll-state .item u { background: #0000ff; } }
+</style>
+<div class="t" id="scroll-state" data-color="56 20 #00aa00; 56 70 #0000ff"><div class="items"><div class="item"><b></b></div><div class="item start"><b></b><u></u></div><div class="item"><b></b></div></div></div>
+<!-- scroll-state queries: end -->
+<!-- transition: -ruin-move, plus-lighter and view transitions: start (each held at its start; smoke.rs moves two) -->
+<style>
+html { view-transition-name: none; }
+#glides b { position: absolute; left: 10px; top: 20px; width: 30px; height: 40px; background: #f00; }
+#glides i { position: absolute; left: 10px; top: 20px; width: 30px; height: 40px; background: #00aa00;
+            transition: -ruin-move 1000s step-end; }
+#glides.moved i { left: 60px; width: 40px; }
+#lighter { background: #550033; }
+#lighter i { position: absolute; inset: 20px; background: #0055aa; mix-blend-mode: plus-lighter; opacity: 0.4; }
+#travels i { width: 30px; height: 40px; background: #00aa00; view-transition-name: travels; }
+#travels.moved i { margin: 30px 0 0 50px; background: #f00; }
+::view-transition-group(travels), ::view-transition-old(travels), ::view-transition-new(travels) {
+  animation-duration: 1000s; animation-timing-function: step-end; }
+</style>
+<div class="t" id="glides" data-color="25 40 #00aa00; 80 40 #ffffff"><b></b><i></i></div>
+<div class="t" id="lighter" data-color="4 4 #550033; c #552277"><i></i></div>
+<div class="t" id="travels" data-color="15 20 #00aa00; 65 50 #ffffff"><i></i></div>
+<!-- transition: -ruin-move, plus-lighter and view transitions: end -->
+<!-- what leaves, still drawn as it starts to: display: none that waits, and @-ruin-exit-style: start (smoke.rs hides one and takes one out) -->
+<style>
+#leaves { background: linear-gradient(90deg, #f00, #f00) 10px 20px / 76px 40px no-repeat; }
+#leaves i { position: absolute; left: 10px; top: 20px; width: 38px; height: 40px; background: #00aa00;
+            transition: display 1000s allow-discrete; }
+#leaves.gone i { display: none; }
+#leaves b { position: absolute; left: 48px; top: 20px; width: 38px; height: 40px; background: #0000ff;
+            transition: transform 1000s step-end, opacity 1000s step-end; @-ruin-exit-style { opacity: 0; transform: scale(0.2); } }
+</style>
+<div class="t" id="leaves" data-color="30 40 #00aa00; 65 40 #0000ff"><i></i><b></b></div>
+<!-- what leaves: end -->
+<!-- dialogs and popovers: start (smoke.rs shows the popover) -->
+<style>
+#popped { overflow: hidden; opacity: 0.99; anchor-name: --popped; }
+#popped > i { position: absolute; inset: 0; background: #f00; }
+#pop { position: absolute; position-anchor: --popped; inset: auto; left: anchor(left); top: anchor(top); margin: 0;
+       width: 112px; height: 96px; box-sizing: border-box; border: none; padding: 0; background: #00aa00; }
+#pop:not(:popover-open) { background: #f00; }
+#laid dialog { inset: 4px auto auto 4px; margin: 0; width: 40px; height: 40px; padding: 0; border: none; background: #00aa00; }
+#laid dialog:modal { background: #f00; }
+</style>
+<div class="t" id="popped"><i></i><div id="pop" popover data-size="112 96" data-color="c #00aa00; 2 2 #00aa00; 110 94 #00aa00"></div></div>
+<div class="t" id="laid"><dialog open data-size="40 40" data-at="4 4" data-color="c #00aa00"></dialog><dialog></dialog></div>
+<!-- dialogs and popovers: end -->
+<!-- The test presses J and a gamepad's Select with the focus elsewhere. -->
+<style>
+#access-key input { position: absolute; opacity: 0; }
+#access-key i { height: 48px; background: #f00; }
+#access-key input:checked + i { background: #00aa00; }
+</style>
+<div class="t" id="access-key"><input type="checkbox" accesskey="j"><i data-color="c #00aa00"></i><input type="checkbox" accesskey="pad:select"><i data-color="c #00aa00"></i></div>
+<!-- -ruin-box-rendering: a box laid out between pixels covers whole ones -->
+<style>
+#crisp { background: linear-gradient(#f00, #f00) 10px 20px / 60px 40px no-repeat #fff; -ruin-box-rendering: crisp-edges; }
+#crisp i { position: absolute; left: 10.4px; top: 19.6px; width: 59.8px; height: 40.3px; background: #00aa00; box-sizing: border-box;
+           border: 2.9px solid #0000ff; }
+</style>
+<div class="t" id="crisp" data-color="9 40 #ffffff~0; 10 40 #0000ff~0; 11 40 #0000ff~0; 12 40 #00aa00~0; 67 40 #00aa00~0; 69 40 #0000ff~0; 70 40 #ffffff~0; 40 19 #ffffff~0; 40 20 #0000ff~0; 40 59 #0000ff~0; 40 60 #ffffff~0"><i></i></div>
+<!-- A fit-content() width includes the margin in the given space. -->
+<style>
+#fit-limit { background: linear-gradient(red, red) 0 0 / 84px 64px no-repeat #fff; }
+#fit-limit div { width: fit-content(96px); margin-right: 12px; height: 64px; background: #00aa00; }
+#fit-limit i { display: inline-block; width: 50px; height: 10px; }
+</style>
+<div class="t" id="fit-limit" data-color="83 12 #00aa00; 85 12 #ffffff"><div data-size="84 64"><i></i><i></i></div></div>
 </body>
 </html>

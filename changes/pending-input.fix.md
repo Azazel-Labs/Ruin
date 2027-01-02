@@ -1,0 +1,1 @@
+Idle frames skip empty queues for live reload pointers, deferred focus and drag-and-drop. A document keeps one pending input of each kind inline and makes room for more only when several users need it at once.

@@ -11,6 +11,7 @@
 
 use super::*;
 use crate::document::{Fallback, NO_ELEMENT, PaintPath};
+use ruin_css::sort::Sort as _;
 
 /// What a plain fill fragment is taken to cost, in nanoseconds, to rank GPU findings against CPU ones: about a
 /// mid-range GPU's rate for Ruin's shader.
@@ -107,7 +108,7 @@ impl FrameCapture {
         self.overdrawn(&mut out);
         let floor = MIN_FRAGMENTS.max(self.table.cost() * MIN_SHARE);
         out.retain(|f| f.cpu_ms > 0.0 || f.gpu >= floor);
-        out.sort_by(|a, b| b.estimate_us().total_cmp(&a.estimate_us()).then(a.kind.cmp(&b.kind)));
+        out.order_by(|a, b| b.estimate_us().total_cmp(&a.estimate_us()).then(a.kind.cmp(&b.kind)));
         out
     }
 
@@ -154,7 +155,7 @@ impl FrameCapture {
             }
         }
         // A clip trimming nothing, grouped by the command that pushed it.
-        let mut by_cmd: FastMap<u32, Finding> = FastMap::default();
+        let mut by_cmd: SlimMap<u32, Finding> = SlimMap::default();
         for (c, (tested, trimmed, cost, draws)) in by_clip.into_iter().enumerate() {
             let info = &self.table.clips[c];
             if tested == 0 || trimmed > 0 || info.cmd == NONE {
@@ -183,13 +184,13 @@ impl FrameCapture {
             f.draws.extend(draws);
         }
         let mut found: Vec<Finding> = by_cmd.into_values().collect();
-        found.sort_by(|a, b| b.gpu.total_cmp(&a.gpu));
+        found.order_by(|a, b| b.gpu.total_cmp(&a.gpu));
         out.extend(found);
     }
 
     fn covered(&self, out: &mut Vec<Finding>) {
         let draws = &self.table.draws;
-        let mut found: FastMap<(u32, u32), Finding> = FastMap::default();
+        let mut found: SlimMap<(u32, u32), Finding> = SlimMap::default();
         // What the renderer already leaves out (hidden under a big opaque rectangle, or in a layer it keeps) costs
         // nothing: only what it still draws is found.
         for (i, d) in draws.iter().enumerate() {
@@ -237,7 +238,7 @@ impl FrameCapture {
             );
         }
         let mut found: Vec<Finding> = found.into_values().collect();
-        found.sort_by(|a, b| b.gpu.total_cmp(&a.gpu));
+        found.order_by(|a, b| b.gpu.total_cmp(&a.gpu));
         out.extend(found);
     }
 
@@ -338,7 +339,7 @@ impl FrameCapture {
     fn gradients_and_shadows(&self, out: &mut Vec<Finding>) {
         let pixels = f64::from(self.size.0) * f64::from(self.size.1);
         let list = &self.page.list.list;
-        let mut seen = FastMap::default();
+        let mut seen = SlimMap::default();
         let mut veils: Vec<Veil> = Vec::new();
         for (i, d) in self.table.draws.iter().enumerate() {
             let Some(cmd) = list.cmds.get(d.cmd as usize) else {
@@ -634,10 +635,13 @@ impl FrameCapture {
                 .filter(|(_, d)| d.drawn())
                 .filter_map(|(i, d)| {
                     let q = overlap(d.quad, rect)?;
-                    Some((i as u32, area(q) as f64 * d.cost_per_fragment()))
+                    Some((
+                        i as u32,
+                        area(q) as f64 * f64::from(d.per_pixel()) * d.cost_per_fragment(),
+                    ))
                 })
                 .collect();
-            there.sort_by(|a, b| b.1.total_cmp(&a.1));
+            there.order_by(|a, b| b.1.total_cmp(&a.1));
             let mut elements: Vec<u32> = Vec::new();
             for &(i, _) in &there {
                 if let Some(e) = self.element_index(self.table.draws[i as usize].cmd)

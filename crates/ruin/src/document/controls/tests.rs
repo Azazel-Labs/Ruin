@@ -1,3 +1,4 @@
+use crate::Modifiers;
 use crate::dom::ElementState;
 
 use super::*;
@@ -118,7 +119,7 @@ fn checkboxes_and_radio_buttons_check_and_uncheck() {
     // Space presses and toggles on its way up, as for a button.
     step(&mut doc, |d| d.focus(U, Some(c), FocusFrom::Keyboard));
     assert_eq!(
-        step(&mut doc, |d| d.key_down(U, Key::Space, false)),
+        step(&mut doc, |d| d.key_down(U, Key::Space, Modifiers::NONE)),
         KeyOutcome::Pressed
     );
     assert!(!checked(&doc, "c"));
@@ -129,24 +130,24 @@ fn checkboxes_and_radio_buttons_check_and_uncheck() {
     let r2 = id(&doc, "r2");
     step(&mut doc, |d| d.focus(U, Some(r1), FocusFrom::Keyboard));
     assert_eq!(
-        step(&mut doc, |d| d.key_down(U, Key::Right, false)),
+        step(&mut doc, |d| d.key_down(U, Key::Right, Modifiers::NONE)),
         KeyOutcome::Edited(r2)
     );
     assert!(checked(&doc, "r2") && !checked(&doc, "r1"));
     assert_eq!(doc.focused(U), Some(r2));
     assert_eq!(
-        step(&mut doc, |d| d.key_down(U, Key::Right, false)),
+        step(&mut doc, |d| d.key_down(U, Key::Right, Modifiers::NONE)),
         KeyOutcome::Edited(r1)
     );
     assert_eq!(
-        step(&mut doc, |d| d.key_down(U, Key::Up, false)),
+        step(&mut doc, |d| d.key_down(U, Key::Up, Modifiers::NONE)),
         KeyOutcome::Edited(r2)
     );
 
     // From code and from the attribute.
-    assert!(step(&mut doc, |d| d.set_checked(id(d, "s2"), true)));
+    assert!(step(&mut doc, |d| d.set_checked(id(d, "s2"), true)).changed());
     assert!(!checked(&doc, "s1") && checked(&doc, "s2") && checked(&doc, "r2"));
-    assert!(!doc.set_checked(id(&doc, "s2"), true));
+    assert!(!doc.set_checked(id(&doc, "s2"), true).changed());
     // An attribute set again to what it was changes nothing, so it's taken away first.
     step(&mut doc, |d| d.set_attr(id(d, "s1"), "checked", None));
     assert!(checked(&doc, "s2"));
@@ -191,14 +192,14 @@ fn sliders_keep_their_values_in_bounds_and_on_steps() {
     // 7 isn't a step from 0 by 3: the last step before max, 6.
     assert_eq!(doc.value(d), Some("6"));
 
-    assert!(step(&mut doc, |doc| doc.set_value(a, "73.6")));
+    assert!(step(&mut doc, |doc| doc.set_value(a, "73.6")).changed());
     assert_eq!(doc.value(a), Some("74"));
-    assert!(step(&mut doc, |doc| doc.set_value(a, "500")));
+    assert!(step(&mut doc, |doc| doc.set_value(a, "500")).changed());
     assert_eq!(doc.value(a), Some("100"));
     assert_eq!(fill(&doc, a), "width: 100%");
-    assert!(step(&mut doc, |doc| doc.set_value(a, "lots")));
+    assert!(step(&mut doc, |doc| doc.set_value(a, "lots")).changed());
     assert_eq!(doc.value(a), Some("50"));
-    assert!(!doc.set_value(a, "50"));
+    assert!(!doc.set_value(a, "50").changed());
     step(&mut doc, |doc| doc.set_attr(b, "min", Some("0.5")));
     assert_eq!(doc.value(b), Some("0.5"));
     step(&mut doc, |doc| doc.set_attr(b, "value", Some("0.84")));
@@ -206,7 +207,7 @@ fn sliders_keep_their_values_in_bounds_and_on_steps() {
 
     // Keys.
     step(&mut doc, |doc| doc.focus(U, Some(a), FocusFrom::Keyboard));
-    let press = |doc: &mut Document, key| step(doc, |doc| doc.key_down(U, key, false));
+    let press = |doc: &mut Document, key| step(doc, |doc| doc.key_down(U, key, Modifiers::NONE));
     assert_eq!(press(&mut doc, Key::Right), KeyOutcome::Edited(a));
     assert_eq!(doc.value(a), Some("51"));
     press(&mut doc, Key::Down);

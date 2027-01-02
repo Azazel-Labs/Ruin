@@ -4,6 +4,7 @@
 //! The table is read where it lies in the font's bytes, a value at a time: a formula asks little of it. Lengths
 //! come out in em. A font without one gets the fallbacks MathML Core suggests, from its other tables.
 
+use super::tables::{i16_at, table_at, u16_at};
 use super::*;
 
 /// The built-in math font: STIX Two Math, under the SIL Open Font License (`crates/ruin/fonts/STIXTwoMath-OFL.txt`).
@@ -118,7 +119,7 @@ pub(crate) struct FontMath {
 
 /// Where a font's `MATH` table and the ones read with it are in its bytes.
 struct MathTable {
-    data: Arc<Vec<u8>>,
+    data: FontBytes,
     math: usize,
     hmtx: usize,
     /// How many glyphs have an advance of their own in `hmtx`.
@@ -157,34 +158,6 @@ struct Part {
     extender: bool,
 }
 
-fn u16_at(data: &[u8], at: usize) -> Option<u16> {
-    let b = data.get(at..at.checked_add(2)?)?;
-    Some(u16::from_be_bytes([b[0], b[1]]))
-}
-
-fn i16_at(data: &[u8], at: usize) -> Option<i16> {
-    u16_at(data, at).map(|v| v as i16)
-}
-
-fn u32_at(data: &[u8], at: usize) -> Option<usize> {
-    let b = data.get(at..at.checked_add(4)?)?;
-    usize::try_from(u32::from_be_bytes([b[0], b[1], b[2], b[3]])).ok()
-}
-
-/// Where table `tag` of the `index`th font in `data` starts.
-fn table_at(data: &[u8], index: u32, tag: &[u8; 4]) -> Option<usize> {
-    let font = if data.get(..4)? == b"ttcf" {
-        u32_at(data, 12 + 4 * index as usize)?
-    } else {
-        0
-    };
-    let count = usize::from(u16_at(data, font + 4)?);
-    (0..count).find_map(|i| {
-        let record = font + 12 + 16 * i;
-        (data.get(record..record + 4)? == tag).then(|| u32_at(data, record + 8))?
-    })
-}
-
 /// The place of `glyph` in the coverage table at `at`.
 fn covered(data: &[u8], at: usize, glyph: u32) -> Option<usize> {
     let glyph = u16::try_from(glyph).ok()?;
@@ -218,7 +191,7 @@ fn covered(data: &[u8], at: usize, glyph: u32) -> Option<usize> {
 }
 
 impl MathTable {
-    fn read(data: &Arc<Vec<u8>>, index: u32, upem: f32) -> Option<MathTable> {
+    fn read(data: &FontBytes, index: u32, upem: f32) -> Option<MathTable> {
         let math = table_at(data, index, b"MATH")?;
         let hhea = table_at(data, index, b"hhea")?;
         Some(MathTable {
@@ -397,9 +370,10 @@ impl TextEngine {
         if let Some(data) = bytes {
             self.faces.push(Face {
                 family: MATH_FAMILY.into(),
-                data: data.clone(),
+                data: data.clone().into(),
                 index: 0,
                 info: FaceInfo::default(),
+                reach: tuned::FaceReach::of(data, 0, &FaceInfo::default()),
                 system: false,
                 ranges: None,
             });
@@ -595,6 +569,7 @@ impl MathShape {
             baseline: ascent,
             height: ascent + descent,
             inset: [0.0; 2],
+            rtl: false,
         });
         Paragraph {
             glyphs,

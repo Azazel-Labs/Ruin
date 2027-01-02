@@ -1,16 +1,32 @@
 # Values in markup
 
-A page can say what it shows of the program behind it: `{{gold}}` in its text, `data-if="gold > 10"` on an element.
+A page can say what it shows of the program behind it: `{gold}` in its text, `{if gold > 10}…{/if}` around part of the page.
 The program gives each value a name, and changes it whenever it likes; the page follows. It works the same whoever has
 the values: Rust, C, C#, [Lua](lua.md), [Python](python.md), Godot or a script.
+
+**Start with your engine.** In most, a class or a script is its page, by the names of its members, with nothing to register:
+
+| | What you write | |
+|---|---|---|
+| Unity | `class Shop : RuinPage` on a GameObject | [examples/unity](../examples/unity/README.md#your-class-is-the-page) |
+| Unreal | `URuinViewBase::ShowPage(this, TEXT("Pages/shop.html"))`, in C++ or a Blueprint | [examples/unreal](../examples/unreal/README.md#your-class-is-the-page) |
+| Godot | `extends RuinView` in GDScript, `class Shop : RuinPage` in C# | [GDScript](../examples/godot/README.md#a-page-that-shows-the-games-values), [C#](../examples/godot/README.md#your-class-is-the-page) |
+| Bevy | a component with `#[derive(Bind)]` beside the page | [examples/bevy](../examples/bevy/README.md#your-component-is-the-page) |
+| Lumina | `Page.Open(this, "Source/shop.html")` | [examples/lumina](../examples/lumina/README.md#your-class-is-the-page) |
+| Rust | `#[derive(Bind)]` and `#[calls]` | [below](#rust) |
+| C# anywhere else | `Model.Of(doc, shop)` | [csharp.md](csharp.md#values-in-markup) |
+| C++ in an engine of your own | `ruin::ByName` | [below](#a-c-engine) |
+| Lua | `page:bind { state = game, handlers = { ... } }` | [lua.md](lua.md) |
+| Python | `page["gold"] = 25`, `@page.handler` | [python.md](python.md) |
+| C, and any other | names given one by one | [below](#c), [other-languages.md](other-languages.md) |
 
 - [How it works](#how-it-works)
 - [One page, three programs](#one-page-three-programs): the same shop in Rust, C and a script
 - [What markup can say](#what-markup-can-say)
 - [Expressions](#expressions): every operator, and what counts as true
 - [Lists and records](#lists-and-records)
-- [Functions of your own](#functions-of-your-own): `{{money(gold)}}`
-- [Handlers](#handlers): `data-on-activated="buy(item.id)"`
+- [Functions of your own](#functions-of-your-own): `{money(gold)}`
+- [Handlers](#handlers): `on:activated="{buy(item.id)}"`
 - [When things run again](#when-things-run-again)
 - [When something's wrong](#when-somethings-wrong)
 - [What it can't do](#what-it-cant-do)
@@ -35,66 +51,100 @@ The page, [examples/binding/shop.html](../examples/binding/shop.html):
 
 <!-- examples/binding/shop.html -->
 ```html
-<h1 id="title">{{name}}'s shop</h1>
-<p id="gold">You have {{money(gold)}}</p>
+<h1 id="title">{name}'s shop</h1>
+<p id="gold">You have {money(gold)}</p>
 <ul id="shop">
-  <li data-for="item, i in shop" data-class-dear="item.price > gold">
-    <span>{{i + 1}}. {{item.name}}</span>
-    <span>{{money(item.price)}}</span>
-    <button data-on-activated="buy(i)" data-attr-disabled="item.price > gold">Buy</button>
-  </li>
+  {for item, i in shop}<li class:dear="{item.price > gold}">
+    <span>{i + 1}. {item.name}</span>
+    <span>{money(item.price)}</span>
+    <button on:activated="{buy(i)}" disabled="{item.price > gold}">Buy</button>
+  </li>{/for}
 </ul>
-<p id="empty" data-if="!shop">Sold out</p>
-<input id="name" data-value="name" aria-label="Your name">
+{if !shop}<p id="empty">Sold out</p>{/if}
+<input id="name" value="{name}" aria-label="Your name">
 ```
 
 ### Rust
 
-With the feature `bind`. [The whole program](../crates/ruin/examples/bind/shop.rs) runs with
-`cargo run -p ruin --features bind --example bind_shop`.
+With the feature `derive`. [The whole program](../crates/ruin/examples/bind/shop.rs) runs with
+`cargo run -p ruin --features derive --example bind_shop`.
 
 <!-- crates/ruin/examples/bind/shop.rs -->
 ```rust
-// What `data-for="item in shop"` makes a row for, and the fields markup reads of it.
+#[derive(Bind)]
+struct Shop {
+    name: String,
+    gold: u32,
+    shop: Vec<Item>,
+}
+
+#[derive(Bind)]
 struct Item {
     name: String,
     price: u32,
 }
 
-impl Record for Item {
-    fn field(&self, name: &str) -> Option<Value> {
-        match name {
-            "name" => Some(self.name.as_str().into()),
-            "price" => Some(f64::from(self.price).into()),
-            _ => None,
-        }
+#[calls]
+impl Shop {
+    // {money(gold)} shows what this returns.
+    fn money(gold: u32) -> String {
+        format!("{gold} g")
     }
-}
-...
-// Once: the values, every name the page uses, and the page bound to them.
-let mut binds = Bindings::new();
-let name = binds.var("Ada".to_owned());
-let gold = binds.var(25);
-let shop = binds.var(vec![item("Lamp", 12), item("Map", 40)]);
-let model = Model::new(&binds);
-model.value("name", &name).value("gold", &gold).list("shop", &shop);
-model.function("money", |n: u32| format!("{n} g"));
-model.handler("buy", move |i: usize| {
-    let bought = shop.update(|items| items.remove(i));
-    gold.update(|gold| *gold -= bought.price);
-});
-let root = doc.tree().root();
-for problem in model.bind(&mut binds, &mut doc, root).errors {
-    eprintln!("{problem}");
+
+    // on:activated="{buy(i)}" calls this.
+    fn buy(&mut self, i: usize) {
+        self.gold -= self.shop.remove(i).price;
+    }
 }
 ```
 
-`binds.var` makes a `Var`: a shared value that remembers who read it. `set` and `update` change it. Each frame:
+The page finds what it names in the struct, so there's nothing to register, and nothing to call when a value changes.
+With the feature `window` too, `ruin::window::run_game(path, options, shop, |shop, frame| {})` is the rest of the
+program. In Bevy, the struct is [a component beside the page](../examples/bevy/README.md#your-component-is-the-page). Anywhere
+else, a `PageOf` goes between the two:
 
 <!-- crates/ruin/examples/bind/shop.rs -->
 ```rust
-self.binds.take_events(&self.doc, self.doc.events()); // what was typed goes to `name`, and `buy` is called
-self.binds.flush(&mut self.doc); // only what reads a value that changed runs again
+let page = PageOf::new(&mut doc, &shop);
+```
+
+<!-- crates/ruin/examples/bind/shop.rs -->
+```rust
+self.page.take_events(&self.doc, &mut self.shop); // what was typed goes to `name`, and `buy` is called
+self.page.flush(&mut self.doc, &self.shop); // the page is given what changed
+```
+
+- **A field is a value:** a number, text, `bool`, `Option`, `Vec`, or a type of yours with `#[derive(Bind)]`. An enum of plain
+  names is its text. `{maxHealth}` and `{max_health}` are both `max_health`.
+- **A field of another type** is fine, as long as the page doesn't ask for it.
+- **`fn total(&self) -> u32` is a value too,** `{total}`. It runs each frame, but only if the page shows it.
+- **A method can say what's shown:** `{money(gold)}`, or `{if can_buy(item.price)}` with a `can_buy(&self, price: u32)`
+  that compares it with `self.gold`. One with `self` is asked again at each flush, and one without only when an argument
+  differs.
+- **A method can be a handler,** `on:activated="{buy(i)}"`, which changes what it likes. One that returns an `Err` is a
+  problem.
+- **What's wrong is in `take_problems`:** print it each frame while you make the page.
+- **`buy(item)` gives the item itself:** a number or a text as it is, a struct as an `Item` or an `&Item`, which is a clone
+  (derive `Clone` for it).
+- **`buy(i)` gives its row,** a `usize`, to change or remove your own: `{for item, i in shop}` names it. It's the row of
+  what was pressed, even if the list has changed since it was drawn, and nothing is called for an item that's gone.
+- **A `HashMap` or a `BTreeMap`** is a list of its entries, `{for entry in prices}`, in the order of their keys:
+  `{entry.key}`, and `{entry.value}` or `{entry.value.price}`. `buy(entry.key)` gives the key.
+- **`value="{name}"`** goes both ways: what's typed is in the field before the handlers run.
+- **A wrong name is a problem** with its line: ``hud.html:3:4: `helth`: Hud has no `helth`. Did you mean `health`?``
+
+Each frame, the fields the page uses are compared with what it shows, which copies nothing. For a list of many thousands,
+or a program that has no one struct for a page, there's a table to fill yourself, with the feature `bind`:
+
+```rust
+let mut binds = Bindings::new();
+let gold = binds.var(25); // a shared value that remembers who read it
+let model = Model::new(&binds);
+model.value("gold", &gold).handler("spend", {
+    let gold = gold.clone();
+    move |price: u32| gold.update(|g| *g -= price)
+});
+model.bind(&mut binds, &mut doc, root); // then binds.take_events and binds.flush each frame
 ```
 
 `Bindings` also binds a page without any names in its markup, to closures: see [the guide](guide.md).
@@ -109,15 +159,15 @@ what's as it was changes nothing.
 typedef struct Item { const char *name; int price; } Item;
 typedef struct Game { int gold; Item shop[2]; size_t shop_count; } Game;
 
-/* {{money(gold)}} shows what this answers. */
+/* {money(gold)} shows what this answers. */
 static void money(const RuinCall *call, RuinAnswer *answer, void *data) {
     char text[32];
     (void)data; /* the last argument of ruin_model_function */
     snprintf(text, sizeof text, "%d g", (int)call->args[0].number);
-    ruin_answer_text(answer, text, RUIN_NUL);
+    ruin_answer_text(answer, ruin_str(text));
 }
 
-/* data-on-activated="buy(i)" calls this. */
+/* on:activated="{buy(i)}" calls this. */
 static void buy(Game *game, size_t i) {
     game->gold -= game->shop[i].price;
     game->shop_count--;
@@ -129,14 +179,14 @@ static void buy(Game *game, size_t i) {
 static void give(RuinModel *model, const Game *game) {
     RuinStr fields[2];
     RuinModelValue values[2 * 2];
-    ruin_model_set(model, ruin_str("gold"), ruin_value_number(game->gold));
-    fields[0] = ruin_str("name");
-    fields[1] = ruin_str("price");
+    ruin_model_set(model, RUIN_STR("gold"), ruin_value_number(game->gold));
+    fields[0] = RUIN_STR("name");
+    fields[1] = RUIN_STR("price");
     for (size_t i = 0; i < game->shop_count; i++) {
-        values[2 * i] = ruin_value_text(game->shop[i].name);
+        values[2 * i] = ruin_value_text(ruin_str(game->shop[i].name));
         values[2 * i + 1] = ruin_value_number(game->shop[i].price);
     }
-    ruin_model_set_list(model, ruin_str("shop"), fields, 2, values, game->shop_count);
+    ruin_model_set_list(model, RUIN_STR("shop"), fields, 2, values, game->shop_count);
 }
 
 /* Each frame, after its input. */
@@ -158,10 +208,10 @@ And once, at the start:
 ```c
 /* Once: every name the page uses, then the page bound to them. */
 RuinModel *model = ruin_model_new(doc);
-ruin_model_set(model, ruin_str("name"), ruin_value_text("Ada"));
+ruin_model_set(model, RUIN_STR("name"), ruin_value_text(RUIN_STR("Ada")));
 give(model, &game);
-ruin_model_function(model, ruin_str("money"), 1, money, NULL);
-ruin_model_handler(model, ruin_str("buy"), 1);
+ruin_model_function(model, RUIN_STR("money"), 1, money, NULL);
+ruin_model_handler(model, RUIN_STR("buy"), 1);
 if (ruin_model_bind(model, doc, 0) != RUIN_OK) {
     fprintf(stderr, "%s\n", ruin_model_problems(model).ptr);
     return 1;
@@ -170,6 +220,15 @@ if (ruin_model_bind(model, doc, 0) != RUIN_OK) {
 
 A function is called back, as its answer is needed there and then. A handler isn't: its calls wait for
 `ruin_model_next_call`, so there's no callback to be careful in, and `buy` can do anything.
+
+### A C++ engine
+
+An engine that knows the members of its classes can have what C# has: `{gold}` finds the class's own `Gold`, and `buy(row)`
+calls its `Buy`. [`ruin_by_name.hpp`](../crates/ruin-capi/include/ruin_by_name.hpp) does it, over a dozen questions that the
+engine answers, such as which members a class has and what one is now ([a small one](../examples/c/by_name.cpp)). In
+[Unreal](../examples/unreal/README.md#your-class-is-the-page) and [Lumina](../examples/lumina/README.md#your-class-is-the-page)
+that's done, and a page over the game takes a line or two. The integration kit's plugin for Unreal, which needs no Rust, has
+`Page->Bind(this)` ([docs/consoles.md](consoles.md#in-unreal-engine)).
 
 ### A script
 
@@ -189,12 +248,12 @@ state.shop = state.shop ?? [
     #{ name: "Map", price: 40 },
 ];
 
-// {{money(gold)}} shows what this returns.
+// {money(gold)} shows what this returns.
 fn money(n) {
     `${n} g`
 }
 
-// data-on-activated="buy(i)" calls this.
+// on:activated="{buy(i)}" calls this.
 on("buy", |i| {
     let item = state.shop.remove(i);
     state.gold -= item.price;
@@ -207,32 +266,77 @@ A runtime for another language gives the page its values with `Cx::set`, and nam
 ### C# and Godot
 
 C# has a `Model` with the same calls as C's, except that a handler is a delegate `TakeEvents` calls:
-[csharp.md](csharp.md#values-in-markup). In Unity, the overlay component has one:
-[examples/unity](../examples/unity/README.md). In Godot, GDScript and C# give the node its values with `set_data`,
-`set_function` and `set_handler`: [examples/godot](../examples/godot/README.md).
+[csharp.md](csharp.md#values-in-markup). It can also [follow a view model](csharp.md#a-view-model). `Model.Of(doc, shop)` needs no names given: it finds the page's values and handlers in your
+object. In Unity and Godot, a class that inherits `RuinPage` is all of it, with nothing to set up
+([Unity](../examples/unity/README.md#your-class-is-the-page), [Godot](../examples/godot/README.md#your-class-is-the-page)). A GDScript
+that extends `RuinView` is its page too, or gives it values with `set_data`, `set_function` and `set_handler`:
+[examples/godot](../examples/godot/README.md#a-page-that-shows-the-games-values).
 
 ## What markup can say
 
+Use one pair of braces wherever the page reads from the program.
+
 | Markup | What it does |
 |---|---|
-| `{{expr}}` in text | shows the expression's value |
-| `data-if="expr"` | the element is `hidden` unless the expression is true |
-| `data-class-NAME="expr"` | the class `NAME` is on while the expression is true |
-| `data-attr-NAME="expr"` | the attribute `NAME` is the value: `false` leaves it off, and `true` sets it empty, as `disabled` wants |
-| `data-value="expr"` | what a text field, slider, select or text area holds |
-| `data-checked="expr"` | whether a checkbox or radio button is checked |
-| `data-for="item in items"` | the element is copied for each record of a list; `"item, i in items"` names its index too, from 0 |
-| `data-on-EVENT="name(expr, ...)"` | the event calls a handler |
-| `data-t="key"` | the element's text is a translation: [localization.md](localization.md) |
+| `{player.name}` or `title="Hello {player.name}"` | Inserts a value into text or an attribute. |
+| `src="{player.avatar}"` | Sets the attribute to the value. A boolean removes the attribute when false and sets it empty when true, as in `disabled="{busy}"`. |
+| `{if ready}…{else if busy}…{else}…{/if}` | Puts only the first matching branch in the page. Both alternatives are optional. |
+| `{for item, i in items key item.id}…{/for}` | Repeats the block for each item. The zero-based index and the [key](#lists-and-records) are optional. |
+| `class:low="{health < 10}"` | Adds the class `low` while the condition is true. |
+| `style:width="{health + '%'}"` | Sets one CSS property. False or nothing leaves it to the page's CSS. |
+| `value="{name}"`, `checked="{ready}"` | Connects a control to a value. |
+| `on:activated="{buy(item)}"` | Calls a handler when the event fires. |
+| `{t('welcome')}` | Shows a [translation](localization.md). |
 
-`data-if` puts the `hidden` attribute on, which a `display` in the page's own style beats, as in a browser. For a flex
-row, say, add `[hidden] { display: none !important }`.
+A block can surround text, one element or several siblings. Open and close it under the same parent.
+When a branch goes away, so do its controls. To keep a control and its state, use `hidden="{!ready}"`
+instead. If a rule sets its display, add `[hidden] { display: none !important }`.
 
-`{{ }}` goes in text, not in attributes: write `data-attr-title="name"`, not `title="{{name}}"`.
+Write `{'{'}` and `{'}'}` to show braces in bound text. CSS and scripts keep their own syntax.
+Double braces and the former binding attributes are errors. See [Upgrading a page](#upgrading-a-page).
 
-`data-value` and `data-checked` go **both ways** when the expression is only a name. `data-value="name"` shows `name` in
+**`style:…` is made for what changes every frame:** a bar's width, a marker's place, a needle's turn. In
+`x + 'px ' + y + 'px'` everything but the numbers is read once, as the page is bound. From then on the numbers go to the
+style as they are, and no CSS is parsed again. That's so for any property, and inside `translate(...)`, `calc(...)` or a
+gradient too. A value that's text by itself, such as `tint` or `fixed(x, 1) + 'px'`, is read again when it changes, and so
+is one with a `var()` and a custom property (`style:--full`). A value CSS doesn't take, such as a width of -4px, is a
+problem, and the style stays what it was.
+
+`value` and `checked` go **both ways** when the expression is only a name. `value="{name}"` shows `name` in
 the field, and typing changes `name`. A field for a number takes only what's a number: with anything else typed,
-the value stays as it was. Any other expression, `data-value="volume * 100"`, goes one way.
+the value stays as it was. Any other expression, `value="{volume * 100}"`, goes one way. So does a field,
+`value="{settings.volume}"`, which is a problem that says so, unless a handler hears the control (`on:edited`) or it's
+`readonly`: give your class a `volume` of its own that reads and writes the settings.
+
+The program gives the name its first value, which also says whether it's a number, a text or a yes or no. A control
+doesn't make a name by itself: until the program does, what's typed or dragged in it goes nowhere, and asking an engine's
+view for that name (`GetData` in Unreal, `get_data` in Godot) finds nothing. The value follows the control when the
+program takes events, once a frame. Unreal's `GetData` takes them first, so it's right even in the middle of a drag.
+
+## Upgrading a page
+
+Run `ruin upgrade` in the project directory to preview edits. Run `ruin upgrade --write` to apply them.
+Check the places it leaves for you, especially format strings, markup split across strings and attributes
+that would have two values. Then run `ruin check` on the page.
+
+Braces of the page's own were text and are read as expressions now, in text and in every attribute but `on…`. The
+upgrade writes `{'{'}` and `{'}'}` for those that can't be a binding, such as JSON in `data-options`, code and `{0}`, in
+each page that still has old bindings. It lists one like `{name}` for you to decide. In a page that has none of the old
+bindings, and in strings in code, look for them yourself.
+
+| Removed | Write instead |
+|---|---|
+| `{{name}}` | `{name}` |
+| `data-attr-src="avatar"` | `src="{avatar}"` |
+| `data-if="ready"` | Wrap the element in `{if ready}…{/if}`. To keep a hidden control mounted, use `hidden="{!ready}"`. |
+| `data-for="p in players" data-key="p.id"` | Wrap the row in `{for p in players key p.id}…{/for}`. |
+| `data-on-activated="buy(i)"` | `on:activated="{buy(i)}"` |
+| `data-class-low="low"`, `data-style-width="width"` | `class:low="{low}"`, `style:width="{width}"` |
+| `data-value="name"`, `data-checked="on"` | `value="{name}"`, `checked="{on}"` |
+| `data-t="title"` | Put `{t('title')}` in the element's text. |
+
+The new loop still sets `data-key` on each row. Other application data attributes and the contents of
+styles and scripts keep their own meaning.
 
 ## Expressions
 
@@ -240,7 +344,7 @@ An expression is a name, a value, or some of them put together:
 
 | | |
 |---|---|
-| Names | `gold`, and a record's field: `item.price` |
+| Names | `gold`, and a record's field: `item.price`, or a field's own: `entry.value.price` |
 | Numbers | `12`, `0.5` |
 | Text | `'sold out'` or `"sold out"`: whichever quote the attribute doesn't use. There are no escapes |
 | True and false | `true`, `false` |
@@ -260,7 +364,8 @@ The operators, from those that take hold first to those that do last:
 | `a ? b : c` | `b` if `a` is true, or else `c` |
 
 **What's true:** `true`, any number but 0, and any text but the empty one. The text `'0'` and the text `'false'` are
-both true. A list's name is how many records it has, so `data-if="shop"` shows an element while the shop has something.
+both true. A list's name is how many records it has, so `{if shop}` shows an element while the shop has something.
+A record is true, and nothing is false: `{if enemy}` shows an element while there is an enemy.
 
 **Equal** means the same kind too: `1 == '1'` is false.
 
@@ -270,7 +375,7 @@ both true. A list's name is how many records it has, so `data-if="shop"` shows a
 result `NaN`, which is false, and neither less nor more than anything.
 
 **Numbers as text:** a whole number has no point, 3 and not 3.0. For the rest say how many digits:
-`{{fixed(speed, 1)}}`.
+`{fixed(speed, 1)}`.
 
 Ruin's own functions:
 
@@ -281,34 +386,266 @@ Ruin's own functions:
 | `t(key, name: value, ...)` | a translation, with its named arguments |
 | `t_attr(key, attribute, name: value, ...)` | an attribute of a message: [localization.md](localization.md) |
 
+## Component templates
+
+Give a template a unique lowercase name with a hyphen. Ruin collects definitions before binding, so one can
+go in `<head>`, before the first use, or after it. When binding just a subtree, keep the definitions inside it.
+Here the card reads the whole player and the caller supplies the button.
+
+```html
+<template name="player-card">
+  <article>
+    <img src="{player.avatar}" alt="">
+    <h2>{player.name}</h2>
+    {if player.online}
+      <span class="online">Online</span>
+      <slot></slot>
+    {else if player.away}
+      <span>Away</span>
+    {else}
+      <span>Offline</span>
+    {/if}
+  </article>
+</template>
+
+{for person in players key person.id}
+  <player-card player="{person}">
+    <button on:activated="{invite(person)}">Invite</button>
+  </player-card>
+{/for}
+```
+
+A single expression passes its value through, so `player="{person}"` keeps the record and its fields.
+A literal or a mix of text and expressions passes text. The caller's inputs and children keep their names
+even inside a loop that uses the same name.
+
+A template reads what its call gives it, and no other value of the page. If the page has `gold` and the
+template reads `{gold}`, pass it with `gold="{gold}"`: otherwise Ruin gives a `missing-component-input`
+warning at the call. So a component works the same on every page, and its tag shows all that it needs.
+The app's functions and handlers can be called from any template. Content that the caller puts in a slot
+is the caller's, and reads the caller's values.
+
+An unrecognized attribute that the component doesn't read is an error. Check its spelling, or use
+`data-*` for your own data. Ordinary HTML attributes such as `id` and `class` stay on the component.
+
+### Inline defaults
+
+```html
+<template name="player-card">
+  <h2>{player.name}</h2>
+  <span>{title ?? 'Adventurer'}</span>
+  {if showHealth ?? true}<span>{player.health} HP</span>{/if}
+  <button on:activated="{emit('inspect', player.id)}">{buttonLabel ?? 'Inspect'}</button>
+</template>
+
+<player-card player="{hero}" />
+<player-card player="{hero}" title="Champion" showHealth="{false}" />
+```
+
+The first card shows the default title and health. The second hides health. Both offer an Inspect
+button. An input such as `showHealth` can be written with its capitals; to CSS and to
+`Document::attr` it's `showhealth`, as HTML has it. Use `"{false}"` to pass a
+boolean. The literal attribute `"false"` is text.
+
+`??` uses the right side only when the left side is missing or null. It preserves zero, false and
+empty text. The operator works in any binding expression, including a field such as
+`{player.nickname ?? player.name}`. It binds more loosely than `||` and more tightly than
+`? … : …`. Chain alternatives with `{nickname ?? title ?? 'Guest'}`.
+
+An input such as `player="{selected ?? guest}"` chooses the whole record. If `selected`
+exists but has no name, `{player.name}` warns and renders empty. It can't borrow the
+guest's name. Use `{player.name ?? 'Unnamed'}` to give the field its own default.
+The same rule applies to a record sent with `emit('choose', selected ?? guest)`
+when a listener reads `$event.name`.
+
+Each default belongs to that expression. A name used only with defaults is optional. A single
+unguarded read makes the name required. Here `player` is required and `title`, `showHealth`
+and `buttonLabel` are optional. No separate declaration is needed.
+
+Omitting a required component input produces a `missing-component-input` warning at the call.
+Ruin leaves that value empty and binds the rest of the view. Repeated reads of the same
+missing input produce one warning. A filled slot skips its fallback and any inputs only
+that fallback needs. Supplying a misspelled input still gives an error with a suggested
+name when there's a close match. Malformed expressions and unknown names outside components
+remain binding errors.
+
+If the caller passes a player with no `name` field, reading `{player.name}` gives a
+`missing-component-field` warning at the component call. The name renders as empty text
+and the other controls keep working. Use `{player.name ?? 'Guest'}` for an optional name.
+An explicit `name: null` counts as a supplied field and still selects the default.
+
+Ruin checks fields as the template reads them. An inactive branch or a skipped alternative
+in a chain of defaults stays quiet. The warning clears when the field appears or the
+branch stops reading it.
+
+### Editing a component input
+
+```html
+<template name="volume-slider">
+  <input type="range" min="0" max="100" value="{value}">
+</template>
+<volume-slider bind:value="{settings.volume}" />
+```
+
+`bind:value` connects the control to the caller's writable name or field. Changes travel both ways.
+Use the input's own name after `bind:`, for example `bind:enabled` for `checked="{enabled}"`.
+You can forward the binding through another component. A calculation, a loop variable, a second
+value for the same input or a template with no matching editable control is an error.
+For fields, supply an existing scalar in `Model::data` or a nested struct with `PageOf`.
+An ordinary control such as `<input value="{name}">` still writes a bare model name directly.
+
+### Slots and component events
+
+```html
+<template name="inventory-item">
+  <header><slot name="title">{gear.name}</slot></header>
+  <slot>No description</slot>
+  <button on:activated="{emit('equip', gear.id)}">Equip</button>
+</template>
+
+{for item in inventory key item.id}
+  <inventory-item gear="{item}" on:equip="{equip($event)}">
+    <strong slot="title">{item.name}</strong>
+    <p>{item.description}</p>
+  </inventory-item>
+{/for}
+```
+
+The direct children marked `slot="title"` fill `<slot name="title">` in their original order. Other children
+fill `<slot>`. Use fixed names. Each slot shows its own fallback if the caller passes nothing or just
+indentation. Supplying content without a matching slot is an error. A wrapper can pass content along with
+`<inner-card><slot name="title" slot="heading"></slot><slot></slot></inner-card>`.
+
+Inside a template, `emit('equip')` connects the button to the caller's `on:equip` at bind time. The name is
+one lowercase string literal. Optionally pass one value, including a record or list. The listener can
+read it as `$event`, use a field such as `$event.id`, or forward it with `on:equip="{emit('choose', $event)}"`.
+The payload comes from the live row at the time of the action. Using `$event` without a payload is an error.
+The caller can leave the listener off. The original control triggers the handler directly.
+This adds no second event to the document log.
+
+Binding resolves the template once. The tag stays in the page and the usual CSS selectors reach
+its children, for example `player-card .online`. A component can use other components. A template
+that calls itself, even through another, is an error. You can put one card inside another through a slot.
+
+Keep styles and scripts outside the template and its blocks. When migrating a list inside a component
+or a block, put the loop around its rows with `{for …}…{/for}`.
+
+### External component files
+
+Move the `<template>` into a file and link it from the page that uses it. The
+[inventory page](../examples/binding/inventory.html) gets its
+[item component](../examples/binding/components/inventory.html) this way.
+
+```html
+<head>
+  <link rel="components" href="components/inventory.html">
+</head>
+```
+
+Each file holds one or more named `<template>` definitions. Keep the document wrapper, styles, scripts
+and links on the page. Link every file the page needs there, even when a component in one file uses a
+component from another. Names must be unique across the bound subtree. Paths are relative to the page.
+
+`Document::open`, `PageFiles::open` and `ruin::page!` load the definitions. With `Document::from_html`,
+call `doc.load_links_with` before binding, or supply each address in `doc.wanted_components()` with
+`doc.load_components(href, html)` or `doc.components_failed(href, reason)`. In C, handle
+`RUIN_FILE_COMPONENTS` in the [file loop](guide.md#files-and-drawing) before binding the model.
+Diagnostics in a component point to the file that defines it.
+
+[Sharing HTML components](front-ends.md#sharing-html-components) shows how another language or a Rust builder
+can use those same files. A front end passes evaluated inputs to `ruin::bind::ComponentLibrary`. A host using
+the model API can bind one component by passing its node to `Model::bind` or `ruin_model_bind`.
+
 ## Lists and records
 
-`data-for` copies its element for each record of a list. Inside the element, `item` is the record and `item.price` a field
-of it. The copies stand where the element stood, in the list's order.
+Each `{for item in items}…{/for}` repeats the whole block in list order. Inside it, `item` is the record
+and `item.price` a field of it. Blocks nest. With a list of records in `Data`, for example, a
+`{for tool in player.inventory}` inside a player loop can read both `{player.name}` and `{tool.name}`.
 
-- In Rust, a list is a `Var<Vec<T>>`, `T` a `Record`, and `Model::list` names it. A list of plain values,
-  `Vec<String>` say, needs no `Record`: markup reads `{{item}}`.
-- In C, `ruin_model_set_list` takes a table: the fields' names, and each row's values in their order. One field with an
-  empty name makes a list of plain values. `ruin_model_set_list_value` changes a single value.
+- In Rust, a list is a field `Vec<T>`, `T` with `#[derive(Bind)]`. With a `Model`, it's a `Var<Vec<T>>`, `T` a `Record`,
+  and `Model::list` names it. A list of plain values, `Vec<String>` say, needs neither: markup reads `{item}`.
+- In C, `ruin_model_set_list` takes a table: the fields' names, and each row's values in their order. With no
+  fields it's a list of plain values. `ruin_model_set_list_value` changes a single value.
 - In a script, it's whatever the language calls an array, of maps or plain values.
 
-One record by itself is `Model::record`, `ruin_model_set_record` or a map: `{{hero.name}}`.
+**With `key item.name`, each element stays its record's.** Without one, the elements stay where they are and show whatever is in their
+row now: sort a shop, and the row that had the focus has it still, though another item is in it. Give the records something to be known
+by, and an element goes where its record goes, with its focus, its scrolling, what was typed in it, and the animation it's in the
+middle of:
+
+```html
+<ul id="shop">
+  {for item in shop key item.name}<li>{item.name} <button on:activated="{buy(item)}">Buy</button></li>{/for}
+</ul>
+```
+
+- The key is any expression that gives each record its own: an id, or a name that's there once. When two have the same, both are shown
+  and it's a problem that names the key.
+- A record that's new gets a new element, and one that's gone takes its element with it. So a CSS animation starts for what's new, and not
+  for what moved.
+- The key is on the element as its `data-key` attribute, for CSS (`li[data-key="potion"]`) and for your program:
+  [`ElementRef::row("shop", "potion")`](guide.md#an-element-by-its-name) is the row of that item, wherever it is now.
+- Leave it out for a list that only grows at its end or has nothing to keep. A key costs a little for each record when the list changes.
+
+**`item` is always the item itself, in its own type.** `pick(item)` in a list of numbers gives the number, and in a list of your
+structs the struct: your own object in C# and Python, a clone in Rust, and in C the list's name and the row. For its row, name
+that, `{for item, row in items}`: `buy(row)` gives the number.
+
+**A press reaches what was drawn.** Your program may have changed the list since. In Rust, C#, Unity, Godot, Unreal, Lumina, Lua
+and Python, the row a handler is given is the one the item is in now, and nothing is called for an item that's gone. What says
+which item it is:
+
+- **The key alone,** when the list has one. The item with that key gets the press, whatever else about it has changed, and
+  when no item has it, nothing is called. Have it read the item's own fields, as `item.id` or `slug(item.name)` does. One that
+  hands the whole item to a function of yours, `key slug(item)`, goes by the whole item here: by the object itself, or in
+  a list that's made anew each time, by one that's the same in all. So when only its price has changed there, nothing is called.
+- **Without one, the object:** an object in C#, GDScript or Python, a Dictionary, a table in Lua or a pointer in C++ is itself
+  whatever changes in it. When it has gone from a list that still has others that were drawn, nothing is called.
+- **Without one, its fields,** for a struct, and for a list whose objects were all made anew. The item that shows the same gets the
+  press, or else the one in the same row when at least half of its fields are as they were drawn. So a new item that's like the
+  one that was pressed can get its press. Give the list a key and it can't.
+
+It's best to hear what was pressed first in each frame, before the program changes its items, and then to show them:
+`take_events`, your own changes, `flush`.
+
+**With a `Model` in Rust, and in C, give the list a key.** Then a handler gets the item that was pressed, from the row it's
+in now, and isn't called when that item is gone. Without a key it gets whatever is in that row now. In C,
+`ruin_model_call_origin` says which list an argument is from and the row it was drawn in, and `ruin_model_call_key` which fields
+the list's key reads.
+
+**A map is a list of its entries,** in Rust (`HashMap`, `BTreeMap`), C# (`Dictionary`), GDScript (a Dictionary of the script's
+own), Unreal (`TMap`) and Lumina (`THashMap`): `{for entry in prices}`, then
+`{entry.key}` and `{entry.value}`, or `{entry.value.price}`. `buy(entry.key)` gives the key, which finds the entry
+whatever else has changed.
+
+One record by itself is an object, a struct or a map of yours, or `Model::record` and `ruin_model_set_record`: `{hero.name}`.
+An enum is its name, `class:hurt="{state == 'Hurt'}"`, but for GDScript, where an enum is a number.
 
 A list whose shape is only known as the program runs is a `Data`, given with `Model::data`: that's what C's, Godot's and a
 script's are.
 
 ## Functions of your own
 
-An expression can call a function of the program's: `{{money(gold)}}`, `data-if="can_buy(item.price)"`,
-`data-class-low="percent(health, max_health) < 20"`.
+An expression can call a function of the program's: `{money(gold)}`, `{if can_buy(item.price)}`,
+`class:low="{percent(health, max_health) < 20}"`.
+
+**Where your class is the page, it's just a method,** of any name but Ruin's own, that takes what the page gives it and returns a
+number, a text or a yes or no: C#'s `string Money(int n)`, GDScript's `func money(n)`, a `UFUNCTION()` in Unreal, a
+`FUNCTION()` in Lumina. Elsewhere you name it:
 
 | | |
 |---|---|
 | Rust | `model.function("money", \|n: u32\| format!("{n} g"))` |
-| C | `ruin_model_function(model, ruin_str("money"), 1, money, NULL)` |
+| C | `ruin_model_function(model, RUIN_STR("money"), 1, money, NULL)` |
 | C# | `model.Function("money", 1, args => $"{args[0]} g")` |
 | Godot | `set_function("money", func(n): return "%d g" % n)` |
+| Lua | `functions = { money = function(n) return n .. " g" end }` in `page:bind` |
 | Rhai | `fn money(n) { `${n} g` }` |
+
+An optional argument can be left out in one place and given in another: `{money(gold)}` and `{money(gold, '!')}` for
+C#'s `string Money(int n, string after = "g")`, or GDScript's `func money(n, after = "g")`. Two methods of a C# or C++ class
+can have one name, told apart by how many arguments they take. The same goes for handlers. In C, name a function once for
+each number of arguments that a page can give it.
 
 There's one rule: **a function works out an answer, and changes nothing.** In return Ruin keeps the answer and calls it
 only when it must. Each place that calls it has its own answer, and so does each row of a list. It's called again when
@@ -316,6 +653,9 @@ only when it must. Each place that calls it has its own answer, and so does each
 - an argument is different from last time. A row whose price didn't change isn't asked about again, however often the
   list is set.
 - in Rust, a `Var` it read changes. A function can use values markup doesn't give it, and the page follows them.
+- it's a method of an object that is the page, which may read the object's fields: `can_buy(item.price)` its gold. So that
+  one is asked again at each flush, for each row that shows it, and what it says is compared with what's shown. A `static`
+  one, or in Rust one without `self`, has only its arguments to go by, and is asked again when one differs.
 - the program says so: `Model::function_changed` or `ruin_model_function_changed`, for a function that goes by something
   Ruin can't see, such as a setting. Naming it again does the same.
 
@@ -330,23 +670,27 @@ shows nothing in that place, and the message is [a problem](#when-somethings-wro
 
 ## Handlers
 
-`data-on-EVENT="name(...)"` calls a handler when the event happens in the element:
+`on:EVENT="{name(...)}"` calls a handler when the event happens in the element:
 
 ```html
-<button data-on-activated="buy(item.id)">Buy</button>
-<input data-value="message" data-on-submitted="say(message)">
+<button on:activated="{buy(item.id)}">Buy</button>
+<input value="{message}" on:submitted="{say(message)}">
 ```
 
 A handler is the opposite of a function: it's called once for each event, returns nothing, and can change anything. The
 page says *what* a button does, and the program how. The arguments are worked out as the event is handled, so they're
 what the values are now.
 
+Where your class is the page, a handler is a method too: `void Buy(Item item)`, `func buy(item)`, a `UFUNCTION()`, a
+`FUNCTION()`. Elsewhere you name it:
+
 | | |
 |---|---|
 | Rust | `model.handler("buy", move \|id: u32\| ...)` |
-| C | `ruin_model_handler(model, ruin_str("buy"), 1)`, then `ruin_model_next_call` each frame |
+| C | `ruin_model_handler(model, RUIN_STR("buy"), 1)`, then `ruin_model_next_call` each frame |
 | C# | `model.Handler("buy", 1, args => ...)` |
 | Godot | `set_handler("buy", func(id): ...)` |
+| Lua | `handlers = { buy = function(id) ... end }` in `page:bind` |
 | Rhai | `on("buy", \|id\| ...)` |
 
 The events used most:
@@ -361,21 +705,21 @@ The events used most:
 
 The rest are in `ruin::document::EVENTS`, and an event of the app's own, `knob-change` say, works by its name.
 
-An event is heard by its element, then by those around it: `data-on-activated` on a list hears every button in it.
+An event is heard by its element, then by those around it: `on:activated` on a list hears every button in it.
 When both have a handler, both are called, the inner one first.
 
 ## When things run again
 
-Each `{{...}}` and each `data-...` is a binding of its own, which knows the values it read last time. A value that's set
-marks the bindings that read it, and the next flush runs those. A binding whose result is what it was changes nothing in
-the page, so nothing is laid out or drawn again.
+Each ordinary binding and each group of adjacent blocks tracks the values it reads. Changing a value marks
+the bindings that read it. The next flush runs those bindings, evaluating only the active branches.
+Where the result stays the same, the page needs no change.
 
 - **Set as often as you like.** Ten changes in a frame are one run, at the flush.
-- **C, C#, Godot and scripts:** giving a value that's equal to the old one marks nothing. In Rust `Var::set` and
-  `Var::update` always mark, and the page is still only touched where the result differs.
+- **An equal value marks nothing,** in every language. Only Rust's `Var::update` always marks, and the page is still
+  only touched where the result differs.
 - **A list** is a single value: when anything in it changes, each row's bindings run, and rows are added or taken away
   at the end. The page changes only where a row shows something new, and functions are asked only about different
-  arguments. Rows are matched by their place, so taking the first of a hundred away changes what every row shows. For
+  arguments. Without a key, rows are matched by their place, so taking the first of a hundred away changes what every row shows. For
   thousands of rows use a virtual list ([the guide](guide.md)).
 - **`a && b`, `a ? b : c`** read only what they need: `ready && slow(x)` doesn't call `slow` until `ready` is true.
 
@@ -385,27 +729,34 @@ Nothing in the markup stops the page. What's wrong is told once, with its place,
 
 | Problem | What you hear |
 |---|---|
-| a name the model doesn't have | ``shop.html:14:20: `{{glod}}`: the model has no value named `glod` `` |
+| a name the model doesn't have | ``shop.html:14:20: `{glod}`: the model has no value named `glod` `` |
 | an expression that doesn't parse | the expression, and what was expected |
 | a function or handler the model doesn't have | ``there's no function `mony` `` |
 | the wrong number of arguments | `` `money` takes 1 argument, not 2 `` |
 | an event there isn't | ``there's no event `clicked` ``, and the names there are |
+| a style CSS doesn't take | `` `style:width`: `` and what's wrong with it |
 | a function or handler that failed | `` `money` failed: `` and its message |
+| a control that can't write what it shows | `` `value="{settings.volume}"`: what's typed or picked here isn't written back `` |
 
-The first five are found when the page is bound: `Bound::errors` in Rust, `ruin_model_problems` in C, an exception in C#.
-A failure is found as the page runs: ask `Model::take_problems`, `ruin_model_take_problems` or `TakeProblems` each
-frame while you make the page. A script's are all in `Scripts::take_problems`, and Godot prints them as warnings.
+The first five, and a property there isn't, are found when the page is bound: `Bound::errors` in Rust,
+`ruin_model_problems` in C, an exception from C#'s `Model.Of`. The others are found as the page runs: ask `Model::take_problems`, `ruin_model_take_problems` or `TakeProblems` each
+frame while you make the page. A script's are all in `Scripts::take_problems`. The engines tell you all of them themselves: Unity
+in its console, Godot as warnings, Unreal and Lumina in the log.
 
-Markup that's wrong when the page is bound stays as it's written, so `{{glod}}` on the screen is a sign of it too. A
+Markup that's wrong when the page is bound stays as it's written, so `{glod}` on the screen is a sign of it too. A
 function that failed shows nothing, and so does a name a script or a Godot game hasn't given a value yet.
 
 ## What it can't do
 
 - **Change a value from an expression.** There's no `gold = gold - 5`: a handler does that.
-- **Declare anything:** no variables, loops or functions of the page's own. That's what the program, or a script, is for.
-- **Reach further than one field:** `item.name`, not `item.owner.name`, `items[0]` or `name.length`. Give the page a value or
-  a function for it.
-- **A `data-for` inside another**, for now. It's a problem that says so.
-- **Bind a control in a list both ways,** for now: `data-value="item.count"` shows the count, and typing doesn't change it.
+- **Define functions or store new values.** Those belong in the program or a script.
+- **Reach into a list by a number, or ask how long a text is:** there's no `items[0]` or `name.length`. Give the page a value or
+  a function for it. A field's own field, `item.owner.name`, is fine, except with `Model::record`, `Model::list` and the `ruin_model_set_…`
+  calls, unless the host gives a field that name.
+- **Bind a control in a list both ways, or one to a field:** `value="{item.count}"` shows the count, and typing doesn't
+  change it. It's a problem that says so.
+- **Mix the two in Unreal:** while a view is bound to an object, `SetData`, `SetNumber`, `SetHandler` and the like do nothing,
+  and there's no `SetFunction`. The integration kit's plugin binds an object, but its page is opened from memory: it has no
+  `ShowPage`.
 - **Escape a quote in text,** or write a number as `1e6`.
-- **Bind new markup by itself.** Elements added after the page was bound aren't read, unless `data-for` made them.
+- **Bind new markup by itself.** Elements added after the page was bound aren't read, unless a block or component made them.

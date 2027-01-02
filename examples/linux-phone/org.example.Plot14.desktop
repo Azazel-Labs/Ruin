@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Plot 14
+Comment=A garden plot's diary
+Exec=plot14
+Icon=org.example.Plot14
+Categories=Utility;
+StartupWMClass=org.example.Plot14
+# Phosh and GNOME hide apps that don't say they fit a phone.
+X-Purism-FormFactor=Workstation;Mobile;
+X-GNOME-UsesNotifications=false

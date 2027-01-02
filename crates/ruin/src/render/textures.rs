@@ -5,16 +5,18 @@
 //! stays bound beside it), so a picture is an instance like any other: it's patched, spliced, hidden and kept as the
 //! rest are. Only when a pass is drawn are its runs cut where the texture they need changes ([`PassItem::Textured`]).
 //!
-//! A picture of GPU blocks (BC1 to BC7, BC6H's light among them) keeps them on a GPU that reads them ([`RenderCore::set_blocks`]), and the shader
-//! does what decoding them would have. One with pixels brighter than white has them as half floats, for a core that keeps
-//! light ([`RenderCore::keep_light`]).
+//! A picture of GPU blocks (BC1 to BC7, BC6H's light among them) keeps them on a GPU that reads them
+//! ([`RenderCore::set_reads_blocks`]), and the shader does what decoding them would have. One with pixels brighter than
+//! white has them as half floats, for a core that keeps light ([`RenderCore::set_keeps_light`]).
 //!
 //! A texture nothing draws is let go of at the next change to the page: at once when its picture is gone, or when
 //! it's a host's; one whose picture is still around may stay a while, among the last few drawn, so that going back
 //! and forth between two pages doesn't upload them again.
 
 use super::*;
+use crate::Change;
 use crate::paint::image::Format;
+use ruin_css::sort::Sort as _;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Weak;
@@ -92,7 +94,7 @@ pub struct TextureWrite<'a> {
     /// The GPU blocks it's made of, read as they are (unorm, not sRGB); `None` for RGBA8 unorm, or half floats.
     pub format: Option<Format>,
     /// Whether it's of half floats (RGBA16F), for a picture brighter than white ([`Image::light`]) in a core that keeps
-    /// it ([`RenderCore::keep_light`]).
+    /// it ([`RenderCore::set_keeps_light`]).
     pub light: bool,
     /// The host's key for a texture of its own ([`Image::texture_key`]): one it bound to that key is drawn from as it
     /// is, from mip level `level` alone, and the bytes are only for when it bound none.
@@ -152,7 +154,7 @@ pub struct ImageStats {
 
 /// The textures of pictures' own, by the ids instances name them with.
 pub(crate) struct Textures {
-    ids: FastMap<Key, u32>,
+    ids: SlimMap<Key, u32>,
     held: BTreeMap<u32, Held>,
     next: u32,
     /// How many textures the backend binds at once, and, when it's more than one, the slots let go of, by the id last
@@ -169,16 +171,16 @@ pub(crate) struct Textures {
     /// How many times that side is halved, for a page whose pictures don't fit the budget: the biggest are drawn from
     /// smaller mip levels, so that none is left out.
     pub(crate) halvings: u32,
-    /// Whether the backend's GPU reads blocks (see [`RenderCore::set_blocks`]).
+    /// Whether the backend's GPU reads blocks (see [`RenderCore::set_reads_blocks`]).
     blocks: bool,
-    /// Whether the backend draws pictures brighter than white as they are (see [`RenderCore::keep_light`]).
+    /// Whether the backend draws pictures brighter than white as they are (see [`RenderCore::set_keeps_light`]).
     light: bool,
     /// The longest side of a picture that shares the image atlas ([`ICON_SIDE`]).
     pub(crate) icon: u32,
     /// Whether a full build is being made, which draws every picture there is; and the pictures and levels it would draw
     /// from if nothing were halved.
     pub(crate) building: bool,
-    wanted: FastMap<(u64, u32), Arc<Image>>,
+    wanted: SlimMap<(u64, u32), Arc<Image>>,
     /// Whether the last full build's pictures went past the budget even as small as they get, and the bytes they took.
     over: bool,
     built: u64,
@@ -187,7 +189,7 @@ pub(crate) struct Textures {
 impl Textures {
     pub(crate) fn new(budget: u64, max: u32) -> Textures {
         Textures {
-            ids: FastMap::default(),
+            ids: SlimMap::default(),
             held: BTreeMap::new(),
             next: 0,
             at_once: 1,
@@ -202,7 +204,7 @@ impl Textures {
             light: false,
             icon: ICON_SIDE,
             building: false,
-            wanted: FastMap::default(),
+            wanted: SlimMap::default(),
             over: false,
             built: 0,
         }
@@ -371,7 +373,7 @@ impl Textures {
             .filter(|(_, h)| h.drawn != look)
             .map(|(&id, h)| (h.drawn, id))
             .collect();
-        idle.sort_unstable_by(|a, b| b.cmp(a));
+        idle.order_by(|a, b| b.cmp(a));
         for (at, id) in idle {
             let h = &self.held[&id];
             // One made by a build that was made again, and never drawn, holds nothing yet.
@@ -591,10 +593,10 @@ impl RenderCore {
     /// do. A host's own textures don't count.
     ///
     /// It takes effect with the next [`RenderCore::prepare`], which the next draw makes when it has to.
-    pub fn set_image_budget(&mut self, bytes: u64) {
+    pub fn set_image_budget(&mut self, bytes: u64) -> Change {
         let textures = &mut self.atlas.textures;
         if textures.budget == bytes {
-            return;
+            return Change::Unchanged;
         }
         textures.budget = bytes;
         let limit = atlas_side(textures.sheet_bytes() / 4, self.atlas.max);
@@ -604,32 +606,37 @@ impl RenderCore {
         if images.size() > limit {
             images.resize(limit);
         }
+        self.atlas.finest_fields();
         self.prepared = false;
+        Change::Changed
     }
 
     /// Whether the backend's GPU reads block-compressed textures (BC1 to BC7): a picture made of blocks
     /// ([`Image::from_blocks`]) is given to it as they are then ([`TextureWrite::format`]), a quarter of its pixels'
     /// bytes or less, rather than decoded. Off to begin with. It takes effect with the next [`RenderCore::prepare`],
     /// which the next change makes when it has to.
-    pub fn set_blocks(&mut self, read: bool) {
-        if std::mem::replace(&mut self.atlas.textures.blocks, read) != read {
+    pub fn set_reads_blocks(&mut self, read: bool) -> Change {
+        let change = Change::set(&mut self.atlas.textures.blocks, read);
+        if change.changed() {
             self.atlas.textures.clear();
             self.prepared = false;
         }
+        change
     }
 
     /// Says how many pictures' textures the backend binds at once: [`TEXTURES_AT_ONCE`], for one whose shaders choose among
     /// them ([`crate::render::SHADER_BINDLESS`]), rather than 1. A run is then cut only where what it draws is on another
     /// page of them ([`RenderCore::texture_page`]), so that many pictures are one draw. Call it before the first
     /// [`RenderCore::prepare`]: the textures there are now are let go of.
-    pub fn set_textures_at_once(&mut self, count: u32) {
+    pub fn set_textures_at_once(&mut self, count: u32) -> Change {
         let textures = &mut self.atlas.textures;
-        if textures.at_once != count.max(1) {
+        let change = Change::set(&mut textures.at_once, count.max(1));
+        if change.changed() {
             textures.clear();
             textures.free.clear();
-            textures.at_once = count.max(1);
             self.prepared = false;
         }
+        change
     }
 
     /// Which textures to bind for texture `id`, for a backend that binds many at once: those of the page it's on, each at its
@@ -643,9 +650,10 @@ impl RenderCore {
     /// Shares the image atlas among pictures drawn from `side` texels a side or less, rather than [`ICON_SIDE`]: to measure
     /// what suits.
     #[doc(hidden)]
-    pub fn set_icon_side(&mut self, side: u32) {
-        self.atlas.textures.icon = side;
+    pub fn set_icon_side(&mut self, side: u32) -> Change {
+        let change = Change::set(&mut self.atlas.textures.icon, side);
         self.forget_glyphs();
+        change
     }
 
     /// How much GPU memory pictures take.

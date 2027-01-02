@@ -75,23 +75,26 @@ impl Document {
             let pad = &mut self.input.pads[u];
             if down {
                 pad.held = Some((key, self.media.time + FIRST_REPEAT));
-                return self.nav(user, key, true, false, false);
+                return self.nav_key_down(user, key, false, false);
             }
             return Response::IGNORED;
         }
         match button {
             PadButton::South if down => {
-                if self.focused(user).is_some_and(|n| self.is_button(n)) {
+                if self
+                    .focused(user)
+                    .is_some_and(|n| self.is_button(n) || self.is_scroll_control(n))
+                {
                     self.input.pads[u].south = true;
-                    return self.nav(user, Key::Space, true, false, false);
+                    return self.nav_key_down(user, Key::Space, false, false);
                 }
-                self.nav(user, Key::Enter, true, false, false)
+                self.nav_key_down(user, Key::Enter, false, false)
             }
             PadButton::South if std::mem::take(&mut self.input.pads[u].south) => {
                 self.nav(user, Key::Space, false, false, false)
             }
-            PadButton::East if down => self.nav(user, Key::Escape, true, false, false),
-            PadButton::West if down && editing => self.nav(user, Key::Backspace, true, false, false),
+            PadButton::East if down => self.nav_key_down(user, Key::Escape, false, false),
+            PadButton::West if down && editing => self.nav_key_down(user, Key::Backspace, false, false),
             PadButton::North if down && editing => {
                 let field = self.editing(user);
                 let edited = self.insert_text(user, " ");
@@ -102,10 +105,10 @@ impl Document {
                 })
             }
             PadButton::LeftBumper | PadButton::RightBumper if down => {
-                self.nav(user, Key::Tab, true, button == PadButton::LeftBumper, false)
+                self.nav_key_down(user, Key::Tab, button == PadButton::LeftBumper, false)
             }
-            PadButton::LeftTrigger if down => self.nav(user, Key::PageUp, true, false, false),
-            PadButton::RightTrigger if down => self.nav(user, Key::PageDown, true, false, false),
+            PadButton::LeftTrigger if down => self.nav_key_down(user, Key::PageUp, false, false),
+            PadButton::RightTrigger if down => self.nav_key_down(user, Key::PageDown, false, false),
             _ => Response::IGNORED,
         }
     }
@@ -171,7 +174,7 @@ impl Document {
         match dir {
             Some(key) => {
                 pad.held = Some((key, self.media.time + FIRST_REPEAT));
-                self.nav(user, key, true, false, false)
+                self.nav_key_down(user, key, false, false)
             }
             None => {
                 if was.is_some() && pad.held.map(|(k, _)| k) == was {
@@ -180,6 +183,18 @@ impl Document {
                 Response::IGNORED
             }
         }
+    }
+
+    /// `key` of `user`'s going down from a gamepad or a screen reader: what the keyboard's does, logged for the
+    /// focused element as the keyboard's is.
+    pub(crate) fn nav_key_down(&mut self, user: User, key: Key, shift: bool, repeat: bool) -> Response {
+        if self.events.enabled()
+            && let Some(node) = self.focused(user)
+        {
+            let kind = crate::document::EventKind::Key { key, shift };
+            self.emit_event(crate::document::Event::new(user, node, kind));
+        }
+        self.nav(user, key, true, shift, repeat)
     }
 
     /// Repeats held directions that are due by `now`, and scrolls by the right sticks for `dt` seconds.
@@ -193,30 +208,51 @@ impl Document {
                 self.input.pads[u].held = Some((key, now + REPEAT));
                 // What a repeat does is the next frame's, as it comes in with the clock.
                 self.events.carry = true;
-                let r = self.nav(user, key, true, false, true);
-                if let KeyOutcome::Focused(node) = r.outcome
-                    && self.events.enabled()
-                {
-                    let kind = crate::document::EventKind::Focused;
-                    self.emit_event(crate::document::Event { user, node, kind });
-                }
+                let r = self.nav_key_down(user, key, false, true);
+                self.tell_step(user, r.outcome);
                 self.events.carry = false;
             }
             if pad.scroll != (0.0, 0.0) {
                 let speed = |v: f32| v.signum() * v * v * SCROLL_SPEED * dt;
                 let delta = (speed(pad.scroll.0), speed(pad.scroll.1));
-                let from = self.focused(user).or(self.hovered(user));
-                let rest = match self.scroller_from(from, delta) {
-                    (Some(n), reach) => {
-                        let rest = self.scroll_taking(n, reach, true);
-                        self.past_scrollers(n, rest)
-                    }
-                    (None, reach) => reach,
-                };
-                let page = &mut self.input.pointers.unscrolled;
-                page.0 += rest.0;
-                page.1 += rest.1;
+                let rest = self.scroll_focused(user, delta);
+                self.leave_unscrolled(rest);
             }
         }
+    }
+
+    /// Tells event triggers and the log what a step of `user`'s did that no [`Document::input`] answers for (one taken
+    /// with the clock, or before the last of an input's): the focus moved on, or a slider stepped on.
+    pub(super) fn tell_step(&mut self, user: User, out: KeyOutcome) {
+        let (node, kind) = match out {
+            KeyOutcome::Focused(node) => (node, crate::document::EventKind::Focused),
+            KeyOutcome::Edited(node) => {
+                self.trigger_edit(user, node);
+                (node, crate::document::EventKind::Edited)
+            }
+            _ => return,
+        };
+        if self.events.enabled() {
+            self.emit_event(crate::document::Event::new(user, node, kind));
+        }
+    }
+
+    /// Scrolls what `user` has focused, or points at, by `delta`; returns what's left for the host's view of the page.
+    pub(super) fn scroll_focused(&mut self, user: User, delta: (f32, f32)) -> (f32, f32) {
+        let from = self.focused(user).or(self.hovered(user));
+        match self.scroller_from(from, delta) {
+            (Some(n), reach) => {
+                let rest = self.scroll_taking(n, reach, true);
+                self.past_scrollers(n, rest)
+            }
+            (None, reach) => reach,
+        }
+    }
+
+    /// Leaves `rest` of a scroll with the clock for [`Document::take_unscrolled`].
+    pub(super) fn leave_unscrolled(&mut self, rest: (f32, f32)) {
+        let page = &mut self.input.pointers.unscrolled;
+        page.0 += rest.0;
+        page.1 += rest.1;
     }
 }

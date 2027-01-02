@@ -35,6 +35,7 @@ mod inspect;
 mod pads;
 pub mod webp;
 
+use crate::samples::PageFrom;
 use std::path::{Path, PathBuf};
 
 use ruin::{Button, Damage, Document, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, User, Viewport};
@@ -767,7 +768,7 @@ pub fn run(o: &Options) -> Result<(), String> {
         Document::open(&o.page).map_err(|e| format!("can't read {}: {e}", o.page.display()))?
     };
     doc.set_system_fonts(o.system_fonts);
-    o.look.apply(&mut doc);
+    o.look.apply(&mut doc, o.scale);
     samples::add_fallback_fonts(&mut doc);
     doc.set_effects(samples::effects());
     doc.set_layouts(samples::layouts());
@@ -779,7 +780,7 @@ pub fn run(o: &Options) -> Result<(), String> {
             doc.set_keyboard_layout(*user, layout);
         }
     }
-    let mut app = samples::app_name(&o.page, built).and_then(|n| samples::app(&n, &mut doc));
+    let mut app = samples::app_name(&o.page, PageFrom::when(built)).and_then(|n| samples::app(&n, &mut doc));
     let canvases = app.as_mut().and_then(|app| app.canvases(&mut doc));
     let full = (o.viewport.width, o.viewport.height);
     for step in scripts.iter().flat_map(|(_, steps)| steps) {

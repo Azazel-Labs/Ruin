@@ -44,8 +44,13 @@ namespace Ruin.Unity
 
         void ReleaseKeys() => held.Clear();
 
+        static void UseIme(bool on) => Input.imeCompositionMode = on ? IMECompositionMode.On : IMECompositionMode.Auto;
+
+        static void PlaceIme(Vector2 at) => Input.compositionCursorPos = at;
+
         void ReadInput(Document doc, uint height)
         {
+            Compose(doc, Input.compositionString);
             if (Input.mousePresent)
             {
                 Vector2 at = MouseAt(doc, Input.mousePosition, height);
@@ -71,24 +76,25 @@ namespace Ruin.Unity
                 float pressure = t.pressure / Mathf.Max(t.maximumPossiblePressure, 1e-3f);
                 TouchAt(doc, phase, t.fingerId, t.position, pressure, height);
             }
-            if (gamepad)
+            foreach (var (key, button) in PadButtons)
             {
-                foreach (var (key, button) in PadButtons)
+                if (Input.GetKeyDown(key))
                 {
-                    if (Input.GetKeyDown(key))
+                    if (gamepad)
                     {
                         ShowPad(doc);
-                        doc.PadButton(button, true);
                     }
-                    if (Input.GetKeyUp(key))
-                    {
-                        doc.PadButton(button, false);
-                    }
+                    ButtonIn(doc, 0, button, RuinPress.Down);
                 }
-                // The standard mapping's y is down; Unity's axes are up.
-                Axis(doc, 0, string.IsNullOrEmpty(padHorizontalAxis) ? 0 : Input.GetAxisRaw(padHorizontalAxis));
-                Axis(doc, 1, string.IsNullOrEmpty(padVerticalAxis) ? 0 : -Input.GetAxisRaw(padVerticalAxis));
+                if (Input.GetKeyUp(key))
+                {
+                    ButtonIn(doc, 0, button, RuinPress.Up);
+                }
             }
+            // The standard mapping's y is down; Unity's axes are up.
+            bool on = gamepad && HearsAll;
+            Axis(doc, 0, !on || string.IsNullOrEmpty(padHorizontalAxis) ? 0 : Input.GetAxisRaw(padHorizontalAxis));
+            Axis(doc, 1, !on || string.IsNullOrEmpty(padVerticalAxis) ? 0 : -Input.GetAxisRaw(padVerticalAxis));
         }
 
         // The page shows the buttons of the gamepad there is: the old Input Manager says neither which was pressed nor
@@ -99,8 +105,9 @@ namespace Ruin.Unity
             doc.SetPad(1, Document.IdentifyPad(name ?? ""));
         }
 
-        // Keys and text come through IMGUI's events, which carry both, with repeats.
-        void ReadKey(Document doc, Event e)
+        // Keys and text come through IMGUI's events, which carry both, with repeats. Says whether the page took this one,
+        // `place` telling it from the frame's others.
+        bool ReadKey(Document doc, Event e, int place)
         {
             bool down = e.type == EventType.KeyDown;
             // Only an event the page took is used up: one Ruin has no name for goes on to the game's own IMGUI.
@@ -110,9 +117,9 @@ namespace Ruin.Unity
             if (e.control) mods |= RuinNative.RUIN_MOD_CTRL;
             if (e.alt) mods |= RuinNative.RUIN_MOD_ALT;
             if (e.command) mods |= RuinNative.RUIN_MOD_META;
-            if (e.keyCode != KeyCode.None)
+            if (e.keyCode != KeyCode.None && !(down && Composing))
             {
-                var (key, code) = RuinKeys.Name(e.keyCode, e.shift);
+                var (key, code) = RuinKeys.Name(e.keyCode, e.modifiers);
                 if (key != null)
                 {
                     bool repeat = down && !held.Add(e.keyCode);
@@ -120,7 +127,8 @@ namespace Ruin.Unity
                     {
                         held.Remove(e.keyCode);
                     }
-                    taken = SendKey(doc, key, code, down, repeat, mods);
+                    RuinPress press = !down ? RuinPress.Up : repeat ? RuinPress.Held : RuinPress.Down;
+                    taken = SendKey(doc, place, key, code, press, mods);
                 }
             }
             // A typed character comes as a key-down of its own (Windows sends it apart from the key).
@@ -128,10 +136,7 @@ namespace Ruin.Unity
             {
                 taken |= SendCharacter(doc, e.character, mods);
             }
-            if (taken)
-            {
-                e.Use();
-            }
+            return taken;
         }
 #else
         // UnityEngine.Input throws and OnGUI gets no keys then: draw the page, and say why it doesn't answer.
@@ -148,13 +153,19 @@ namespace Ruin.Unity
         {
         }
 
+        static void UseIme(bool on)
+        {
+        }
+
+        static void PlaceIme(Vector2 at)
+        {
+        }
+
         void ReadInput(Document doc, uint height)
         {
         }
 
-        void ReadKey(Document doc, Event e)
-        {
-        }
+        bool ReadKey(Document doc, Event e, int place) => false;
 #endif
     }
 }

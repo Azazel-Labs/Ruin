@@ -1,8 +1,10 @@
 //! The render core: preparing a display list, its view, budgets and the globals it draws with.
 
 use super::*;
+use crate::Change;
+use ruin_css::sort::Sort as _;
 
-/// The draw data of a display list, kept from frame to frame and updated in place (see the crate docs for what
+/// The draw data of a display list, kept from frame to frame and updated in place ([`ruin::render`] says what
 /// a backend does with it).
 pub struct RenderCore {
     /// The bytes each buffer must have room for.
@@ -12,7 +14,7 @@ pub struct RenderCore {
     /// Whether a display list was prepared.
     pub(crate) prepared: bool,
     pub(crate) atlas: Atlas,
-    /// Its colors past white, when it keeps them ([`RenderCore::keep_light`]).
+    /// Its colors past white, when it keeps them ([`RenderCore::set_keeps_light`]).
     pub(crate) lights: Lights,
     pub(crate) passes: Vec<Pass>,
     /// The sizes of the layer passes' textures (see [`RenderCore::targets`]), and the depths and order
@@ -105,6 +107,7 @@ pub struct RenderCore {
     pub(crate) patch_writes: Vec<Range<u32>>,
     pub(crate) patch_colors: Vec<Range<u32>>,
     pub(crate) patch_colds: Vec<Range<u32>>,
+    pub(crate) patch_xforms: Vec<Range<u32>>,
     /// The instances a patch wrote new stops for in place, with their records unchanged.
     pub(crate) patch_restopped: Vec<u32>,
     /// The instances drawn with a texture of their own ([`Textures`]), in order.
@@ -115,9 +118,15 @@ pub struct RenderCore {
     /// rewrites, kept for the next.
     pub(crate) patch_visit: Vec<Range<usize>>,
     pub(crate) patch_clips: Vec<usize>,
+    /// The transforms a patch changed, likewise: each one's command, its record and how ([`moved_how`]).
+    pub(crate) patch_moves: Vec<(usize, usize, u8)>,
+    /// Those looked at before a patch or a splice, for one that outgrew what was made for it, likewise.
+    pub(crate) changed_moves: Vec<ChangedMove>,
     /// Whether the last patch changed more than colors and gradients' stops: moved, resized or reshaped what it draws,
     /// or what's around it.
     pub(crate) patch_reshaped: bool,
+    /// Whether it recolored an instance that was opaque so that it isn't now, or the other way.
+    pub(crate) patch_opacity: bool,
     /// How many times what's hidden was worked out, for the tests.
     #[cfg(test)]
     pub(crate) occlusions: u32,
@@ -142,6 +151,7 @@ pub struct RenderCore {
     pub(crate) occluder_candidates: Vec<u32>,
     pub(crate) hidden: Vec<Vec<Range<u32>>>,
     pub(crate) trims: Vec<Vec<(u32, [u32; 4])>>,
+    pub(crate) occlusion: Box<occlusion::Scratch>,
     /// What changed since a backend last looked at which passes did (see `reuse.rs`).
     pub(crate) reuse: Reuse,
     /// The transitions uploaded, their records (in the cold records' buffer, after them, from record
@@ -251,6 +261,7 @@ impl RenderCore {
             patch_writes: Vec::new(),
             patch_colors: Vec::new(),
             patch_colds: Vec::new(),
+            patch_xforms: Vec::new(),
             patch_restopped: Vec::new(),
             patch_visit: Vec::new(),
             textured: Vec::new(),
@@ -262,7 +273,10 @@ impl RenderCore {
             filter_logs: Vec::new(),
             moved: Vec::new(),
             patch_clips: Vec::new(),
+            patch_moves: Vec::new(),
+            changed_moves: Vec::new(),
             patch_reshaped: true,
+            patch_opacity: true,
             #[cfg(test)]
             occlusions: 0,
             view: None,
@@ -270,6 +284,7 @@ impl RenderCore {
             occluder_candidates: Vec::new(),
             hidden: Vec::new(),
             trims: Vec::new(),
+            occlusion: Box::default(),
             reuse: Reuse::default(),
             cpu_tracks: Vec::new(),
             track_bindings: Vec::new(),
@@ -308,6 +323,38 @@ impl RenderCore {
             return;
         }
         self.reuse.note(src, &range);
+        self.queue(src, range);
+    }
+
+    /// Writes `runs` of `src`, which changed, and returns how many records that is. The records kept here are what the
+    /// GPU has: writing up to `gap` unchanged ones between two runs costs less than another copy (a resize moves a
+    /// little of everything). What's drawn again is only what changed, not those between, while the runs are few.
+    /// Transforms in many copies are one instead.
+    pub(crate) fn write_runs(&mut self, src: Src, runs: &mut Vec<Range<u32>>, gap: u32) -> usize {
+        let span = |r: &Range<u32>| r.start as usize..r.end as usize;
+        let few = runs.len() <= FEW_RUNS;
+        if few {
+            for r in runs.iter().filter(|r| !r.is_empty()) {
+                self.reuse.note(src, &span(r));
+            }
+        }
+        merge_ranges(runs, gap);
+        if src == Src::Xforms && runs.len() > FEW_RUNS {
+            let all = runs[0].start..runs[runs.len() - 1].end;
+            runs.clear();
+            runs.push(all);
+        }
+        for r in runs.iter().filter(|r| !r.is_empty()) {
+            match few {
+                true => self.queue(src, span(r)),
+                false => self.write(src, span(r)),
+            }
+        }
+        runs.iter().map(|r| r.len()).sum()
+    }
+
+    /// Queues a write of `range` of `src`, whose changes are noted already.
+    fn queue(&mut self, src: Src, range: Range<usize>) {
         // One that starts where the last of the same records ends, or inside it, makes it longer instead: a page
         // of thousands of turning boxes writes each box's transform after the one before, and a backend copies
         // each write on its own. Writes copy the records as they are when flushed, so it copies the same bytes.
@@ -456,16 +503,24 @@ impl RenderCore {
     /// the small plain shader rather than the page one, [`PLAIN_RUN`] to begin with: where a pipeline switch
     /// drains the GPU, a short run isn't worth one. A software rasterizer pays for every branch of a shader on
     /// every fragment and nothing much for a switch, so 0 there draws every plain run plain.
-    pub fn set_plain_run(&mut self, fragments: u64) {
-        self.plain_run = fragments;
+    pub fn set_plain_run(&mut self, fragments: u64) -> Change {
+        Change::set(&mut self.plain_run, fragments)
     }
 
     /// Sets whether three smaller shaders draw what the page shader does ([`Shading::Boxes`],
     /// [`Shading::Gradients`] and [`Shading::Pictures`] for [`Shading::Page`]), which it doesn't to begin with: for a
     /// renderer whose page shader is still compiling, as they compile in about half its time. A page that goes back
     /// and forth between them draws slower than with the one.
-    pub fn set_page_parts(&mut self, parts: bool) {
-        self.page_parts = parts;
+    pub fn set_page_parts(&mut self, parts: bool) -> Change {
+        Change::set(&mut self.page_parts, parts)
+    }
+
+    /// Splits drawing many letters for the first time (a page's first frame) across `jobs`' threads: rayon's global
+    /// pool by default (feature `threads`), or your engine's own job system, or [`Pool::serial`](crate::jobs::Pool::serial)
+    /// to keep everything on the calling thread. What's drawn is the same.
+    pub fn set_jobs(&mut self, jobs: crate::jobs::Pool) -> Change {
+        self.atlas.letters.jobs = jobs;
+        Change::Changed
     }
 
     /// Caps the texels a frame's layers may have, [`LAYER_BUDGET`] to begin with. Once the `isolation: isolate`
@@ -473,8 +528,8 @@ impl RenderCore {
     /// each thing it draws on its own, as an opacity without `isolation` does, where what overlaps shows through.
     /// A layer still open when the cap is reached may go past it by as much as the frame. It takes effect from
     /// the next [`prepare`](RenderCore::prepare).
-    pub fn set_layer_budget(&mut self, texels: u64) {
-        self.layer_budget = texels;
+    pub fn set_layer_budget(&mut self, texels: u64) -> Change {
+        Change::set(&mut self.layer_budget, texels)
     }
 
     /// The page's canvas color (straight alpha): its root's background, or its body's, or else transparent. When
@@ -482,6 +537,11 @@ impl RenderCore {
     /// the root target held: it needn't clear to it.
     pub fn canvas(&self) -> Color {
         self.canvas
+    }
+
+    /// Whether what's prepared is for drawing straight into a 3D scene (`Document::set_in_world`), with the world shaders.
+    pub fn in_world(&self) -> bool {
+        self.xf_info.first().is_some_and(|page| page.xf.persp.is_some())
     }
 
     /// The root target's size and the page pixel at its top-left corner, if [`RenderCore::set_view`] set them.
@@ -542,6 +602,7 @@ impl RenderCore {
     /// let go of soon (an animation's next frame, for a patch that couldn't be made).
     pub(crate) fn build(&mut self, list: &DisplayList, engine: &mut dyn GlyphSource, stable: bool) {
         profiling::scope!("ruin build draws");
+        self.atlas.field_frame = self.atlas.field_frame.wrapping_add(1);
         self.atlas.stable_paths = stable;
         // Every buffer is written whole: what was waiting is superseded.
         self.writes.clear();
@@ -554,6 +615,7 @@ impl RenderCore {
             self.changing.clear();
         }
         self.atlas.images.crowded &= self.records.len() == list.cmds.len();
+        self.atlas.finer_fields();
         // The records before the last list's are replaced: their room is this one's. The last list's are what
         // glyph runs that only moved are moved from.
         // A list of another length, or with another number of transforms, has those of the last where the same
@@ -564,15 +626,8 @@ impl RenderCore {
             (!self.records.is_empty()).then(|| MarksByCmd::new(&self.xf_info, marks, &self.xf_cut, shift))
         };
         let (moved_by, seen_by) = (by_cmd(&self.xf_moved), by_cmd(&self.xf_seen));
-        // Where the zooms of those patches zoomed were going, for the patches after.
-        use crate::paint::edges::max_scale;
-        let mut trails: Vec<_> = self
-            .xf_info
-            .iter()
-            .filter(|x| x.trail[1] > 0.0 && x.cmd != NO_PUSH)
-            .map(|x| (x.cmd, [x.trail[0], x.trail[1], max_scale(&x.xf.fwd)]))
-            .collect();
-        trails.sort_unstable_by_key(|t| t.0);
+        // Where they were, and where the zooms were going, for the patches after.
+        let were = Was::all(&self.xf_info);
         let xforms_were = self.xf_info.len();
         let spare = Spare {
             prev: Prev {
@@ -582,7 +637,7 @@ impl RenderCore {
                 moved: std::mem::take(&mut self.xf_moved),
                 moved_by,
                 cuts: std::mem::take(&mut self.xf_cut),
-                trails,
+                were,
                 shift,
             },
             hot: std::mem::take(&mut self.back_hot),
@@ -640,13 +695,14 @@ impl RenderCore {
             built = Build::run(list, &mut self.atlas, engine, &self.changing, built.spare());
         }
         // Icons that found no room grow the image atlas; at its limit, it starts again with only this list's fields, and
-        // icons have textures of their own. Pictures past their budget are drawn from smaller levels, and later, fewer
-        // may fit whole again: each changes the other's room, so not for ever.
+        // icons have textures of their own. Fields that don't all fit even so are made half as fine. Pictures past their
+        // budget are drawn from smaller levels, and later, fewer may fit whole again: each changes the other's room, so
+        // not for ever.
         let (mut images_cleared, mut fits) = (false, 0);
         loop {
             if built.images_full {
                 if !self.atlas.images.grow() {
-                    if images_cleared {
+                    if images_cleared && !self.atlas.coarser_fields() {
                         break;
                     }
                     self.atlas.images.clear();
@@ -663,6 +719,7 @@ impl RenderCore {
             self.atlas.images.may_evict = true;
             built = Build::run(list, &mut self.atlas, engine, &self.changing, built.spare());
         }
+        self.atlas.letters.done();
         self.atlas.may_evict = false;
         self.atlas.may_grow = false;
         self.atlas.images.may_evict = false;
@@ -707,6 +764,9 @@ impl RenderCore {
         self.backdrops = backdrops;
         self.animated_filters = animated_filters;
         self.filter_logs = filter_logs;
+        // Those this list changed count as ones a patch couldn't: a map drawn afresh as its zoom starts (a place opened
+        // lays its card out) is known to zoom at the next step.
+        let changed: Vec<u8> = xf_info.iter().map(|x| prev.changed(x)).collect();
         (self.back_hot, self.back_records) = (prev.hot, prev.records);
         // A list with as many transforms likely has the same ones: those that changed are built loose again, as
         // are those of another list opened by the same commands.
@@ -725,6 +785,12 @@ impl RenderCore {
             Some(by) if renumbered(&by) => self.xf_seen = xf_info.iter().map(|x| by.get(x.cmd)).collect(),
             _ if self.xf_seen.len() > xf_info.len() => self.xf_seen.clear(),
             _ => {}
+        }
+        if changed.iter().any(|&how| how != 0) {
+            self.xf_seen.resize(xf_info.len(), 0);
+            for (seen, how) in self.xf_seen.iter_mut().zip(changed) {
+                *seen |= how;
+            }
         }
         self.build_scratch = Scratch {
             colds_written,
@@ -753,29 +819,7 @@ impl RenderCore {
             &mut self.order,
             &mut self.targets,
         );
-        for pass in &passes {
-            for item in &pass.items {
-                let (instance, content, mask) = match *item {
-                    PassItem::Layer(c, i) => (i, c, None),
-                    PassItem::Masked(c, m, i) => (i, c, m),
-                    PassItem::Host(_)
-                    | PassItem::Effect(_)
-                    | PassItem::Instances(_)
-                    | PassItem::Textured(..)
-                    | PassItem::Backdrop(_)
-                    | PassItem::Trimmed(..) => {
-                        continue;
-                    }
-                };
-                // A canvas's composite keeps its corners' radii there: its texture is its own, at no offset.
-                if hot[instance as usize].kind & KIND == HOST {
-                    continue;
-                }
-                let at = |k: usize| passes[k].offset.map(|v| v as f32);
-                let ([cx, cy], [mx, my]) = (at(content), mask.map_or([0.0; 2], at));
-                colds[hot[instance as usize].more as usize].radii = [cx, cy, mx, my];
-            }
-        }
+        say_where_layers_are(&passes, &hot, &mut colds);
         // Per-pass uniforms: the pass's size and origin, and where the transitions are.
         let mut globals = std::mem::take(&mut self.cpu_globals);
         globals.clear();
@@ -847,7 +891,7 @@ impl RenderCore {
         self.cpu_xforms = xforms;
         self.xf_deep.clear();
         self.xf_deep
-            .extend((0..xf_info.len() as u32).filter(|&k| !xf_info[k as usize].relative));
+            .extend((0..xf_info.len() as u32).filter(|&k| !xf_info[k as usize].relative && !xf_info[k as usize].sheet));
         self.xf_info = xf_info;
         self.plain_view = whole_origin(self.view);
         self.mark_plain_clips(1);
@@ -875,7 +919,7 @@ impl RenderCore {
                 self.motions.push((k, track as u32));
             }
         }
-        self.motions.sort_unstable();
+        self.motions.order();
         self.find_clip_motions(list);
     }
 
@@ -928,6 +972,33 @@ impl RenderCore {
     }
 }
 
+/// Tells each layer's composite, in `colds`, where the layer and its mask are in their textures.
+fn say_where_layers_are(passes: &[Pass], hot: &[Hot], colds: &mut [Cold]) {
+    for pass in passes {
+        for item in &pass.items {
+            let (instance, content, mask) = match *item {
+                PassItem::Layer(c, i) => (i, c, None),
+                PassItem::Masked(c, m, i) => (i, c, m),
+                PassItem::Host(_)
+                | PassItem::Effect(_)
+                | PassItem::Instances(_)
+                | PassItem::Textured(..)
+                | PassItem::Backdrop(_)
+                | PassItem::Trimmed(..) => {
+                    continue;
+                }
+            };
+            // A canvas's composite keeps its corners' radii there: its texture is its own, at no offset.
+            if hot[instance as usize].kind & KIND == HOST {
+                continue;
+            }
+            let at = |k: usize| passes[k].offset.map(|v| v as f32);
+            let ([cx, cy], [mx, my]) = (at(content), mask.map_or([0.0; 2], at));
+            colds[hot[instance as usize].more as usize].radii = [cx, cy, mx, my];
+        }
+    }
+}
+
 impl RenderCore {
     /// Empties the atlas for a build that goes `squeeze` steps to fit it (see [`SQUEEZES`]).
     fn squeeze_to(&mut self, squeeze: u8) {
@@ -958,6 +1029,7 @@ impl RenderCore {
             self.atlas.clear();
         }
         self.atlas.fields.clear();
+        self.atlas.coarser = 0;
         self.atlas.emojis = Emojis::default();
         let images = &mut self.atlas.images;
         images.crowded = false;
@@ -983,8 +1055,8 @@ impl RenderCore {
     ///
     /// An atlas bigger than the new cap starts again, empty: until the next [`RenderCore::prepare`] there's nothing to
     /// draw, and a patch prepares instead.
-    pub fn set_atlas_budget(&mut self, bytes: u64) {
-        self.atlas.budget = bytes;
+    pub fn set_atlas_budget(&mut self, bytes: u64) -> Change {
+        let change = Change::set(&mut self.atlas.budget, bytes);
         self.atlas.limit = mask_side(bytes, self.atlas.max);
         if self.squeeze > 0 {
             self.squeeze_to(0);
@@ -994,6 +1066,7 @@ impl RenderCore {
             self.atlas.reset();
             self.prepared = false;
         }
+        change
     }
 
     /// How full the atlas is, and what it has let go of.
@@ -1015,7 +1088,7 @@ impl RenderCore {
     /// Sets the size of the root target and the page pixel at its top-left corner. It's one small write:
     /// scrolling and resizing the target don't need a new [`RenderCore::prepare`]. A host may set it every frame:
     /// the view as it was writes nothing.
-    pub fn set_view(&mut self, size: (u32, u32), origin: (f32, f32)) {
+    pub fn set_view(&mut self, size: (u32, u32), origin: (f32, f32)) -> Change {
         let was = self.view.replace((size, origin));
         if self.prepared {
             // What shows, and so what's hidden, is what the view holds.
@@ -1034,6 +1107,7 @@ impl RenderCore {
                 self.write_effect_globals();
             }
         }
+        Change::when(was != self.view)
     }
 
     /// Writes the root pass's uniforms.
@@ -1059,8 +1133,6 @@ impl RenderCore {
         }
     }
 
-    /// The page pixel at the top-left corner of pass `i`'s target, and the target's size: the view for the root
-    /// pass, if one was set.
     /// What [`PassItem::Backdrop`] `backdrop` of pass `pass` copies, and the passes it draws then: `None` when
     /// it copies nothing (they still draw, over nothing).
     pub fn backdrop_copy(&self, pass: usize, backdrop: usize) -> Option<BackdropCopy> {
@@ -1090,6 +1162,17 @@ impl RenderCore {
         self.backdrops.get(backdrop).map_or(0..0, |b| b.copy + 1..b.end)
     }
 
+    /// For [`PassItem::Backdrop`] `backdrop` of the root pass of a page drawn straight into a 3D scene, whose target isn't
+    /// the page's pixels: the pass to draw what's under it into, instead of a copy, and the transform to find each of its
+    /// pixels in the scene's frame through (`ruin_world_backdrop_pixel` in [`WORLD_CORE`]). `None` for any other, which
+    /// copies ([`RenderCore::backdrop_copy`]).
+    pub fn backdrop_in_world(&self, backdrop: usize) -> Option<(usize, u32)> {
+        let b = self.backdrops.get(backdrop)?;
+        (b.through != 0).then_some((b.copy, b.through))
+    }
+
+    /// The page pixel at the top-left corner of pass `i`'s target, and the target's size: the view for the root
+    /// pass, if one was set.
     pub fn pass_frame(&self, i: usize) -> ((f32, f32), (u32, u32)) {
         let [_, _, x1, y1] = self.passes[i].bounds;
         if i > 0 {

@@ -3,13 +3,18 @@ use crate::style::token::tokenize;
 
 mod backgrounds;
 mod decor;
+mod font_details;
 mod font_features;
 mod image;
+mod image_set;
 mod math;
 mod mathml;
 mod motion;
 mod multicol;
 mod ruby;
+mod rules;
+mod shapes;
+mod skipping;
 mod standard;
 mod text;
 mod text_box;
@@ -37,6 +42,23 @@ fn table_names_are_unique_and_lowercase() {
 fn every_supported_property_parses_something() {
     let samples: &[(&str, &str)] = &[
         ("all", "initial"),
+        ("corner-shape", "bevel"),
+        ("corner-top-left-shape", "bevel"),
+        ("corner-top-right-shape", "bevel"),
+        ("corner-bottom-right-shape", "bevel"),
+        ("corner-bottom-left-shape", "bevel"),
+        ("corner-top-shape", "bevel"),
+        ("corner-right-shape", "bevel"),
+        ("corner-bottom-shape", "bevel"),
+        ("corner-left-shape", "bevel"),
+        ("corner-start-start-shape", "bevel"),
+        ("corner-start-end-shape", "bevel"),
+        ("corner-end-start-shape", "bevel"),
+        ("corner-end-end-shape", "bevel"),
+        ("corner-block-start-shape", "bevel"),
+        ("corner-block-end-shape", "bevel"),
+        ("corner-inline-start-shape", "bevel"),
+        ("corner-inline-end-shape", "bevel"),
         ("quotes", "auto"),
         ("list-style-type", "decimal"),
         ("list-style-position", "outside"),
@@ -54,6 +76,9 @@ fn every_supported_property_parses_something() {
         ("nav-right", "#target"),
         ("nav-up", "#target"),
         ("inset", "0"),
+        ("shape-outside", "circle(20%) padding-box"),
+        ("shape-margin", "5%"),
+        ("shape-image-threshold", "50%"),
         ("image-tint", "currentColor"),
         ("border-image", "url(f.png) 8 fill / 4px round"),
         ("border-image-source", "none"),
@@ -63,6 +88,9 @@ fn every_supported_property_parses_something() {
         ("border-image-repeat", "space"),
         ("animation-play-state", "paused"),
         ("aspect-ratio", "16 / 9"),
+        ("aspect-ratio", "auto 16 / 9"),
+        ("aspect-ratio", "2 auto"),
+        ("aspect-ratio", "0 / 1"),
         ("flex-flow", "column wrap"),
         ("grid-auto-flow", "row dense"),
         ("border-style", "solid"),
@@ -71,6 +99,10 @@ fn every_supported_property_parses_something() {
         ("font-family", "\"Inter\", sans-serif"),
         ("cursor", "pointer"),
         ("touch-action", "pan-y pinch-zoom"),
+        ("window-drag", "move"),
+        ("app-region", "no-drag"),
+        ("-webkit-app-region", "drag"),
+        ("-ruin-spatial-navigation-contain", "contain"),
         ("scrollbar-width", "thin"),
         ("scrollbar-color", "#888 transparent"),
         ("background", "red"),
@@ -95,10 +127,13 @@ fn every_supported_property_parses_something() {
         ("stroke-linecap", "round"),
         ("text-anchor", "middle"),
         ("dominant-baseline", "central"),
+        ("baseline-source", "last"),
         ("stroke-linejoin", "bevel"),
         ("transform", "rotate(45deg)"),
         ("transform-origin", "left top"),
         ("perspective", "800px"),
+        ("-ruin-spatial", "page"),
+        ("-ruin-box-rendering", "crisp-edges"),
         ("perspective-origin", "left top"),
         ("backface-visibility", "hidden"),
         ("transform-style", "preserve-3d"),
@@ -107,6 +142,9 @@ fn every_supported_property_parses_something() {
         ("offset-rotate", "reverse 10deg"),
         ("offset", "path('M0 0 H10') 50% auto"),
         ("text-overflow", "ellipsis"),
+        ("block-ellipsis", "ellipsis"),
+        ("continue", "collapse"),
+        ("-webkit-box-orient", "vertical"),
         ("background-repeat", "no-repeat"),
         ("background-clip", "text"),
         ("background-origin", "content-box"),
@@ -138,11 +176,36 @@ fn every_supported_property_parses_something() {
         ("view-timeline-axis", "inline"),
         ("view-timeline-inset", "10% auto"),
         ("timeline-scope", "--a"),
+        ("animation-trigger", "--a play pause"),
+        ("timeline-trigger", "--a view() contain / cover"),
+        ("timeline-trigger-name", "--a"),
+        ("timeline-trigger-source", "view()"),
+        ("timeline-trigger-activation-range", "entry 10% exit"),
+        ("timeline-trigger-activation-range-start", "cover 10%"),
+        ("timeline-trigger-activation-range-end", "contain"),
+        ("timeline-trigger-active-range", "auto"),
+        ("timeline-trigger-active-range-start", "cover 10%"),
+        ("timeline-trigger-active-range-end", "contain"),
+        ("timeline-trigger-range", "entry 10% exit / cover"),
+        ("event-trigger", "--a click() / click()"),
+        ("event-trigger-name", "--a"),
+        ("event-trigger-source", "pointerdown()"),
+        ("trigger-scope", "--a"),
         ("text-box", "trim-both cap alphabetic"),
         ("text-box-trim", "trim-start"),
         ("appearance", "host(brass-lever)"),
         ("text-box-edge", "ex alphabetic"),
         ("text-emphasis-position", "under left"),
+        ("border-collapse", "collapse"),
+        ("caption-side", "bottom"),
+        ("empty-cells", "hide"),
+        ("rule-overlap", "column-over-row"),
+        ("column-rule-style", "solid, repeat(auto, dashed), double"),
+        ("row-rule", "1px solid red, repeat(2, blue)"),
+        ("rule-inset", "1px 10% / overlap-join"),
+        ("field-sizing", "content"),
+        ("scrollbar-gutter", "stable both-edges"),
+        ("will-change", "transform, opacity"),
     ];
     for p in PROPERTIES.iter().filter(|p| p.status == Status::Supported) {
         let value = samples.iter().find(|(n, _)| *n == p.name).map(|(_, v)| *v);
@@ -250,8 +313,98 @@ fn alignment_safety_parses() {
         ("align-items", "safe baseline"),
         ("align-self", "safe auto"),
         ("align-items", "safe normal"),
+        ("justify-self", "unsafe normal"),
         ("justify-content", "safe"),
         ("justify-content", "end safe"),
+    ] {
+        assert!(parse_str(name, value).is_err(), "{name}: {value}");
+    }
+}
+
+/// `first` and `last` go on either side of `baseline`, in the properties that take it.
+#[test]
+fn left_and_right_are_only_for_justification() {
+    for part in ["items", "self", "content"] {
+        for side in ["left", "RIGHT", "safe right", "unsafe left"] {
+            assert!(parse_str(&format!("align-{part}"), side).is_err());
+            assert!(parse_str(&format!("justify-{part}"), side).is_ok());
+            let shorthand = format!("place-{part}");
+            assert!(parse_str(&shorthand, side).is_err());
+            assert!(parse_str(&shorthand, &format!("center {side}")).is_ok());
+        }
+    }
+}
+
+#[test]
+fn normal_self_alignment_is_distinct_from_auto() {
+    let normal = Some(Aligned {
+        keyword: ItemAlign::Normal,
+        safety: AlignSafety::Default,
+    });
+    for (value, a, j) in [
+        ("normal", normal, normal),
+        ("auto normal", None, normal),
+        ("normal auto", normal, None),
+    ] {
+        assert_eq!(
+            parse_str("place-self", value).unwrap(),
+            [Decl::AlignSelf(a), Decl::JustifySelf(j)]
+        );
+    }
+}
+
+#[test]
+fn first_and_last_baselines_parse() {
+    fn a<T>(keyword: T, safety: AlignSafety) -> Option<Aligned<T>> {
+        Some(Aligned { keyword, safety })
+    }
+    for (name, value, keyword) in [
+        ("align-items", "baseline", ItemAlign::Baseline),
+        ("align-items", "first baseline", ItemAlign::Baseline),
+        ("align-self", "baseline first", ItemAlign::Baseline),
+        ("align-self", "LAST baseline", ItemAlign::LastBaseline),
+        ("justify-items", "last baseline", ItemAlign::LastBaseline),
+        ("justify-self", "baseline last", ItemAlign::LastBaseline),
+    ] {
+        let align = a(keyword, AlignSafety::Default);
+        let want = match name {
+            "align-items" => Decl::AlignItems(align),
+            "align-self" => Decl::AlignSelf(align),
+            "justify-items" => Decl::JustifyItems(align),
+            _ => Decl::JustifySelf(align),
+        };
+        assert_eq!(parse_str(name, value).unwrap(), [want], "{name}: {value}");
+    }
+    // Without others to share it with, a baseline is the start or the end. Along the lines there's only the start.
+    assert_eq!(
+        parse_str("align-content", "last baseline").unwrap(),
+        [Decl::AlignContent(a(ContentAlign::End, AlignSafety::Safe))]
+    );
+    assert_eq!(
+        parse_str("place-content", "last baseline").unwrap(),
+        [
+            Decl::AlignContent(a(ContentAlign::End, AlignSafety::Safe)),
+            Decl::JustifyContent(a(ContentAlign::Start, AlignSafety::Default)),
+        ]
+    );
+    assert_eq!(
+        parse_str("vertical-align", "last middle").unwrap(),
+        [
+            Decl::VerticalAlign(VerticalAlign::Middle),
+            Decl::BaselineSource(BaselineSource::Last),
+        ]
+    );
+    for (name, value) in [
+        ("align-items", "last"),
+        ("align-items", "first last baseline"),
+        ("align-self", "last center"),
+        ("align-self", "baseline first last"),
+        ("justify-content", "baseline"),
+        ("justify-content", "last baseline"),
+        ("place-content", "center baseline"),
+        ("baseline-source", "last first"),
+        ("vertical-align", "first last"),
+        ("vertical-align", "auto"),
     ] {
         assert!(parse_str(name, value).is_err(), "{name}: {value}");
     }
@@ -384,12 +537,10 @@ fn font_shorthand_expands() {
     ] {
         assert!(matches!(parse_str("font", v), Err(DeclError::Invalid { .. })), "{v}");
     }
-    for v in ["condensed 12px serif", "caption"] {
-        assert!(
-            matches!(parse_str("font", v), Err(DeclError::UnsupportedValue { .. })),
-            "{v}"
-        );
-    }
+    assert!(matches!(
+        parse_str("font", "caption"),
+        Err(DeclError::UnsupportedValue { .. })
+    ));
 }
 
 #[test]
@@ -443,10 +594,10 @@ fn dash_arrays_take_commas_or_spaces() {
 #[test]
 fn svg_paints_name_gradients() {
     let url = |id: &str, fallback| {
-        Decl::Fill(SvgFill::Url {
+        Decl::Fill(Box::new(SvgFill::Url {
             id: id.into(),
             fallback,
-        })
+        }))
     };
     assert_eq!(parse_str("fill", "url(#sky)").unwrap(), [url("sky", None)]);
     assert_eq!(parse_str("fill", "url(\"#sky\") none").unwrap(), [url("sky", None)]);
@@ -454,7 +605,10 @@ fn svg_paints_name_gradients() {
         parse_str("fill", "url(#sky) #ff0000").unwrap(),
         [url("sky", Some(ColorValue::Color(Color::from_hex(0xff0000))))]
     );
-    assert_eq!(parse_str("stroke", "none").unwrap(), [Decl::Stroke(SvgFill::None)]);
+    assert_eq!(
+        parse_str("stroke", "none").unwrap(),
+        [Decl::Stroke(Box::new(SvgFill::None))]
+    );
     assert!(parse_str("fill", "url(sky)").is_err());
     assert!(parse_str("fill", "url(#sky) red blue").is_err());
     assert_eq!(parse_str("stop-opacity", "40%").unwrap(), [Decl::StopOpacity(0.4)]);
@@ -468,7 +622,7 @@ fn svg_paints_name_gradients() {
 fn masks_take_urls_and_gradients() {
     assert_eq!(
         parse_str("mask", "url(#fade)").unwrap()[0],
-        Decl::Mask(MaskValue::Url("fade".into()))
+        Decl::MaskImage(Some([MaskImage::Element("fade".into())].into()))
     );
     // The shorthand resets the layer's longhands it doesn't set.
     let all = parse_str(
@@ -479,30 +633,51 @@ fn masks_take_urls_and_gradients() {
     assert_eq!(
         all[1..],
         [
-            Decl::MaskPosition((Length::Px(10.0), Length::Px(20.0))),
-            Decl::MaskSize(BgSize::Cover),
-            Decl::MaskRepeat([BgRepeat::Round; 2]),
-            Decl::MaskOrigin(MaskBox::Padding),
-            Decl::MaskClip(MaskBox::NoClip),
-            Decl::MaskMode(MaskMode::Alpha),
-            Decl::MaskComposite(MaskComposite::Exclude),
+            Decl::MaskPosition(Some([(Length::Px(10.0), Length::Px(20.0))].into())),
+            Decl::MaskSize(Some([BgSize::Cover].into())),
+            Decl::MaskRepeat(Some([[BgRepeat::Round; 2]].into())),
+            Decl::MaskOrigin(Some([MaskBox::Padding].into())),
+            Decl::MaskClip(Some([MaskBox::NoClip].into())),
+            Decl::MaskMode(Some([MaskMode::Alpha].into())),
+            Decl::MaskComposite(Some([MaskComposite::Exclude].into())),
         ]
     );
     assert_eq!(parse_str("mask", "none").unwrap().len(), 8);
-    assert!(parse_str("mask-position", "left, right").is_err());
-    assert_eq!(parse_str("mask-image", "none").unwrap(), [Decl::Mask(MaskValue::None)]);
+    assert!(matches!(
+        &parse_str("mask-position", "left, right").unwrap()[..],
+        [Decl::MaskPosition(Some(l))] if l.len() == 2
+    ));
+    for none in ["none", "none, none"] {
+        assert_eq!(parse_str("mask-image", none).unwrap(), [Decl::MaskImage(None)]);
+    }
+    // Several layers, each a file, a gradient or an svg mask, and `none` between them.
+    let of = |css: &str| match &parse_str("mask", css).unwrap()[..] {
+        [Decl::MaskImage(Some(l)), ..] => l.to_vec(),
+        d => panic!("{d:?}"),
+    };
+    let layers = of("url(icon.svg#part) intersect, none, linear-gradient(red, blue) content-box, url(#m)");
+    let file = MaskImage::Image(BgImage::Url("icon.svg#part".into()));
+    assert_eq!((&layers[0], &layers[1]), (&file, &MaskImage::None));
+    assert!(matches!(&layers[2], MaskImage::Image(BgImage::Gradient(_))));
+    assert_eq!(layers[3], MaskImage::Element("m".into()));
+    assert!(matches!(
+        of("image-set('a.png' 1x, 'b.png' 2x)")[..],
+        [MaskImage::Image(BgImage::Set(_))]
+    ));
     assert!(matches!(
         &parse_str("mask-image", "linear-gradient(black, transparent)").unwrap()[..],
-        [Decl::Mask(MaskValue::Image(_))]
+        [Decl::MaskImage(Some(l))] if matches!(l[..], [MaskImage::Image(BgImage::Gradient(_))])
     ));
     assert_eq!(
         parse_str("mask-type", "alpha").unwrap(),
         [Decl::MaskType(MaskType::Alpha)]
     );
     for bad in [
-        "url(icon.png)",
         "red",
-        "linear-gradient(red, blue), linear-gradient(red, blue)",
+        "url()",
+        "none,",
+        "url(a.png) url(b.png)",
+        "linear-gradient(red, blue),, none",
     ] {
         assert!(parse_str("mask", bad).is_err(), "{bad}");
     }
@@ -511,7 +686,7 @@ fn masks_take_urls_and_gradients() {
 #[test]
 fn clip_paths_take_urls_and_shapes() {
     let shape = |v: &str| match &parse_str("clip-path", v).unwrap()[..] {
-        [Decl::ClipPath(ClipPathValue::Shape(s))] => (**s).clone(),
+        [Decl::ClipPath(ClipPathValue::Shape(s, GeometryBox::Border))] => (**s).clone(),
         other => panic!("{v}: {other:?}"),
     };
     assert_eq!(
@@ -556,6 +731,7 @@ fn clip_paths_take_urls_and_shapes() {
         shape("polygon(evenodd, 0 0, 100% 0, 50% 100%)"),
         BasicShape::Polygon {
             rule: FillRule::EvenOdd,
+            round: px(0.0),
             points: Arc::from([(px(0.0), px(0.0)), (pc(100.0), px(0.0)), (pc(50.0), pc(100.0))])
         }
     );
@@ -684,7 +860,10 @@ fn repeating_and_conic_gradients_parse() {
             BgImage::Gradient(g) => g.clone(),
             url => panic!("{url:?}"),
         },
-        Decl::Mask(MaskValue::Image(g)) => (**g).clone(),
+        Decl::MaskImage(Some(l)) => match &l[0] {
+            MaskImage::Image(BgImage::Gradient(g)) => g.clone(),
+            other => panic!("{other:?}"),
+        },
         other => panic!("{name}: {other:?}"),
     };
     for name in ["background", "background-image", "mask-image"] {
@@ -739,6 +918,7 @@ fn backgrounds_take_image_urls() {
             .map(|g| match g {
                 BgImage::Url(u) => u.to_string(),
                 BgImage::Gradient(_) => "gradient".into(),
+                BgImage::Set(_) => "set".into(),
             })
             .collect::<Vec<_>>(),
         other => panic!("{other:?}"),
@@ -919,7 +1099,7 @@ fn explains_what_it_refuses() {
         })
     );
     assert!(matches!(
-        parse_str("table-layout", "fixed"),
+        parse_str("box-decoration-break", "clone"),
         Err(DeclError::Unsupported { .. })
     ));
     assert!(matches!(
@@ -996,6 +1176,16 @@ fn explains_what_it_refuses() {
     assert!(parse_str("z-index", "1.5").is_err());
     assert_eq!(parse_str("order", "-2").unwrap(), [Decl::Order(-2)]);
     assert!(parse_str("order", "1.5").is_err());
+    // An integer is written without a point or an exponent.
+    for (property, value) in [
+        ("z-index", "2.0"),
+        ("order", "1e1"),
+        ("line-clamp", "2.0"),
+        ("grid-row", "1.0"),
+    ] {
+        assert!(parse_str(property, value).is_err(), "{property}: {value}");
+    }
+    assert_eq!(parse_str("order", "calc(3 / 2)").unwrap(), [Decl::Order(2)]);
     assert!(parse_str("order", "auto").is_err());
     assert_eq!(
         parse_str("position", "fixed").unwrap(),
@@ -1017,8 +1207,16 @@ fn explains_what_it_refuses() {
         parse_str("display", "inline-grid").unwrap(),
         [Decl::Display(Display::InlineGrid)]
     );
+    assert_eq!(
+        parse_str("display", "inline table").unwrap(),
+        [Decl::Display(Display::InlineTable)]
+    );
+    assert_eq!(
+        parse_str("display", "table block").unwrap(),
+        [Decl::Display(Display::Table)]
+    );
     assert!(matches!(
-        parse_str("display", "table"),
+        parse_str("display", "table flow-root"),
         Err(DeclError::UnsupportedValue { .. })
     ));
     assert!(matches!(parse_str("width", "red"), Err(DeclError::Invalid { .. })));
@@ -1127,18 +1325,18 @@ fn transitions() {
 #[test]
 fn border_image_parses_its_parts_and_shorthand() {
     use crate::style::border_image::{ImageRepeat as R, ImageWidth as W, Outset as O, Slice as S};
-    let url = |u: &str| Some(BgImage::Url(u.into()));
+    let url = |u: &str| Some(Box::new(BgImage::Url(u.into())));
     assert_eq!(
         parse_str("border-image-slice", "fill 10% 4").unwrap(),
         [Decl::BorderImageSlice(
-            [S::Percent(10.0), S::Number(4.0), S::Percent(10.0), S::Number(4.0)],
+            Box::new([S::Percent(10.0), S::Number(4.0), S::Percent(10.0), S::Number(4.0)]),
             true
         )]
     );
     assert_eq!(
         parse_str("border-image-slice", "1 2 3 fill").unwrap(),
         [Decl::BorderImageSlice(
-            [S::Number(1.0), S::Number(2.0), S::Number(3.0), S::Number(2.0)],
+            Box::new([S::Number(1.0), S::Number(2.0), S::Number(3.0), S::Number(2.0)]),
             true
         )]
     );
@@ -1160,7 +1358,7 @@ fn border_image_parses_its_parts_and_shorthand() {
         parse_str("border-image", "round url(f.png) 8 fill / 4px / 2").unwrap(),
         [
             Decl::BorderImageSource(url("f.png")),
-            Decl::BorderImageSlice([S::Number(8.0); 4], true),
+            Decl::BorderImageSlice(Box::new([S::Number(8.0); 4]), true),
             Decl::BorderImageWidth([W::Length(Length::Px(4.0)); 4]),
             Decl::BorderImageOutset([O::Number(2.0); 4]),
             Decl::BorderImageRepeat([R::Round; 2]),
@@ -1249,4 +1447,53 @@ fn translate_rotate_and_scale_parse() {
     assert_eq!(fns("scale", "1 2 3"), [T::Scale(1.0, 2.0), T::ScaleZ(3.0)]);
     assert_eq!(fns("scale", "none"), []);
     assert!(parse_str("scale", "1 2 3 4").is_err());
+}
+
+/// CSS Tables' properties: their keywords, and a spacing of one length or two, never negative or a percentage.
+#[test]
+fn table_properties() {
+    let px = Length::Px;
+    assert_eq!(
+        parse_str("border-collapse", "collapse").unwrap(),
+        [Decl::BorderCollapse(true)]
+    );
+    assert_eq!(
+        parse_str("border-spacing", "3px").unwrap(),
+        [Decl::BorderSpacing(px(3.0), px(3.0))]
+    );
+    assert_eq!(
+        parse_str("border-spacing", "0 5px").unwrap(),
+        [Decl::BorderSpacing(px(0.0), px(5.0))]
+    );
+    for bad in ["-1px", "10%", "1px 2px 3px", "calc(1px + 2%)", "auto"] {
+        assert!(
+            matches!(parse_str("border-spacing", bad), Err(DeclError::Invalid { .. })),
+            "{bad}"
+        );
+    }
+    assert_eq!(
+        parse_str("caption-side", "bottom").unwrap(),
+        [Decl::CaptionSide(CaptionSide::Bottom)]
+    );
+    assert!(matches!(
+        parse_str("caption-side", "left"),
+        Err(DeclError::Invalid { .. })
+    ));
+    assert_eq!(parse_str("empty-cells", "hide").unwrap(), [Decl::EmptyCells(true)]);
+    assert_eq!(parse_str("table-layout", "fixed").unwrap(), [Decl::TableLayout(true)]);
+    assert_eq!(
+        parse_str("visibility", "collapse").unwrap(),
+        [Decl::Visibility(Visibility::Collapse)]
+    );
+}
+
+#[test]
+fn a_proposed_property_is_pointed_to_the_one_with_ruins_prefix() {
+    for (name, ours) in [
+        ("spatial", "-ruin-spatial"),
+        ("spatial-navigation-contain", "-ruin-spatial-navigation-contain"),
+    ] {
+        let unknown = DeclError::Unknown { suggestion: Some(ours) };
+        assert_eq!(parse_str(name, "none"), Err(unknown), "{name}");
+    }
 }

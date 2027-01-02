@@ -29,6 +29,9 @@
 //!
 //! A [`Page`] updates its document after every step, so what it finds and checks is always the live frame's.
 //! Nothing here needs a window, a GPU or a thread: tests run as fast as the document does.
+//!
+//! For a renderer of your own, a [`Drawing`] is what it drew, compared with what Ruin's CPU renderer does by the
+//! rule Ruin's own GPU renderer is held to, and [`PAGES`] are pages that are hard to draw right.
 
 use std::path::Path;
 
@@ -37,6 +40,12 @@ use crate::document::{
     Modifiers, PadButton, Pointer, Role, User, Viewport,
 };
 use crate::dom::NodeId;
+
+mod drawing;
+mod pages;
+
+pub use drawing::{Comparison, Drawing, MAX_OFF, Pixels, ROUNDING, Spot};
+pub use pages::{PAGES, Step, TestPage};
 
 /// A page under test: a [`Document`], the viewport it's laid out in, the clock, and the events its input made.
 /// See the [module](self) for an example.
@@ -155,8 +164,10 @@ impl Page {
         let tree = self.tree();
         let words = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
         let want = words(text);
+        let owned = self.doc.owned();
         let says = |n: &AccessNode| {
-            n.name == want || (n.role != Role::StaticText && words(&self.doc.content_text(n.node, 8, false)) == want)
+            n.name == want
+                || (n.role != Role::StaticText && words(&self.doc.content_text(&owned, n.node, 8, false)) == want)
         };
         let Some(mut at) = tree.iter().skip(1).find(|n| says(n)) else {
             panic!("nothing says {text:?} on the page:\n{}", self.snapshot());

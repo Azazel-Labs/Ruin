@@ -1,13 +1,14 @@
 //! The algorithm's set-up: its constants, the flex items, the space they have and their base sizes.
 
 use super::*;
+use ruin_css::sort::Sort as _;
 
 /// Compute the layout of a flex container with no children. Equivalent to running the remainder of
 /// [`compute_preliminary`] with zero flex items, without generating items or lines.
-pub(crate) fn compute_empty_container_layout(
-    tree: &mut impl LayoutFlexboxContainer,
+pub(crate) fn compute_empty_container_layout<Tree: LayoutFlexboxContainer>(
+    tree: &mut Tree,
     inputs: LayoutInput,
-    mut constants: AlgoConstants,
+    mut constants: AlgoConstants<Tree>,
 ) -> LayoutOutput {
     let LayoutInput {
         known_dimensions,
@@ -57,13 +58,14 @@ pub(crate) fn resolve_normal_alignment(alignment: AlignItems) -> AlignItems {
 
 /// Compute constants that can be reused during the flexbox algorithm.
 #[inline]
-pub(crate) fn compute_constants(
-    tree: &impl LayoutFlexboxContainer,
+pub(crate) fn compute_constants<Tree: LayoutFlexboxContainer>(
+    tree: &Tree,
     style: impl FlexboxContainerStyle,
     known_dimensions: Size<Option<f32>>,
     known_dimensions_are_definite: Size<bool>,
     parent_size: Size<Option<f32>>,
-) -> AlgoConstants {
+    sizing_mode: SizingMode,
+) -> AlgoConstants<Tree> {
     let dir = style.flex_direction();
     let is_row = dir.is_row();
     let is_column = dir.is_column();
@@ -77,7 +79,6 @@ pub(crate) fn compute_constants(
         None
     };
 
-    let aspect_ratio = style.aspect_ratio();
     let padding = style
         .padding()
         .resolve_or_zero(parent_size.width, |val, basis| tree.calc(val, basis));
@@ -113,36 +114,9 @@ pub(crate) fn compute_constants(
     };
     let layout_direction = style.direction();
 
-    // Scrollbar gutters are reserved when the `overflow` property is set to `Overflow::Scroll`.
-    // However, the axis are switched (transposed) because a node that scrolls vertically needs
-    // *horizontal* space to be reserved for a scrollbar
-    let scrollbar_gutter = style.overflow().transpose().map(|overflow| match overflow {
-        Overflow::Scroll => style.scrollbar_width(),
-        _ => 0.0,
-    });
-    let mut content_box_inset = padding + border;
-    content_box_inset.bottom += scrollbar_gutter.y;
-
-    match layout_direction {
-        Direction::Ltr => content_box_inset.right += scrollbar_gutter.x,
-        Direction::Rtl => content_box_inset.left += scrollbar_gutter.x,
-    };
-
-    let padding_box_inset = border
-        + Rect {
-            left: if layout_direction.is_rtl() {
-                scrollbar_gutter.x
-            } else {
-                0.0
-            },
-            right: if layout_direction.is_rtl() {
-                0.0
-            } else {
-                scrollbar_gutter.x
-            },
-            top: 0.0,
-            bottom: scrollbar_gutter.y,
-        };
+    let scrollbar_gutter = style.scrollbar_gutter();
+    let content_box_inset = padding + border + scrollbar_gutter;
+    let padding_box_inset = border + scrollbar_gutter;
 
     let node_outer_size = known_dimensions;
     let node_inner_size = node_outer_size.maybe_sub(content_box_inset.sum_axes());
@@ -163,7 +137,16 @@ pub(crate) fn compute_constants(
     let container_size = Size::zero();
     let inner_container_size = Size::zero();
 
+    let [min_size, max_size] = limits_in(
+        sizing_mode,
+        known_dimensions,
+        &style,
+        box_sizing_adjustment,
+        parent_size,
+        |val, basis| tree.calc(val, basis),
+    );
     AlgoConstants {
+        tree: PhantomData,
         dir,
         layout_direction,
         is_row,
@@ -172,16 +155,8 @@ pub(crate) fn compute_constants(
         is_wrap_reverse,
         is_balance,
         line_count,
-        min_size: style
-            .min_size()
-            .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-            .maybe_apply_aspect_ratio(aspect_ratio)
-            .maybe_add(box_sizing_adjustment),
-        max_size: style
-            .max_size()
-            .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-            .maybe_apply_aspect_ratio(aspect_ratio)
-            .maybe_add(box_sizing_adjustment),
+        min_size,
+        max_size,
         gap,
         content_box_inset,
         padding_box_inset,
@@ -202,10 +177,13 @@ pub(crate) fn compute_constants(
 
 /// Resolve a `position: relative` item's inset to a single offset in the container's flex axes,
 /// accounting for flex direction and writing direction.
-pub(crate) fn resolve_relative_inset(inset: Rect<Option<f32>>, constants: &AlgoConstants) -> Size<f32> {
+pub(crate) fn resolve_relative_inset(
+    inset: Rect<Option<f32>>,
+    constants: &AlgoConstants<impl LayoutPartialTree>,
+) -> Size<f32> {
     let direction = constants.dir;
-    let is_rtl_row = direction.is_row() && constants.layout_direction.is_rtl();
-    let is_rtl_column = direction.is_column() && constants.layout_direction.is_rtl();
+    let is_rtl_row = direction.is_row() && constants.is_rtl();
+    let is_rtl_column = direction.is_column() && constants.is_rtl();
     let main = if is_rtl_row {
         inset
             .main_end(direction)
@@ -244,7 +222,7 @@ pub(crate) fn resolve_relative_inset(inset: Rect<Option<f32>>, constants: &AlgoC
 pub(crate) fn generate_anonymous_flex_items(
     tree: &impl LayoutFlexboxContainer,
     node: NodeId,
-    constants: &AlgoConstants,
+    constants: &AlgoConstants<impl LayoutPartialTree>,
     flex_items: &mut Vec<FlexItem>,
 ) {
     // Percentage sizes of items resolve against the container's inner size, but only if that size
@@ -297,6 +275,12 @@ pub(crate) fn generate_anonymous_flex_items(
                     .maybe_resolve(percent_resolution_size, |val, basis| tree.calc(val, basis))
                     .maybe_add(box_sizing_adjustment),
                 aspect_ratio,
+                proportions: Proportions::of(
+                    &child_style,
+                    box_sizing_adjustment,
+                    percent_resolution_size,
+                    |val, basis| tree.calc(val, basis),
+                ),
                 stretches_auto_width: child_style.stretches_auto_width(),
 
                 relative_inset: if child_style.position() == Position::Relative {
@@ -316,7 +300,7 @@ pub(crate) fn generate_anonymous_flex_items(
                 align_self: resolve_normal_alignment(child_style.align_self().unwrap_or(constants.align_items))
                     .resolve_self_relative(child_style.direction(), constants.layout_direction, constants.is_column),
                 overflow: child_style.overflow(),
-                scrollbar_width: child_style.scrollbar_width(),
+                scrollbar_size: child_style.scrollbar_gutter().sum_axes(),
                 flex_grow: child_style.flex_grow(),
                 flex_shrink: child_style.flex_shrink(),
                 flex_basis_is_definite: false,
@@ -333,6 +317,7 @@ pub(crate) fn generate_anonymous_flex_items(
                 content_flex_fraction: 0.0,
 
                 baseline: 0.0,
+                last_baseline: 0.0,
 
                 offset_main: 0.0,
                 offset_cross: 0.0,
@@ -347,7 +332,7 @@ pub(crate) fn generate_anonymous_flex_items(
         .iter()
         .any(|item| tree.get_flexbox_child_style(item.node).order() != 0)
     {
-        items.sort_by_key(|item| tree.get_flexbox_child_style(item.node).order());
+        items.order_by_key(|item| tree.get_flexbox_child_style(item.node).order());
     }
 }
 
@@ -368,7 +353,7 @@ pub(crate) fn generate_anonymous_flex_items(
 pub(crate) fn determine_available_space(
     known_dimensions: Size<Option<f32>>,
     outer_available_space: Size<AvailableSpace>,
-    constants: &AlgoConstants,
+    constants: &AlgoConstants<impl LayoutPartialTree>,
 ) -> Size<AvailableSpace> {
     // Note: min/max/preferred size styles have already been applied to known_dimensions in the `compute` function above
     let width = match known_dimensions.width {
@@ -424,7 +409,7 @@ pub(crate) fn determine_available_space(
 #[inline]
 pub(crate) fn determine_flex_base_size(
     tree: &mut impl LayoutFlexboxContainer,
-    constants: &AlgoConstants,
+    constants: &AlgoConstants<impl LayoutPartialTree>,
     available_space: Size<AvailableSpace>,
     flex_items: &mut [FlexItem],
 ) {
@@ -440,8 +425,7 @@ pub(crate) fn determine_flex_base_size(
         // Available space for child sizing (excluding the child's margins)
         // Min/max sizes transferred through the aspect ratio are taken into account here
         // https://github.com/w3c/csswg-drafts/issues/10997
-        let transferred_min_size = child.min_size.maybe_apply_aspect_ratio(child.aspect_ratio);
-        let transferred_max_size = child.max_size.maybe_apply_aspect_ratio(child.aspect_ratio);
+        let [transferred_min_size, transferred_max_size] = child.transferred_limits(tree, constants);
         let child_min_cross = transferred_min_size.cross(dir);
         let child_max_cross = transferred_max_size.cross(dir);
 
@@ -480,12 +464,15 @@ pub(crate) fn determine_flex_base_size(
                 && !child.margin_is_auto.cross_end(constants.dir)
                 && (ckd.cross(dir).is_none() || (child.stretches_auto_width && dir.is_column()))
             {
-                // A form control's own width gives way to the line's, where that is known.
-                ckd.set_cross(dir, cross_axis_available_space.into_option().or(ckd.cross(dir)));
                 // The cross size of a stretched item is definite if the container has a definite
                 // cross size (https://www.w3.org/TR/css-flexbox-1/#definite-sizes)
                 child_cross_size_is_definite =
-                    !constants.is_wrap && constants.has_definite_cross_size && cross_axis_parent_size.is_some();
+                    !constants.wraps() && constants.has_definite_cross_size && cross_axis_parent_size.is_some();
+                // A form control's own width gives way to the line's, where that is known. One with proportions is as big
+                // as its content until then: they'd make it as long as the room across.
+                if child.ratio(tree).is_none() || child_cross_size_is_definite {
+                    ckd.set_cross(dir, cross_axis_available_space.into_option().or(ckd.cross(dir)));
+                }
             }
             ckd
         };
@@ -519,21 +506,20 @@ pub(crate) fn determine_flex_base_size(
                 .maybe_sub(child.margin.main_axis_sum(dir))
                 .maybe_max(0.0);
 
-            // A flex basis that is a sizing keyword (min-content, max-content, fit-content,
-            // fit-content(...), stretch) is used in place of the main size property: `stretch`
-            // resolves to an exact (definite) size while the other keywords determine the
-            // available space constraint the item is measured under. A keyword that cannot be
-            // resolved in the current context behaves as `content`.
+            // A sizing keyword in the basis overrides the main size. Stretch resolves
+            // to a definite size, the others to the space to measure in. An unresolved
+            // keyword behaves as `content`.
             let keyword_main_available_space = if flex_basis_style.is_content() {
                 // A flex basis of `content` indicates an automatic size based on the item's
                 // content: the item is measured (ignoring its main size property) under the
                 // default constraint below
                 None
             } else if flex_basis_style.is_sizing_keyword() {
-                match resolve_sizing_keyword(
+                match constants.sizing_keyword(
                     flex_basis_style,
                     main_stretch_size,
                     percent_resolution_main_size,
+                    child.margin.main_axis_sum(dir),
                     |val, basis| tree.calc(val, basis),
                 ) {
                     Some(SizingKeywordResolution::Exact(size)) => {
@@ -552,10 +538,11 @@ pub(crate) fn determine_flex_base_size(
                 // A main size that is a sizing keyword either resolves to an exact size or
                 // determines the available space constraint the item is measured under
                 if flex_basis_style.is_auto() {
-                    match resolve_sizing_keyword(
+                    match constants.sizing_keyword(
                         child.size_style.main(dir),
                         main_stretch_size,
                         percent_resolution_main_size,
+                        child.margin.main_axis_sum(dir),
                         |val, basis| tree.calc(val, basis),
                     ) {
                         Some(SizingKeywordResolution::Exact(size)) => {
@@ -591,10 +578,15 @@ pub(crate) fn determine_flex_base_size(
             // is calculated by transferring that cross size through the aspect ratio (case B
             // above), and is therefore definite.
             if child_cross_size_is_definite
-                && let (Some(ratio), Some(cross)) = (child.aspect_ratio, child_known_dimensions.cross(dir))
+                && let (Some(ratio), Some(cross)) = (child.ratio(tree), child_known_dimensions.cross(dir))
             {
                 child.flex_basis_is_definite = true;
-                break 'flex_basis if dir.is_row() { cross * ratio } else { cross / ratio };
+                break 'flex_basis match child.proportions(tree) {
+                    Some(proportions) if dir.is_row() => proportions.width(cross),
+                    Some(proportions) => proportions.height(cross),
+                    None if dir.is_row() => cross * ratio,
+                    None => cross / ratio,
+                };
             }
 
             // E. Otherwise, size the item into the available space using its used flex basis
@@ -618,8 +610,32 @@ pub(crate) fn determine_flex_base_size(
                 )
                 .with_cross(dir, cross_axis_available_space);
 
+            // One in a column is as wide as fits its content, then as tall as that makes it.
+            if let Some(proportions) = child
+                .proportions(tree)
+                .copied()
+                .filter(|proportions| !proportions.is_picture)
+                && dir.is_column()
+                && child_known_dimensions.width.is_none()
+            {
+                let width = tree.measure_child_size(
+                    child.node,
+                    child_known_dimensions,
+                    child_parent_size,
+                    child_available_space,
+                    SizingMode::ContentSize,
+                    AbsoluteAxis::Horizontal,
+                    Line::FALSE,
+                );
+                let size = Size::NONE.map_width(|_: Option<f32>| Some(width));
+                // Its limits along the line come later.
+                let limits = [child.min_size, child.max_size].map(|limit| limit.map_height(|_| None));
+                let size = proportions.complete(tree, child.node, size, limits, child_parent_size);
+                break 'flex_basis size.height.unwrap_or(0.0);
+            }
+
             debug_log!("COMPUTE CHILD BASE SIZE:");
-            break 'flex_basis tree.measure_child_size(
+            let content = tree.measure_child_size(
                 child.node,
                 child_known_dimensions,
                 child_parent_size,
@@ -628,6 +644,7 @@ pub(crate) fn determine_flex_base_size(
                 dir.main_axis(),
                 Line::FALSE,
             );
+            break 'flex_basis child.within_passed_on(tree, content, dir);
         };
 
         // Floor flex-basis by the padding_border_sum (floors inner_flex_basis at zero)
@@ -653,8 +670,8 @@ pub(crate) fn determine_flex_base_size(
         // be set to their usual values in the cross axis so that wrapping content can wrap correctly.
         //
         // See https://drafts.csswg.org/css-sizing-3/#min-percentage-contribution
-        let style_min_main_size = child
-            .min_size
+        let style_min_main_size = constants
+            .limit(child.min_size)
             .or(child.overflow.map(Overflow::maybe_into_automatic_min_size).into())
             .main(dir);
 
@@ -663,7 +680,7 @@ pub(crate) fn determine_flex_base_size(
                 let child_available_space = Size::MIN_CONTENT.with_cross(dir, cross_axis_available_space);
 
                 debug_log!("COMPUTE CHILD MIN SIZE:");
-                tree.measure_child_size(
+                let content = tree.measure_child_size(
                     child.node,
                     child_known_dimensions,
                     child_parent_size,
@@ -671,13 +688,32 @@ pub(crate) fn determine_flex_base_size(
                     SizingMode::ContentSize,
                     dir.main_axis(),
                     Line::FALSE,
-                )
+                );
+                child.within_passed_on(tree, content, dir)
             };
 
             // 4.5. Automatic Minimum Size of Flex Items
             // https://www.w3.org/TR/css-flexbox-1/#min-size-auto
+            // One its proportions give it isn't a size it was given: only a picture's holds its content.
+            let grows = child
+                .proportions(tree)
+                .is_some_and(|proportions| proportions.grows.main(dir));
+            let given = child.size.main(dir).filter(|_| !(grows && child.is_unsized(true, dir)));
+            // And its content is as long as they make it, where it's known how wide it is across.
+            let across = child_known_dimensions
+                .cross(dir)
+                .filter(|_| child_cross_size_is_definite);
+            let by_ratio = match (child.proportions(tree), across) {
+                (Some(proportions), Some(across)) if !proportions.is_picture => Some(if dir.is_row() {
+                    proportions.width(across)
+                } else {
+                    proportions.height(across)
+                }),
+                _ => None,
+            };
             let clamped_min_content_size = min_content_main_size
-                .maybe_min(child.size.main(dir))
+                .maybe_max(by_ratio)
+                .maybe_min(given)
                 .maybe_min(transferred_max_size.main(dir));
             clamped_min_content_size.maybe_max(padding_border_axes_sums.main(dir))
         });

@@ -242,6 +242,10 @@ def prepare(directory: Path) -> dict:
             m = held.get((row["scene"], row["library"]))
             if m:
                 row["held"], row["peak"] = m["held"], m["peak"]
+                # Earlier harnesses counted only the overall peak.
+                for phase in ("starting", "running"):
+                    if phase in m:
+                        row[phase] = m[phase]
     out = {
         "rounds": len(rounds),
         "results": rows,

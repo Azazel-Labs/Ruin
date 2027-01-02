@@ -11,11 +11,13 @@
 //! a field: see [`crate::document::select`]. A touch that lies still on text selects a word of it, and drags the
 //! selection's handles: see [`crate::document::touch_select`].
 
+mod bars;
+
 use crate::dom::USERS;
 use crate::style::computed::TouchAction;
 
 use super::{Button, Gesture, Pointer, PointerKind, Response};
-use crate::document::focus::{KeyOutcome, User};
+use crate::document::focus::{ButtonTurn, KeyOutcome, User};
 use crate::document::snap::{SNAP_FLICK, SNAP_THROW, SnapIntent};
 use crate::document::touch_select::ToolPress;
 use crate::document::{Document, NodeId};
@@ -35,6 +37,8 @@ const CATCH: f32 = 100.0;
 const BOOST_TIME: f64 = 0.25;
 /// How much of a scroll container's view pressing its scrollbar's lane pages by.
 const PAGE: f32 = 0.875;
+/// How far the button at the end of a scrollbar scrolls, in CSS pixels, on a page of the web's that has any.
+const BUTTON: f32 = 40.0;
 /// How far back a drag's speed is measured, in seconds; and how far for one whose moves come further apart.
 const SPEED_WINDOW: f64 = 0.05;
 const SLOW_WINDOW: f64 = 0.1;
@@ -91,6 +95,8 @@ struct Track {
     user: User,
     pointer: Pointer,
     down: bool,
+    /// The buttons it holds down in a press that began on the page rather than beside it, by [`button_bit`].
+    on_page: u8,
     /// Where it went down, what it went down on, and what `touch-action` allows there.
     start: (f32, f32),
     origin: Option<NodeId>,
@@ -116,6 +122,11 @@ struct Track {
     /// Its last places while down, with their times, for its speed.
     samples: [(f64, f32, f32); SAMPLES],
     sampled: usize,
+}
+
+/// `button`'s bit among those a pointer holds.
+fn button_bit(button: Button) -> u8 {
+    1 << button as u8
 }
 
 /// A touch lying on text.
@@ -163,6 +174,9 @@ pub(super) struct Pointers {
     clicks: [Clicks; USERS as usize],
     /// Each user's pointer's last state.
     latest: [Option<Pointer>; USERS as usize],
+    /// Each user's mouse or pen as it was over the version of the page before this one: see
+    /// [`Document::point_kept_pointers`].
+    kept: crate::document::pending::Pending<Pointer>,
     /// What flings and the right stick scrolled that no scroll container took: see
     /// [`Document::take_unscrolled`].
     pub(super) unscrolled: (f32, f32),
@@ -170,6 +184,13 @@ pub(super) struct Pointers {
     pub(super) untaken: f32,
     /// The touch the last input adjusted, for the event log.
     pub(super) adjusted: Option<super::adjust::Adjusted>,
+}
+
+impl Pointers {
+    /// Whether `user`'s last press with a mouse or pen was the second of a double click.
+    pub(super) fn clicked_twice(&self, user: User) -> bool {
+        self.clicks[user.index()].count == 2
+    }
 }
 
 impl Pointers {
@@ -196,14 +217,14 @@ fn railed(delta: (f32, f32), rail: Option<usize>) -> (f32, f32) {
     }
 }
 
-/// How fast a track let go at `now` was moving, from its samples within [`SPEED_WINDOW`] of its last move (or
+/// How fast a finger let go at `now` was moving, from its `samples` (the last of `sampled`) within [`SPEED_WINDOW`] of its last move (or
 /// the one before it, when they come further apart).
-fn speed(t: &Track, now: f64) -> (f32, f32) {
-    let n = t.sampled.min(t.samples.len());
+pub(super) fn speed(samples: &[(f64, f32, f32)], sampled: usize, now: f64) -> (f32, f32) {
+    let n = sampled.min(samples.len());
     if n < 2 {
         return (0.0, 0.0);
     }
-    let at = |k: usize| t.samples[(t.sampled - k) % t.samples.len()];
+    let at = |k: usize| samples[(sampled - k) % samples.len()];
     let newest = at(1);
     if now - newest.0 > STILL_TIME {
         return (0.0, 0.0);
@@ -226,12 +247,13 @@ fn speed(t: &Track, now: f64) -> (f32, f32) {
 
 impl Document {
     /// `p`'s time, or the document's clock when the host didn't say.
-    fn event_time(&self, p: &Pointer) -> f64 {
+    pub(super) fn event_time(&self, p: &Pointer) -> f64 {
         if p.time.is_nan() { self.media.time } else { p.time }
     }
 
     /// The track of `user`'s pointer `p`, made if it's new, with `p` as its state.
     fn track(&mut self, user: User, p: Pointer) -> usize {
+        self.input.pointers.kept.take(user);
         self.input.pointers.latest[user.index()] = Some(p);
         let tracks = &mut self.input.pointers.tracks;
         if let Some(i) = tracks.iter().position(|t| t.user == user && t.pointer.same(&p)) {
@@ -242,6 +264,7 @@ impl Document {
             user,
             pointer: p,
             down: false,
+            on_page: 0,
             start: (p.x, p.y),
             origin: None,
             allowed: TouchAction::AUTO,
@@ -262,9 +285,72 @@ impl Document {
         tracks.len() - 1
     }
 
+    /// Keeps where `old`'s pointers are, for [`Document::point_kept_pointers`]. Those that `old` kept and was never shown
+    /// with are still there.
+    pub(crate) fn keep_pointers_from(&mut self, old: &Document) {
+        let from = &old.input.pointers;
+        let kept = &mut self.input.pointers.kept;
+        kept.clear();
+        for user in User::ALL {
+            let pointer = from.kept.get(user).copied().or(from.latest[user.index()]);
+            if let Some(p) = pointer.filter(|p| p.kind != PointerKind::Touch) {
+                kept.set(user, p);
+            }
+        }
+    }
+
+    /// Points at this page, once it's laid out, with the pointers that were over the version before it and haven't moved
+    /// since, as a browser does. Returns whether that changed what's hovered.
+    pub(crate) fn point_kept_pointers(&mut self) -> bool {
+        if self.input.pointers.kept.is_empty() {
+            return false;
+        }
+        let mut changed = false;
+        for user in User::ALL {
+            if let Some(p) = self.input.pointers.kept.take(user) {
+                let before = self.hovered(user);
+                self.pointer_move(user, p);
+                changed |= self.hovered(user) != before;
+            }
+        }
+        changed
+    }
+
+    /// Once the page was laid out or scrolled, hovers what's now under each mouse that rests, as browsers do: not one
+    /// that holds a button down, nor a touch, which are on what they pressed. Returns whether that changed what's hovered.
+    /// What the hover itself then moves is under the pointer at the next layout, so that it never goes back and forth.
+    pub(crate) fn point_resting_pointers(&mut self, damage: &crate::document::Damage) -> bool {
+        let moved = std::mem::take(&mut self.input.page_moved);
+        if !moved && *damage != crate::document::Damage::Full {
+            return false;
+        }
+        let mut changed = false;
+        for user in User::ALL {
+            let held = |t: &Track| t.user == user && t.down;
+            if self.users[user.index()].pointer.is_none()
+                || self.input.pointers.tracks.iter().any(held)
+                || self.drag(user).is_some()
+            {
+                continue;
+            }
+            let before = self.hovered(user);
+            self.hover_pointer(user);
+            changed |= self.hovered(user) != before;
+        }
+        changed
+    }
+
     fn find_track(&self, user: User, p: &Pointer) -> Option<usize> {
         let tracks = &self.input.pointers.tracks;
         tracks.iter().position(|t| t.user == user && t.pointer.same(p))
+    }
+
+    /// Whether `user`'s pointer `p` holds `button` down, or any with `None`, in a press that began on the page.
+    pub(super) fn pressed_on_page(&self, user: User, p: &Pointer, button: Option<Button>) -> bool {
+        let held = self
+            .find_track(user, p)
+            .map_or(0, |i| self.input.pointers.tracks[i].on_page);
+        held & button.map_or(!0, button_bit) != 0
     }
 
     /// Records track `i`'s place now, if it moved, for its speed.
@@ -387,89 +473,6 @@ impl Document {
         r
     }
 
-    /// Scroll container `node`'s scrollbars where they are on the page, as [`ruin::paint::scrollbars`] has them.
-    pub(crate) fn scrollbars_of(&self, node: NodeId) -> [Option<crate::paint::Scrollbar>; 2] {
-        let Some(&range) = self.media.scroll_range.get(&node) else {
-            return [None, None];
-        };
-        let Some((frame, _)) = self.current.as_ref() else {
-            return [None, None];
-        };
-        let (Some(style), Some(b), Some(rect)) = (
-            frame.styles.get(node),
-            frame.layout.box_of(node),
-            self.element_rect(node),
-        ) else {
-            return [None, None];
-        };
-        if style.visibility != crate::style::computed::Visibility::Visible {
-            return [None, None];
-        }
-        let mut padding = b.padding_box();
-        padding.x += rect.x - b.rect.x;
-        padding.y += rect.y - b.rect.y;
-        crate::paint::scrollbars(padding, self.media.scroll_offset(node), range, style)
-    }
-
-    /// A mouse or pen pressing on a scrollbar at `at`: on its thumb, it drags it (track `i`); on its lane, it
-    /// pages toward where it's pressed.
-    fn press_scrollbar(&mut self, i: usize, node: NodeId, bar: crate::paint::Scrollbar, at: (f32, f32)) -> Response {
-        let (p, start, len) = if bar.vertical {
-            (at.1, bar.thumb.y, bar.thumb.h)
-        } else {
-            (at.0, bar.thumb.x, bar.thumb.w)
-        };
-        if (start..start + len).contains(&p) {
-            let t = &mut self.input.pointers.tracks[i];
-            t.drag = Drag::Thumb(node, bar.vertical);
-            t.grab = p - start;
-            self.use_bar(node);
-        } else if self.is_page(node) {
-            self.input.pointers.tracks[i].drag = Drag::Done;
-            let page = PAGE * bar.lane.h * if p < start { -1.0 } else { 1.0 };
-            return Response {
-                unscrolled: (0.0, page),
-                ..Response::over(true)
-            };
-        } else if let Some((frame, _)) = self.current.as_ref()
-            && let Some(b) = frame.layout.box_of(node)
-        {
-            let pad = b.padding_box();
-            let page = PAGE * if bar.vertical { pad.h } else { pad.w } * if p < start { -1.0 } else { 1.0 };
-            self.scroll_by(node, if bar.vertical { (0.0, page) } else { (page, 0.0) });
-            self.input.pointers.tracks[i].drag = Drag::Done;
-        }
-        Response::over(true)
-    }
-
-    /// Drags scroll container `node`'s thumb so the point it was taken at is under `at`.
-    fn drag_thumb(&mut self, node: NodeId, vertical: bool, at: (f32, f32), grab: f32) {
-        let Some(bar) = self
-            .scrollbars_of(node)
-            .into_iter()
-            .flatten()
-            .find(|b| b.vertical == vertical)
-        else {
-            return;
-        };
-        let Some(&(rx, ry)) = self.media.scroll_range.get(&node) else {
-            return;
-        };
-        let (p, start, len, lane, range) = if vertical {
-            (at.1, bar.thumb.y, bar.thumb.h, bar.lane.h, ry)
-        } else {
-            (at.0, bar.thumb.x, bar.thumb.w, bar.lane.w, rx)
-        };
-        let travel = lane - 2.0 * crate::paint::SCROLLBAR_INSET - len;
-        if travel <= 0.0 {
-            return;
-        }
-        let by = (p - grab - start) * range / travel;
-        let (x, y) = self.media.scroll_offset(node);
-        self.stop_snapping(node);
-        self.scroll_set(node, if vertical { (x, y + by) } else { (x + by, y) });
-    }
-
     fn touch_move(&mut self, user: User, i: usize, last: Pointer) -> Response {
         let t = self.input.pointers.tracks[i].clone();
         let p = t.pointer;
@@ -480,7 +483,7 @@ impl Document {
             Drag::None => {
                 let (dx, dy) = (p.x - t.start.0, p.y - t.start.1);
                 if dx.hypot(dy) < self.density.slop_px {
-                    return Response::over(t.target.is_some_and(|n| !self.fills_page(n)));
+                    return Response::over(self.on_element(t.target));
                 }
                 // A touch moving along a slider moves it; one moving across it scrolls.
                 if dx.abs() > dy.abs()
@@ -570,26 +573,10 @@ impl Document {
         let allowed = self.input.pointers.tracks[i]
             .allowed
             .and(self.input.pointers.tracks[j].allowed);
-        let mid = |a: &Pointer| ((a.x + o.x) / 2.0, (a.y + o.y) / 2.0);
-        let apart = |a: &Pointer| (a.x - o.x).hypot(a.y - o.y);
-        let angle = |a: &Pointer| (a.y - o.y).atan2(a.x - o.x);
-        let (c0, c1) = (mid(&last), mid(&p));
-        let (d0, d1) = (apart(&last), apart(&p));
-        let mut turn = (angle(&p) - angle(&last)).to_degrees();
-        if turn > 180.0 {
-            turn -= 360.0;
-        } else if turn < -180.0 {
-            turn += 360.0;
-        }
-        let moved = (c1.0 - c0.0, c1.1 - c0.1);
+        let between = Gesture::between(&last, &p, &o);
+        let moved = between.pan;
         let pan = along(moved, allowed);
-        let g = Gesture {
-            x: c1.0,
-            y: c1.1,
-            pan,
-            scale: if d0 > 0.0 { d1 / d0 } else { 1.0 },
-            rotation: turn,
-        };
+        let g = Gesture { pan, ..between };
         let mut r = self.gesture(user, g, (moved.0 - pan.0, moved.1 - pan.1));
         r.taken = true;
         r
@@ -612,7 +599,7 @@ impl Document {
     ) -> (Option<NodeId>, (f32, f32), Option<usize>) {
         let axis = usize::from(delta.0.abs() <= delta.1.abs());
         if let (Some(n), _) = self.scroller_from(origin, railed(delta, Some(axis))) {
-            let (w, h) = self.kept_scroll_range(n).unwrap_or_default();
+            let (w, h) = self.hand_scroll_range(n).unwrap_or_default();
             let both = if axis == 0 { h > 0.0 } else { w > 0.0 };
             let rail = (!both).then_some(axis);
             let reach = self.reaching(origin, n, railed(delta, rail));
@@ -684,10 +671,27 @@ impl Document {
 
     fn cancel_press(&mut self, user: User) {
         self.cancel_scene_press(user);
-        let u = &mut self.users[user.index()];
-        u.press_target = None;
-        u.button_down = false;
+        self.turn_button(user, false, None);
+        self.users[user.index()].press_target = None;
         self.set_pressed(user, None);
+    }
+
+    /// Notes that `user`'s primary button, or finger, is `down` now, `on` what, where their pointer is.
+    fn turn_button(&mut self, user: User, down: bool, on: Option<NodeId>) {
+        let u = &mut self.users[user.index()];
+        if u.button_down == down {
+            return;
+        }
+        u.button_down = down;
+        let Some(at) = u.pointer else { return };
+        self.input.turns += 1;
+        let count = self.input.turns;
+        let turn = Some(ButtonTurn { count, at, on });
+        if down {
+            u.went_down = turn;
+        } else {
+            u.came_up = turn;
+        }
     }
 
     pub(super) fn pointer_down(&mut self, user: User, p: Pointer, button: Button) -> Response {
@@ -695,6 +699,9 @@ impl Document {
         let i = self.track(user, p);
         let at = (p.x, p.y);
         let touch = p.kind == PointerKind::Touch;
+        if self.is_on_page(p.x, p.y) {
+            self.input.pointers.tracks[i].on_page |= button_bit(button);
+        }
         if button != Button::Primary {
             // Not the page's: no autoscroll. Taken over its elements.
             if !touch {
@@ -705,7 +712,7 @@ impl Document {
             // But a field's, with the native style: not one the app draws, whose place isn't the page's to put a menu.
             let opens = button == Button::Secondary && !self.aims(user);
             let menu = !touch && self.press_edit_menu(user, over, at, opens);
-            return Response::over(menu || over.is_some_and(|n| !self.fills_page(n)));
+            return Response::over(menu || self.on_element(over));
         }
         let origin = self.under(user, p.x, p.y);
         // One aimed at an element is on nothing else drawn there: no scrollbar, handle or text.
@@ -723,6 +730,7 @@ impl Document {
         }
         // An open select's list closes when a press lands outside it.
         self.close_selects_outside(target);
+        self.close_overlays_outside(user, target, pressed_at.0, pressed_at.1);
         // Where the touch really is says what it may scroll.
         let allowed = self.touch_action_of(origin);
         let t = &mut self.input.pointers.tracks[i];
@@ -791,9 +799,8 @@ impl Document {
             let r = self.hover_pointer(user);
             if !stopped {
                 let hovered = self.hovered(user);
-                let ui = &mut self.users[u];
-                ui.button_down = true;
-                ui.press_target = hovered;
+                self.turn_button(user, true, hovered);
+                self.users[u].press_target = hovered;
                 self.set_pressed(user, hovered);
                 // An element the app defined takes the touch, rather than the page scrolling by it.
                 if let Some(pressed) = self.behavior_press(user, target, pressed_at) {
@@ -873,9 +880,10 @@ impl Document {
             return Response::IGNORED;
         };
         self.input.pointers.tracks[i].pointer = p;
+        self.input.pointers.tracks[i].on_page &= !button_bit(button);
         if button != Button::Primary {
             let over = self.under(user, p.x, p.y);
-            return Response::over(over.is_some_and(|n| !self.fills_page(n)));
+            return Response::over(self.on_element(over));
         }
         if !self.input.pointers.tracks[i].down {
             return Response::IGNORED;
@@ -894,6 +902,7 @@ impl Document {
             self.scroll_snapped(node, at, SnapIntent::Nearest);
         }
         if p.kind != PointerKind::Touch {
+            self.release_web_bar(user);
             self.input.pointers.tracks[i].drag = Drag::None;
             self.users[u].pointer = Some((p.x, p.y));
             self.hover_pointer(user);
@@ -1052,7 +1061,7 @@ impl Document {
     /// that snaps glides to a snap position.
     fn let_go_scrolling(&mut self, user: User, t: &Track, scroller: Option<NodeId>) {
         let now = self.event_time(&t.pointer);
-        let (vx, vy) = speed(t, now);
+        let (vx, vy) = speed(&t.samples, t.sampled, now);
         let mut v = railed(along((-vx, -vy), t.allowed), t.rail);
         let mut scroller = scroller;
         match (scroller, t.origin) {
@@ -1102,9 +1111,28 @@ impl Document {
         self.input.pointers.flings.push(Fling { user, scroller, v });
     }
 
+    /// Flings what's around `from` that can go that way, or the page, at `v` pixels a second.
+    pub(super) fn fling(&mut self, user: User, from: Option<NodeId>, v: (f32, f32)) {
+        let (scroller, v) = self.scroller_from(from, v);
+        let fast = v.0.hypot(v.1);
+        if fast < FLING_START {
+            return;
+        }
+        let over = (fast / FLING_MAX).max(1.0);
+        let v = (v.0 / over, v.1 / over);
+        self.input.pointers.untaken = 0.0;
+        self.input.pointers.flings.push(Fling { user, scroller, v });
+    }
+
+    /// Stops what `user` flung.
+    pub(super) fn stop_flings(&mut self, user: User) {
+        self.input.pointers.flings.retain(|f| f.user != user);
+    }
+
     /// `user`'s pointer `p` left the page (or, `cancel`led, was taken away mid-press).
     pub(super) fn pointer_gone(&mut self, user: User, p: Pointer, cancel: bool) -> Response {
         let u = user.index();
+        self.input.pointers.kept.take(user);
         let Some(i) = self.find_track(user, &p) else {
             return Response::IGNORED;
         };
@@ -1171,6 +1199,7 @@ impl Document {
             .retain(|t| t.user != user || t.pointer.kind != PointerKind::Touch);
         for t in p.tracks.iter_mut().filter(|t| t.user == user) {
             t.down = false;
+            t.on_page = 0;
             t.drag = Drag::None;
             t.list = None;
             t.list_started = false;
@@ -1184,8 +1213,8 @@ impl Document {
     /// go over it.
     fn press(&mut self, user: User, down: bool) -> Response {
         let hovered = self.hovered(user);
+        self.turn_button(user, down, hovered);
         let u = &mut self.users[user.index()];
-        u.button_down = down;
         let at = u.pointer;
         if down {
             u.press_target = hovered;
@@ -1200,7 +1229,7 @@ impl Document {
                 _ => KeyOutcome::Ignored,
             };
             return Response {
-                taken: focused.is_some() || hovered.is_some_and(|n| !self.fills_page(n)),
+                taken: focused.is_some() || self.on_element(hovered),
                 outcome,
                 ..Response::IGNORED
             };
@@ -1212,7 +1241,7 @@ impl Document {
             Some(n) => {
                 let outcome = self.activate(user, n);
                 Response {
-                    taken: outcome != KeyOutcome::Ignored || !self.fills_page(n),
+                    taken: outcome != KeyOutcome::Ignored || self.on_element(Some(n)),
                     outcome,
                     ..Response::IGNORED
                 }
@@ -1306,11 +1335,11 @@ impl Document {
             self.scroll_list_drag(&drag, t.list_scroll * dt.min(0.1));
             let response = self.move_pointer_list(i);
             if matches!(valid.outcome, KeyOutcome::Edited(_)) || matches!(response.outcome, KeyOutcome::Edited(_)) {
-                self.emit_event(crate::document::Event {
-                    user: t.user,
-                    node: drag.node,
-                    kind: crate::document::EventKind::Edited,
-                });
+                self.emit_event(crate::document::Event::new(
+                    t.user,
+                    drag.node,
+                    crate::document::EventKind::Edited,
+                ));
             }
         }
     }

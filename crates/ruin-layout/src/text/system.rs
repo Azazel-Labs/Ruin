@@ -2,11 +2,12 @@
 //! read once, on the first look up, and only each file's table directory and its `name`, `OS/2`, `head` and
 //! `fvar` tables are read then. A family's files are read whole when a page first uses it.
 
+use ruin_css::sort::Sort as _;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use crate::text::FaceInfo;
 
@@ -42,7 +43,7 @@ impl Fonts {
         for dir in dirs {
             collect(dir, 0, &mut files);
         }
-        files.sort();
+        files.order();
         files.dedup();
         for path in files {
             let Ok(mut file) = File::open(&path) else { continue };
@@ -63,11 +64,39 @@ impl Fonts {
         fonts
     }
 
+    /// These, all of them faces of `family`: how a test has a platform's font without its file.
+    #[cfg(test)]
+    pub fn all_as(self, family: &str) -> Fonts {
+        let faces = self.families.into_values().flatten().collect();
+        Fonts {
+            families: HashMap::from([(family.to_string(), faces)]),
+        }
+    }
+
     /// The installed faces of `family`, any case.
     pub fn faces(&self, family: &str) -> &[Installed] {
         let family = family.trim().to_lowercase();
         self.families.get(&family).map_or(&[], Vec::as_slice)
     }
+}
+
+/// The font file at `path`, whole. Everyone who has it open shares one copy, as a program has a text engine for each of
+/// its pages and overlays, and a font is megabytes. The last to let go of it frees it.
+pub(crate) fn read(path: &Path) -> Option<Arc<Vec<u8>>> {
+    static OPEN: Mutex<Vec<(PathBuf, Weak<Vec<u8>>)>> = Mutex::new(Vec::new());
+    // Reading holds the lock, so two that want a file at once read it once.
+    let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
+    open.retain(|(_, file)| file.strong_count() > 0);
+    if let Some(file) = open
+        .iter()
+        .find(|(p, _)| p == path)
+        .and_then(|(_, file)| file.upgrade())
+    {
+        return Some(file);
+    }
+    let file = Arc::new(std::fs::read(path).ok()?);
+    open.push((path.to_owned(), Arc::downgrade(&file)));
+    Some(file)
 }
 
 /// Where this platform keeps fonts, the system's and the user's.
@@ -80,13 +109,15 @@ fn font_dirs() -> Vec<PathBuf> {
     } else if cfg!(target_os = "macos") {
         dirs.extend(["/System/Library/Fonts", "/Library/Fonts", "/Network/Library/Fonts"].map(PathBuf::from));
         dirs.extend(env("HOME").map(|h| h.join("Library").join("Fonts")));
-    } else if cfg!(target_os = "ios") {
-        // An app in the simulator sees the Mac's files; the simulated phone's are where this says.
+    } else if super::IOS {
+        // An app in the simulator sees the Mac's files; the simulated phone's or TV's are where this says.
         let root = env("SIMULATOR_ROOT").unwrap_or_else(|| "/".into());
         dirs.push(root.join("System/Library/Fonts"));
     } else if cfg!(target_os = "android") {
         // The system's, the phone maker's, and those that arrived with an update. An app can't read the user's.
         dirs.extend(["/system/fonts", "/product/fonts", "/data/fonts/files"].map(PathBuf::from));
+    } else if cfg!(target_env = "ohos") {
+        dirs.push("/system/fonts".into());
     } else {
         let home = env("HOME");
         dirs.extend(
@@ -110,12 +141,17 @@ fn font_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-/// Adds the font files under `dir` to `files`.
+/// Adds the font files under `dir` to `files`. A link is followed to its file: Android has Roboto under three names,
+/// which would be read and kept as three fonts.
 fn collect(dir: &Path, depth: usize, files: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
-        let path = entry.path();
+        let mut path = entry.path();
         let Ok(kind) = entry.file_type() else { continue };
+        if kind.is_symlink() {
+            let Ok(file) = path.canonicalize() else { continue };
+            path = file;
+        }
         if kind.is_dir() || (kind.is_symlink() && path.is_dir()) {
             if depth < MOST_DEPTH {
                 collect(&path, depth + 1, files);
@@ -195,6 +231,52 @@ pub fn describe_font(mut bytes: &[u8]) -> Option<FaceInfo> {
     describe(&mut bytes).into_iter().next().map(|(_, _, info)| info)
 }
 
+/// A variable font's axis: its tag, how far it goes, and where the font is unless it's set.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Axis {
+    pub tag: [u8; 4],
+    pub min: f32,
+    pub default: f32,
+    pub max: f32,
+}
+
+/// How wide the letters of the font file `data`'s face `index` are, in percent of a normal font's, and its axes when
+/// it's a variable font.
+pub(crate) fn width_and_axes(data: &[u8], index: u32) -> Option<(f32, Vec<Axis>)> {
+    let start = if data.get(..4)? == b"ttcf" {
+        u32_at(data, 12 + index as usize * 4)? as usize
+    } else {
+        0
+    };
+    let count = usize::from(u16_at(data, start + 4)?);
+    let table = |tag: &[u8; 4]| -> Option<&[u8]> {
+        let mut records = data.get(start + 12..)?.as_chunks::<16>().0.iter().take(count);
+        let r = records.find(|r| &r[..4] == tag)?;
+        data.get(u32_at(r, 8)? as usize..)?.get(..u32_at(r, 12)? as usize)
+    };
+    let class = table(b"OS/2").and_then(|t| u16_at(t, 6)).unwrap_or(5).clamp(1, 9);
+    let width = [50.0, 62.5, 75.0, 87.5, 100.0, 112.5, 125.0, 150.0, 200.0][usize::from(class) - 1];
+    let mut axes = Vec::new();
+    if let Some(fvar) = table(b"fvar") {
+        let (from, count, size) = (u16_at(fvar, 4)?, u16_at(fvar, 8)?, u16_at(fvar, 10)?);
+        for i in 0..usize::from(count) {
+            let at = usize::from(from) + i * usize::from(size);
+            let fixed = |k: usize| u32_at(fvar, at + k).map(|v| v as i32 as f32 / 65536.0);
+            let axis = Axis {
+                tag: fvar.get(at..at + 4)?.try_into().ok()?,
+                min: fixed(4)?,
+                default: fixed(8)?,
+                max: fixed(12)?,
+            };
+            // OpenType has an axis whose least is over its most ignored.
+            if axis.min <= axis.max {
+                axes.push(axis);
+            }
+        }
+    }
+    Some((width, axes))
+}
+
 /// The family names and what the face at `offset` is.
 fn describe_face(src: &mut impl Source, offset: u32) -> Option<(Vec<String>, FaceInfo)> {
     let header = src.at(offset, 12)?;
@@ -227,7 +309,7 @@ fn describe_face(src: &mut impl Source, offset: u32) -> Option<(Vec<String>, Fac
     Some((names, info))
 }
 
-/// A `wght` axis's range, from an `fvar` table.
+/// A `wght` axis's range, from an `fvar` table; none if its least is over its most, as OpenType has such an axis ignored.
 fn weight_axis(fvar: &[u8]) -> Option<(u16, u16)> {
     let start = usize::from(u16_at(fvar, 4)?);
     let count = usize::from(u16_at(fvar, 8)?);
@@ -238,7 +320,8 @@ fn weight_axis(fvar: &[u8]) -> Option<(u16, u16)> {
             return None;
         }
         let fixed = |at: usize| u32_at(fvar, at).map(|v| (v as i32 >> 16).clamp(1, 1000) as u16);
-        Some((fixed(axis + 4)?, fixed(axis + 12)?))
+        let (min, max) = (fixed(axis + 4)?, fixed(axis + 12)?);
+        (min <= max).then_some((min, max))
     })
 }
 
@@ -288,44 +371,4 @@ fn family_names(name: &[u8]) -> Vec<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn describes_the_built_in_fonts() {
-        let faces = describe(&mut &crate::text::INTER[..]);
-        assert_eq!(faces.len(), 1);
-        let (index, names, info) = &faces[0];
-        assert_eq!(*index, 0);
-        assert!(names.iter().any(|n| n.starts_with("inter")), "{names:?}");
-        assert_eq!((info.italic, info.variable_weight), (false, Some((100, 900))));
-        let italic = describe(&mut &crate::text::INTER_ITALIC[..]);
-        assert!(italic[0].2.italic);
-    }
-
-    #[test]
-    fn turns_away_what_isnt_a_font() {
-        assert!(describe(&mut &b"not a font at all"[..]).is_empty());
-        assert!(describe(&mut &[0u8, 1, 0, 0, 0, 200][..]).is_empty());
-        // A table directory that runs past the end.
-        assert!(describe(&mut &crate::text::INTER[..40]).is_empty());
-    }
-
-    #[test]
-    fn finds_fonts_in_directories_by_family() {
-        let dir = std::env::temp_dir().join(format!("ruin-fonts-{}", std::process::id()));
-        let nested = dir.join("a").join("b");
-        std::fs::create_dir_all(&nested).unwrap();
-        std::fs::write(dir.join("Inter.TTF"), crate::text::INTER).unwrap();
-        std::fs::write(nested.join("Inter-Italic.otf"), crate::text::INTER_ITALIC).unwrap();
-        std::fs::write(dir.join("notes.txt"), "not a font").unwrap();
-        std::fs::write(dir.join("broken.ttf"), "not a font").unwrap();
-        let fonts = Fonts::scan(std::slice::from_ref(&dir));
-        let (_, names, _) = &describe(&mut &crate::text::INTER[..])[0];
-        let faces = fonts.faces(&names[0].to_uppercase());
-        assert_eq!(faces.len(), 2, "{faces:?}");
-        assert!(faces.iter().any(|f| f.info.italic) && faces.iter().any(|f| !f.info.italic));
-        assert!(fonts.faces("no such family").is_empty());
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-}
+mod tests;

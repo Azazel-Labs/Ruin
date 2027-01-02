@@ -1,81 +1,47 @@
-# Native lists: implementation under validation
+# Lists
 
-This checkout adds list-item display types, generated ::marker boxes, list-style-type, list-style-position,
-list-style-image, the list-style shorthand, and the implicit list-item counter. This work is not release-ready:
-the integration gates listed below remain, and its Glyphux dependency is local and unpublished.
+Ruin numbers and marks lists as CSS Lists says: `display: list-item`, the `::marker` pseudo-element,
+`list-style-type`, `list-style-position`, `list-style-image` and the `list-style` shorthand. See
+[the example](../examples/lists.html).
 
-List numbering uses the same scoped counter program as counter()/counters(). HTML ol start/reversed,
-li value and ol/ul/li type map to presentational hints below author rules. Numeric, alphabetic, Roman,
-bullet, literal-string and anonymous symbols() markers share the counter representations. All five string
-systems use the same formatter as counter()/counters(); see [counter styles](counters.md). Explicit list-item
-increments override the implicit increment; counter-increment:none and hiding only the marker do not stop numbering.
+## Numbering
 
-Inside markers precede ::before in the inline contents. Outside markers have independently shaped leaves,
-anchored outside the principal padding box and aligned to the first content baseline. Their suffix spaces
-participate in marker width. RTL markers take the bidi shaping path. Empty items establish a principal line
-strut. Marker nodes are separate from authored children, so selectors and document edits do not count them.
+List items count with the implicit `list-item` counter, by the same rules as [your own counters](counters.md), and
+their markers take the same counter styles: predefined names, `@counter-style` rules, `symbols()` and a literal
+string. HTML's `start` and `reversed` on `ol`, `value` on `li`, and `type` on `ol`, `ul` and `li` work, and a style
+sheet's rules win over them.
 
-The native Chrome oracle records marker text, principal boxes and outside marker boxes using Ahem.
-Numbering, twelve live mutations, principal and outside-marker geometry, and retained list insertion pass.
-The mixed-font line-height failure is fixed with per-run line-box metrics and an independent containing-block
-strut. The large inside marker now produces the same 33px line as Chrome. Cache keys, retained layout and
-text worker jobs carry these metrics; the direct ASCII path emits at the correct baseline in one pass.
-The complete document suite passes, and browser conformance remains 6490/6800 with no regressions.
-Outside-marker hit testing targets the list item and follows ancestor clipping, visibility, pointer-events
-and transforms. Empty list items retain their strut after viewport-dependent dimensions change. Serial and
-four-worker list updates agree; C markup mutations match fresh CPU renders. Incremental GPU list frames
-match CPU and fresh GPU frames at 1x, 1.5x and 2x. See [the native list example](../examples/lists.html).
+A `counter-increment` that names `list-item` replaces the implicit increment. `counter-increment: none`, or hiding only
+the marker, doesn't stop the numbering.
 
-URL and gradient image markers now use ordinary inline object sizing and the existing CPU/GPU image
-painter. Loaded URLs take their natural size (including sprite regions); missing URLs use list-style-type.
-Explicit marker content overrides images. Gradients default to a 1em square. The image is followed by
-U+0020, included in outside marker width and RTL placement. Shorthand parsing resets all three longhands,
-including disambiguation of none; CSS-wide keywords reset/inherit all three. Relative gradient lengths
-compute where declared and survive inheritance; viewport changes recompute them.
+## Markers
 
-Loading, replacing, resizing and removing images use normal generated-content invalidation. Same-size
-pixel replacements repaint, and image/text switches rebuild the relevant inline contents. The ordinary
-resource loader discovers list image URLs in stylesheets and inline styles. Serial/worker live frames and
-C markup edits match fresh frames. URL/gradient GPU frames match CPU and fresh GPU frames at 1x/1.5x/2x.
+An `inside` marker comes before `::before` in the item's text. An `outside` marker sits outside the item's padding box,
+on the baseline of its first line. An empty item keeps the height of a line. Markers aren't among the element's
+children, so selectors and edits don't count them. A click on an outside marker goes to its list item.
 
-Image marker browser differences are explicit: Chrome 158 uses a smaller default gradient and a fixed
-image gap instead of the draft's image-plus-space model. Tall outside markers do not increase Ruin's
-principal line height; Chrome expands it. That outside height interaction is undefined in the draft.
-See [the image oracle and exact geometry](../crates/ruin/src/document/tests/data/list-images-browser.md).
-Inside image markers participate in ordinary line height. No special rasterization path is introduced.
+`::marker` takes text properties. Those of a box (`opacity`, `transform`, backgrounds, borders, box shadows and filters)
+don't apply to it. Its text properties animate, and the animation's events name the list item and `::marker`.
 
-Markers retain animation/transition timing, important priority and explicit text-inheritance boundaries.
-The supported text paint families animate on both inside and outside markers: color, text-shadow, text fill,
-text stroke color and discrete text stroke width. Box-only animation properties (opacity, transform,
-backgrounds, borders, box shadows and filters) do not apply to the marker. Pause/resume preserves its clock;
-number changes preserve its generated identity; removing it cancels its animation. Rust and C animation
-events name the originating list item and ::marker. Layout/font/content animation remains outside Ruin's
-current animation subset, as on ordinary elements. Tests compare sampled animated pixels to independent
-static values, check explicit markers under animated ancestors, and cover CPU/GPU retained-frame parity.
+A `::before` or `::after` with `display: list-item` has a marker of its own: `::before::marker` and `::after::marker`.
+`::marker` alone selects only the markers of elements. In such a marker `attr()` reads the element. Animation events
+name them `BeforeMarker` and `AfterMarker` in Rust, `RUIN_PSEUDO_BEFORE_MARKER` and `RUIN_PSEUDO_AFTER_MARKER` in C.
 
-Generated ::before and ::after boxes with display:list-item now have their own markers. Select them with
-::before::marker or ::after::marker; ::marker alone selects only markers of authored elements. They inherit
-from their generated parent, while attr() reads the authored origin. Numbering and quotation tokens share
-the sparse context program, including reversed discovery and containment. Nested marker resource edits,
-removal, hit testing and animation use the normal generated-node paths. Rust animation events identify
-BeforeMarker/AfterMarker; C exposes RUIN_PSEUDO_BEFORE_MARKER and RUIN_PSEUDO_AFTER_MARKER.
-Geometry matches the captured Chrome fixture. Counter values follow the draft's tree-order increments;
-Chrome 158 gives different values for generated list items and their nested markers. See the
-[nested marker oracle](../crates/ruin/src/document/tests/data/nested-lists-browser.md).
+## Image markers
 
-Further list integration still needs completion and verification before merging. The
-local compatibility inventory records the implemented subset and differences. Mixed-size text intersecting
-float bands now uses the candidate line's complete metrics. Inline objects receive the same float exclusions
-for measurement, placement and baselines; live edits match fresh documents. Seven captured browser cases
-cover mixed fonts, short line heights, vertical alignment and inline blocks on both float sides; see the
-[float metrics oracle](../crates/ruin/src/document/tests/data/float-metrics-browser.md).
-The preserved whitespace changes are integrated in this worktree: runs carry both space policy and
-line metrics through worker layout, intrinsic measurement and cache identity. Main remains untouched.
-A reproducible published Glyphux dependency remains the release gate; the current path override is local test scaffolding.
-The required local Glyphux revision is 829cef9 on fix/paragraph-line-metrics, based on unpublished 0.14.0.
-Named @counter-style rules now share the formatter, including additive/extends systems and fallback chains.
-Padding, speech descriptors, image symbols and newer draft/ready-made predefined systems remain open.
-No claim of complete CSS Lists support is made.
+`list-style-image` takes a URL or a gradient. A picture has its natural size, and one that's missing leaves the marker to
+`list-style-type`. A gradient is 1em square. A space follows the image. `content` on `::marker` overrides it.
+
+## Differences from Chrome
+
+These were captured from Chrome 158:
+
+- Its gradient markers are smaller, and a fixed gap follows an image instead of a space.
+- A tall outside marker makes the item's first line taller there. It doesn't in Ruin; the draft leaves it undefined.
+- It gives generated list items and their markers other counter values. Ruin's follow the draft's tree order.
+
+The captures: [image markers](../crates/ruin/src/document/tests/data/list-images-browser.md) and
+[nested markers](../crates/ruin/src/document/tests/data/nested-lists-browser.md).
 
 Standards: [CSS Lists](https://www.w3.org/TR/css-lists-3/) and
 [HTML list rendering](https://html.spec.whatwg.org/multipage/rendering.html#lists).

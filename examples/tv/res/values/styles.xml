@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page's own ground behind it, so that nothing flashes before its first frame. -->
+<resources>
+  <color name="ground">#0c0b10</color>
+  <style name="App" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+    <item name="android:windowBackground">@color/ground</item>
+  </style>
+</resources>

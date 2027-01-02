@@ -64,12 +64,14 @@ pub const VEC: Component = Component {
 };
 
 /// A pick from a list: a button showing the choice (its handle), and a popup of the choices (its body), shown with
-/// the class `open` on the popup.
+/// the class `open` on the popup. Both have `navkeys="app"`: the arrow keys, Page Up and Down, Home and End come to
+/// its builder, which sets the button's `aria-expanded` too.
 pub const COMBO: Component = Component {
     name: "combo",
     markup: concat!(
-        r#"<div class="ru-combo"><button class="ru-pick"><span class="ru-value">_</span><span class="ru-caret"></span>"#,
-        r#"</button><div class="ru-popup"></div><span class="ru-label">_</span></div>"#
+        r#"<div class="ru-combo"><button class="ru-pick" role="combobox" aria-haspopup="listbox" aria-expanded="false" "#,
+        r#"navkeys="app"><span class="ru-value">_</span><span class="ru-caret"></span></button>"#,
+        r#"<div class="ru-popup" role="listbox" navkeys="app"></div><span class="ru-label">_</span></div>"#
     ),
     parts: Parts {
         label: Some(&[2, 0]),
@@ -616,6 +618,31 @@ pub const TOOLTIP: Component = Component {
     },
 };
 
+/// Where toasts show: over the page's corner, one under another. A screen reader says each as it comes.
+pub const TOASTS: Component = Component {
+    name: "toasts",
+    markup: r#"<div class="ru-toasts" aria-live="polite"></div>"#,
+    parts: Parts {
+        body: Some(SELF),
+        ..NONE
+    },
+};
+
+/// A toast: its message, and a button that closes it. Its class is its level's: `debug`, `info`, `warn` or `error`.
+pub const TOAST: Component = Component {
+    name: "toast",
+    markup: concat!(
+        r#"<div class="ru-toast"><span class="ru-label">_</span>"#,
+        r#"<button type="button" class="ru-toast-close" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true">"#,
+        r#"<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button></div>"#
+    ),
+    parts: Parts {
+        label: Some(&[0, 0]),
+        handle: Some(&[1]),
+        ..NONE
+    },
+};
+
 /// A log: its lines one under another, scrolled.
 pub const LOG: Component = Component {
     name: "log",
@@ -674,6 +701,8 @@ pub const CONTROLS: &[Component] = &[
     TOOL_SEPARATOR,
     STATUS_BAR,
     TOOLTIP,
+    TOASTS,
+    TOAST,
     LOG,
     LOG_LINE,
     COLOR,
@@ -704,12 +733,13 @@ pub const CONTROLS: &[Component] = &[
 ];
 
 /// A color: a button (its handle) showing a chip of the color (its fill) and its hex code (its value), and a popup
-/// (its body) holding the picker, shown with the class `open` on the popup.
+/// (its body) holding the picker, shown with the class `open` on the popup. The popup takes the focus itself where
+/// what's pressed in it doesn't, so that Escape is heard after a drag in the square.
 pub const COLOR: Component = Component {
     name: "color",
     markup: concat!(
         r#"<div class="ru-color"><button class="ru-swatch"><span class="ru-chip"><span class="ru-chip-fill"></span>"#,
-        r#"</span><span class="ru-value">_</span></button><div class="ru-popup ru-picker"></div>"#,
+        r#"</span><span class="ru-value">_</span></button><div class="ru-popup ru-picker" tabindex="-1"></div>"#,
         r#"<span class="ru-label">_</span></div>"#
     ),
     parts: Parts {

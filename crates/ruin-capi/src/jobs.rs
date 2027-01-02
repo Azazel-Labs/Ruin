@@ -6,7 +6,7 @@
 //! valid until release. Never re-enter a document/core from a callback, throw, or longjmp across Rust.
 
 use crate::document::RuinDocument;
-use crate::ffi::{Fail, RuinStatus, free, guard, with, with_status};
+use crate::ffi::{Fail, RuinChange, RuinStatus, free, guard, with, with_change};
 use ruin::{Jobs, Pool};
 use std::ffi::c_void;
 mod batch;
@@ -127,20 +127,20 @@ pub unsafe extern "C" fn ruin_jobs_threads(jobs: *const RuinJobs) -> usize {
     })
 }
 
-/// Retain jobs for future eligible batches. Null restores the library's default pool (currently rayon).
+/// Retain jobs for future eligible batches. Null restores the library's default pool: rayon's, or the caller's thread
+/// alone in a library built without its feature `threads`.
 /// The previous pool is released when its last reference dies. Live reload shares the old document's pool.
 /// This changes scheduling, not styles or cached frames; it does not force a redraw.
 /// # Safety
 /// doc is null or live and exclusive; jobs is null or a live handle not freed during this call.
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, optional(jobs))]
-pub unsafe extern "C" fn ruin_document_set_jobs(doc: *mut RuinDocument, jobs: *const RuinJobs) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_jobs(doc: *mut RuinDocument, jobs: *const RuinJobs) -> RuinChange {
     // SAFETY: the caller lends the exclusive document and an immutable pool reference for this call.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let pool = jobs.as_ref().map_or_else(Pool::default, |j| j.pool.clone());
-            d.doc.set_jobs(pool);
-            Ok(())
+            Ok(d.doc.set_jobs(pool))
         })
     }
 }

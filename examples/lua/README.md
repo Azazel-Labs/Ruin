@@ -6,7 +6,7 @@ Two samples for LuaJIT. Both show [the shop](../binding/shop.html), whose values
 Run them from the repository's root, after building Ruin's library:
 
 ```sh
-cargo build --release -p ruin-capi
+cargo library
 ```
 
 - [shop.lua](shop.lua) buys the lamp, checks what the page says and ends. It needs [LuaJIT](https://luajit.org):

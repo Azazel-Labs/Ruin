@@ -102,7 +102,6 @@ ABerthKiosk::ABerthKiosk()
 	Panel->PageSize = FIntPoint(1280, 760);
 	Panel->Resolution = 1.5f;
 	Panel->Width = 190;
-	Panel->Curve = 44;
 	Panel->Brightness = 2.3f;
 
 	Beam = CreateDefaultSubobject<URuinPanelComponent>(TEXT("Beam"));
@@ -132,6 +131,8 @@ ABerthKiosk::ABerthKiosk()
 	Labels->Fringe = 0;
 	Labels->Behind = 0;
 	Labels->bShowPointer = false;
+	// What's said still shows, faintly, through whoever stands in front of it.
+	Panel->Ghost = Labels->Ghost = 0.2f;
 	Lever = CreateDefaultSubobject<URuinControlComponent>(TEXT("Lever"));
 	Lever->SetupAttachment(RootComponent);
 	Lever->SetRelativeTransform(FTransform(FVector(0, 38, 2)) * Slope);

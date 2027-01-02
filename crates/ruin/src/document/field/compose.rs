@@ -6,7 +6,7 @@ use crate::dom::NodeId;
 use crate::layout::Rect;
 
 use super::lines::Rows;
-use super::{KeyOutcome, User, floor, push_clean, text_x};
+use super::{KeyOutcome, User, floor, push_clean};
 use crate::document::Document;
 
 impl Document {
@@ -103,11 +103,11 @@ impl Document {
         let (frame, _) = self.current.as_ref()?;
         let pad = frame.layout.box_of(f.inner)?.padding_box();
         let shown = Self::shown_at(f, at);
+        let (x, top, h) = Rows::of(frame, f.inner)?.caret(shown);
         let mark = if f.multiline {
-            let (x, top, h) = Rows::of(frame, f.inner)?.caret(shown);
             Rect::new(pad.x + x, pad.y + top, 0.0, h)
         } else {
-            Rect::new(pad.x + text_x(frame, f.inner, shown).0, pad.y, 0.0, pad.h)
+            Rect::new(pad.x + x, pad.y, 0.0, pad.h)
         };
         self.drawn_from(f.inner, mark)
     }

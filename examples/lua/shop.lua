@@ -14,11 +14,11 @@ local game = {
 local page = ruin.open "examples/binding/shop.html"
 page:bind {
     state = game,
-    -- {{money(gold)}} shows what this returns.
+    -- {money(gold)} shows what this returns.
     functions = {
         money = function(gold) return gold .. " g" end,
     },
-    -- data-on-activated="buy(i)" calls this. Markup counts rows from 0, and Lua from 1.
+    -- on:activated="{buy(i)}" calls this. Markup counts rows from 0, and Lua from 1.
     handlers = {
         buy = function(i)
             local item = table.remove(game.shop, i + 1)
@@ -32,9 +32,9 @@ assert(page:text "title" == "Ada's shop")
 assert(page:text "gold" == "You have 25 g")
 
 -- The first Buy button, from the keyboard.
-page:key("Tab", true)
-page:key("Enter", true)
-page:key("Enter", false)
+page:key("Tab", "down")
+page:key("Enter", "down")
+page:key("Enter", "up")
 page:update(400, 300)
 assert(#game.shop == 1 and page:text "gold" == "You have 13 g")
 

@@ -17,6 +17,11 @@ pub struct Xf {
     pub inv: Transform,
     pub scale: f32,
     pub persp: Option<Persp>,
+    /// What transitions make of it while they run.
+    pub motion: Motion,
+    /// Whether it and each one around it takes whole pixels to whole pixels ([`vector::keeps_pixels`]), and none is moved
+    /// by a transition.
+    pub keeps_pixels: bool,
 }
 
 /// A transform seen in perspective, both ways: `inv` takes device points back to local ones, `fwd` is it inverted
@@ -25,6 +30,9 @@ pub struct Xf {
 pub struct Persp {
     pub fwd: Projective,
     pub inv: Projective,
+    /// How many times larger the map it was made from is than `fwd`: times the w `fwd` gives a point, that map's own
+    /// w, which is how far away the point is when its host says so.
+    pub depth: f32,
 }
 
 /// What shows nothing: everything inside a transform that flattens it.
@@ -33,7 +41,17 @@ const FLAT: Xf = Xf {
     inv: [0.0; 6],
     scale: 0.0,
     persp: None,
+    motion: Motion {
+        most: 0.0,
+        reshapes: false,
+    },
+    keeps_pixels: false,
 };
+
+/// How much `m` scales lengths, the same all round or on average.
+fn plane_scale(m: &Transform) -> f32 {
+    (m[0] * m[3] - m[1] * m[2]).abs().sqrt()
+}
 
 impl Xf {
     pub const IDENTITY: Xf = Xf {
@@ -41,27 +59,38 @@ impl Xf {
         inv: vector::IDENTITY,
         scale: 1.0,
         persp: None,
+        motion: Motion {
+            most: 1.0,
+            reshapes: false,
+        },
+        keeps_pixels: true,
     };
 
     pub fn new(fwd: Transform) -> Xf {
-        match vector::invert(&fwd) {
-            Some(inv) => Xf {
-                fwd,
-                inv,
-                scale: (fwd[0] * fwd[3] - fwd[1] * fwd[2]).abs().sqrt(),
-                persp: None,
+        let (inv, scale) = match vector::invert(&fwd) {
+            Some(inv) => (inv, plane_scale(&fwd)),
+            None => ([0.0; 6], 0.0),
+        };
+        Xf {
+            fwd,
+            inv,
+            scale,
+            persp: None,
+            motion: Motion {
+                most: scale,
+                reshapes: false,
             },
-            None => Xf {
-                fwd,
-                inv: [0.0; 6],
-                scale: 0.0,
-                persp: None,
-            },
+            keeps_pixels: vector::keeps_pixels(&fwd),
         }
     }
 
     /// The projective map `m` (local coordinates to device pixels), seen in perspective.
     pub fn projective(m: &Projective) -> Xf {
+        Xf::projective_at(m, 1.0)
+    }
+
+    /// The same, of a map `depth` times smaller than the one it stands for ([`Persp::depth`]).
+    fn projective_at(m: &Projective, depth: f32) -> Xf {
         let Some(inv) = vector::invert_projective(m) else {
             return FLAT;
         };
@@ -72,19 +101,31 @@ impl Xf {
             return FLAT;
         }
         let top = |m: &Projective| [m[0], m[1], m[2], m[3], m[4], m[5]];
+        let most = (0..9).fold(0, |k, j| if fwd[j].abs() > fwd[k].abs() { j } else { k });
+        let depth = depth * m[most] / fwd[most];
         Xf {
             fwd: top(&fwd),
             inv: top(&inv),
             scale: 1.0,
-            persp: Some(Persp { fwd, inv }),
+            persp: Some(Persp { fwd, inv, depth }),
+            motion: Xf::IDENTITY.motion,
+            keeps_pixels: false,
         }
     }
 
     /// Transform `t` inside this one.
     pub fn then(&self, t: &Transform) -> Xf {
         match &self.persp {
-            Some(p) => Xf::projective(&vector::concat_projective(&p.fwd, &vector::projective_of(t))),
-            None => Xf::new(vector::concat(&self.fwd, t)),
+            Some(p) => Xf::projective_at(&vector::concat_projective(&p.fwd, &vector::projective_of(t)), p.depth),
+            None => {
+                let mut xf = Xf::new(vector::concat(&self.fwd, t));
+                xf.motion.reshapes = self.motion.reshapes;
+                xf.keeps_pixels = self.keeps_pixels && vector::keeps_pixels(t);
+                if self.motion.most != self.scale {
+                    xf.motion.most = self.motion.most * plane_scale(t);
+                }
+                xf
+            }
         }
     }
 
@@ -93,11 +134,11 @@ impl Xf {
         if self.scale <= 0.0 {
             return FLAT;
         }
-        let outer = match &self.persp {
-            Some(p) => p.fwd,
-            None => vector::projective_of(&self.fwd),
+        let (outer, depth) = match &self.persp {
+            Some(p) => (p.fwd, p.depth),
+            None => (vector::projective_of(&self.fwd), 1.0),
         };
-        Xf::projective(&vector::concat_projective(&outer, h))
+        Xf::projective_at(&vector::concat_projective(&outer, h), depth)
     }
 
     /// Whether it only moves things: coverage is then exact, as without one.
@@ -160,12 +201,12 @@ impl Xf {
     }
 
     /// Whether a glyph run `size` pixels to the em, blurred by `blur`, is drawn from its glyphs' distance fields
-    /// ([`draws_from_fields`]): seen in perspective, whenever it isn't blurred, as its scale changes across it.
+    /// ([`TextFields::draw`]): seen in perspective, whenever it isn't blurred, as its scale changes across it.
     #[inline]
-    pub fn draws_from_fields(&self, size: f32, blur: f32) -> bool {
-        match self.persp {
-            Some(_) => blur == 0.0,
-            None => draws_from_fields(size, self.scale, blur),
+    pub fn draws_from_fields(&self, fields: &TextFields, size: f32, blur: f32) -> bool {
+        match self.shows_text() {
+            None => blur == 0.0,
+            Some(shown) => fields.draw(size, shown, blur),
         }
     }
 
@@ -233,6 +274,30 @@ impl ClipShape {
     }
 }
 
+/// Glyphs' distance fields and how many of their texels an em is, by font, glyph, skew and stroke width/em.
+pub(crate) type Fields = SlimMap<(FontId, u32, u32, u32), LetterField>;
+
+/// A letter's distance field, as it's drawn.
+#[derive(Clone)]
+pub(crate) struct LetterField {
+    pub(crate) field: GlyphField,
+    /// Its texels to an em.
+    pub(crate) em: f32,
+    /// Where it needs no sampling ([`GlyphField::depths`]).
+    pub(crate) depths: Vec<i8>,
+}
+
+impl LetterField {
+    pub(crate) fn new((field, em): (GlyphField, f32)) -> Self {
+        let depths = field.depths();
+        Self { field, em, depths }
+    }
+
+    pub(crate) fn bytes(&self) -> usize {
+        self.field.rgba.len() + self.depths.len()
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Raster {
     /// How its pixels blend: they hold colors as [`Blend::ink`] makes them.
@@ -244,10 +309,15 @@ pub(crate) struct Raster {
     /// The transforms open, outermost first; the page's identity is always at the bottom.
     pub(crate) xfs: Vec<Xf>,
     /// Glyph and path masks drawn before, shared with the rasters drawing bands of the page ([`band`]).
-    pub(crate) glyphs: Arc<FastMap<GlyphMaskKey, GlyphMask>>,
-    pub(crate) paths: Arc<FastMap<vector::MaskKey, GlyphMask>>,
-    /// Glyphs' distance fields, by font, glyph, skew and stroke width/em: big and scaled text.
-    pub(crate) fields: Arc<FastMap<(FontId, u32, u32, u32), GlyphField>>,
+    pub(crate) glyphs: Arc<SlimMap<GlyphMaskKey, GlyphMask>>,
+    pub(crate) paths: Arc<SlimMap<vector::MaskKey, GlyphMask>>,
+    pub(crate) cuts: Cuts,
+    /// Glyphs' distance fields: big and scaled text.
+    pub(crate) fields: Arc<Fields>,
+    /// Which text is drawn from them ([`DisplayList::text_fields`]).
+    pub(crate) text_fields: TextFields,
+    /// The bytes `glyphs` and `fields` have, with those of what they had no room for ([`KEPT_BYTES`]).
+    pub(crate) kept: usize,
     /// Color glyphs' images.
     pub(crate) emojis: Arc<Emojis>,
     /// A band's raster: it reads the masks drawn before, and keeps none it draws.
@@ -288,6 +358,8 @@ pub(crate) struct Raster {
     pub(crate) per_pixel: bool,
     /// A row of coverage's memory ([`span::Row`]).
     pub(crate) row: Vec<f32>,
+    /// The memory of where a letter's field is read in each column of pixels ([`Raster::field`]).
+    pub(crate) columns: Vec<FieldColumn>,
     /// Where later commands paint over whole what the one being drawn would draw ([`occlusion`]): its runs
     /// leave those pixels be.
     pub(crate) hidden: Vec<Region>,
@@ -296,6 +368,8 @@ pub(crate) struct Raster {
     pub(crate) page: Region,
     /// What the next clip opened covers whole, when it's known already ([`Clip::whole`]).
     pub(crate) whole: Option<Whole>,
+    /// The filters of the list that are drawn where their shadow lands ([`carried`]).
+    pub(crate) carried: Vec<carried::Carried>,
     /// The threads a renderer's whole-page work (a filter's blur) is shared across; the calling thread alone
     /// when none (a band's raster, already on one of them).
     pub(crate) jobs: Option<crate::jobs::Pool>,
@@ -428,7 +502,7 @@ impl Region {
 
     /// It grown by `by` pixels each way, inside a `w` by `h` page.
     pub(crate) fn grown(self, by: f32, w: usize, h: usize) -> Region {
-        let by = by.max(0.0).ceil() as usize;
+        let by = (by.max(0.0).ceil() as usize).min(w.max(h));
         Region {
             x0: self.x0.saturating_sub(by),
             y0: self.y0.saturating_sub(by),
@@ -520,7 +594,7 @@ impl Raster {
 
     /// Plans how `list`'s projections are drawn ([`crate::paint::projection_layers`]), before drawing it.
     pub(crate) fn plan(&mut self, list: &DisplayList) {
-        self.projection_plan = crate::paint::projection_layers(&list.cmds);
+        self.projection_plan = crate::paint::projection_layers(&list.cmds, crate::paint::DrawnIn::Page);
     }
 
     /// Keeps a path's mask for the next drawing, but in a band's raster.
@@ -563,6 +637,25 @@ impl Raster {
         *self.xfs.last().expect("page transform")
     }
 
+    /// Draws `cmd`: command `i` of `list`, as it is at the list's time.
+    pub(crate) fn draw(&mut self, list: &DisplayList, i: usize, cmd: &Cmd, engine: &mut dyn GlyphSource) {
+        let outer = match cmd {
+            Cmd::PushTransform(_) => Motion::of(list, i).map(|m| (self.xf(), m)),
+            _ => None,
+        };
+        let far = match cmd {
+            Cmd::PushFilter(steps) => carried::steps_of(&self.carried, i).map(|far| (steps, far.to_vec())),
+            _ => None,
+        };
+        match far {
+            Some((steps, far)) => self.push_carried(steps, &far),
+            None => self.cmd(cmd, &list.glyphs, engine),
+        }
+        if let (Some((outer, motion)), Some(xf)) = (outer, self.xfs.last_mut()) {
+            *xf = xf.moving(&outer, motion);
+        }
+    }
+
     /// Draws `cmd`, of a list whose glyphs are `glyphs`.
     pub(crate) fn cmd(&mut self, cmd: &Cmd, glyphs: &[GlyphPos], engine: &mut dyn GlyphSource) {
         self.reach.set(None);
@@ -594,7 +687,7 @@ impl Raster {
                 widths,
                 colors,
                 dash,
-                light: _,
+                ..
             } => self.border(outer, *widths, colors.map(Rgba8::color), *dash),
             Cmd::SeamUnderlay(seam) => self.shadow(&seam.shape(), seam.color, 0.0, &seam.hole),
             Cmd::Shadow {
@@ -641,7 +734,7 @@ impl Raster {
             }
             Cmd::PushClipPath(c) => {
                 let xf = self.xf();
-                if let Some(e) = exact_clip(c, &xf) {
+                if let Some(e) = exact_clip_snapped(c, &xf, &crate::paint::edges::Units::Drawn, &mut self.cuts) {
                     let b = e.bounds();
                     // One that reaches nowhere has no parts, and covers nothing (as `ruin::render` encodes it).
                     let parts = match b == [0.0; 4] {
@@ -687,9 +780,7 @@ impl Raster {
                 self.alphas.push(self.alpha);
                 self.alpha *= opacity;
             }
-            Cmd::PopOpacity => {
-                self.alpha = self.alphas.pop().unwrap_or(1.0);
-            }
+            Cmd::PopOpacity => self.alpha = self.alphas.pop().unwrap_or(1.0),
             Cmd::PushMask { luminance, inverted } => {
                 // A mask's own drawing isn't faded by the opacity around it: what it masks is.
                 self.alphas.push(self.alpha);
@@ -893,7 +984,13 @@ impl Raster {
                     for (d, s) in dst[row.clone()].iter_mut().zip(&top.px[row]) {
                         if s[3] > 0.0 {
                             let under = space.encoded(*d);
-                            blend(d, space.in_srgb(*s, |s| mix::mixed(top.blend, under, s)), top.opacity);
+                            // A sum is of the layer as faded as it is, not a sum that's faded.
+                            let (fade, cov) = match top.blend {
+                                BlendMode::PlusLighter => (top.opacity, 1.0),
+                                _ => (1.0, top.opacity),
+                            };
+                            let mix = |s: [f32; 4]| mix::mixed(top.blend, under, s.map(|c| c * fade));
+                            blend(d, space.in_srgb(*s, mix), cov);
                         }
                     }
                 }
@@ -907,7 +1004,9 @@ impl Raster {
                 } => {
                     for ((d, s), m) in dst[row.clone()].iter_mut().zip(&top.px[row.clone()]).zip(&px[row]) {
                         if s[3] > 0.0 {
-                            let shown = mask_value(space.encoded(*m), *luminance, *inverted);
+                            let by = MaskBy::when(*luminance);
+                            let shown = mask_value(space.encoded(*m), by);
+                            let shown = if *inverted { 1.0 - shown } else { shown };
                             blend(d, *s, top.opacity * shown);
                         }
                     }
@@ -1061,12 +1160,14 @@ impl Raster {
                     cut: cut.as_ref(),
                     footprint,
                 };
-                self.paint_pixels(
-                    (y, inner, whole),
-                    runs.gaps(reg.x0, reg.x1),
-                    &f,
-                    (paint, g, gradient_width),
-                );
+                let run = (inner.0.max(whole.0), inner.1.min(whole.1));
+                let (a, b) = self.gradient_run(y, run, (g, &f), reg.x1);
+                for (from, to) in [(reg.x0, a), (b, reg.x1)] {
+                    if from < to {
+                        let gaps = runs.gaps(from, to);
+                        self.paint_pixels((y, inner, whole), gaps, &f, (paint, g, gradient_width));
+                    }
+                }
                 continue;
             }
             for x in runs.gaps(reg.x0, reg.x1) {
@@ -1129,8 +1230,20 @@ impl Raster {
         let spaced = tile.has_gaps();
         let mut footprint = tile_footprint(xf.axes(0, 0));
         let direct = texel_for_pixel(&xf, &s, tile, [reg.x1, reg.y1]);
+        let mut rows = match cut.is_none() && joins == [false; 4] {
+            true => rows::ImageRows::new(self, &xf, (rgba, &s, tile, tint), direct, reg),
+            false => None,
+        };
         for y in reg.y0..reg.y1 {
-            for x in reg.x0..reg.x1 {
+            // The pixels the shape and the clips cover whole, where they're drawn together.
+            let (a, b) = match &mut rows {
+                Some(rows) => {
+                    let (inner, whole) = (interior(shape, &xf, y, reg), self.clip_interior(y, reg));
+                    rows.draw(self, &xf, y, (inner.0.max(whole.0), inner.1.min(whole.1)), reg)
+                }
+                None => (reg.x1, reg.x1),
+            };
+            for x in (reg.x0..a).chain(b..reg.x1) {
                 if xf.persp.is_some() {
                     footprint = tile_footprint(xf.axes(x, y));
                 }
@@ -1264,6 +1377,11 @@ impl Raster {
                 (a, b) if a < b => (a, b),
                 _ => (reg.x1, reg.x1),
             };
+            let shadow = (shape, sigma, clip_out);
+            if self.shadow_run((y, reg.x0..a, reg), shadow, c, |v, cut| v * (1.0 - cut)) {
+                self.shadow_run((y, b..reg.x1, reg), shadow, c, |v, cut| v * (1.0 - cut));
+                continue;
+            }
             for x in (reg.x0..a).chain(b..reg.x1) {
                 let outside = 1.0 - coverage(clip_out, &xf, x, y);
                 if outside <= 0.0 {
@@ -1284,7 +1402,17 @@ impl Raster {
         };
         let xf = self.xf();
         let c = self.space.ink(premul(color));
+        let cover = |v: f32, inside: f32| {
+            if 1.0 - v >= INSET_CLEAR {
+                (1.0 - v) * inside
+            } else {
+                0.0
+            }
+        };
         for y in reg.y0..reg.y1 {
+            if self.shadow_run((y, reg.x0..reg.x1, reg), (hole, sigma, shape), c, cover) {
+                continue;
+            }
             for x in reg.x0..reg.x1 {
                 let inside = coverage(shape, &xf, x, y);
                 if inside <= 0.0 {
@@ -1310,7 +1438,7 @@ impl Raster {
             false => Some(path_mask(path, t, style, sub)),
         };
         let mask = fresh.as_ref().or_else(|| cache.get(&key)).expect("a path's mask");
-        let (mx, my) = (ox as i32 + mask.x, oy as i32 + mask.y);
+        let (mx, my) = ((ox as i32).saturating_add(mask.x), (oy as i32).saturating_add(mask.y));
         match brush {
             Brush::Solid(c) => self.mask(mask, mx, my, self.space.ink(premul(*c)), None),
             Brush::Gradient(g) => {
@@ -1328,55 +1456,6 @@ impl Raster {
         {
             drop(cache);
             Arc::make_mut(&mut self.paths).insert(key, fresh);
-        }
-    }
-
-    /// Blends `c`, or `gradient` when there is one, through `mask`, with its top-left pixel at (`mx`, `my`) in
-    /// local coordinates. Through a transform that doesn't land it on whole pixels, the mask is filtered
-    /// bilinearly.
-    pub(crate) fn mask(&mut self, mask: &GlyphMask, mx: i32, my: i32, c: [f32; 4], gradient: Option<&PathGradient>) {
-        let space = self.space;
-        let color = |xf: &Xf, x: usize, y: usize| match gradient {
-            None => c,
-            Some(g) => space.ink(sample(&g.stops, g.t(local(xf, x, y)))),
-        };
-        let (mw, mh) = (mask.w as i32, mask.h as i32);
-        let Some(reg) = self.region([mx as f32, my as f32, (mx + mw) as f32, (my + mh) as f32]) else {
-            return;
-        };
-        let xf = self.xf();
-        if xf.whole_pixels() && gradient.is_none() && !self.per_pixel {
-            let (mx, my) = (mx + xf.fwd[4] as i32, my + xf.fwd[5] as i32);
-            for y in reg.y0..reg.y1 {
-                let row = (y as i32 - my) as usize * mask.w;
-                let (a, b) = (row + (reg.x0 as i32 - mx) as usize, row + (reg.x1 as i32 - mx) as usize);
-                let whole = self.clip_interior(y, reg);
-                self.put_mask_row(y, reg.x0, &mask.cov[a..b], c, whole);
-            }
-            return;
-        }
-        if xf.whole_pixels() {
-            let (mx, my) = (mx + xf.fwd[4] as i32, my + xf.fwd[5] as i32);
-            for y in reg.y0..reg.y1 {
-                let (row, inside) = ((y as i32 - my) as usize, self.inside(y, reg));
-                for x in reg.x0..reg.x1 {
-                    let a = mask.cov[row * mask.w + (x as i32 - mx) as usize];
-                    if a > 0.0 {
-                        self.put_within(x, y, color(&xf, x, y), a, inside);
-                    }
-                }
-            }
-            return;
-        }
-        for y in reg.y0..reg.y1 {
-            let inside = self.inside(y, reg);
-            for x in reg.x0..reg.x1 {
-                let [lx, ly] = local(&xf, x, y);
-                let a = bilinear(mask, lx - mx as f32 - 0.5, ly - my as f32 - 0.5);
-                if a > 0.0 {
-                    self.put_within(x, y, color(&xf, x, y), a, inside);
-                }
-            }
         }
     }
 }

@@ -5,17 +5,28 @@ Every release of Ruin is measured by the bench on GitHub's runners, and the resu
 over versions, Ruin against Dear ImGui, egui, RmlUi and ThorVG, as ratios, times, allocations and memory, under a video
 of what every scene draws, so each number can be tied to the picture that cost it.
 
+Charts start at **0.219.0** because some earlier releases skipped scenes or ran simpler versions of them.
+Choose [All releases](https://azazel-labs.github.io/Ruin/history/?range=all) under **Releases** to include
+the archive. A link to an older version opens that range automatically.
+
+For frame times, **Time axis** starts at zero. Switch to **Logarithmic** to see smaller values when the times
+span several orders of magnitude. Each chart uses one scale across libraries. Pick **Version** to see all the
+numbers for one release and share its link.
+
 ## How a release gets measured
 
 When a release is tagged `vX.Y.Z`, the [Bench workflow](../../.github/workflows/bench.yml) runs on that tag:
 
 1. **measure** (Linux and Windows): three rounds of the preparation suite and a memory run (Linux), the
-   completed-frame suite on the software adapter at 1x and 2x, and RmlUi (Linux). [record.py](record.py) turns
+   completed-frame suite on the software adapter at 1x and 2x, and RmlUi and ThorVG (Linux). [record.py](record.py) turns
    each runner's results into one record.
 2. **video** (Linux): `--video`, untimed: every scene's first frames in Ruin, one after another, each under a
    caption naming it. Skipped when a later release is stored already, as only the newest release's video is kept.
-3. **store**: [store.py](store.py) writes the records, and the video if it's the newest release, to `bench-data`. This is the only job with write
-   access (`contents: write`). Every other job reads only.
+3. **store**: [store.py](store.py) writes the records, and the video if it's the newest release, to `bench-data`.
+   It rebuilds the index, then runs [ruin-charts](src/main.rs) to generate the SVGs for the README and front
+   page. Ruin renders each at 2× on the CPU and checks the heading and the plotted points. A diagnostic
+   or a missing mark stops publication. This is the only job with write access (`contents: write`).
+   Every other job reads only.
 
 To measure an earlier release, or measure one again, dispatch the workflow with `ref` set to its tag and
 `store` ticked. Several tags, separated by spaces, are measured in parallel and stored together by the run's one
@@ -147,9 +158,14 @@ may not come. A same-machine comparison takes `cpu` too.
 
 **Don't register a self-hosted runner with this repository.** It's public, so a stranger's pull request could bring
 a workflow that runs on that machine ([GitHub's advice](https://docs.github.com/en/actions/reference/security/secure-use)).
-Ruin's own profiling PC belongs to a private repository, `Azazel-Labs/ruin-profiling`, which measures only commits on
-this repository's own branches, on a real graphics card: the newest release and `main` each night, and any branch when
-asked. Main's commits are built for it as they land. A branch is built first, on GitHub, measuring nothing there:
+Ruin’s [planned profiling PC](../README.md#gpu-mode) will use a private repository, `Azazel-Labs/ruin-profiling`,
+to measure only commits on this repository’s own branches. The PC hasn’t been built yet. The current build
+and runner scripts target Windows x64. The Linux plan needs a Linux benchmark build and a private Linux
+runner that records the platform as `linux-x64`. Private runs stay separate until their release records
+are published to `bench-data`.
+
+The plan is to measure the newest release and `main` each night, and any branch when asked. Main's commits
+are built as they land. A branch is built first, on GitHub, measuring nothing there:
 
 ```sh
 gh workflow run profiling-build.yml -f ref=my-branch   # with --ref my-branch instead when the branch changes the bench
@@ -183,6 +199,22 @@ timed stages have none, and releases from before `Document::update_timings` have
 
 `bench-data` is a single commit, replaced on each store:
 
+- `frames.svg`, `completed.svg` and `gpu.svg`, each with a `-dark.svg` version. [The charts](src/chart.rs) separate
+  frame preparation, CPU mode and GPU mode. The first two use the
+  [history page's Every machine selection](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&measure=median_us).
+  GPU mode previews the planned tests until a published self-hosted Linux x64 record matches the Core i5-14400F
+  and discrete GeForce GTX 1650 and has a shared scene in `rendered.1x`. CPU mode uses `software.1x`. Each step right is one
+  release measured on Linux x64 from 0.219.0 onward, in version order.
+  The bold numbers are the latest medians in microseconds. Beside each is its time divided by the fastest
+  time in the same scene and release, before rounding. Only the fastest results get a **1×** badge, including
+  ties. Multipliers go from green near 1× to yellow at 10× and bold gold at 100× and above. The colors mean
+  the same thing in every row. A row with fewer than two results or a zero minimum shows times alone.
+  Each line tracks a library's frame time relative to its
+  first nonzero result, marked by the horizontal guide. These changes share a linear scale within each row.
+  Gaps mean a measurement is missing. New completed-frame scenes appear with their first results.
+  To redraw the images from stored records, run
+  `cargo run --locked -p ruin-charts -- bench-data` with the data branch in `bench-data/`. This reads
+  `index.json` and the records it names and writes only the six SVGs.
 - `index.json`: every version measured, oldest first, with its `records` (each one's platform, hardware key,
   file, harness, CPU, device label and type, and when it was measured) and `platforms` (each platform's first
   record on a GitHub-hosted runner, for Every machine and for pages from before setups); `setups`, every hardware
@@ -199,7 +231,8 @@ timed stages have none, and releases from before `Document::update_timings` have
     `key` and `label`, or null with no device), as in [One history per hardware setup](#one-history-per-hardware-setup);
   - `libraries`: the versions of egui, Dear ImGui, wgpu and Glyphux the bench was built with;
   - `prepare`: per scene and library, the median of three rounds' medians and p99s (µs), each round's median,
-    allocations and bytes per frame, and memory held and at peak; `ratios` of Ruin's median to each other
+    allocations and bytes per frame, memory held, and the overall peak. Where measured, `starting` and
+    `running` split the peak by phase (see below). Also `ratios` of Ruin's median to each other
     library's; `unavailable`, each scene and library this version can't run, with `why`; and `adapted` on a
     scene it ran another way;
   - `software`: per scale (`1x`, `2x`), the adapter (`environment`, with the device's fields), `devices` (which
@@ -211,6 +244,8 @@ timed stages have none, and releases from before `Document::update_timings` have
     library (or backend), `stages` (each stage's mean µs per frame, in the order they run), `threads` (each
     stage's thread: `page`, `render` or `app`), and in completed frames `gpu_us` with `gpu_kind`, by the device's
     type: `cpu-rasterizer` for lavapipe and WARP, `discrete-gpu`, `integrated-gpu`, `virtual-gpu`, or `gpu`.
+- `replaced/<version>/`: records the bench got wrong, moved here when the version was measured again, and in no chart. From
+  0.214.0 to 0.218.1 it timed a stand-in for Ruin's CPU renderer that draws every frame whole.
 - `batches/<id>/<platform>.json`: one same-machine batch (schema 1): `id` (the run, attempt and job), `run`,
   `measured`, `machine`, `hardware` (its CPU's key, `+none`), `harness`, `rounds`, `order` (how the rounds ran), `anchor` (its commit) and `refs`. Each
   ref has `ref`, `commit`, `status` (`measured`, or why it was skipped), `subject`, `date`, `after` (the release
@@ -235,6 +270,10 @@ timed stages have none, and releases from before `Document::update_timings` have
   how much a given run's machine moved.
 - **Allocations** and **memory held** are counted, not timed, so they're exact and don't depend on the machine
   (memory held depends on the platform's allocator).
+- **Peak memory** includes renderer creation. For Ruin, `starting` counts the most heap bytes held while
+  making the renderer. Shader compiles overlap differently from run to run. `running` counts the most held
+  from then on, including the renderer, opening the page and updating it. Both use the same starting point,
+  so the larger of the two is `peak`. With no separate renderer setup, `starting` is zero.
 - **Harness changes** reset the comparison. When the harness `tree` changes between two versions, or the
   versions of the libraries compared (or of wgpu, which both sides use), the page marks the boundary with a
   dashed line: numbers on either side may differ because the test changed.

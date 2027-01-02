@@ -11,6 +11,7 @@
 //! child that isn't drawn has its reach moved with it.
 
 use super::*;
+use ruin_css::sort::{Sort as _, Starts as _};
 
 mod redrawn;
 use redrawn::Root;
@@ -150,8 +151,30 @@ pub fn splice(
     viewport: (f32, f32),
     media: &Media,
 ) -> bool {
+    crate::jobs::with_room_for(styles.deepest, || {
+        splice_here(
+            list, index, old, nodes, texts, tree, atoms, styles, layout, engine, viewport, media,
+        )
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn splice_here(
+    list: &mut DisplayList,
+    index: &mut PaintIndex,
+    old: &LayoutResult,
+    nodes: &mut Vec<NodeId>,
+    texts: &mut Vec<usize>,
+    tree: &Tree,
+    atoms: &Atoms,
+    styles: &Styles,
+    layout: &LayoutResult,
+    engine: &mut TextEngine,
+    viewport: (f32, f32),
+    media: &Media,
+) -> bool {
     profiling::scope!("ruin splice paint");
-    let (_, propagated) = canvas_background(tree, atoms, styles);
+    let canvas = PageCanvas::of(tree, atoms, styles, media).by;
     let (boxes, texts_now) = (old.boxes.len(), old.texts.len());
     // A window inside another's child would have to come and go with it: that's built again.
     index.fallback = if index.reaches_hold {
@@ -161,7 +184,7 @@ pub fn splice(
     } else if !same_root(old, layout) {
         Some(Fallback::RootChanged)
     } else {
-        index_mismatch(index, list, boxes, texts_now, propagated)
+        index_mismatch(index, list, boxes, texts_now, canvas)
     };
     if index.fallback.is_some() {
         return false;
@@ -185,7 +208,7 @@ pub fn splice(
         layout,
         engine,
         viewport,
-        propagated,
+        canvas,
         cmds: std::mem::take(&mut index.scratch),
         index: None,
         lottie: std::mem::take(&mut index.lottie),
@@ -193,11 +216,16 @@ pub fn splice(
         readers: std::mem::take(&mut index.readers),
         svg_shapes: std::mem::take(&mut index.svg_shapes),
         svg_hit: None,
+        svg_used: 0,
+        svg_patterns: Default::default(),
+        svg_boxes: Default::default(),
         read_outside: std::cell::Cell::new(false),
         origin: (0.0, 0.0),
         space: NO_CMD,
         unit: NO_CMD,
+        plain: Plain::of(media, layout),
         plane: None,
+        showing: None,
     };
     let restyled = nodes.len();
     let diffed = diff(&mut work, &b, index, old, nodes, texts);
@@ -243,15 +271,33 @@ pub fn slide(
     viewport: (f32, f32),
     media: &Media,
 ) -> bool {
+    crate::jobs::with_room_for(styles.deepest, || {
+        slide_here(list, index, nodes, tree, atoms, styles, layout, engine, viewport, media)
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn slide_here(
+    list: &mut DisplayList,
+    index: &mut PaintIndex,
+    nodes: &[NodeId],
+    tree: &Tree,
+    atoms: &Atoms,
+    styles: &Styles,
+    layout: &LayoutResult,
+    engine: &mut TextEngine,
+    viewport: (f32, f32),
+    media: &Media,
+) -> bool {
     profiling::scope!("ruin slide paint");
-    let (_, propagated) = canvas_background(tree, atoms, styles);
+    let canvas = PageCanvas::of(tree, atoms, styles, media).by;
     let (boxes, texts) = (layout.boxes.len(), layout.texts.len());
     // Not scrolled into another chunk: [`scroll`](crate::paint::scroll) said why.
     if !index.reaches_hold {
         index.fallback = index.fallback.or(Some(Fallback::NotAScroller));
         return false;
     }
-    index.fallback = index_mismatch(index, list, boxes, texts, propagated);
+    index.fallback = index_mismatch(index, list, boxes, texts, canvas);
     if index.fallback.is_some() {
         return false;
     }
@@ -289,7 +335,7 @@ pub fn slide(
             match (unit.drawn, into_window(unit.reach, rect)) {
                 (true, false) => drop.push(u),
                 (false, true) => {
-                    fits &= !clips(layout, styles, unit.item);
+                    fits &= !clips_scrolled(layout, styles, unit.item);
                     draw.push(u);
                 }
                 _ => {}
@@ -323,7 +369,7 @@ pub fn slide(
         layout,
         engine,
         viewport,
-        propagated,
+        canvas,
         cmds: std::mem::take(&mut index.scratch),
         index: None,
         lottie: std::mem::take(&mut index.lottie),
@@ -331,11 +377,16 @@ pub fn slide(
         readers: std::mem::take(&mut index.readers),
         svg_shapes: std::mem::take(&mut index.svg_shapes),
         svg_hit: None,
+        svg_used: 0,
+        svg_patterns: Default::default(),
+        svg_boxes: Default::default(),
         read_outside: std::cell::Cell::new(false),
         origin: (0.0, 0.0),
         space: NO_CMD,
         unit: NO_CMD,
+        plain: Plain::of(media, layout),
         plane: None,
+        showing: None,
     };
     // Out of view: their commands out of the list, and all they hold in their units, as a build leaves them.
     let mut units = std::mem::take(&mut index.units);
@@ -355,7 +406,7 @@ pub fn slide(
             .filter(|r| !r.is_empty())
             .map(|r| r.start as usize..r.end as usize),
     );
-    edit.cut.sort_unstable_by_key(|r| r.start);
+    edit.cut.order_by_start();
     merge_touching(&mut edit.cut);
     let mut draws_only = edit.cut.iter().all(|r| Cmd::splice_in_groups(&list.cmds[r.clone()]));
     let windows = std::mem::take(&mut index.windows);
@@ -412,7 +463,7 @@ pub fn slide(
 /// Puts the index's 3D scenes back in order, by the elements starting them, and the boxes drawn in them, once
 /// some were drawn anew.
 fn sort_scenes(index: &mut PaintIndex) {
-    index.scenes.sort_unstable_by_key(|d| d.node);
+    index.scenes.order_by_key(|d| d.node);
     index.scene_boxes.sort_unstable();
     index.scene_boxes.dedup();
 }
@@ -429,13 +480,14 @@ fn same_root(old: &LayoutResult, new: &LayoutResult) -> bool {
         })
 }
 
-/// Joins ranges, in order, that touch.
+/// Joins ranges, in order of where they start, that touch or are in each other: what a box drawn again draws has in it
+/// what came near the view in the same change.
 pub(crate) fn merge_touching(ranges: &mut Vec<Range<usize>>) {
     let mut n = 0;
     for k in 0..ranges.len() {
         let r = ranges[k].clone();
-        if n > 0 && ranges[n - 1].end == r.start {
-            ranges[n - 1].end = r.end;
+        if n > 0 && r.start <= ranges[n - 1].end {
+            ranges[n - 1].end = ranges[n - 1].end.max(r.end);
         } else {
             ranges[n] = r;
             n += 1;
@@ -929,7 +981,10 @@ fn diff(
         });
     }
     // What's drawn now holds no scroll container that clips: its window would be new.
-    if draw.iter().any(|&k| clips(new, b.styles, units[k as usize].item)) {
+    if draw
+        .iter()
+        .any(|&k| clips_scrolled(new, b.styles, units[k as usize].item))
+    {
         return Err(Fallback::NewWindow);
     }
     if !redrawn::settle(roots, index, units, map, draw, culled) {
@@ -940,10 +995,11 @@ fn diff(
 }
 
 /// Whether `item` is or holds a scroll container that clips: drawn, its window would be new.
-fn clips(l: &LayoutResult, styles: &Styles, item: Item) -> bool {
+fn clips_scrolled(l: &LayoutResult, styles: &Styles, item: Item) -> bool {
     let Item::Box(i) = item else { return false };
     let b = &l.boxes[i];
-    styles.get(b.node).is_some_and(|s| scrolls(s) && s.clips()) || l.children(b).iter().any(|&c| clips(l, styles, c))
+    styles.get(b.node).is_some_and(|s| scrolls(s) && s.clips())
+        || l.children(b).iter().any(|&c| clips_scrolled(l, styles, c))
 }
 
 /// Moves every command place in the index's drawn boxes (the first `boxes` of them), texts (the first `texts`)
@@ -1030,7 +1086,7 @@ fn cut(
     }
     let gone = |u: u32| u != NO_CMD && drop.binary_search(&u).is_ok();
     let mut dead = 0;
-    cuts.sort_unstable_by_key(|r| r.start);
+    cuts.order_by_start();
     let PaintIndex {
         boxes,
         box_units,
@@ -1041,7 +1097,6 @@ fn cut(
         keys,
         run_ranges,
         text_space,
-        glyph_room,
         node_texts,
         scenes,
         scene_boxes,
@@ -1069,7 +1124,6 @@ fn cut(
             texts[t] = 0..0;
             keys[t] = NO_KEY;
             text_space[t] = (NO_CMD, false);
-            glyph_room[t] = 0;
         }
         !out
     });
@@ -1260,7 +1314,7 @@ fn draw_units(
     }
     added.clear();
     added.extend(index.node_texts.drain(sorted..));
-    added.sort_unstable();
+    added.order();
     added.dedup();
     for &e in added.iter() {
         let at = index.node_texts.partition_point(|&x| x < e);
@@ -1308,7 +1362,7 @@ fn apply(work: &mut Work, b: &mut Builder<'_>, list: &mut DisplayList, index: &m
             .chain(roots.iter().filter(|r| r.drawn).map(|r| r.at as usize..r.end as usize))
             .filter(|r| !r.is_empty()),
     );
-    edit.cut.sort_unstable_by_key(|r| r.start);
+    edit.cut.order_by_start();
     merge_touching(&mut edit.cut);
     let mut draws_only = edit.cut.iter().all(|r| Cmd::splice_in_groups(&list.cmds[r.clone()]));
     // Named while the index is still the old layout's.
@@ -1333,10 +1387,7 @@ fn apply(work: &mut Work, b: &mut Builder<'_>, list: &mut DisplayList, index: &m
         index.text_units.splice(r.clone(), std::iter::repeat_n(NO_CMD, n));
         index.keys.splice(r.clone(), std::iter::repeat_n(NO_KEY, n));
         index.run_ranges.splice(r.clone(), std::iter::repeat_n(0..0, n));
-        index
-            .text_space
-            .splice(r.clone(), std::iter::repeat_n((NO_CMD, false), n));
-        index.glyph_room.splice(r, std::iter::repeat_n(0, n));
+        index.text_space.splice(r, std::iter::repeat_n((NO_CMD, false), n));
     }
     let (box_map, text_map) = (&box_map[..], &text_map[..]);
     let to_box = |g: u32| {
@@ -1396,7 +1447,7 @@ fn apply(work: &mut Work, b: &mut Builder<'_>, list: &mut DisplayList, index: &m
                 .filter(|r| !r.is_empty()),
         ),
     );
-    edit.added.sort_unstable_by_key(|r| r.start);
+    edit.added.order_by_start();
     merge_touching(&mut edit.added);
     draws_only &= edit.added.iter().all(|r| Cmd::splice_in_groups(&list.cmds[r.clone()]));
     index.unspliced = match draws_only {

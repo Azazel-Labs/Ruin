@@ -1,5 +1,4 @@
 use crate::document::RuinDocument;
-use ruin::document::RenderNote;
 use ruin::reflector::{InspectorInput, InspectorOverlay, InspectorPanel, InspectorRoute, PageFrame};
 use ruin::{Document, Input, User};
 
@@ -66,8 +65,16 @@ impl State {
         }
     }
 
+    /// `page` took the place of `old`: what was picked and folded there is so here.
+    pub(crate) fn replace_page(&mut self, old: &Document, page: &mut Document) {
+        if let Some(o) = self.overlay.as_mut() {
+            o.panel.replace_page(Some(old), page);
+        }
+    }
+
     /// What the core drawing `page` did with its newest update.
-    pub(crate) fn rendered(&mut self, page: &mut Document, note: RenderNote) {
+    #[cfg(feature = "gpu")]
+    pub(crate) fn rendered(&mut self, page: &mut Document, note: ruin::document::RenderNote) {
         if let Some(o) = self.overlay.as_mut()
             && let Some(frame) = page.frame_history().last().map(|r| r.frame)
         {
@@ -79,7 +86,8 @@ impl State {
         if let Some(o) = self.overlay.as_mut() {
             o.doc.doc.set_time(page.time());
             // The core has the frame after this: what it did with it comes to `rendered`.
-            o.panel.follow(&mut o.doc.doc, page, PageFrame::new(changed, scale));
+            o.panel
+                .follow(&mut o.doc.doc, page, PageFrame::new(scale).with_changed(changed));
             if let Some(site) = o.panel.take_open_request() {
                 self.open = Some(site);
             }

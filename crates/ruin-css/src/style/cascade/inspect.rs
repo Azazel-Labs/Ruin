@@ -69,21 +69,21 @@ pub struct CascadeReport {
 pub(crate) struct Trace {
     pub node: NodeId,
     pub kind: u32,
-    sites: FastMap<usize, (DeclarationSite, (u32, u32))>,
-    matches: FastMap<(u32, u32, u32), u32>,
+    sites: SlimMap<usize, (DeclarationSite, (u32, u32))>,
+    matches: SlimMap<(u32, u32, u32), u32>,
     records: Vec<CascadeDeclaration>,
 }
 
 impl Trace {
     fn new(node: NodeId, sheets: &[StyleSheet]) -> Self {
-        let mut sites = FastMap::default();
+        let mut sites = SlimMap::default();
         for (si, sheet) in sheets.iter().enumerate() {
             for (ri, rule) in sheet.rules.iter().enumerate() {
                 let mut layer = Vec::new();
                 let mut current = rule.layer;
                 while let Some(i) = current {
                     let entry = &sheet.layers[i as usize];
-                    layer.push(entry.name.clone());
+                    layer.push(crate::style::sheet::layer_name(entry.name.as_ref()).cloned());
                     current = entry.parent;
                 }
                 layer.reverse();
@@ -107,7 +107,7 @@ impl Trace {
             node,
             kind: 0,
             sites,
-            matches: FastMap::default(),
+            matches: SlimMap::default(),
             records: Vec::new(),
         }
     }
@@ -179,19 +179,46 @@ fn pseudo(kind: u32) -> PseudoElement {
         3 => PseudoElement::Marker,
         4 => PseudoElement::BeforeMarker,
         5 => PseudoElement::AfterMarker,
+        8 => PseudoElement::ScrollMarkerGroup,
+        9 => PseudoElement::ScrollMarker,
+        10 => PseudoElement::ScrollButtonUp,
+        11 => PseudoElement::ScrollButtonRight,
+        12 => PseudoElement::ScrollButtonDown,
+        13 => PseudoElement::ScrollButtonLeft,
+        14 => PseudoElement::ScrollButtonBlockStart,
+        15 => PseudoElement::ScrollButtonInlineStart,
+        16 => PseudoElement::ScrollButtonInlineEnd,
+        17 => PseudoElement::ScrollButtonBlockEnd,
+        26 => PseudoElement::Backdrop,
         _ => PseudoElement::None,
     }
 }
 
 fn target(tree: &Tree, node: NodeId) -> Option<(NodeId, PseudoElement)> {
     tree.element(node)?;
+    if let Some(part) = scroll_part(tree, node) {
+        return Some(part);
+    }
     if !tree.is_generated(node) {
         return Some((node, PseudoElement::None));
     }
     let parent = tree.node(node).parent()?;
     let slot = tree.generated(parent).iter().position(|&n| n == Some(node))?;
+    if let Some(letter) = tree.first_letter(node) {
+        return Some((letter.owner, PseudoElement::FirstLetter));
+    }
+    if slot == crate::dom::LINE {
+        return Some((parent, PseudoElement::FirstLine));
+    }
     if !tree.is_generated(parent) {
-        return Some((parent, pseudo(slot as u32 + 1)));
+        return Some((
+            parent,
+            if slot == 3 {
+                PseudoElement::Backdrop
+            } else {
+                pseudo(slot as u32 + 1)
+            },
+        ));
     }
     let owner = tree.node(parent).parent()?;
     let outer = tree.generated(owner).iter().position(|&n| n == Some(parent))?;
@@ -238,6 +265,7 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
     );
     c.trace = Some(trace);
     let mut styles = Styles::default();
+    styles.root.density = c.environment.resolution.value();
     let document = styles.document();
     let mut parent = document;
     let mut diagnostics = Vec::new();
@@ -250,6 +278,7 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
         let style = c.scratch.fresh.take().expect("inspection disables shared styles");
         if c.tree.node(n).parent() == Some(c.tree.root()) {
             styles.root = Root {
+                density: styles.root.density,
                 font_size: style.font_size,
                 line_height: style.lh(),
                 units: style.font_units(),
@@ -260,9 +289,21 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
     let style = styles.style(parent);
     let style = match pseudo {
         PseudoElement::None => style,
+        // None of these is a node: a placeholder's rules are its element's own, as a control's part's are.
+        PseudoElement::Selection
+        | PseudoElement::TargetText
+        | PseudoElement::SpellingError
+        | PseudoElement::GrammarError
+        | PseudoElement::Highlight
+        | PseudoElement::Placeholder
+        | PseudoElement::Scrollbar
+        | PseudoElement::ControlPart => return None,
         PseudoElement::Before => style.generated.as_ref()?.before.as_ref()?,
         PseudoElement::After => style.generated.as_ref()?.after.as_ref()?,
         PseudoElement::Marker => style.generated.as_ref()?.marker.as_ref()?,
+        PseudoElement::Backdrop => style.generated.as_ref()?.backdrop.as_ref()?,
+        PseudoElement::FirstLetter => style.generated.as_ref()?.first_letter.as_deref()?,
+        PseudoElement::FirstLine => style.generated.as_ref()?.first_line.as_deref()?,
         PseudoElement::BeforeMarker => style
             .generated
             .as_ref()?
@@ -281,6 +322,7 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
             .as_ref()?
             .marker
             .as_ref()?,
+        part => style.generated.as_ref()?.scroll.as_ref()?.of(part)?,
     }
     .clone();
     Some(CascadeReport {

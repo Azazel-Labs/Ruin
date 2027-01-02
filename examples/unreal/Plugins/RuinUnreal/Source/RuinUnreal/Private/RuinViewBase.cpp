@@ -1,4 +1,5 @@
 #include "RuinViewBase.h"
+#include "RuinPages.h"
 
 #include "Engine/GameViewportClient.h"
 #include "Engine/Texture2D.h"
@@ -6,21 +7,30 @@
 #include "Dom/JsonObject.h"
 #include "GameFramework/InputDeviceSubsystem.h"
 #include "GameFramework/InputSettings.h"
+#include "GameFramework/PlayerController.h"
 #include "GenerateMips.h"
+#include "HAL/FileManager.h"
 #include "JsonObjectConverter.h"
 #include "MaterialValueType.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "RenderGraphBuilder.h"
 #include "RenderGraphUtils.h"
 #include "RenderingThread.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "TextureResource.h"
+#include "UObject/StrongObjectPtr.h"
 #include "Widgets/SWeakWidget.h"
 
+#include "ProfilingDebugging/RealtimeGPUProfiler.h"
+#include "Ferreal/RuinView.h"
+#include "RuinByName.h"
 #include "RuinRenderer.h"
 #include "SRuinView.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRuin, Log, All);
+DECLARE_GPU_STAT(RuinPage);
 
 URuinViewBase::URuinViewBase(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -38,7 +48,7 @@ void URuinViewBase::BeginFrame(int32 Slot, int32 Width, int32 Height, TConstArra
 	Pending = MakeShared<FRuinFrame>();
 	PendingSlot = Slot;
 	Pending->Size = FIntPoint(Width, Height);
-	for (int32 B = 0; B < FMath::Min<int32>(Capacities.Num(), RuinBuffer::Count); ++B)
+	for (int32 B = 0; B < FMath::Min<int32>(Capacities.Num(), ERuinBuffer::Count); ++B)
 	{
 		Pending->Capacities[B] = Capacities[B];
 	}
@@ -141,6 +151,30 @@ void URuinViewBase::DropPictures(TConstArrayView<uint32> Ids)
 	if (Pending) { Pending->PictureDrops.Append(Ids.GetData(), Ids.Num()); }
 }
 
+void URuinViewBase::WriteViewBuffer(uint32 Buffer, uint32 Size, bool bIndex, uint32 Offset, TConstArrayView<uint8> Data)
+{
+	if (Pending) { Pending->Views.AddWrite(Buffer, Size, bIndex, Offset, Data); }
+}
+
+void URuinViewBase::SetViews(TConstArrayView<uint32> Drops, TConstArrayView<float> Uniforms, TConstArrayView<uint32> Views)
+{
+	if (!Pending) { return; }
+	Pending->Views.Drops.Append(Drops.GetData(), Drops.Num());
+	Pending->Views.Uniforms.Append(Uniforms.GetData(), Uniforms.Num());
+	Pending->Views.Passes.Append(Views.GetData(), Views.Num());
+}
+
+uint32 URuinViewBase::ViewsDrawn(int32 Slot)
+{
+	uint32 Drawn = 0;
+	if (const auto Renderer = Renderers.FindRef(Slot))
+	{
+		ENQUEUE_RENDER_COMMAND(RuinViewsDrawn)([Renderer, &Drawn](FRHICommandListImmediate&) { Drawn = Renderer->ViewsDrawn(); });
+		FlushRenderingCommands();
+	}
+	return Drawn;
+}
+
 bool URuinViewBase::ReadsBlocks()
 {
 	for (const int32 Format : { 1, 2, 3, 4, 5, 6, 7 })
@@ -150,8 +184,9 @@ bool URuinViewBase::ReadsBlocks()
 	return true;
 }
 
-void URuinViewBase::SetImageTexture(const FString& Src, UTexture* Texture, bool bTransparent)
+void URuinViewBase::SetImageTexture(const FString& Src, UTexture* Texture, ERuinAlpha Alpha)
 {
+	const bool bTransparent = Alpha == ERuinAlpha::Transparent;
 	check(IsInGameThread());
 	if (!Texture)
 	{
@@ -215,7 +250,7 @@ void URuinViewBase::TestTexture(const FString& Src, int32 Slot, int32 Width, int
 {
 	if (Pixels.IsEmpty())
 	{
-		SetImageTexture(Src, Slot < 0 ? nullptr : PrepareTexture(Slot), true);
+		SetImageTexture(Src, Slot < 0 ? nullptr : PrepareTexture(Slot), ERuinAlpha::Transparent);
 		return;
 	}
 	UTexture2D* Texture = UTexture2D::CreateTransient(Width, Height, PF_B8G8R8A8);
@@ -238,7 +273,7 @@ void URuinViewBase::TestTexture(const FString& Src, int32 Slot, int32 Width, int
 		Bulk.Unlock();
 	}
 	Texture->UpdateResource();
-	SetImageTexture(Src, Texture, true);
+	SetImageTexture(Src, Texture, ERuinAlpha::Transparent);
 }
 
 void URuinViewBase::SetPasses(TConstArrayView<uint32> Passes)
@@ -295,6 +330,7 @@ void URuinViewBase::SubmitFrame()
 			Renderer->Upload(GraphBuilder, MoveTemp(Frame));
 			if (Resource)
 			{
+				RDG_EVENT_SCOPE_STAT(GraphBuilder, RuinPage, "RuinPage");
 				FRDGTextureRef Into = RegisterExternalTexture(GraphBuilder, Resource->GetRenderTargetTexture(), TEXT("Ruin.Target"));
 				Renderer->Draw(GraphBuilder, Into, {});
 				if (Into->Desc.NumMips > 1)
@@ -392,6 +428,37 @@ void URuinViewBase::HandlerCalled(const FString& Name, const FString& Args)
 	Called.Emplace(Name, Args);
 }
 
+void URuinViewBase::Said(const FString& Text, bool bInterrupts, const FString& Language)
+{
+	ToSay.Add({Text, Language, bInterrupts});
+}
+
+TArray<uint8> URuinViewBase::ReadFile(const FString& Path)
+{
+	TArray<uint8> Bytes;
+	FFileHelper::LoadFileToArray(Bytes, *Path, FILEREAD_Silent);
+	return Bytes;
+}
+
+uint64 URuinViewBase::FileTime(const FString& Path)
+{
+	return (uint64)FMath::Max<int64>(IFileManager::Get().GetTimeStamp(*Path).GetTicks(), 0);
+}
+
+FRuinElement::FRuinElement(URuinViewBase* InView, const FString& InName) : View(InView), Name(InName) {}
+bool FRuinElement::Exists() const { return View.IsValid() && View->FindElement(Name) != 0; }
+bool FRuinElement::SetText(const FString& Text) const { return View.IsValid() && View->SetElementText(Name, Text); }
+bool FRuinElement::SetClass(const FString& Class, bool bOn) const { return View.IsValid() && View->SetElementClass(Name, Class, bOn); }
+bool FRuinElement::SetStyle(const FString& Property, const FString& Value) const { return View.IsValid() && View->SetElementStyle(Name, Property, Value); }
+bool FRuinElement::SetAttribute(const FString& Attribute, const FString& Value) const { return View.IsValid() && View->SetElementAttribute(Name, Attribute, Value); }
+bool FRuinElement::Focus() const { return View.IsValid() && Exists() && View->FocusElement(Name); }
+bool FRuinElement::GetRect(FBox2D& OutRect) const { return View.IsValid() && View->GetElementRect(Name, OutRect); }
+bool FRuinElement::SetScene(const FString& Markup) const { return View.IsValid() && View->SetElementScene(Name, Markup); }
+bool FRuinElement::SetCamera(const FVector& Eye, const FVector& Target, float Fov) const { return View.IsValid() && View->SetElementCamera(Name, Eye, Target, Fov); }
+bool FRuinElement::SetSceneProperty(const FString& Node, const FString& Property, const FString& Value) const { return View.IsValid() && View->SetSceneProperty(Name, Node, Property, Value); }
+bool FRuinElement::PlaceSceneNode(const FString& Node, const FVector& At, const FVector& Axis, float Degrees, const FVector& Scale) const { return View.IsValid() && View->PlaceSceneNode(Name, Node, At, Axis, Degrees, Scale); }
+FString FRuinElement::SceneNodeAt(float X, float Y) const { return View.IsValid() ? View->SceneNodeAt(Name, X, Y) : FString(); }
+
 bool URuinViewBase::GetElementRect(const FString& Id, FBox2D& OutRect)
 {
 	const TArray<float> Rect = DrawnRect(Id);
@@ -404,6 +471,90 @@ bool URuinViewBase::GetElementRect(const FString& Id, FBox2D& OutRect)
 	return true;
 }
 
+TArray<FRuinShape> URuinViewBase::GetShapes()
+{
+	const TArray<float> Numbers = ShapeNumbers();
+	TArray<FString> Elements;
+	ShapeElements().ParseIntoArray(Elements, TEXT("\n"));
+	const int32 Each = 21;
+	TArray<FRuinShape> Shapes;
+	Shapes.Reserve(Numbers.Num() / Each);
+	for (int32 I = 0; I + Each <= Numbers.Num(); I += Each)
+	{
+		const float* N = &Numbers[I];
+		FRuinShape& Shape = Shapes.AddDefaulted_GetRef();
+		if (Elements.IsValidIndex((int32)N[0]))
+		{
+			Elements[(int32)N[0]].Split(TEXT("\t"), &Shape.Id, &Shape.Element);
+		}
+		Shape.Kind = (ERuinShapeKind)(uint8)N[1];
+		Shape.Index = I / Each;
+		Shape.Key = (int64)((uint64)N[2] << 48 | (uint64)N[3] << 32 | (uint64)N[4] << 16 | (uint64)N[5]);
+		Shape.X = FVector2D(N[6], N[7]);
+		Shape.Y = FVector2D(N[8], N[9]);
+		Shape.At = FVector2D(N[10], N[11]);
+		Shape.Color = FLinearColor(N[12], N[13], N[14], N[15]);
+		if (N[16] > 0) { Shape.Clip = FBox2D(FVector2D(N[17], N[18]), FVector2D(N[19], N[20])); }
+	}
+	return Shapes;
+}
+
+FRuinOutline URuinViewBase::GetOutline(int32 Shape)
+{
+	const TArray<float> N = ShapeOutline(Shape);
+	FRuinOutline Made;
+	if (N.Num() < 2) { return Made; }
+	Made.Stroke = N[0];
+	Made.bEvenOdd = N[1] > 0;
+	for (int32 I = 2; I + 2 <= N.Num();)
+	{
+		FRuinContour& Contour = Made.Contours.AddDefaulted_GetRef();
+		const int32 Points = (int32)N[I];
+		Contour.bClosed = N[I + 1] > 0;
+		Contour.Points.Reserve(Points);
+		I += 2;
+		for (int32 P = 0; P < Points && I + 2 <= N.Num(); ++P, I += 2)
+		{
+			Contour.Points.Add(FVector2D(N[I], N[I + 1]));
+		}
+	}
+	return Made;
+}
+
+FRuinSolid URuinViewBase::MakeSolid(const FRuinOutline& Outline, float Bevel)
+{
+	TArray<RuinContour> Contours;
+	TArray<RuinShapePoint> Points;
+	for (const FRuinContour& Contour : Outline.Contours)
+	{
+		Contours.Add({ (uint32)Points.Num(), (uint32)Contour.Points.Num(), Contour.bClosed });
+		for (const FVector2D& P : Contour.Points) { Points.Add({ (float)P.X, (float)P.Y }); }
+	}
+	const RuinShapeOutline Given{ Contours.GetData(), (size_t)Contours.Num(), Points.GetData(), (size_t)Points.Num(), Outline.Stroke, Outline.bEvenOdd };
+	RuinSolid Solid{};
+	FRuinSolid Made;
+	if (ruin_shape_outline_solid(&Given, Bevel, &Solid) != RUIN_OK)
+	{
+		UE_LOG(LogTemp, Error, TEXT("Ruin: MakeSolid: %s"), UTF8_TO_TCHAR(ruin_last_error().ptr));
+		return Made;
+	}
+	Made.Places.Reserve(Solid.corner_count);
+	Made.Normals.Reserve(Solid.corner_count);
+	for (const RuinSolidCorner& C : MakeArrayView(Solid.corners, Solid.corner_count))
+	{
+		Made.Places.Add(FVector(C.place[2], C.place[0], C.place[1]));
+		Made.Normals.Add(FVector(C.normal[2], C.normal[0], C.normal[1]));
+	}
+	Made.Triangles.Reserve(Solid.index_count);
+	for (size_t I = 0; I + 2 < Solid.index_count; I += 3)
+	{
+		// Unreal's front faces go clockwise.
+		Made.Triangles.Append({ (int32)Solid.indices[I], (int32)Solid.indices[I + 2], (int32)Solid.indices[I + 1] });
+	}
+	ruin_solid_free(&Solid);
+	return Made;
+}
+
 bool URuinViewBase::SetHandler(const FString& Name, FRuinHandler Handler)
 {
 	const bool bNamed = Handlers.Contains(Name) || NameHandler(Name);
@@ -413,6 +564,11 @@ bool URuinViewBase::SetHandler(const FString& Name, FRuinHandler Handler)
 
 void URuinViewBase::RunHandlers()
 {
+	if (bReloaded)
+	{
+		bReloaded = false;
+		OnReloaded.Broadcast();
+	}
 	// A handler can do what calls more.
 	TArray<TPair<FString, FString>> Now = MoveTemp(Called);
 	for (const TPair<FString, FString>& Call : Now)
@@ -422,6 +578,137 @@ void URuinViewBase::RunHandlers()
 		const FRuinHandler Handler = Handlers.FindRef(Call.Key);
 		Handler.ExecuteIfBound(Args);
 	}
+	const TArray<FLine> Lines = MoveTemp(ToSay);
+	for (const FLine& Line : Lines)
+	{
+		OnSpoken.Broadcast(Line.Text, Line.bInterrupts, Line.Language);
+	}
+}
+
+struct FRuinBinding
+{
+	explicit FRuinBinding(UObject* InGame) : Reflection(InGame->GetClass()), Game(InGame) {}
+
+	FRuinReflection Reflection;
+	TWeakObjectPtr<UObject> Game;
+	/** The page's own names, once it's found them, and which page that was. */
+	TUniquePtr<ruin::ByName> Names;
+	uint64 Page = 0;
+	/** ShowPage's view, which stays until it's closed. */
+	TStrongObjectPtr<URuinViewBase> Shown;
+	FDelegateHandle Cleanup;
+	/** Whose input a menu took, and whether their cursor showed before. */
+	TWeakObjectPtr<APlayerController> Player;
+	bool bCursor = false;
+};
+
+URuinViewBase* URuinViewBase::ShowPage(UObject* Game, const FString& Page, ERuinPage Kind)
+{
+	UWorld* World = Game ? Game->GetWorld() : nullptr;
+	UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr;
+	if (!Viewport)
+	{
+		// As on a server, or in the editor with no game running.
+		UE_LOG(LogRuin, Warning, TEXT("Ruin: %s has no screen to show %s on"), Game ? *Game->GetName() : TEXT("None"), *Page);
+		return nullptr;
+	}
+	URuinView* View = NewObject<URuinView>(Game);
+	if (!View->OpenPage(FPaths::ConvertRelativePathToFull(FPaths::ProjectDir(), Page))) { return nullptr; }
+	View->SetDirectSlate(true);
+	View->Bind(Game);
+	View->Binding->Shown.Reset(View);
+	View->Binding->Cleanup = FWorldDelegates::OnWorldCleanup.AddUObject(View, &URuinViewBase::WorldGone);
+	View->SetTakes(Kind == ERuinPage::Menu ? ERuinTakes::Everywhere : Kind == ERuinPage::Watch ? ERuinTakes::Nothing : ERuinTakes::Shown);
+	View->AddToViewport(Viewport);
+	if (APlayerController* Player = Kind == ERuinPage::Menu ? World->GetFirstPlayerController() : nullptr)
+	{
+		View->Binding->Player = Player;
+		View->Binding->bCursor = Player->bShowMouseCursor;
+		Player->SetShowMouseCursor(true);
+		FInputModeGameAndUI Mode;
+		Mode.SetWidgetToFocus(View->TakeWidget());
+		Mode.SetHideCursorDuringCapture(false);
+		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		Player->SetInputMode(Mode);
+	}
+	return View;
+}
+
+void URuinViewBase::SetTakes(ERuinTakes InTakes)
+{
+	Takes = InTakes;
+	TakesInput((int32)InTakes);
+}
+
+void URuinViewBase::Close()
+{
+	// It may hold the last of the view.
+	const TStrongObjectPtr<URuinViewBase> Kept(this);
+	Bind(nullptr);
+	RemoveFromViewport();
+}
+
+void URuinViewBase::WorldGone(UWorld* World, bool bSessionEnded, bool bCleanupResources)
+{
+	if (Binding && (!Binding->Game.IsValid() || Binding->Game->GetWorld() == World)) { Close(); }
+}
+
+void URuinViewBase::Bind(UObject* Game)
+{
+	check(IsInGameThread());
+	if (const TSharedPtr<FRuinBinding> Old = MoveTemp(Binding))
+	{
+		FWorldDelegates::OnWorldCleanup.Remove(Old->Cleanup);
+		// So that no more of what the page called reaches the object, when one of its handlers did this.
+		Old->Names.Reset();
+		if (APlayerController* Player = Old->Player.Get())
+		{
+			Player->SetShowMouseCursor(Old->bCursor);
+			Player->SetInputMode(FInputModeGameOnly());
+		}
+		if (!Game) { BoundValues(false); }
+	}
+	Binding.Reset();
+	if (Game) { Binding = MakeShared<FRuinBinding>(Game); }
+}
+
+void URuinViewBase::Frame(int32 Width, int32 Height, float Scale, double Time)
+{
+	FrameBound();
+	TickView(Width, Height, Scale, Time);
+}
+
+void URuinViewBase::FrameBound()
+{
+	// A handler of the game's may let go of the view, close it or bind it to something else: this stays until the end.
+	const TSharedPtr<FRuinBinding> Now = Binding;
+	if (!Now) { return; }
+	UObject* Game = Now->Game.Get();
+	if (!Game)
+	{
+		if (Now->Shown.IsValid()) { Close(); }
+		else { Bind(nullptr); }
+		return;
+	}
+	if (Now->Names && BoundPage(false) == Now->Page)
+	{
+		Now->Names->take_events();
+		if (Binding != Now || !Now->Game.IsValid()) { return; }
+	}
+	// Another page may be open since: the first time, once its files changed, or by a handler.
+	uint64 Page = BoundPage(!Now->Names);
+	if (Page != Now->Page || !Now->Names)
+	{
+		// It's another page than this object's names are of, if there are any.
+		if (Now->Names) { Page = BoundPage(true); }
+		Now->Names.Reset();
+		Now->Page = Page;
+		if (!Page) { return; }
+		Now->Names = MakeUnique<ruin::ByName>(Now->Reflection, reinterpret_cast<RuinDocument*>(PageAddress()),
+			ruin::Object{ static_cast<const UStruct*>(Game->GetClass()), Game, true },
+			[](const std::string& Problem) { UE_LOG(LogRuin, Warning, TEXT("Ruin: %s"), UTF8_TO_TCHAR(Problem.c_str())); });
+	}
+	if (Now->Names->flush()) { BoundValues(true); }
 }
 
 static FString JsonText(const TSharedPtr<FJsonValue>& Value)
@@ -485,26 +772,35 @@ static FString DeviceInUse()
 	return Id.InputClassName.ToString() + TEXT(" ") + Id.HardwareDeviceIdentifier.ToString();
 }
 
-bool URuinViewBase::KeyOrPadInput(const FKey& Key, const FString& Character, bool bDown, bool bRepeat, int32 Mods)
+/** A gamepad button's number in the W3C standard gamepad's order, or INDEX_NONE. */
+static int32 PadButton(const FKey& Key)
 {
-	if (!Key.IsGamepadKey())
-	{
-		return KeyInput(Key.GetFName().ToString(), Character, bDown, bRepeat, Mods);
-	}
-	if (bDown && !bRepeat) { PadDevice(DeviceInUse()); }
-	// In the W3C standard gamepad's order.
 	static const FKey Buttons[] = {
 		EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_FaceButton_Right, EKeys::Gamepad_FaceButton_Left, EKeys::Gamepad_FaceButton_Top,
 		EKeys::Gamepad_LeftShoulder, EKeys::Gamepad_RightShoulder, EKeys::Gamepad_LeftTrigger, EKeys::Gamepad_RightTrigger,
 		EKeys::Gamepad_Special_Left, EKeys::Gamepad_Special_Right, EKeys::Gamepad_LeftThumbstick, EKeys::Gamepad_RightThumbstick,
 		EKeys::Gamepad_DPad_Up, EKeys::Gamepad_DPad_Down, EKeys::Gamepad_DPad_Left, EKeys::Gamepad_DPad_Right,
 	};
-	for (int32 Button = 0; Button < UE_ARRAY_COUNT(Buttons); ++Button)
+	return MakeArrayView(Buttons).Find(Key);
+}
+
+bool URuinViewBase::KeyOrPadInput(const FKey& Key, const FString& Character, ERuinPress Press, int32 Mods)
+{
+	const bool bDown = Press != ERuinPress::Up, bRepeat = Press == ERuinPress::Held;
+	if (!Key.IsGamepadKey())
 	{
-		// Ruin repeats a held direction itself.
-		if (Key == Buttons[Button]) { return bRepeat || PadInput(Button, bDown); }
+		return KeyInput(Key.GetFName().ToString(), Character, bDown, bRepeat, Mods);
 	}
-	return false;
+	if (bDown && !bRepeat) { PadDevice(DeviceInUse()); }
+	const int32 Button = PadButton(Key);
+	// Ruin repeats a held direction itself.
+	return Button != INDEX_NONE && (bRepeat || PadInput(Button, bDown));
+}
+
+bool URuinViewBase::AccessKey(const FKey& Key, int32 Mods)
+{
+	const int32 Button = Key.IsGamepadKey() ? PadButton(Key) : INDEX_NONE;
+	return Key.IsGamepadKey() == (Button != INDEX_NONE) && AccessKeyInput(Key.GetFName().ToString(), Button, Mods);
 }
 
 bool URuinViewBase::StickInput(const FKey& Key, float Value)
@@ -542,10 +838,16 @@ void URuinViewBase::AddToViewport(UGameViewportClient* Viewport, int32 ZOrder)
 	RemoveFromViewport();
 	Viewport->AddViewportWidgetContent(TakeWidget(), ZOrder);
 	ShownIn = Viewport;
+	RuinPages::Hear(Viewport);
 }
 
 void URuinViewBase::RemoveFromViewport()
 {
+	// A page that's gone holds nothing down. One that's being destroyed no longer tells the game anything.
+	if (!HasAnyFlags(RF_BeginDestroyed))
+	{
+		SendTouchPad(0, FVector2D::ZeroVector, FVector2D::ZeroVector);
+	}
 	if (UGameViewportClient* Viewport = ShownIn.Get(); Viewport && Widget.IsValid())
 	{
 		Viewport->RemoveViewportWidgetContent(Widget.ToSharedRef());
@@ -560,6 +862,7 @@ UTextureRenderTarget2D* URuinViewBase::GetTarget(int32 Slot) const
 
 void URuinViewBase::BeginDestroy()
 {
+	Binding.Reset();
 	RemoveFromViewport();
 	Widget.Reset();
 	TArray<int32> Slots;

@@ -9,8 +9,7 @@ use std::ffi::c_char;
 use ruin::CodeSite;
 
 use crate::document::{RuinDocument, RuinNode};
-use crate::ffi::{Fail, RUIN_ERROR_STATE, RUIN_NUL, RuinStatus, RuinStr, keep, put, utf8, with, with_status};
-use crate::immediate::{RuinUi, with_ui};
+use crate::ffi::{Fail, RuinChange, RuinStr, c_str, keep, put, with, with_change};
 
 /// A place in the app's code: `file` and `function` are NUL-terminated (`function` may be null), `line` is
 /// one-based, and `column` is one-based or 0 when unknown. Ruin copies the strings.
@@ -24,22 +23,28 @@ pub struct RuinSite {
     pub function: *const c_char,
 }
 
+/// The site's file and function: the function is empty when there's none.
+///
+/// # Safety
+///
+/// The strings are null or NUL-terminated, and readable and unchanged while they're used.
+pub(crate) unsafe fn names<'a>(site: RuinSite) -> Result<(&'a str, &'a str), Fail> {
+    // SAFETY: the caller promises NUL-terminated, readable strings or null.
+    let (file, function) = unsafe { (c_str(site.file, "site file")?, c_str(site.function, "site function")?) };
+    if file.is_empty() {
+        return Err(Fail::null("site file"));
+    }
+    Ok((file, function))
+}
+
 /// The site's strings, copied.
 ///
 /// # Safety
 ///
 /// The strings are null or NUL-terminated and readable for the call.
-unsafe fn code_site(site: RuinSite) -> Result<CodeSite, Fail> {
-    // SAFETY: the caller promises NUL-terminated, readable strings or null.
-    let (file, function) = unsafe {
-        (
-            utf8(site.file, RUIN_NUL, "site file")?,
-            utf8(site.function, RUIN_NUL, "site function")?,
-        )
-    };
-    if file.is_empty() {
-        return Err(Fail::null("site file"));
-    }
+pub(crate) unsafe fn code_site(site: RuinSite) -> Result<CodeSite, Fail> {
+    // SAFETY: passed on from the caller.
+    let (file, function) = unsafe { names(site) }?;
     Ok(CodeSite {
         file: Cow::Owned(file.to_owned()),
         line: site.line,
@@ -48,39 +53,26 @@ unsafe fn code_site(site: RuinSite) -> Result<CodeSite, Fail> {
     })
 }
 
-/// Says where in the app's code the next widget of `ui` is built: `ruin_ui_site(ui, RUIN_HERE)`, or
-/// `RUIN_UI_SITE(ui)`. The inspector shows it as where the widget was built.
-///
-/// # Safety
-///
-/// `ui` is the current callback's builder, and the site's strings are null or NUL-terminated and readable for
-/// the call.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_ui_site(ui: *mut RuinUi, site: RuinSite) -> RuinStatus {
-    // SAFETY: the caller supplies the scoped builder and readable strings, as described above.
-    unsafe {
-        with_ui(ui, RUIN_ERROR_STATE, |ui, _error| {
-            ui.site(code_site(site)?);
-            Ok(crate::ffi::RUIN_OK)
-        })
-    }
-}
-
-/// Records that the app's code at `site` built `node`, for the inspector: `ruin_document_set_site(doc, node,
-/// RUIN_HERE)`. Copies keep their original's site; it changes nothing drawn.
+/// Records that the app's code at `site` built `node`, for the inspector and for
+/// [`ruin_document_diagnostics`](crate::document::ruin_document_diagnostics), which tells what's wrong with a node code
+/// made at its site: `ruin_document_set_site(doc, node, RUIN_HERE)`. Copies keep their original's site; it changes
+/// nothing drawn.
 ///
 /// # Safety
 ///
 /// `doc` is null or a live document, and the site's strings are null or NUL-terminated and readable for the
 /// call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_site(doc: *mut RuinDocument, node: RuinNode, site: RuinSite) -> RuinStatus {
+#[cfg_attr(
+    abi,
+    element(no = "what builds an element says where it's built from, with its language's own way to know")
+)]
+pub unsafe extern "C" fn ruin_document_set_site(doc: *mut RuinDocument, node: RuinNode, site: RuinSite) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live, and readable strings.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let n = d.node(node)?;
-            d.doc.set_site(n, code_site(site)?);
-            Ok(())
+            Ok(d.doc.set_site(n, code_site(site)?))
         })
     }
 }
@@ -93,7 +85,12 @@ pub unsafe extern "C" fn ruin_document_set_site(doc: *mut RuinDocument, node: Ru
 ///
 /// `doc` is null or a live document; `line` and `column` are null or writable.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, out(line, column), returns(optional))]
+#[cfg_attr(
+    abi,
+    out(line, column),
+    returns(optional),
+    element(no = "for tools: what's shown to a person is in the diagnostics and the inspector")
+)]
 pub unsafe extern "C" fn ruin_document_site(
     doc: *mut RuinDocument,
     node: RuinNode,

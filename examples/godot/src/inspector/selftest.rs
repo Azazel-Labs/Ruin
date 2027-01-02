@@ -3,6 +3,7 @@ use crate::{gpu::Gpu, input, page::Page};
 use godot::classes::{Control, IControl, InputEventKey, InputEventMouseButton};
 use godot::global::{Key, MouseButton};
 use godot::prelude::*;
+use ruin::test::Drawing;
 use ruin::{Document, KeyOutcome, NodeId};
 
 #[derive(GodotClass)]
@@ -87,49 +88,23 @@ fn parity(page: &mut Page, scale: f32) {
     let overlay = &mut page.inspector.overlay.as_mut().expect("visible").page;
     assert!(overlay.doc.diagnostics().is_empty(), "{:?}", overlay.doc.diagnostics());
     let expected = overlay.cpu_image(scale).unwrap();
-    let actual = if let Some(gpu) = overlay.gpu() {
-        let (w, h, pixels) = gpu.read_root().expect("GPU target");
-        assert_eq!((w, h), (expected.width, expected.height));
-        pixels
+    let (width, height, pixels) = if let Some(gpu) = overlay.gpu() {
+        gpu.read_root().expect("GPU target")
     } else {
         let image = overlay.texture().unwrap().get_image().unwrap();
-        assert_eq!(
-            (image.get_width() as u32, image.get_height() as u32),
-            (expected.width, expected.height)
-        );
-        image.get_data().to_vec()
+        let (width, height) = (image.get_width() as u32, image.get_height() as u32);
+        (width, height, image.get_data().to_vec())
     };
-    assert_eq!(actual.len(), expected.pixels.len());
-    let mut off = 0;
-    for (a, b) in actual
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(expected.pixels.as_chunks::<4>().0.iter())
-    {
-        let difference = (0..4)
-            .map(|c| {
-                let expected = if c == 3 {
-                    u32::from(b[c])
-                } else {
-                    (u32::from(b[c]) * u32::from(b[3]) + 127) / 255
-                };
-                u32::from(a[c]).abs_diff(expected)
-            })
-            .max()
-            .unwrap();
-        off += usize::from(difference > 3);
-    }
-    assert!(actual.as_chunks::<4>().0.iter().any(|p| p[3] != 0));
-    assert!(off * 1000 <= actual.len() / 4, "{off} pixels exceed parity tolerance");
+    let compared = Drawing::premultiplied(width, height, &pixels).compare(&expected);
+    assert!(compared.matches(), "{compared}");
 }
 
 fn check(gpu: bool) {
-    let doc = Document::from_html(
-        "inspector test",
-        "<body style='margin:0'><button id='target' style='width:100px;height:32px'>Target</button></body>",
-    );
-    let mut page = Page::from_document(doc, gpu);
+    let open = || {
+        let html = "<body style='margin:0'><button id='target' style='width:100px;height:32px'>Target</button></body>";
+        Page::from_document(Document::from_html("inspector test", html), gpu)
+    };
+    let mut page = open();
     assert_eq!(page.on_gpu(), gpu);
     page.gpu().map_or(Ok(()), Gpu::wait).expect("the programs");
     let size = (1200, 900);
@@ -148,6 +123,16 @@ fn check(gpu: bool) {
     page.frame(size, scale, 0.3);
     assert_eq!(page.inspector.overlay.as_ref().unwrap().panel.selected(), Some(target));
     assert!(page.doc.events().is_empty(), "picking cannot activate the page");
+    parity(&mut page, scale);
+    // Its files are saved: it stays open, with its pick.
+    let mut old = std::mem::replace(&mut page, open());
+    page.gpu().map_or(Ok(()), Gpu::wait).expect("the programs");
+    page.follow(&mut old);
+    drop(old);
+    page.doc.set_event_log(true);
+    page.frame(size, scale, 0.35);
+    let target = page.doc.element_by_id("target").unwrap();
+    assert_eq!(page.inspector.overlay.as_ref().unwrap().panel.selected(), Some(target));
     parity(&mut page, scale);
     page.doc.set_text(target, "Changed");
     page.frame((1000, 700), 1.0, 0.4);
@@ -193,7 +178,7 @@ fn check(gpu: bool) {
     frame(&mut page);
     assert!(page.inspector.overlay.is_none());
     godot_print!(
-        "inspector {} input, picking, resize, close/reopen, recording, capture and parity: PASS",
+        "inspector {} input, picking, reload, resize, close/reopen, recording, capture and parity: PASS",
         if gpu { "GPU" } else { "CPU" }
     );
 }

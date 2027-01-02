@@ -19,6 +19,7 @@ That's the version on crates.io, which gets a new one often. This guide describe
 `--git https://github.com/Azazel-Labs/Ruin` to install that instead.
 
 ```
+ruin render page.html -o page.svg [--size WxH|Wxauto] [--time S]      export a single scalable frame
 ruin render page.html [-o page.png] [--size WxH|Wxauto] [--scale N]   draw the page to a PNG (--gpu: on the GPU,
                                                                        --time S: S seconds into its animations;
                                                                        editor.rs and the other Rust samples too;
@@ -42,11 +43,21 @@ ruin capture page.html | hud.rs | frame.ruincap [-o frame.ruincap] what a frame 
                                                                        times, paint path and fallback reasons, the
                                                                        findings (what to change, costliest first),
                                                                        the costliest draws (--draw N, --pixel X Y,
-                                                                       --png, --heat, --gpu-time, --frames N)
+                                                                       --png, --heat, --gpu-time, --frames N,
+                                                                       --frame N: of a recording's);
+                                                                       --from ADDRESS: an app on another device
+ruin inspect ADDRESS[:PORT] [--code CODE]                             a page another program or device draws, beside the
+                                                                       inspector
 ruin check  page.html [--json]                                        report every problem; exit 1 on errors
-                                                                       (--browser on render, check and dump, experimental: read a
+                                                                       (--access: what a screen reader or a finger can't
+                                                                       use; --deck: small text on a Steam Deck;
+                                                                       --browser on render, check and dump, experimental: read a
                                                                        page written for browsers, as the Browser component does)
 ruin dump   page.html [--json]                                        the laid-out boxes and text
+ruin cook   page.html | folder [-o DIR]                               parse pages now, for a game to open them without
+                                                                       doing so (see "Pages cooked for a build")
+ruin upgrade [folder] [--from 0.220] [--write]                        move a project to this Ruin: show what has another
+                                                                       name now, or change it (see "Moving to a newer Ruin")
 ruin playground [--port N] [--no-open]                                edit a page in a browser and see it drawn as you type
                                                                        (--export DIR: as a static site, drawn in the browser)
 ruin spec                                                             the supported subset, as JSON
@@ -55,11 +66,14 @@ ruin spec                                                             the suppor
                                                                        native style as another system has it)
 ```
 
+`ruin --help` lists every option, and `ruin check --help` those of one command.
+
 `ruin view --renderer software --event-driven page.html` draws and presents CPU pixels without creating a
 GPU device. The default `auto` tries the GPU and falls back to software on initialization failure; `gpu`
 requires the GPU backend. Both support the inspector and either threading mode. Every `window` has the CPU
 renderer as its fallback, also taken where the only adapter is a CPU standing in for a GPU (WARP, lavapipe,
-llvmpipe), which spends minutes compiling the paint shader. Rust apps enable `window-software` instead for a window
+llvmpipe), which spends minutes compiling the paint shader. The WARP in Windows crashes on it.
+Rust apps enable `window-software` instead for a window
 without wgpu. See
 [native renderer selection](input.md#native-renderer-selection) for limitations.
 
@@ -85,21 +99,56 @@ window (`--inspector-in-page` starts it there) and **Window** sends it back out.
 Float) to float it over the page, moved by its bar and sized from any edge; Dock puts it back on the right edge.
 The `ruin` command has the inspector when it's installed with the `inspector` feature, as above; `cli` alone leaves
 it out.
+A page that runs in another program, or on another device, is inspected from a window of its own with
+`ruin inspect` ([how](inspector.md#a-page-on-another-device), feature `remote`).
 Embedded Rust window apps opt in with `ruin` features `window,inspector`; shipping builds can leave it out.
 C hosts build `ruin-capi` with `--features inspector`, enable it per document, and draw its separate overlay
 through their usual render core. The Lumina development sample wires this up; see [engine integration](engines.md#development-inspector).
 The [Godot sample](../examples/godot/README.md#development-inspector) also supports the shortcut on GPU and CPU;
-build it with `--no-default-features` to exclude its inspector. The
+build it with `--no-default-features --features emoji` to exclude its inspector. The
 [Unreal sample](../examples/unreal/README.md#development-inspector) includes it in non-Shipping builds and excludes
 it automatically from Shipping.
+
+### Moving to a newer Ruin
+
+Install the new `ruin` command, then run it in your project's folder:
+
+```sh
+ruin upgrade            # shows what it would change, and writes nothing
+ruin upgrade --write    # changes it
+```
+
+It reads your pages, style sheets, and the CSS and markup in your code. Each edit shows the affected lines before
+and after the change. [Upgrading a page](binding.md#upgrading-a-page) lists the replacements for double braces
+and old binding attributes. These now produce errors (`old-binding` or `braces-in-attribute`).
+
+```text
+ui/hud.css:613
+  - .row input.switch:checked > ruin-check { transform: translateX(19px) }
+  + .row input.switch:checked::checkmark { transform: translateX(19px) }
+```
+
+- **It knows where you come from** by the Ruin your `Cargo.toml` asks for, or your engine plugin's version. For a folder with
+  neither, `--from 0.220` says it. Without that it looks for every old name there has been.
+- **It changes only what it's sure of.** What it isn't sure of is under "Left for you", with the file, the line and what to
+  do: a selector that has no new form, a page whose look may depend on something that changed.
+- **In C and C++** it renames functions and constants, and turns `ruin_document_set_text(...) == RUIN_OK` into
+  `!= RUIN_CHANGE_FAILED` where a function's answer changed and a compiler wouldn't say so.
+- **In Rust, C# and the rest of C** the compiler finds what changed. The command moves the version in `Cargo.toml`, and
+  leaves the rest of your code to you and the changelog's "Breaking" lines.
+- **It leaves Ruin's own files alone,** such as an engine plugin or `ruin.h` in your project, and lists them: take the new
+  release's. It can't read Unreal's Blueprints, nor a name that a program puts together as it runs.
+- In a folder that git keeps, `git diff` shows what it wrote, and files that git ignores are left out.
+
+`ruin check` warns about an old name in a page (`old-name`), with the new one.
 
 ## Playground
 
 `ruin playground` serves a page on `http://127.0.0.1:8642/` and opens it in your browser: markup on one side,
 Ruin's drawing of it on the other, redrawn as you type, with every diagnostic under the editor (click one to
 select its source). The menu holds the pages in [`examples/`](../examples), with their linked style sheets
-inlined so you can edit them too, and the images, fonts and Lottie files they name built into the command. The game and app screens
-come first, each a believable screen that shows off a feature or two: a Lottie title screen
+inlined so you can edit them too, and the images, fonts and Lottie files they name built into the command. The samples built from Rust
+come first, then the game and app screens, each a believable screen that shows off a feature or two: a Lottie title screen
 (`title-screen.html`), a hero carousel in one `preserve-3d` scene that you can drag round by hand, with a small Rust app
 beside its markup (`carousel-3d.html`), a store built on
 cascade layers and container queries (`store.html`), a character sheet (`character.html`), an MMO-style world map whose
@@ -108,13 +157,13 @@ zone, fog of war, flight paths and a quest log that lights its quest areas (`map
 has a name over each item that never covers another and holds still as the camera moves (`loot.html`, with the
 placement rules on their own in `loot_labels.rs`), a quest journal (`journal.html`) and a music player (`music.html`), a math notebook that
 sets the LaTeX typed in it, works it out and plots it with sliders (`notebook.html`), with the README's
-hero and showcase pages, and the Azazel Labs banner animated by CSS
+hero page, and the Azazel Labs banner animated by CSS
 (`goat-garden.html`). The game screens set `user-select: none`, as a game's UI does, so a drag across them
 doesn't select their text; edits are kept in the browser per sample until you press Reset. It draws on
-the GPU when there is one (tick CPU for the reference renderer), at the browser's pixel ratio, and shows how
-long layout and drawing took. The server reads no files and only answers to this machine. Ruin draws every
-frame, as a game's or an app's UI does: animations run with the clock from when the markup loads, and a frame
-that changes nothing is an update with nothing to do. Hide code gives the drawing the whole width, to try a
+the GPU when there is one (with `ruin playground`, tick CPU for the reference renderer), at the browser's pixel ratio, and shows how
+long layout and drawing took. The server reads no files and only answers to this machine. It draws the whole page
+for each request, one after another while the page animates. The web playground (below) keeps one page and draws every
+frame, as a game's or an app's UI does, and a frame that changes nothing is an update with nothing to do. Hide code gives the drawing the whole width, to try a
 sample's UI rather than read it (a link with `?hide-code`, such as `…/Ruin/?hide-code#hud.rs`, opens it so), and
 Full screen shows the drawing alone on the whole screen.
 
@@ -123,7 +172,7 @@ rest of the controls; the drawing starts alone, until Show code is pressed there
 the width they're given, with media and container queries, so they show the same screen rearranged for a phone:
 columns that stack, grids with fewer tracks, side panels that move above or below.
 
-The page's mouse, touch and keyboard play as player 1. On a sample made for several players (the split-screen
+In the web playground, the page's mouse, touch and keyboard play as player 1. On a sample made for several players (the split-screen
 stash search and the players lobby), **Play as** picks the player they drive instead, and pressing into a player's
 own view (their `player` attribute) plays as that player, the menu following along: each player has a focus, a
 hover and a keyboard of their own, and only a player's own pointer presses the keys of their on-screen keyboard.
@@ -141,27 +190,35 @@ each property's keywords, and the page's own custom properties. Diagnostics show
 
 Some samples come with Rust, shown in read-only tabs over the markup: the effects page shows the source of the
 effects it names (lightning, and two small ones written for it in [`examples/rust/`](../examples/rust): `orbit` and
-`sparkle`), and three samples are Rust apps with no markup at all, each starting from an empty
+`sparkle`), and eight samples are Rust apps, each starting from an empty
 `Document::new()`: an immediate-mode party and settings panel ([`im_demo.rs`](../examples/rust/im_demo.rs), with
 `ruin::im`), a quest board built once with the `ui!` macro ([`widgets_demo.rs`](../examples/rust/widgets_demo.rs),
 with `ruin::widgets`), which hands the page its own style sheet from Rust, and both on one page
 ([`menu_demo.rs`](../examples/rust/menu_demo.rs)): a game menu in widgets under an immediate-mode debug overlay that
 shows what each costs a frame and writes the menu's values. A server browser
 ([`servers_demo.rs`](../examples/rust/servers_demo.rs)) lists 250,000 servers in a `VirtualList` styled by its
-own CSS, searched, filtered and sorted as you type, with live player counts. The web playground runs the apps
+own CSS, searched, filtered and sorted as you type, with live player counts. The others are a game editor
+([`editor_demo.rs`](../examples/rust/editor_demo.rs)), a gallery of every tool control
+([`gallery_demo.rs`](../examples/rust/gallery_demo.rs)), a table of 100,000 rows
+([`table_demo.rs`](../examples/rust/table_demo.rs)) and a game's HUD
+([`hud_demo.rs`](../examples/rust/hud_demo.rs)), whose own markup and CSS are in tabs beside it. The web playground runs the apps
 every frame, so you can click, type and drag their windows there; the local server draws them as a still. An
 address like `#effects.html/orbit.rs` opens a sample at one of its tabs.
 
 Tick **Compare with browser** to see the same markup as your browser draws it in a third pane, scrolled along
 with Ruin's. Font names Ruin draws with its built-in Inter (`sans-serif`, `system-ui`, `Segoe UI`, `Arial` and
 the like) stand for Inter there too, so the two differ by what each engine does, not by which fonts you have.
-Tick **System fonts** to have both draw with the fonts installed on your machine instead.
+With `ruin playground`, tick **System fonts** to have both draw with the fonts installed on your machine instead.
 
 `ruin playground --export DIR` writes the same page as a static site that draws in the browser instead: put
 `ruin_web.js` and `ruin_web_bg.wasm` beside its `index.html`, built with
 `cargo build --release -p ruin-web --target wasm32-unknown-unknown` and then
-`wasm-bindgen --target web --out-dir DIR target/wasm32-unknown-unknown/release/ruin_web.wasm`. That's the
-[published playground](https://azazel-labs.github.io/Ruin/), which [`pages.yml`](../.github/workflows/pages.yml)
+`wasm-bindgen --target web --out-dir DIR target/wasm32-unknown-unknown/release/ruin_web.wasm`. For browsers without
+WebGPU, put a second build beside it that draws with WebGL 2: the same two commands with `--features webgl` and
+`--out-name ruin_webgl`. A visitor downloads one of the two, and without the second those browsers draw on the CPU. Last,
+`node scripts/web-pack.mjs DIR` packs them for the download, so that they come sooner and the page can say how much is
+left. That's the
+[published playground](https://azazel-labs.github.io/Ruin/playground/), which [`pages.yml`](../.github/workflows/pages.yml)
 builds and deploys on every push to main (with `ruin_host.js`, which the export writes beside `index.html`).
 The files samples name (images, fonts, Lottie files) aren't in the WebAssembly: the export writes them beside
 `index.html` too, by their names in `examples/`, and `ruin_host.js` fetches the ones a page names when it's shown,
@@ -178,10 +235,14 @@ wrong, such as a canvas it can't copy or a font it lacks (name samples to check 
 molecule, then the HUD again) and counts the WebGPU textures and buffers the page made and hasn't destroyed: a
 browser frees one that's only dropped when its garbage collector runs, so a sample that holds more the second time
 fails (`--labels` lists what's held). `node scripts/web-draws.mjs` opens a few samples there and fails when one's
-canvas shows nothing or a file it names doesn't load: CI runs it on every push, and Pages before it publishes the playground. The playground
+canvas shows nothing or a file it names doesn't load, with `--webgl` drawing with WebGL 2: CI runs it both ways on every push, and Pages opens one sample before it publishes the playground. The playground
 runs Ruin as a game or an app would: one page kept between frames and brought up to date with what changed,
-drawn by the GPU renderer with WebGPU where the browser has it (on the CPU where not), in a worker that owns the
-canvas (see below). Until its first frame the pane shows the WebAssembly's download, with its size. The CPU draws
+drawn by the GPU renderer with WebGPU where the browser has it, else with WebGL 2, else on the CPU, in a worker that
+owns the canvas (see below). In Firefox on Windows and macOS the playground runs WebGPU in the page by default.
+This avoids [older frames flashing back](https://bugzilla.mozilla.org/show_bug.cgi?id=2091844) when the browser
+repaints around a worker's canvas. Add `?worker` to compare. It takes WebGL 2 only where that's the quicker one: with a graphics card behind it, and not
+on Windows, where browsers put it through Direct3D 11, whose compiler takes minutes over Ruin's shaders. Add
+`?renderer=webgpu`, `webgl2` or `cpu` to the address to choose one yourself. Until its first frame the pane shows the WebAssembly's download, with its size. The CPU draws
 from then on while the browser compiles the shaders in the background, which takes seconds to half a minute the
 first time, and the status line says so. The GPU takes over once they're all there, in a canvas of its own, between
 presses: the page, its focus and what's being typed stay as they are. The status line ends with the renderer and where it runs, such as `WebGPU · worker`; its fps
@@ -205,7 +266,8 @@ buffer and pipeline has a label. `Renderer::set_debug_name` names a renderer's f
 In Tracy, the same blocks are GPU zones beside Ruin's CPU stages: `cargo xtask tracy examples/map.html` opens both,
 and [profiling.md](profiling.md) says how to do it in an app. A game can show its own frame times, costliest elements
 and rebuilds in its window, shipped builds included, with [the perf overlay](perf-overlay.md) (**Perf** in the
-playground's toolbar).
+playground's toolbar). The playground's **Record to fix** records the page as you use it, then says what was slow and what
+to change ([inspector.md](inspector.md)).
 On DX12 the blocks are always there; on Vulkan, start with `WGPU_DEBUG=1` so wgpu turns on debug labels. The **Gameplay in JavaScript**
 sample (`examples/gameplay.html`, with `gameplay.js` in a tab) is a small game whose logic runs on the page's
 thread and changes the page only with edits.
@@ -214,12 +276,16 @@ The web playground has Ruin's inspector too, the one `ruin view` and `ruin recor
 press **Inspector** in the toolbar, or **Alt+Shift+W**, the web's key for it, anywhere on the page. Browsers on
 Windows and Linux keep Ctrl+Shift+W to close the window, so the page never sees it there; it works where the browser
 passes it on (macOS, and Full screen, where the playground asks for the W key with the Keyboard Lock API). Ruin
-draws the panel itself, in a canvas over the drawing, in the worker or in the page and with WebGPU or the CPU: the
+draws the panel itself, in a canvas over the drawing, in the worker or in the page and with WebGPU or, without it, the CPU: the
 outline, each element's box, attributes and computed style, the cascade, motion, events, frame captures and the
 page's problems. It opens picking: point at the page to select what's there, click to keep it, Escape stops
 picking and a second Escape closes it. Edit the markup with it open and it stays on the element you picked. A
 code site you click in it shows in the playground (a markup location is selected in the editor, a Rust one opens
 its tab at the line); a browser can't open your editor, so any other site is named in the status line's tooltip.
+
+A release build of `ruin-web` for your own app, with `--no-default-features`, has neither the playground's samples nor the
+inspector and its perf overlay, which would be about 0.3 MB more to download. Add `--features inspector` to have
+them. A debug build always does.
 
 `check` is made for the edit loop:
 
@@ -228,25 +294,27 @@ card.css:4:3: error[unknown-property]: `colr` isn't a property Ruin knows
   4 |   colr: #333;
     |   ^^^^
   help: did you mean `color`?
-card.css:5:3: warning[unsupported-property]: `table-layout` isn't supported and is ignored
-  5 |   table-layout: fixed;
-    |   ^^^^^^^^^^^^
-  help: tables aren't supported; use display: grid
-card.css:9:3: warning[planned-property]: `animation` is planned for M3 and ignored until then
+card.css:5:3: warning[unsupported-property]: `box-decoration-break` isn't supported and is ignored
+  5 |   box-decoration-break: clone;
+    |   ^^^^^^^^^^^^^^^^^^^^
+  help: an inline element's lines are sliced, each fragment drawing its background in its own box; clone would need
+        line layout to give every fragment its own border and padding
+card.css:9:3: warning[unknown-animation]: no `@keyframes` is named `pulse`, so nothing animates
   9 |   animation: pulse 2s infinite;
-    |   ^^^^^^^^^
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  help: the page has no `@keyframes`
 card.html: 1 error, 2 warnings
 ```
 
-Unknown properties, invalid values and malformed markup are errors. CSS that Ruin will support but hasn't built yet
-is a warning naming its milestone; CSS it won't support is a warning saying what to use instead.
+Unknown properties, invalid values and malformed markup are errors. A property or value that browsers have and Ruin
+doesn't is a warning, which says what to use instead where there's something.
 
 ### Ruin in a worker, with edits from the page
 
 In the web playground Ruin runs in a dedicated worker: style, layout, paint and the GPU's submissions all happen
 off the browser's main thread, so gameplay or page script there only forwards input and submits edits. The page
-hands the worker its canvas (`transferControlToOffscreen`); the worker gets WebGPU from its own `navigator.gpu`,
-or draws the CPU renderer's pixels into the canvas's 2D context, and draws every display frame. The playground's
+hands the worker its canvas (`transferControlToOffscreen`); the worker gets WebGPU from its own `navigator.gpu`, or
+WebGL 2 from the canvas, or draws the CPU renderer's pixels into the canvas's 2D context, and draws every display frame. The playground's
 Rust samples (the HUD, the immediate-mode and widgets apps) run inside the worker with their page, as their
 gameplay compiled into Ruin. Where a browser can't hand a worker a canvas (no `OffscreenCanvas`, module workers
 or `transferControlToOffscreen`), the same code runs in the page.
@@ -291,10 +359,38 @@ and Down, Backspace, Delete, and Ctrl or Cmd with A, Z or Y) and leaves the brow
 drag's drop effect as the previous answer said, and puts copied text on the clipboard with the async clipboard
 API once the answer comes.
 
+### A web page that screen readers read
+
+To a screen reader a canvas is a picture. The playground and the sites exported from it lay unseen elements over the
+canvas, one where Ruin draws each thing, with ARIA's roles, names and states: the browser hands them to the screen
+reader as it does its own page's. The focus is on the element that Ruin's is on, what the reader clicks is clicked in the
+page, a field that's typed into is read by its name, and live regions are announced. A browser doesn't tell a page
+whether a screen reader is on, so they're always there; `?no-access` in the address leaves them out.
+
+A web host of your own does the same with `ruin::AccessMirror`, which says what changed, and its script,
+`AccessMirror::SCRIPT` (`ruin_access.js` in an exported site), which keeps the elements:
+
+```js
+import { AccessMirror } from "./ruin_access.js";
+// `layer` is an element over the canvas, as big as the whole page, that scrolls with it.
+const mirror = new AccessMirror(layer, (node, action, value) => { /* Document::access_action, and draw */ });
+// After a frame, no more than ten times a second or so: AccessMirror::update's JSON, when there is any.
+mirror.apply(update);
+// While the canvas or one of the elements has the browser's focus, it follows Ruin's.
+mirror.focus();
+```
+
+The elements take the pointer, as a finger that explores a phone's screen with a reader on finds only what does: listen
+for the pointer, the wheel and the keys on the layer as on the canvas. The text box you keep over a field for the browser's
+input methods goes to `mirror.typeIn(box, node)` before it gets the focus, and `mirror.typeIn(null)` after.
+[`playground.html`](../crates/ruin/src/bin/ruin/playground.html) does all of it.
+
+`node scripts/web-access.mjs --site site` checks an exported site against Chrome's own accessibility tree.
+
 ### In a headset
 
 The site has a page for WebXR headsets, `vr.html`: the samples on a panel in the room, drawn by Ruin and used with
-controllers, hands or a turn of the head. Open the [published one](https://azazel-labs.github.io/Ruin/vr.html) in the
+controllers, hands or a turn of the head. Open the [published one](https://azazel-labs.github.io/Ruin/playground/vr.html) in the
 headset's browser and press Enter VR. Without a headset it shows the room in the window, with the mouse for a laser,
 and "No headset? Pretend one" loads Meta's emulator of a Quest 3. (`navigator.xr` needs HTTPS or localhost.)
 
@@ -319,10 +415,21 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
 - **Markup:** an HTML-shaped document with lowercase tags, closed elements and quoted attributes. It's stricter than
   HTML so that a mistake is reported where it is. End tags HTML lets a page leave out (`li`, `option`, `p`, `dt`,
   `dd`, `tr`, `td`, `th`) are read as HTML reads them, so `<li>a<li>b` is two items, with a warning. Block containers (`div`, `section`, `header`, `nav`, `main`, …),
-  text (`p`, `pre`, `h1`–`h6`, `span`, `b`, `i`, `code`, `a`, `br`, …), lists, `button`, `input`, `canvas` (where your engine
+  text (`p`, `pre`, `h1`–`h6`, `span`, `b`, `i`, `code`, `a`, `br`, `wbr`, …), lists, tables, `button`, `input`, `canvas` (where your engine
   draws, see below), `<style>`, `<link rel="stylesheet">` and `style` attributes. An element of the app's own is
   named as a custom element is, with a hyphen in it (`<my-knob steps="5">`): it's taken, with any attribute,
   without a diagnostic, and styled by its tag. `ruin-` names are Ruin's, so `<ruin-knob>` is unknown.
+- **[Bound pages](binding.md)** use `{name}` in text and attributes, `{if ready}…{/if}` for branches and
+  `{for item in items}…{/for}` for lists. A [component template](binding.md#component-templates)
+  such as `<template name="player-card">` gives a custom tag its children. [Slots and component events](binding.md#slots-and-component-events)
+  let a caller fill `<slot>` and `<slot name="title">` and handle `emit('equip', item.id)` with `on:equip="{equip($event)}"`.
+  Write `{title ?? 'Adventurer'}` for an [optional input](binding.md#inline-defaults) with an inline default.
+  A missing required input or field warns at the call and leaves the other controls working.
+  Write `{player.name ?? 'Guest'}` to make the field optional.
+  A component with an editable input can [write a field back](binding.md#editing-a-component-input)
+  through `bind:value="{settings.volume}"`.
+  Editors and front ends can [inspect these names before mounting](front-ends.md#inspecting-components-before-mounting).
+  Load [external component files](binding.md#external-component-files) with `<link rel="components" href="cards.html">`.
 - **Selectors:** type, class, id, universal and attribute selectors, compounds, descendant, child and sibling (`+`, `~`) combinators,
   and `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, `:disabled`, `:enabled`, `:placeholder-shown`, `:first-child`,
   `:last-child`, `:only-child`, `:nth-child(2n+1)`, `:nth-last-child()`, `:nth-of-type()`, `:nth-last-of-type()`,
@@ -335,8 +442,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `:nth-child()` and `:nth-last-child()` accept `of S` complex-selector filters, for example
   `:nth-child(even of :not([hidden]))` to stripe only visible rows. `:has()` styles an element by what's inside or
   after it: `.card:has(> img)`, `form:has(input:invalid)`, `li:has(+ li.active)`.
+  `:modal`, `:popover-open`, `:open` and `::backdrop` are for [dialogs and popovers](#dialogs-and-popovers).
   Links match `:any-link` and `:link` (`:visited` never does: there's no history), and `:empty`, `:defined`,
-  `:scope` (the root, as there's no `@scope`), `:target` (the host names it with `Document::set_target`) and
+  `:scope` (where an `@scope` starts, and the root outside one), `:target` (the host names it with `Document::set_target`) and
   `:dir(ltr)` / `:dir(rtl)` from `dir` attributes work. Form controls match `:required`, `:optional`,
   `:read-only`, `:read-write`, `:default`, `:checked` and `:indeterminate` (`Document::set_indeterminate`), and
   `:valid`, `:invalid`, `:user-valid`, `:user-invalid`, `:in-range` and `:out-of-range` by the constraints Ruin
@@ -345,31 +453,86 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   All six attribute value operators accept ASCII-insensitive `i` and exact `s` flags. Unflagged values follow
   HTML defaults (including `dir`, `lang` and `type`); SVG defaults are case-sensitive.
   `::before` and `::after`
-  generate boxes from `content` (strings, `attr()`, quotation tokens and counters), laid out and styled like a first and last child.
+  generate boxes from `content` (strings, `attr()`, quotation tokens, counters and images), laid out and styled like a first and last child.
+  `content: url(coin.png) " 250"` has the image on the line with the text. An image alone is what the box is, so `width`,
+  `height` and `object-fit` size it as they do an `img`. On an element, `content: url(logo.svg) / "Acme"` shows the image
+  in the place of what the element holds, and a screen reader says what's after the `/`. An image that isn't loaded
+  takes no room.
+  `::first-letter` styles the letter a block's text starts with and the punctuation around it: with `float: left` it's
+  a drop cap, the lines beside it going around it. It takes `color`, `opacity`, `float`, and the font, text, background,
+  margin, padding and border properties; anything else is a warning.
+  `::first-line` styles a block's first line of text, wherever it breaks. It takes `color`, the font, text and
+  background properties, `letter-spacing`, `word-spacing`, `line-height` and `vertical-align`.
+  `::placeholder` styles a text field's placeholder (`input::placeholder { color: #8a8a8a; font-style: italic }`), and
+  `::selection` the text a user selected, on the page or in a field. With its `color` or `background-color` set, a
+  selection shows only what the page says; with neither, it's in the user's own color. `::highlight(name)` styles text
+  the app picks out, such as what a search found or the words of code, with no element round any of it;
+  `::spelling-error` and `::grammar-error` what a checker found, and `::target-text` what a link quotes. All of these
+  take `color`, `background-color`, `text-decoration`, `text-underline-offset` and `text-shadow`, each from the nearest
+  element that sets it, and warn about anything else. See [finding and marking text](input.md#finding-and-marking-text).
   `<q>` supplies quotation marks; inherited `quotes` accepts explicit pairs, `none`, or language-aware `auto`
   from pinned CLDR data. See [quotation marks](quotes.md).
   `counter-reset`, `counter-increment`, `counter-set`, `counter()` and `counters()` support scoped numbering,
-  including reversed starts and built-in decimal/alphabetic/Roman styles. The local development checkout also
-  supports all five string `symbols()` systems and named `@counter-style` rules with additive systems,
-  `extends`, ranges, fallback, signs and marker punctuation, plus all 55 published predefined numbering names.
+  including reversed starts and built-in decimal/alphabetic/Roman styles, all five
+  string `symbols()` systems and named `@counter-style` rules with additive systems,
+  `extends`, ranges, fallback, signs and marker punctuation, plus all 55 published predefined numbering names
+  and 134 additional ready-made styles including Adlam, Urdu and circled numbers.
   [Predefined styles](predefined-counters.md) lists supported languages, ranges and browser differences.
-  Padding, speech and newer draft styles remain missing. See [counters](counters.md).
-- **Native lists (local work under validation):** list-item display types, HTML numbering hints, scoped
+  `pad: 3 "0"` fills a number up to three characters. Speech and some newer draft styles remain missing. See
+  [counters](counters.md).
+- **Carousels, tabs and menus without code:** a scroll container (`overflow: auto` or `scroll`) gets buttons and
+  markers from its style. `::scroll-button(up | right | down | left)`, the logical `block-start`, `block-end`,
+  `inline-start` and `inline-end`, or `*` for all four, makes a button where its `content` isn't `none`. It scrolls
+  most of a page, matches `:disabled` when there's nothing further that way, and stands after its scroll container. An element's `::scroll-marker` is a link to it, gathered in the
+  `::scroll-marker-group` that its scroll container's `scroll-marker-group: before | after` makes, or
+  `scroll-marker-group: before tabs` for a tab list, where one marker takes Tab and the arrow keys move between them.
+  `:target-current`, `:target-before` and `:target-after` style the marker of what's scrolled to and those around it.
+  `scroll-target-group: auto` does the same for a menu of `<a href="#id">` links that the page wrote itself, and
+  `scroll-initial-target: nearest` starts a scroll container at an element. They take the mouse, touch, the keyboard
+  and a gamepad's d-pad like any button, and a screen reader reads them, by `content: "" / "The words it says"` where
+  a marker is only a dot. Buttons and markers are siblings of the scroll container, laid out where a flex, grid or
+  `position-anchor` puts them. With `overflow: hidden` they're all
+  that scrolls it: a wheel, a drag or a key doesn't. `@container scroll-state()` styles the item that's snapped to, and
+  edges there's more past. See `examples/carousels.html`, which has no code at all.
+- **Lists:** list-item display types, HTML numbering hints, scoped
   counters, `::marker`, inside/outside placement, `list-style` and its type/position/image longhands.
-  URL images fall back to text until loaded; gradients use the CSS Lists draft's one-em default size.
+  URL images fall back to text until loaded, and so does an `image-set()` with none for the screen; gradients use the
+  CSS Lists draft's one-em default size.
   Marker text paint transitions/keyframes and nested `::before::marker` / `::after::marker` work. See [status and browser differences](lists.md).
-- **Layout:** `display: block | flow-root | flex | grid | inline-block | inline-flex | inline-grid | ruby | ruby-text | math | none` and `display: layout(<name>)`, a layout the app defines (see [Custom layouts](#custom-layouts)) (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
-  flex and alignment property (with `safe` and `unsafe`, and `flex-wrap: balance` with `flex-line-count`), `order` for flex and grid items, grid templates with `repeat()`, `minmax()` and `fr`, named lines and areas (`grid-template-areas`, `grid-template`,
-  `grid-area`), implicit track sizes, line placement and spans, `direction: ltr | rtl` (and the `dir` attribute: rows,
-  grid columns and start/end alignment mirror; the containing block sets the paragraph's base direction for Unicode bidi reordering),
+- **Tables:** `<table>` with its captions, columns, row groups, `colspan` and `rowspan`, or `display: table` and the rest
+  of its family on any element; `border-collapse`, `border-spacing`, `caption-side`, `empty-cells`,
+  `table-layout: auto | fixed` and `visibility: collapse`. Columns are as wide as what's in them needs. A table's
+  `overflow` cuts what's in its cells, not its captions, and never scrolls it: put it in a box that does. See
+  [tables](tables.md).
+- **Layout:** `display: block | flow-root | contents | flex | grid | grid-lanes | inline-block | inline-flex | inline-grid | inline-grid-lanes | ruby | ruby-text | math | none` and `display: -ruin-layout(<name>)`, a layout the app defines (see [Custom layouts](#custom-layouts)) (inline boxes sit on their line's baseline), sizes (with `fit-content`, `fit-content(20em)` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
+  flex and alignment property (with `safe` and `unsafe`, with `baseline` and `last baseline`, which line a row's boxes up by their first
+  or last lines of text, and `flex-wrap: balance` with `flex-line-count`), `order` for laying out, drawing and hit testing flex and grid items
+  (Tab still follows the document). The `align-*` properties take `start` and `end`. Only `justify-*` and the second
+  value of a `place-*` shorthand also take `left` and `right`.
+  On `width`, `height` and `flex-basis`, `fit-content(20em)` sets the available space for the margin box
+  to 20em, bounded by the content's minimum and maximum sizes. Percentages and `calc()` also work as the argument.
+  On an item in a grid with `place-items: center`, `place-self: auto` keeps it centered and
+  `place-self: normal` restores the grid's default behavior, usually stretching the item to fill its cell.
+  Ruin supports grid templates with `repeat()`, `minmax()` and `fr`, named lines and areas (`grid-template-areas`, `grid-template`, `grid`,
+  `grid-area`), implicit track sizes, line placement and spans, `subgrid` (a grid in a grid that shares its
+  tracks: with `display: grid; grid-row: span 3; grid-template-rows: subgrid`, the titles, texts and buttons of cards side by side
+  line up), masonry (`display: grid-lanes` stacks cards of any height in
+  the columns of `grid-template-columns`, each in the one with the most room, or in rows when only `grid-template-rows` is set;
+  `fit-tolerance` says how much longer a column may be and still take the next card in turn), wrappers with no box (`display: contents`
+  leaves what's in an element to the grid, row or text around it, so a list or a component can hold several cells), `direction: ltr | rtl` (and the `dir` attribute: rows,
+  grid columns and start/end alignment mirror; the containing block sets the paragraph's base direction for Unicode bidi reordering), `unicode-bidi`,
   logical properties (`margin-inline`, `padding-block`, `inset-inline-start`, `border-inline-end`, `inline-size`,
   `border-start-end-radius` and the rest), whose sides follow `writing-mode` and `direction`, `writing-mode`
   (`vertical-rl` and `vertical-lr` columns for Chinese, Japanese and Korean, with `text-orientation` standing
-  their characters upright and `text-combine-upright` fitting digits into one cell; `sideways-rl` and
+  their characters upright, in the font's own forms for vertical lines, and `text-combine-upright` fitting digits into one cell; `sideways-rl` and
   `sideways-lr` turn every glyph; a vertical box in a horizontal page, or the other way round, is sized as CSS
-  sizes orthogonal flows),
+  sizes orthogonal flows. If the parent has no definite block size, lines fit the viewport subject to the
+  parent's maximum and the nearest scroll container's size limits. Inline images in vertical lines with `text-orientation: mixed` or `upright`
+  align the center of their margin box with the text's central baseline),
   `position: static | relative | absolute | fixed` (an absolute box against its nearest positioned ancestor, a fixed
-  one against the viewport, unless a transform holds it) with `z-index` and stacking contexts, anchor positioning
+  one against the viewport, unless a transform holds it) with `z-index` and stacking contexts. With both horizontal
+  insets automatic, an absolutely positioned inline box can start beside a float at the line's text alignment.
+  Ruin also supports anchor positioning
   (`anchor-name`, `position-anchor` and `anchor-scope`; `anchor()` and `anchor-size()` in a positioned box's
   insets, sizes and margins, also inside `calc()`; `position-area`, which makes a cell around the anchor its
   containing block; `anchor-center` in `justify-self` and `align-self`; and `position-try-fallbacks`,
@@ -379,20 +542,41 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   scrolls in a container it isn't in, and `position-visibility` hides it when its anchor is missing or scrolled out
   of sight, or when it doesn't fit anywhere; see
   [Anchor positioning](anchor.md)), multi-column layout (`columns`, `column-count` and `column-width` lay a
-  block's content out in columns side by side, `column-gap` 1em apart when `normal`, with `column-rule` and its
-  longhands drawn down the gaps; columns are balanced, or with `column-fill: auto` in a box of a set height filled
+  block's content out in columns side by side, `column-gap` 1em apart when `normal`; columns are balanced, or with `column-fill: auto` in a box of a set height filled
   one after another, and what doesn't fit a box of a set height goes on in more columns past its side; lines of
   text and the blocks holding them break between columns, as `break-before`, `break-after`, `break-inside`,
-  `orphans` and `widows` say, while images, flex and grid containers, scroll containers and floats move whole;
-  `column-span: all` sets a child across all the columns, between those before and after it), `overflow`
-  (`clip` can cut one way alone, as `overflow-x: clip` does),
+  `orphans` and `widows` say. A tall empty block or a grid or flex container of plain blocks can continue into
+  another column, with its background, border and gap rules. A rule that continues in the next column keeps
+  its place in the list of colors, widths and styles. Items stacked edge to edge in a grid or flex container can
+  request or avoid a column break. In a row of grid, grid-lanes or flex items, a forced break on one item
+  moves the whole row. A grid or flex box of automatic height fills the remaining column space where it
+  breaks. In columns of a set height with `column-fill: auto` and no
+  spanners, a plain absolutely positioned block can cross column boundaries without moving its siblings,
+  including inside a grid or flex container. Images, scroll containers and size-contained boxes move whole.
+  `column-span: all` sets a child across all the columns, between those before and after it), lines in the gaps of
+  grids, flex boxes and columns (`column-rule` and `row-rule`, or `rule` for both, as a border's side is written;
+  a list gives each gap its own, and `repeat()` fills one in: `row-rule: 2px solid gold, repeat(auto, 1px solid
+  #444)`; `rule-break` says whether a line goes on past the gaps it meets and the items over it, `rule-inset` and its
+  longhands how far short of its ends it stops, or how far it reaches to join another's (`overlap-join`),
+  `rule-visibility-items` whether it's drawn where there's no item beside it, and `rule-overlap` which are on top; a
+  line takes no room, and scrolls with what it's between; a page's lines go between up to 262,144 cells, empty ones
+  too, and a box past that has none, with a warning), `overflow`
+  (`clip` can cut one way alone, as `overflow-x: clip` does; `overflow-inline` and `overflow-block` go by the
+  lines' direction), `field-sizing: content` (a text field or a `<textarea>` as big as its text, growing as it's typed
+  in, between its `min-*` and `max-*` sizes), `will-change` (a stacking context and a containing block at once where a
+  property it names would make one, and nothing else: Ruin needs no hint),
   `float: left | right` and `clear` (blocks and formatting contexts
-  go around floats, and text wraps around them; one in the middle of text goes beside the line it's met in), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers). A change inside an absolutely positioned box with a set width and
+  go around floats, and text wraps around them: around a float's whole box, or with `shape-outside` its shape, which is
+  a circle, a polygon, a path, the box's rounded corners or what's opaque of a gradient, an image or an `image-set()`, `shape-margin`
+  away; one in the middle of text goes beside the line it's met in; a `br` with `clear` has what's after it go on under them), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers),
+  and `content-visibility: visible | auto | hidden` with `contain-intrinsic-size` (and `-width`, `-height`, `-inline-size` and `-block-size`), which
+  leave what's in a box out of layout and drawing while nobody sees it (see [Long pages](#long-pages)). A change inside an absolutely positioned box with a set width and
   height lays out that box alone, however much else the page holds. A scroll container (`overflow: scroll` or `auto`) scrolls by
   rewriting one GPU transform, however much it holds, and hit testing follows it; only the children near its view
   are drawn. Its scrollbars overlay its content and a mouse drags them (`scrollbar-width: auto | thin | none`,
   `scrollbar-color`); `Document::set_scrollbar_width` keeps room for classic ones beside `overflow: scroll`
-  content instead, as a browser on Windows or Linux does. Scroll snapping (`scroll-snap-type`, `scroll-snap-align`,
+  content instead, as a browser on Windows or Linux does, and `scrollbar-gutter: stable` keeps it beside `auto` and
+  `hidden` content too, or on both sides with `both-edges`. Scroll snapping (`scroll-snap-type`, `scroll-snap-align`,
   `scroll-snap-stop`, `scroll-padding` and `scroll-margin`, with their longhands and logical forms) makes a scroll
   container come to rest where its items line up: a key, a scrollbar's page, `scroll_by` and `scroll_to` land on
   one at once, a wheel or a touchpad snaps once it's been still a moment, a fling glides to the one it would
@@ -402,9 +586,11 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   go moving (a second flick adds to the first) and holds what it lands on while that's still going. A scroll the
   innermost container can't take, being at its edge, goes on to the next one out and past the page to the host, unless `overscroll-behavior` (or `-x`, `-y`, `-inline`, `-block`:
   `auto | contain | none`) keeps it there: wheels, touch drags and their flings, scroll keys and the right stick
-  all stop at it. A `VirtualList` shows a list
+  all stop at it. When what's above a scroll container's view turns out another size, what's in view stays
+  where it is, unless `overflow-anchor: none` says otherwise, as a list needs that builds only the rows in view between
+  spacers it sizes itself (immediate mode's `ui.space` sees to it). A `VirtualList` shows a list
   of any length with a screenful of rows, reused as it scrolls (see below).
-- **Paint:** colors (hex, named, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()`, `color-mix()`, relative colors such as `oklch(from var(--brand) calc(l + 0.1) c h)`, `alpha(from <color> / <alpha>)`, `contrast-color()` (black or white, whichever stands out) and `light-dark(<light>, <dark>)` by the element's `color-scheme` and the host's preferred scheme, drawn in sRGB: wider colors are gamut mapped into it, and those of `color()` that are brighter than white (`color(srgb-linear 4 2 1)`, `rec2100-linear`, `rec2100-pq`, `rec2100-hlg`) are clipped to it unless [an HDR renderer](hdr.md) draws them; `accent-color` tints checkboxes, radio buttons and range sliders, their marks in the color that stands out on it; `appearance: host(<name>)` gives a control a look that the app draws (see [Controls your app draws](#controls-your-app-draws)), and of its other values only `auto` is supported; `print-color-adjust` and `forced-color-adjust` are computed and inherited, though Ruin neither prints nor forces colors), `linear-gradient()`, `radial-gradient()` (sized by an extent keyword, a circle's radius or an ellipse's two
+- **Paint:** colors (hex, named, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()`, `color-mix()`, relative colors such as `oklch(from var(--brand) calc(l + 0.1) c h)`, `alpha(from <color> / <alpha>)`, `contrast-color()` (black or white, whichever stands out) and `light-dark(<light>, <dark>)` by the element's `color-scheme` and the host's preferred scheme, drawn in sRGB: wider colors are gamut mapped into it, and those of `color()` that are brighter than white (`color(srgb-linear 4 2 1)`, `rec2100-linear`, `rec2100-pq`, `rec2100-hlg`) are clipped to it unless [an HDR renderer](hdr.md) draws them; `accent-color` tints checkboxes, radio buttons and range sliders, their marks in the color that stands out on it; `appearance: host(<name>)` gives a control a look that the app draws (see [Controls your app draws](#controls-your-app-draws)), and of its other values only `auto` is supported; `-ruin-host-bend` (`auto`, or `y`, `x` or `dome` and an angle, on `:root`, transitions and animates) says how far the panel an app shows the page on goes around its reader and which way, which the app bends (`Document::host_bend`), as Ruin's Unreal plugin does ([world.md](world.md)); `print-color-adjust` and `forced-color-adjust` are computed and inherited, though Ruin neither prints nor forces colors), `linear-gradient()`, `radial-gradient()` (sized by an extent keyword, a circle's radius or an ellipse's two
   radii, such as `ellipse 70% 45% at 50% 30%`) and `conic-gradient()` and their `repeating-` forms, mixed in any color space
   (`linear-gradient(in oklch longer hue, red, blue)`; sRGB when it isn't said and every color is in one of its older
   forms, Oklab otherwise), in as many background layers as you
@@ -415,13 +601,14 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `color: transparent` for gradient text), attached by `background-attachment` to the element (`scroll`), the
   viewport (`fixed`) or a scroll container's content (`local`), and mixed with the layers under it by
   `background-blend-mode` (the sixteen modes of `mix-blend-mode`, within the element's background alone), borders per side
-  (solid, dashed, dotted, double, groove, ridge, inset, outset), radii per corner, outer and inset `box-shadow`, `outline` and `outline-offset`, `opacity`,
+  (solid, dashed, dotted, double, groove, ridge, inset, outset), radii per corner, `corner-shape` (`squircle`, `bevel`, `scoop`, `notch`, `square` or any `superellipse()`, for one corner, a side or all
+  four; borders, shadows, outlines and clips follow the cut: see [the example](../examples/corner-shapes.html)), outer and inset `box-shadow`, `outline` and `outline-offset`, `opacity`,
   `visibility`. `opacity` multiplies the alpha of what an element draws, with no offscreen pass; `isolation: isolate`
   composites it as one layer instead, as a browser does. `mix-blend-mode` (all sixteen modes, from `multiply` to
-  `luminosity`) draws an element as a layer and mixes it with what's under it, on the CPU and GPU alike
+  `luminosity`, and `plus-lighter`, the sum of the two) draws an element as a layer and mixes it with what's under it, on the CPU and GPU alike
   (`examples/blend.html` shows every mode). On an inline element (a `span` in a paragraph) it fades
   its text, decorations, line fragments, the inline elements in it and the boxes it holds, still or animated. What
-  such an element can't use (a transform, a size, a filter, a clip path or mask, `isolation`, relative insets)
+  such an element can't use (a transform, a size, a filter, a clip path or mask, `isolation`)
   `ruin check` reports; make it `display: inline-block` to give it a box. `filter` (blur, drop shadows, and the color functions, run
   together as one matrix) draws into a pass the size of the element, a blur in two more (a big blur, four pixels or more, in four, at
   a fraction of the size, animated or not). `backdrop-filter` runs the
@@ -435,7 +622,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   or the content box (`content-box`, `fill-box`) of a box, and of an svg shape its own bounding box (`fill-box`),
   that grown by half its stroke (`stroke-box`) or its viewport (`view-box`, the default).
 - **Motion paths:** `offset-path` places a box along a `path()`, a `ray()` (an angle, a size keyword, `contain`,
-  `at <position>`), a basic shape (`circle()`, `ellipse()`, `inset()`, `polygon()`) or a `<coord-box>` of its
+  `at <position>`), a basic shape (`circle()`, `ellipse()`, `inset()`, `xywh()`, `rect()`, `polygon()`, `shape()`) or a `<coord-box>` of its
   containing block, `offset-distance` along it (closed paths wrap), turned by `offset-rotate` (`auto`, `reverse`,
   an angle, or both), its `offset-anchor` on the path, from `offset-position`; and the `offset` shorthand. The
   path's move goes after `translate`, `rotate` and `scale` and before `transform`, as in CSS. `offset-distance`
@@ -460,7 +647,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
 - **Transitions:** `transition` and its longhands (`-property`, `-duration`, `-delay`, `-timing-function` with
   the named easings, `cubic-bezier()`, `steps()` and `linear()`, `-behavior`) on `color` (text that inherits it follows),
   `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`, `offset-distance`, `offset-rotate`,
-  `clip-path`, `box-shadow`, `border-radius`, `filter`, `backdrop-filter` and `text-shadow`. Border-color longhands have independent
+  `clip-path`, `background-image`, `background-position`, `background-size`, `mask-image`, `mask-position`, `mask-size`,
+  `border-image-source`, `box-shadow`, `border-radius`, `corner-shape`, `filter`, `backdrop-filter` and `text-shadow`. Border-color longhands have independent
   clocks, delays, keyframes and events; corner-radius longhands do too. Shorthands keep one timing-list position.
   Corners are sampled together before overlap reduction, each with its two radii.
   `-webkit-text-stroke-width` and `nav-up/right/down/left` also animate discretely; transitions require
@@ -470,8 +658,13 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   records. The same properties animate with keyframes, including on `::before` and `::after`.
   Animated corners also update clipped images, border seam fills, host canvases and custom effects.
   A `clip-path` morphs into another of the same shape: `inset()`, `circle()`, `ellipse()`, a `polygon()` with as many
-  points, or a `path()` with the same commands. Any other pair switches halfway, in transitions only with
+  points, or a `path()` or `shape()` with the same commands (and one of these into the other), in the same box. Any other pair switches halfway, in transitions only with
   `allow-discrete`.
+  A `background-image` moves from one gradient to another of the same function with as many stops: its angle, center, size,
+  stops and colors. Any other two images cross-fade, `none` included. Browsers switch gradients halfway instead, so a
+  page made for both shouldn't depend on it. A `mask-image` and a `border-image-source` move alike, but switch
+  halfway from and to `none`. Positions and sizes mix layer by layer, lengths with percentages too; `auto`, `cover` and
+  `contain` switch halfway. A mask that wipes a box in is `mask-size` or `mask-position` in a keyframe.
   Transforms with the same functions in the same order mix
   function by function (a turn of 720deg turns twice); others mix as matrices, turning the short way. One turned
   back halfway returns from where it is, as quickly as it came (CSS's reversing rules).
@@ -483,8 +676,26 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   and viewport units resolve when the value changes; `auto` and other keywords switch halfway, in transitions
   only with `allow-discrete`. `font-size` transitions and animates too: each
   frame restyles the element at its size of the time, so its `em` lengths, its text and the sizes its children
-  inherit follow, and the page lays out again. `letter-spacing` doesn't animate; naming it, or any other property
-  not listed here, in `transition-property` or a keyframe is a warning.
+  inherit follow, and the page lays out again. `display` and `visibility` transition so that what's hidden can leave
+  first: `.panel { transition: opacity 0.2s, display 0.2s allow-discrete }` with `.panel.off { opacity: 0; display: none }`
+  fades the panel and has it gone when its `display` transition ends, styled, laid out and hit as it was until then;
+  shown again on its way, it turns back. What's shown is shown at once, whatever the delay. Two displays that aren't
+  `none` switch halfway. `visibility` needs no `allow-discrete`, and is visible until the end.
+  `letter-spacing` doesn't animate; naming it, or any other property
+  this guide doesn't say animates, in `transition-property` or a keyframe is a warning.
+  `@starting-style` says what an element transitions from when it first shows, added to the page or no longer
+  `display: none`: `.toast { transition: opacity 0.3s; @starting-style { opacity: 0 } }` fades each toast in, with no
+  keyframes and nothing for the app to do.
+  `-ruin-move` is a property of Ruin's own to transition: `.row { transition: -ruin-move 0.25s ease }` draws a box from where it
+  was, and as big as it was, to where a change laid it out, whatever the change was: rows sorted, filtered, inserted
+  or removed, a row moved to another list (`Document::move_node`), a sibling that grew, a class that turned a row into
+  a column, a text that changed. The page is laid out once, at its end, and each frame moves only the boxes on their
+  way. Each goes from where it's *seen*, so one turned back on its way goes from there, one in something else on its
+  way only makes up its own difference, and scrolling starts nothing. A box on its way to another size draws its
+  background, border, shadow and clip at the size it has now, and what it holds as it's laid out at the end: give what
+  it holds `-ruin-move` too, or `overflow: hidden`. Input meets boxes where they're drawn. `all` doesn't take it in, and
+  frames the clock lays out (a `width` transition beside it) or a new viewport start none. Browsers know no such property,
+  so there it does nothing and the rest of the `transition` holds.
   Custom properties registered with `@property` (below) transition and animate by their syntax: lengths,
   percentages, numbers, integers, angles, times, resolutions and colors interpolate (lists item by item), and
   every declaration that reads one with `var()` follows, a gradient's stops and angle included. Each update
@@ -507,10 +718,30 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   itself (see the Status section of design.md). `animation-composition: add` and `accumulate` combine
   keyframes with the element's own value (colors, opacity, lengths, radii, clip shapes, transforms). See
   `crates/ruin/tests/gpu/smoke/everything.html`'s `scroll-anim` tiles.
+- **Animation triggers:** `animation-trigger: --shown play` keeps an animation waiting until its trigger says so.
+  An element with `timeline-trigger: --shown view()` is the trigger: it's active while the element is in its scroll
+  container's view, or with a `scroll()` or named timeline, while that's within a range
+  (`timeline-trigger-activation-range`, and `timeline-trigger-active-range` for where it stops being active, each with
+  `-start` and `-end`). A second action is what happens as it stops: `play-forwards play-backwards` turns the
+  animation round. The actions are `play`, `play-once`, `play-forwards`, `play-backwards`, `pause`, `reset`, `replay`
+  and `none`. Once started, an animation plays by the clock, so it costs what any animation does.
+  `trigger-scope` keeps names apart in repeated parts, as `timeline-scope` does. On a page its host scrolls, `view()`
+  follows what the host says of that (`Document::set_page_scroll`). See the story and the challenges in
+  `examples/carousels.html`.
+- **Animations that input starts:** with `event-trigger: --claim click()` on a button, any element's
+  `animation-trigger: --claim replay` plays its animation at each click, with no code. A second list of events ends what
+  the first starts: `event-trigger: --lift pointerenter() focusin() / pointerleave() focusout()` with
+  `play-forwards play-backwards` lifts a card and puts it back from wherever it had got to, and `click() / click()`
+  takes turns. The events are `click()`, `dblclick()`, `pointerenter()`, `pointerleave()`, `pointerdown()`,
+  `pointerup()`, `keypress()` (any key that types something and Enter, or `keypress("a b")` those two), `focusin()`,
+  `focusout()`, `input()` and `change()`. As the draft has it, an event is only the element's it happened to, not
+  those around it; a click is also its button's or link's. Several users' input counts alike. No browser has these yet.
+  See `examples/triggers.html`.
 - **Text entry:** `<input>` (`value`, `placeholder`, `maxlength`, `type="password"`) is a one-line text field
   that up to eight users edit apart, even the same field at once: each has their own caret and selection, in
   their own color, and one user's typing shifts the others' carets rather than moving them. Arrow keys, Home,
-  End, Backspace, Delete and select-all edit; a click puts the caret by the point; the field scrolls to keep the
+  End, Backspace, Delete and select-all edit, taking an emoji or an accented letter whole (Backspace takes a
+  letter's accents one by one); a click puts the caret by the point; the field scrolls to keep the
   caret in view; Ctrl or Alt with the arrows moves by word, a double click selects one, and copy, cut and paste
   go through the host's clipboard. Typed text and an input method's composition come from the host
   (`Input::Text`, `Input::Compose`), the composition shown underlined in the field until it's committed;
@@ -521,7 +752,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `inputmode`, `enterkeyhint`, `autocapitalize` and `autocorrect` choose its keys, its Enter key and its Shift
   ([keyboards a field asks for](#keyboards-a-field-asks-for)).
   Carets, selections and keys are elements (`ruin-caret`, `ruin-selection`, `ruin-key`), so a page restyles
-  them with CSS, and a caret moving repaints only itself. `examples/players.html` is a character select with a
+  them with CSS (`::selection` colors selected text itself), and a caret moving repaints only itself. `examples/players.html` is a character select with a
   name field per player. A `<textarea>` is the same over several lines: its text wraps, Enter types a line break,
   Up and Down move a line, Home and End go to the line's ends, it scrolls to keep the caret in view, and a
   selection over lines is drawn on each. Its text in markup is its starting value.
@@ -532,11 +763,14 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   the pointer pressed or dragged on it (a touch moving along it, not across), its arrow keys move it by its
   `step`, Page Up and Down by a tenth, Home and End to its ends. Each change is `KeyOutcome::Edited`;
   `Document::checked`, `set_checked`, `value`, `set_value` and `range` read and set them, from C too. `:checked`
-  matches, and the marks are elements (`ruin-check`, `ruin-track`, `ruin-fill`, `ruin-thumb`) a page
-  restyles. A page's rule for `input` reaches these too, with no `padding` on a checkbox or radio button, as in
+  matches, and a page restyles the marks with `::checkmark`, `::-ruin-slider-track`, `::-ruin-slider-fill` and
+  `::-ruin-slider-thumb`, which is a switch\'s knob too (CSS Form Control Styling\'s names, with a prefix where no
+  browser has them yet). A page's rule for `input` reaches these too, with no `padding` on a checkbox or radio button, as in
   browsers, but with its background and border, which browsers leave out: write a text field's look as
   `input:not([type="checkbox"], [type="radio"], [type="range"])`. A switch keeps its knob off its ends with a `margin`
-  on `ruin-check`.
+  on its `::-ruin-slider-thumb`. A part has states and boxes of its own: `select::picker-icon::before`,
+  `select::picker(select):hover`. A checkbox's mark is two borders, turned, so a picture of your own goes in with those off:
+  `::checkmark { content: url(tick.svg); width: 12px; height: 12px; margin: 0; border: none; transform: none }`.
 - **Whether a form is filled in:** `Document::is_valid` answers for a control, or for a `<form>` and all its controls,
   as `:valid` and `:invalid` do; `ruin_document_is_valid` from C. A click activates an invalid form's button like any
   other, as Ruin sends no forms, so ask before the app acts on it.
@@ -547,9 +781,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   or relabeled are taken in. Typing searches display labels, repeated letters cycle, and rapid text extends
   the prefix; each user has a separate one-second search. Open pickers highlight matches until committed.
   Each choice is `KeyOutcome::Edited`; `value`, `set_value`, `selected_option`,
-  `select_option` and `is_open` read and set it, from C too. The chosen option matches `:checked`, and the box,
-  arrow and list are elements (`ruin-shown`, `ruin-arrow`, `ruin-picker`, `ruin-option`, `ruin-group`) a
-  page restyles. A `multiple` select, or one with a `size` over 1, is a list box: its options always shown,
+  `select_option` and `is_open` read and set it, from C too. The chosen option matches `:checked`, and a page
+  restyles the arrow with `::picker-icon`, the open list with `::picker(select)`, and the box and what\'s in the list as
+  elements (`ruin-shown`, `ruin-option`, `ruin-group`). A `multiple` select, or one with a `size` over 1, is a list box: its options always shown,
   `size` rows of them (4 by default) in a `ruin-list` that scrolls. A click chooses one; in a `multiple` one,
   Ctrl and Shift clicks add, let go and choose a run, Shift and Ctrl with the arrow keys do the same, Space adds
   or lets go and Ctrl+A chooses all. `selected_options`, `option_selected` and `set_option_selected` read and
@@ -563,26 +797,41 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   the [gamepad, or the key, the player uses](input.md#pictures-of-the-buttons)) and selecting text on the page where
   `user-select` allows, with a finger too (a long press, handles and a Cut, Copy, Paste menu), for up to eight users at
   once.
+- **Touch game controls:** `touch-control` makes any element a stick, a d-pad, a gamepad's button, or an area to look around
+  or gesture in, each finger on its own control. `ruin:touch` is a look for them, `:active`, `:state(up)` and `--touch-x` are
+  for one of your own, `touch-origin`, `touch-dead-zone`, `touch-axis`, `touch-ways`, `touch-toggle`,
+  `touch-slide`, `touch-curve` and `touch-lock` say how they behave, and `Document::touch_pad`, `take_look` and
+  `take_touch_event` read them, from C too. They go away (`:root:state(touch-away)`) when a gamepad or a keyboard is used.
+  [Touch game controls](touch-controls.md) has all of it, and `examples/touch-controls.html` is a small game.
 - **Drag and drop:** `draggable="true"` elements dragged onto `dropzone` targets (with `drop-action="move"` the
   target takes them in, where they were let go: boards and lists to reorder, with no code), and the system's drags (files
-  from the desktop, text, links) dropped on the same targets, with `:dragging`, `:drop` and `:drop(active)` to
+  from the desktop, text, links) dropped on the same targets, with `:-ruin-drag`, `:-ruin-drop` and `:-ruin-drop(active)` to
   style them. `Document::drag` lets an app inspect what's being dragged, a file's name, type and path, before it
   lands. The window and the playground pass the system's drags in; `examples/drag.html` shows it.
   See [`docs/input.md`](input.md).
 - **Vector drawing:** inline `<svg>` with `path` (all of SVG's path data, arcs included), `rect`, `circle`,
   `ellipse`, `line`, `polyline`, `polygon` and `g`; `viewBox` and `preserveAspectRatio`; fills (nonzero and
   even-odd), strokes with every join and cap and dashes, `linearGradient` and `radialGradient` (focal points,
-  spread methods, `gradientTransform`, `href` chains) through `fill="url(#id)"`, `transform`, opacities and
+  spread methods, `gradientTransform`, `href` chains) and repeating `pattern` fills through `fill="url(#id)"`.
+  A pattern's `width` and `height` are fractions of the shape's bounds by default. Set
+  `patternUnits="userSpaceOnUse"` for a fixed tile size. Set `patternContentUnits` or give the tile a
+  `viewBox` to size its contents, and move or turn the grid with `patternTransform`. Put the tile drawing
+  inside the pattern itself. A zero size disables the fill. Use a solid color or gradient for strokes.
+  A circular reference uses the fallback color
+  when given, as in `fill="url(#tile) green"`. Shapes support `transform`, opacities and
   `currentColor`; `clipPath`, `symbol` and `use`, nested `svg` viewports, and group opacity; `fill`,
   `stroke` and the rest are CSS properties too, so `.icon:hover path { stroke: red }` works, and so is a shape's
-  geometry: `cx`, `cy` and `r` of a circle, `rx` and `ry` of an ellipse or a rect's corners, and `x` and `y` of a
-  rect or a nested svg (`circle:hover { r: 12px }`). `paint-order: stroke` draws a shape's or svg text's stroke
+  geometry: `cx`, `cy` and `r` of a circle, `rx` and `ry` of an ellipse or a rect's corners, and `x`, `y`, `width`
+  and `height` of a rect or a nested svg (`circle:hover { r: 12px }`). `paint-order: stroke` draws a shape's or svg text's stroke
   under its fill, and HTML text's `-webkit-text-stroke` under its glyphs; `vector-effect: non-scaling-stroke`
   keeps an outline's width on the page however the svg's viewBox scales it. `marker-start`, `marker-mid` and
   `marker-end` (or the `marker` shorthand) put a `marker` element's drawing on a path's, line's or polyline's
   vertices, turned along it with `orient="auto"` and scaled by the stroke's width, which draws arrowheads. CSS animations and transitions
-  play on the shapes inside: `transform` (taking the place of the attribute, about a `transform-origin` that is
-  `0 0` in user units unless set), `opacity`, the geometry properties, and `stroke-dashoffset`, which with `pathLength="1"` and
+  play on the shapes inside. A CSS `transform` takes the place of the SVG `transform` attribute. Both turn
+  about `transform-origin`, initially `0 0`. Set it in CSS or on the shape itself. For example,
+  `transform-origin="20 15"` gives the pivot in user units, and `transform-origin="center"` with
+  `transform-box: fill-box` uses the shape's center. Animations also move `opacity`, the geometry
+  properties, and `stroke-dashoffset`, which with `pathLength="1"` and
   `stroke-dasharray: 1` draws a line on from end to end. `examples/goat-garden.html` grows a garden and walks a
   goat through it that way. Shapes zoomed in
   or in perspective are covered exactly per pixel from their edges, sharp at any zoom, with no atlas memory;
@@ -593,16 +842,25 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   and nested viewports, and the `svg` itself where none is. A shape with `pointer-events: none` lets the one
   under it be hit, a shape drawn through a `use` is hit as the `use`, and a shape whose `fill` and `stroke` are
   both `none` isn't hit. The [world map](../examples/map.html) picks its zones this way.
-- **Clip paths:** `clip-path` on boxes and svg elements, with `inset()`, `circle()`, `ellipse()`, `polygon()`,
-  `path()` and `url(#id)` of an svg `clipPath`, rotated with whatever they clip. They're evaluated exactly per
+- **Clip paths:** `clip-path` on boxes and svg elements, with `inset()`, `xywh()`, `rect()`, `circle()`, `ellipse()`,
+  `polygon()` (its corners rounded by `round 10px` before its points), `path()`, `shape()` (a path whose lengths can be percentages and `calc()`) and `url(#id)` of an svg `clipPath`, rotated with whatever they clip.
+  A shape is in the border box, or the box named beside it: `circle(50%) content-box`, or `margin-box`, `padding-box`, `half-border-box`
+  (halfway across the border), and for an svg element `fill-box`, `stroke-box` (its own, when it names none) or
+  `view-box`. A box alone clips to that box, with its `border-radius`. They're evaluated exactly per
   pixel, sharp at any zoom, with no atlas memory (a clip of more than 8 parts is drawn as a mask, and so is a
   `path()` or svg `clipPath` that isn't zoomed in, which is as sharp). See
-  `examples/achievements.html`, whose badges morph between shapes.
-- **Masks:** `mask` or `mask-image` on boxes, with a gradient or `url(#id)` of an svg `mask`, one layer of it:
-  a gradient is placed and tiled by `mask-position`, `mask-size` and `mask-repeat` in its `mask-origin` box,
+  `examples/achievements.html`, whose badges morph between shapes. The older `clip: rect(0, 40px, 20px, 0)` works on
+  boxes that are `absolute` or `fixed`, as in a browser, beside a `clip-path` if there is one. It doesn't animate.
+- **Masks:** `mask` or `mask-image` on boxes and on an svg's elements shows them only where an image is: a gradient, a picture
+  or `url(#id)` of an svg `mask`. A picture of one color is an icon of any color:
+  `background: currentColor; mask: url(icon.svg) center / contain no-repeat`. An image is placed and tiled by
+  `mask-position`, `mask-size` and `mask-repeat` in its `mask-origin` box,
   cut to its `mask-clip` box (or not, with `no-clip`), and masks by its alpha or, with `mask-mode: luminance`,
-  its luminance; `mask-mode` also overrides an svg mask's `mask-type`. `mask-composite` is accepted and, with
-  nothing under the one layer, changes nothing. The `mask` shorthand sets them all. Svg elements take
+  its luminance; `mask-mode` also overrides an svg mask's `mask-type`. Several images, with commas between them as in a
+  background, are joined by `mask-composite`: `add`, `subtract`, `intersect` or `exclude`, each with those after it. A border of
+  a gradient is two of them: `background: linear-gradient(red, blue); padding: 2px;
+  mask: linear-gradient(#000, #000) content-box exclude, linear-gradient(#000, #000)`. A picture that isn't loaded
+  hides the box. The `mask` shorthand sets them all. Svg elements also take
   `mask="url(#id)"`: by luminance or alpha (`mask-type`), in a region (`maskUnits`, `x`, `y`,
   `width`, `height`), with `maskContentUnits`. What a mask draws, and what it masks, repaint in place. Where a
   mask or a clip path hides an element, it isn't hit either, as in Chrome.
@@ -626,24 +884,50 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   (round caps and joins, intersecting masks), with After Effects' extensions besides (text, effects, expressions,
   the shape modifiers the spec leaves out). `ruin check` names what a file uses that isn't drawn: a key that's in
   neither, a value the spec doesn't define, a feature not drawn, or a file made for a newer spec version.
-- **Images:** `<img src="logo.png">` draws a PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS or KTX2 file (block-compressed BC1–BC5
-  and BC7 included, decoded on load; a camera's EXIF orientation turned upright, as browsers show it, unless
-  `image-orientation: none` asks for the pixels as the file stores them; one [brighter than white](hdr.md), such as a PQ PNG, clipped to it unless the renderer keeps light; an
-  animation's first frame, with an `animated-image` warning), sized by its `width` and `height` attributes, its CSS size or the image's own,
-  keeping the image's shape when only one is given. `object-fit` (`fill`, `contain`, `cover`, `none`,
+- **Box edges:** a box is drawn where layout has it, so one that moves does so smoothly, and an edge that comes to be inside a
+  pixel of the screen is soft. `-ruin-box-rendering: crisp-edges`, Ruin's own and inherited, draws the edges of boxes, borders,
+  outlines, tables' lines and rules between columns on whole pixels instead, each at the one nearest to it, as browsers do:
+  on `:root` for the whole page, or on one element, and `auto` takes an element out of it again. Boxes that touch still do. A
+  border or outline is as many whole pixels as fit in its width, at least one, and is laid out so. Text, and what a
+  `transform` moves or turns, stays where it is. The pixels are the ones of `Document::set_media_resolution`, which the
+  window, the `ruin` command's `--scale` and the web build set.
+- **Boxes with a shape:** `aspect-ratio: 16 / 9` on a box with a width, or a height, gives it the other side. Content that
+  doesn't fit makes it taller, or wider where the width follows from the height, up to its own maximum. With
+  `min-height: 0` (`min-width: 0`), or when it clips with `overflow: hidden` or scrolls, it keeps its shape and the content sticks
+  out, is cut or scrolls.
+- **Images:** `<img src="logo.png">` draws a PNG, JPEG, GIF, WebP, ICO, QOI, BMP, TGA, DDS or KTX2 file (block-compressed
+  ones included: BC1–BC7 stay compressed on a GPU that reads them, and ETC2, EAC, ASTC and PVRTC are
+  decoded on load; KTX2 compressed with Zstandard or zlib too, but not Basis Universal; a camera's EXIF orientation turned upright, as browsers show it, unless
+  `image-orientation: none` asks for the pixels as the file stores them; one [brighter than white](hdr.md), such as a PQ PNG,
+  clipped to it unless the renderer keeps light), sized by its `width` and `height` attributes, its CSS size or the image's own,
+  keeping the image's shape when only one is given, and when `max-width` and the like limit it. CSS wins over the
+  attributes. `aspect-ratio: auto 16 / 9` holds the place of an image that isn't loaded yet, which then has its own shape.
+  `object-fit` (`fill`, `contain`, `cover`, `none`,
   `scale-down`, and `cover scale-down`, which covers at most at the image's own size), `object-position`
   (including `right 10px bottom 5px` edge offsets) and `border-radius` work. `image-rendering` scales smoothly
   (`auto`), with no blending at any size (`crisp-edges`), or for pixel art (`pixelated`: each pixel a square a
   whole number of pixels wide, blended only where two squares meet, so they stay one size); an image drawn
-  smaller draws from a smaller mip level. An SVG file draws as shapes, not pixels, sharp at any size: its `width` and `height`, or
-  its `viewBox` fitted in 300 by 150, give its own size (see [the SVG images example](../examples/vector-images.html)). `background-image: url(tile.png)` draws one as a background layer, with
-  `background-size` (`auto` is the image's size), `-position` (one to four values) and `-repeat`. The same
+  smaller draws from a smaller mip level. An SVG file draws as shapes, not pixels, sharp at any size: its `width` and `height` give its own size, one of
+  them and its `viewBox` both, and a `viewBox` alone its shape, as wide as there's room for (see
+  [the SVG images example](../examples/vector-images.html)).
+  An animated GIF, WebP or PNG plays wherever a page shows it, as often as its file says, and stands still while it's out of
+  view. A page that has nothing else to draw rests between its frames: `Document::next_frame_at` says when the next
+  is due. `background-image: url(tile.png)` draws one as a background layer, with
+  `background-size` (`auto` is the image's size), `-position` (one to four values) and `-repeat`.
+  `image-set("tile.png" 1x, "tile-2x.png" 2x)` has a picture for each density of screen, for backgrounds, border images,
+  `content` and list markers: a screen shows the one of the lowest density that's enough for it, or the highest there is, at the
+  same size whichever it is. `type("image/webp")` after one says what it is, and it's passed over when Ruin doesn't read
+  that type. A page loads all the others, so that a window can move to another screen. An app that draws at a scale of its
+  own says so with `Document::set_media_resolution`. The same
   standard positions place radial/conic gradient centers and circle/ellipse clip centers. See
   [the positions example](../examples/positions.html). `Document::open` loads what a page
   names beside it, and a host gives its own with
   `Document::load_image(src, bytes)` or `set_image(src, image)`; one that fetches them in its own time asks
   `wanted_images` what the page names, and says which it couldn't have with `image_failed` (`wanted_animations` and
-  `animation_failed` do the same for Lottie files). On the GPU, icons
+  `animation_failed` do the same for Lottie files). A file can be written into the page itself, as in
+  `url("data:image/svg+xml,%3Csvg ...%3E")` or `data:image/png;base64,...`: style sheets, animations and fonts too. Ruin reads
+  it without asking for a file; a host that goes by `wanted_images` reads it with `ruin::document::data_address`. A `#`
+  ends such an address, so a color in it is written `%23f00`. On the GPU, icons
   (64 pixels or less a side) share a texture, and every other image has its own, of the mip level it's drawn at alone, freed when
   the page no longer draws it. A few drawn lately are kept, within a budget (`RenderCore::set_image_budget`, 256 MiB to begin
   with); a page that draws more than that at once has its biggest images at half their size. BC1 to BC5 and BC7 images stay
@@ -660,40 +944,51 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   Lumina batches compatible adjacent engine/atlas images and unmasked layer composites, retaining immutable
   texture-selector tables across draws; unchanged tables upload no selector bytes.
   See [Bindless Advantage](design.md#bindless-advantage).
-  An `img`, `svg`, `canvas` or `lottie` is a block unless styled `display: inline` (or `inline-block`), when it
-  sits in its line of text like an inline block, its bottom edge on the baseline.
+  An `img`, `svg`, `canvas` or `lottie` sits in its line of text like an inline block, its bottom edge on the
+  baseline, as in a browser; `display: block` gives it a line of its own. A `canvas` is as big as its `width` and
+  `height` attributes, 300 by 150 without them.
 - **Text:** `-webkit-text-fill-color` sets and animates HTML text's foreground independently of `color`,
   without changing borders, decorations, shadows or SVG `fill`. `-webkit-text-stroke` and its `-width` and
   `-color` longhands add centered outlines, inherited by generated text, controls and ellipses, drawn under the
   glyphs with `paint-order: stroke`. Stroke color
   transitions and keyframes run on GPU tracks; widths switch discretely in keyframes and `allow-discrete`
-  transitions. The `font` shorthand (including `small-caps`), `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align`, `white-space`,
+  transitions. The `font` shorthand (including `small-caps`), `font-family`, `font-size`, `font-weight`, `font-style`, `font-width` (or `font-stretch`), `line-height`, `text-align`, `white-space`,
   `overflow-wrap` and `word-break` (a word too wide for its line overflows it unless told to break), `letter-spacing` (in svg text too), `text-transform` (`uppercase`, `lowercase`, `capitalize`, in svg text too), `font-feature-settings` (quoted four-character tags with `on`, `off` or non-negative integer values),
+  `font-language-override` (an OpenType language system such as `"TRK"`, or `normal` to follow `lang`),
   `font-kerning`, `font-variant` and its `-ligatures`, `-caps`, `-position`, `-numeric`, `-east-asian` and
-  `-alternates` longhands (`historical-forms` only for alternates). These inherit and work in HTML and SVG;
-  explicit feature settings override the variants and kerning. Fonts must supply the requested OpenType
-  features: capitals and sub/superscripts are not synthesized. Named alternate functions need the planned
-  `@font-feature-values` support and produce warnings. `font` resets these settings, including numeric variants.
+  `-alternates` longhands. These inherit and work in HTML and SVG;
+  explicit feature settings override the variants and kerning. For `text-transform`, `lang="tr"` and `lang="az"`
+  distinguish dotted and dotless I, and `lang="nl"` capitalizes initial IJ together. Fonts must supply the requested OpenType
+  features: capitals and sub/superscripts are not synthesized. A font's stylistic sets and other alternates go by names
+  the page gives them: `@font-feature-values Fira { @styleset { open-digits: 3 } }`, then
+  `font-variant-alternates: styleset(open-digits)`. `font` resets these settings, including numeric variants.
+  `font-palette` draws a color font (emoji, say) in another of its palettes, `light` or `dark`, or in one of the page's:
+  `@font-palette-values --team { font-family: Bixa; base-palette: 1; override-colors: 0 #0af, 2 navy }`, then
+  `font-palette: --team`; `palette-mix()` mixes them.
+  `font-variation-settings` sets any axis of a variable font (`"GRAD" 80, "slnt" -8`), and `font-optical-sizing: auto`
+  draws one with an `opsz` axis for the size of its text. `font-style: oblique 10deg` leans one with a `slnt` axis. Bold text in a font with no bold has its letters thickened, and
+  italic text in one with no italic is slanted, unless `font-synthesis` says not to. `font-size-adjust: 0.5` draws
+  every font of a text at the size that makes its `x` half of the font size (or by `cap-height`, `ch-width`, `ic-width`
+  or `ic-height`), so that they look as big as each other; `from-font` takes the number from the first of them. A
+  character the first family of `font-family` lacks comes from the next one that has it.
   Ruby (`<ruby>` with `<rt>`, or `display: ruby` and `ruby-text`) sets annotations over their bases, or under them with
-  `ruby-position: under`; `ruby-align` places or spreads the text of each column, and `ruby-merge` lays a ruby's
-  annotations out side by side over all its bases. A ruby stays on one line.
-- **Math:** `<math>` sets a formula in MathML, the web's own markup for it, inline in a sentence or on a line of its own
-  (`display="block"`): rows of `mi`, `mn`, `mo`, `mtext` and `mspace`; `mfrac`, `msqrt` and `mroot`; `msub`, `msup`,
-  `msubsup` and `mmultiscripts`; `munder`, `mover` and `munderover`; `mtable` with `mtr` and `mtd`; `mpadded`,
-  `mphantom`, `merror`, `mstyle` and `semantics`. Operators space themselves by the dictionary browsers have, and
-  brackets, roots, arrows and braces grow to what they're around, drawn by the font's own shapes. Every part is an
-  element like any other: it takes colors, backgrounds, padding, hover, transitions and clicks, and changes live.
-  `math-style`, `math-depth` and `math-shift` say how large a formula's parts are set. It's drawn in STIX Two
-  Math, built in with the default feature `math`; another font with an OpenType `MATH` table takes its place with
-  `font-family`. A screen reader reads `alttext`, or the formula's text.
+  `ruby-position: under`. In both `vertical-lr` and `vertical-rl`, over is on the right and under is on the left.
+  `ruby-align` places or spreads the text of each column, and `ruby-merge` lays a ruby's
+  annotations out side by side over all its bases. A ruby stays on one line. For simple text, the annotation
+  fits in the space `line-height` leaves above or below the letters, adding height only when needed.
   `text-box` (with its `text-box-trim` and `text-box-edge` longhands) trims a block's first and last lines to its
-  text's edges: `text-box: trim-both cap alphabetic` makes a button's padding measure from its label's capitals to
+  text's edges. Trimming reaches blocks inside a span and stops at an inline block.
+  `text-box: trim-both cap alphabetic` makes a button's padding measure from its label's capitals to
   its baseline, so the label sits centered without hand nudging. Every `text-edge` keyword works, with cap and x
   heights read from the font's own glyphs. Ruin's own `text-box: ink` trims to the glyphs actually drawn on each
   line, for labels such as digits, symbols or lowercase that no font metric fits.
   Text also supports `vertical-align` (`sub`, `super`, `middle`,
   `text-top`, `text-bottom`, `top`, `bottom`, lengths and percentages, on text and inline boxes alike; `sub` and
-  `sup` elements use it). Line heights can be smaller than the font, with ink extending past the line box.
+  `sup` elements use it). `baseline-source: first | last` says which of its own lines an inline box of several sits on, instead of
+  an inline block's last and any other's first. Line heights can be smaller than the font, with ink extending past the line box.
+  In normal text a source newline usually becomes a space. Ruin leaves it out between Chinese or Japanese
+  characters, beside CJK punctuation or a zero-width space, even across inline elements. Ordinary spaces
+  between those characters still count. Hangul words keep their space across a newline.
   `white-space: pre-line` collapses spaces/tabs while keeping newlines, including across inline elements.
   `pre` counts trailing spaces; `break-spaces` also wraps between spaces and counts them for intrinsic sizing.
   `white-space` is the shorthand of `white-space-collapse` (`collapse`, `discard`, `preserve`,
@@ -702,15 +997,21 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   near the same width; `pretty` keeps a paragraph's last line from being a lone word. A `white-space: nowrap`
   element in a paragraph that wraps keeps its own words on one line. A `<br>`, or a kept newline, at the end of a
   block adds no empty line: write two for one. A preserved tab reaches
-  the next stop of `tab-size` (a number of spaces or a length). `text-indent` (a length, with `each-line`)
-  indents a block's first line, `word-spacing` widens the spaces between words, `text-align: justify` spreads
+  the next stop of `tab-size` (a number of spaces or a length). `text-indent` (a length, or a percentage of
+  the block's width, with `each-line`) indents a block's first line, `word-spacing` widens the spaces between words, `text-align: justify` spreads
   lines to fill their width (`text-justify`: `auto`, `none`, `inter-word`, `inter-character`) and
   `text-align-last` aligns the last line and those before a forced break. A line broken at a soft hyphen
-  (`&shy;`) ends in `hyphenate-character` (a hyphen unless one is named) unless `hyphens: none`;
-  `line-break: anywhere` breaks between any two characters. These count toward a box's min- and max-content
+  (`&shy;`) ends in `hyphenate-character` (a hyphen unless one is named) unless `hyphens: none`.
+  `hyphens: auto` breaks at soft hyphens alone too, as Ruin has no hyphenation dictionaries;
+  `line-break: anywhere` breaks between any two characters. Chinese and Japanese text breaks between characters as
+  strictly as `line-break` says (`strict`, `normal`, or `loose` for narrow columns; put `lang="ja"` or `lang="zh"` on
+  it), and `word-break: keep-all` breaks Korean at its spaces only. Thai, Lao, Khmer and Burmese, written without
+  spaces between words, break between words by default. Use `word-break: manual` or `keep-all` to choose those
+  breaks yourself with spaces, `<wbr>` or zero-width spaces. These count toward a box's min- and max-content
   widths; see the design for what they leave out.
   Inline elements' padding, borders and margins (room in the line before and after
-  their text, sliced where lines break), and `text-decoration`
+  their text, sliced where lines break; one with a block in it, as a link around a card, is split around the block, its
+  text before and after on lines with the text around it), and `text-decoration`
   (`underline`, `overline`, `line-through`, in any color) with its `-line`, `-color` and `-style` (`solid`, `double`, `dotted`, `dashed`, `wavy`)
   longhands, plus `text-decoration-thickness` (lengths, percentages, `auto`, `from-font` and draft width keywords),
   `text-underline-offset` (`auto`, lengths, percentages of the font size), `text-underline-position` (`auto`,
@@ -723,24 +1024,36 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `text-shadow`, any number, offset and blurred, each
   static blurred glyph cached like any other. Animated shadows reuse unblurred glyph masks and retained blur
   passes; blur, offset and color advance on GPU tracks with only a clock upload. `text-overflow: ellipsis` ends a line that runs out of a clipping
-  container in `…`, and `line-clamp` (or `-webkit-line-clamp`) keeps a block's first lines, the last ending in
-  `…` when more were cut. `text-fit` (`grow` or `shrink`, `consistent`, `per-line` or `per-line-all`, with an
+  container in `…`. `line-clamp: 3` keeps a block's first three lines, those of the blocks inside it counted too, and the
+  last ends in `…` when more were cut; `line-clamp: auto` keeps what fits in the block's `height` or `max-height`, and
+  `line-clamp: 3 " (more)"` ends in words of your own. What's cut isn't there: it takes no room and can't be tabbed to.
+  Its longhands are `max-lines`, `block-ellipsis` and `continue`, and `-webkit-line-clamp` works with or without the
+  `display: -webkit-box` and `-webkit-box-orient: vertical` that go with it elsewhere. `text-fit` (`grow` or `shrink`, `consistent`, `per-line` or `per-line-all`, with an
   optional limit) scales broken lines to fill their width: a title as large as its box, a translated label just
   small enough for its button. Ruin's own `text-fit: shrink box` wraps a paragraph again at the one size that
   fits both its box's width and height.
-  Big text, and text scaled up by a transform, is drawn from each glyph's multi-channel distance field (from 48
-  device pixels up): one field per glyph serves every size, so headings stay sharp at any zoom without a mask per
-  size. Smaller text keeps hinted, cached coverage masks.
+  Text of 48 device pixels to the em and up, and text a transform or a transition scales or turns from 20 up, as big as
+  it gets, is drawn from each glyph's multi-channel distance field (MSDF), 64 texels to the em: one field per glyph
+  serves every size, so text stays sharp as it's zoomed and turned, without a mask per size. Other text, vertical text
+  on whole pixels too, is drawn from coverage masks, cached for each size. `Document::set_text_fields`
+  (`ruin_document_set_text_fields` in C and C#, `set_text_fields` in Godot, `SetTextFields` in Unreal) changes all three numbers: `from`, `zoomed_from` and `em`.
+  `from: 20.0` draws still text from fields as soon, which looks the same: a field takes about 40 times the memory of one
+  size's mask and some hundred times as long to make, so a page with much text takes longer to open, by a tenth of a
+  second for 250 Chinese characters on four slow cores. `from: 0.0` draws all text from them.
   Inter (variable weight, upright and italic) is built in, so a page renders the same on every machine.
   Turn on system fonts (`Document::set_system_fonts`, `--system-fonts` in the CLI) and Ruin finds families
   among the installed fonts as a browser does: by family name and weight, with italic faces and variable
   weight axes, `serif`, `monospace` and `system-ui` standing for the platform's own, and characters the chosen
-  font lacks (CJK, Hangul, Devanagari, symbols) drawn from the platform's fallback fonts. Fonts the host adds
+  font lacks (CJK, Hangul, Devanagari, Bengali, Tamil, Ethiopic, symbols) drawn from the platform's fallback fonts.
+  Say a text's language with `lang`, or a whole page's with `<meta http-equiv="content-language">`: a font can have shapes of its own for one, as Urdu's digits have, and Urdu
+  (`lang="ur"`) is drawn in the sloping Nastaliq style where the machine has such a font. Fonts the host adds
   come before installed ones of the same name. A host can add fallback fonts of its own
   (`Document::add_fallback_font`), looked in before the platform's: the CLI and the playground give every page
   Noto Sans Arabic and Noto Sans Hebrew, so right-to-left pages draw the same everywhere, on the web too.
-  `@font-face` rules bring a page's own fonts, TrueType, OpenType or WOFF2 files by `url()` beside the page,
-  with `font-weight` (a variable font's range too), `font-style` and `unicode-range`; `Document::open` reads
+  `@font-face` rules bring a page's own fonts, TrueType, OpenType, WOFF or WOFF2 files by `url()` beside the sheet,
+  with `font-weight` (a variable font's range too), `font-style` and `unicode-range`, and `size-adjust`,
+  `ascent-override`, `descent-override` and `line-gap-override` to give a font the size and line height of another, so
+  that a page keeps its layout when one stands in for the other; `Document::open` reads
   them, and a host that keeps its files elsewhere hands them over with `load_fonts_with`, or `wanted_fonts`
   and `load_font` (`ruin_document_load_font` in C). Text in a face still loading is drawn in the next font of
   its `font-family`.
@@ -748,54 +1061,113 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `add_fallback_font`), or with system fonts on, the platform's (Segoe UI Emoji, Apple Color Emoji, Noto Color
   Emoji). Skin tones, flags, keycaps and joined emoji (a family, a job) are each one picture where the font has it;
   Windows' font has no flags of countries and draws their letters. Every kind of color
-  font works (`COLR`, `SVG `, `sbix`, `CBDT`), the iPhone's own included. Ruin has no emoji built in: without a color font they're the plain font's or
-  blank. An emoji is as see-through as its text's color, and has no `-webkit-text-stroke`; one in a Lottie animation or on
+  font works (`COLR`, `SVG `, `sbix`, `CBDT`), the iPhone's own included. The `ruin` crate has no emoji built in: without a color font they're the plain font's or
+  blank. In Unreal, Unity, Godot, Bevy, Lumina and macroquad every page has Google's Noto Color Emoji, and the C API has it
+  when built with `--features emoji`. An emoji is as see-through as its text's color, and has no `-webkit-text-stroke`; one in a Lottie animation or on
   text in a 3D scene is its plain outline.
-- **Values:** every CSS length unit (`px`, `%`, `em`, `rem`, `ex`, `ch`, `lh`, `rlh`, `vw`, `vh`, `vmin`, `vmax` and
-  their small, large and dynamic forms, the container units, `cm`, `mm`, `in`, `pt`, `pc`, `Q`), `calc()`, `min()`, `max()`
+- **Math:** `<math>` sets a formula in MathML, the web's own markup for it, inline in a sentence or on a line of its own
+  (`display="block"`): rows of `mi`, `mn`, `mo`, `mtext` and `mspace`; `mfrac`, `msqrt` and `mroot`; `msub`, `msup`,
+  `msubsup` and `mmultiscripts`; `munder`, `mover` and `munderover`; `mtable` with `mtr` and `mtd`; `mpadded`,
+  `mphantom`, `merror`, `mstyle` and `semantics`. Operators space themselves by the dictionary browsers have, and
+  brackets, roots, arrows and braces grow to what they're around, drawn by the font's own shapes. Every part is an
+  element like any other: it takes colors, backgrounds, padding, hover, transitions and clicks, and changes live.
+  `math-style`, `math-depth` and `math-shift` say how large a formula's parts are set. It's drawn in STIX Two
+  Math, built in with the default feature `math`; another font with an OpenType `MATH` table takes its place with
+  `font-family`. A screen reader reads `alttext`, or the formula's text.
+- **Values:** every CSS length unit (`px`, `%`, `em`, `rem`, `ex`, `ch`, `cap`, `ic`, `lh`, `rex`, `rch`, `rcap`, `ric`, `rlh`,
+  `vw`, `vh`, `vi`, `vb`, `vmin`, `vmax` and their small, large and dynamic forms, the container units,
+  `cm`, `mm`, `in`, `pt`, `pc`, `Q`), `calc()`, `min()`, `max()`
   and `clamp()` of them, percentages included, and custom properties with `var(--name, fallback)`. Math works on
   numbers, lengths, angles (`deg`, `rad`, `grad`, `turn`) and times (`s`, `ms`) wherever a value takes one, with
   CSS's other math functions: `round()` (`nearest`, `up`, `down`, `to-zero`), `mod()`, `rem()`, `abs()`, `sign()`,
   `sin()`, `cos()`, `tan()`, `asin()`, `acos()`, `atan()`, `atan2()`, `pow()`, `sqrt()`, `hypot()`, `log()`,
   `exp()` and `progress()`, and the constants `e`, `pi`, `infinity` and `NaN`; `sibling-index()` and
-  `sibling-count()` are where the element is among its parent's element children, so `width: calc(sibling-index()
-  * 20px)` steps across a list and follows it as children come and go. A number, angle or time is worked out
+  `sibling-count()` are where the element is among its parent's element children, so
+  `width: calc(sibling-index() * 20px)` steps across a list and follows it as children come and go. A number, angle or time is worked out
   as the sheet is read, so the lengths in it must be absolute (`sign(1em - 10px)` is a length's sign only inside a
-  length). `random()` is planned. `@property`
+  length). `random(10px, 50px)` is a number for each element that stays the same
+  from then on; a third argument is its step, and a first one says who shares it (`random(--size, 10px, 50px)` is one
+  number for all that name `--size`; also `element-scoped`, `property-scoped` and `fixed 0.5`).
+  `random-item(auto, red, green, blue)` picks one of a list in the same way, its first argument saying who shares it.
+  `attr(data-size px, 10px)` is the element's attribute as a length, with a fallback; also a string (no type), a `number`,
+  any other unit or `%`, and `type(<color>)` or another syntax. What an attribute gives or chooses can't be a URL. `@property`
   registers a custom property with a `syntax` (`'*'`, `<length>`, `<number>`, `<percentage>`,
-  `<length-percentage>`, `<color>`, `<angle>`, `<time>`, `<integer>`, `<resolution>`, `<custom-ident>` and
+  `<length-percentage>`, `<color>`, `<angle>`, `<time>`, `<integer>`, `<resolution>`, `<string>`, `<custom-ident>` and
   keywords, joined with `|` and repeated with `+` or `#`), whether it `inherits`, and an `initial-value`: an
   element that doesn't set it has the initial value, and its value is computed (lengths in pixels, colors as
   `rgb()`), so children inherit `2em` as the parent's pixels. A value that doesn't match the syntax is the
   inherited or initial value, with a warning; an invalid rule is dropped with an error. Hosts register them too
-  (`Document::register_property`, as `CSS.registerProperty()`). `<image>`, `<url>`, `<string>` and
+  (`Document::register_property`, as `CSS.registerProperty()`). `<image>`, `<url>` and
   `<transform-function>`/`<transform-list>` syntaxes aren't supported yet (an error says so). Every supported
-  property accepts `inherit`, `initial`, `unset`, `revert` (origin rollback) and `revert-layer`, including shorthands. The `all` shorthand resets supported properties while preserving direction
+  property accepts `inherit`, `initial`, `unset`, `revert` (origin rollback), `revert-layer` and `revert-rule` (as if this rule didn't set it), including shorthands. The `all` shorthand resets supported properties while preserving direction, `unicode-bidi`
   and custom properties.
   Style rules nest as CSS nesting writes them: `.card { color: red; &:hover { ... } .title { ... } > img { ... } }`,
   with `&` standing for the parent's selectors (as `:is()`, so with its specificity), a selector without `&` relative
-  to the parent, and `@media`, `@container`, `@supports` and named `@layer` blocks inside a rule applying to it. Nesting is
+  to the parent, and `@media`, `@container`, `@supports`, `@starting-style`, `@-ruin-exit-style` and named `@layer` blocks inside a rule applying to it. Nesting is
   flattened when the sheet is read, so a nested sheet styles as fast as the flat one it stands for.
+  `@scope (.card) to (.content) { img { ... } }` limits rules to what's inside each `.card` and not inside a
+  `.content` of it; `:scope` is the card. Of two rules as specific as each other, the one whose scope starts nearer
+  wins. Without a start, in a `<style>`, it's the element that has the `<style>`.
+  `@function --pad(--n <number>: 1) returns <length> { result: calc(var(--n) * 4px); }` names a value to reuse:
+  `padding: --pad(3)`. Its body can have custom properties of its own, `@media`, `@supports` and `@container`. `if()` picks a value
+  where it's used, `color: if(style(--tone: warm): orange; media(width < 600px): black; else: gray)`, with
+  `supports()` too, and `inherit(--depth, 0)` is the parent's value of a custom property, so
+  `--depth: calc(inherit(--depth, 0) + 1)` counts how deep an element is. These work wherever `var()` does, except in
+  `@position-try`; in `@keyframes`, each element that plays them has its own values. See [functions, conditions and scopes](css-functions-and-scope.md).
+  `@-ruin-exit-style` is `@starting-style`'s other half, for what's taken out of the page: `.toast { transition: opacity 0.2s, transform 0.2s;
+  @-ruin-exit-style { opacity: 0; transform: translateX(100%) } }` slides a toast away when `Document::remove` removes it, and
+  `@-ruin-exit-style { animation: pop 0.3s }` plays keyframes. The element is gone at once: what leaves is a picture of it, where
+  it was, that takes no room or input and moves and is clipped with what held it. Its `opacity`, `transform`,
+  `filter` and `clip-path` can change. It takes a transition or an animation with an end to leave by, and what's removed
+  with something around it goes as that does. An element that turns `display: none` with `display` in its transition
+  (above) goes to its `@-ruin-exit-style` too. No browser has it yet: it follows the CSS working group's
+  [proposal](https://github.com/w3c/csswg-drafts/issues/9500).
+  View transitions show one page becoming another: call `Document::start_view_transition(&[])`, change the page, and update
+  as ever, and the page as it was fades into what it is. An element with a `view-transition-name` travels apart from the
+  page, from where the element with its name was, and as big, to where the one with it is, the same element or not (a
+  card's picture into its screen's). `match-element` names an element by itself. `::view-transition-group(name)`,
+  `::view-transition-image-pair()`, `::view-transition-old()` and `::view-transition-new()` style and animate the way, by
+  a name, `*` or a `view-transition-class` (`::view-transition-group(.card)`), and
+  `html:active-view-transition-type(back)` tells apart the kinds of change the call names (`&["back"]`).
+  `html { view-transition-name: none }` leaves the page as it is under what travels. The page is what it has become from
+  the first frame: input goes to it, and one transition interrupts another from where everything is seen. What was is kept
+  as the commands that drew it, not as a picture of pixels, so it's sharp at any size. `Document::skip_view_transition`
+  ends one (`cargo run -p ruin --release --example armory` writes the frames of one, and [view transitions](view-transitions.md)
+  has the design).
   `@layer` supports ordering statements, named and anonymous blocks, nested layers and cross-sheet merging.
   Later layers win normally; earlier layers win with `!important`. Inline styles win at either importance.
   Layer rollback also works with variables, generated content and keyframes.
   `@supports` tests declarations and `selector()` support, with nested `not`/`and`/`or` conditions.
   Inactive branches cannot introduce rules, layers or animations.
+  `@import "theme.css" layer(theme) supports(display: grid) (width > 600px);` at the top of a sheet reads another one
+  in its place, in a layer and under conditions if it gives them. `Document::open` reads imported sheets with the
+  page's own, and a host that keeps its files elsewhere is asked for them the same way (`load_links_with`,
+  `wanted_stylesheets`, `PageFiles`). One that can't be read, or that imports itself, is an error where it's
+  named, and a page has 256 imported sheets at most. What's around them all, their layers and media queries, and the
+  sheets that are imported more than once have a limit too, which only a page made to be slow comes near.
+  An address in a sheet, of an image, a font or another sheet, is from where that sheet is: `url(dot.png)` in
+  `ui/main.css` is `ui/dot.png`. One in a variable is from the sheet with the `var()` that uses it.
   `@container [name] (width > 400px)` styles an element by the size of the nearest container around it that
   can answer (by name, and by the axes its `container-type` sizes it in; an element's own box for its `::before`
   and `::after`): `width`, `height`, `inline-size`, `block-size`, `aspect-ratio` and `orientation`, with min/max,
   ranges and `not`/`and`/`or`, nested in each other and in style rules. Sizes are the containers' content boxes
   from layout: when one changes what a container answers, what's in it is styled and laid out again in the same
-  frame. `style()` and `scroll-state()` queries aren't supported. Container units (`cqw`, `cqh`, `cqi`, `cqb`,
+  frame. With `container-type: scroll-state`, alone or beside a size, `scroll-state()` asks how a box scrolls:
+  `scrollable: bottom` (or another side or axis) is whether there's more that way, for a shadow or a hint at the edge;
+  `scrolled: top` which way it was last scrolled, by hand or `scroll_by`, for a header that comes back; and
+  `snapped: x` whether an item is the one its scroll container rests on, or is on its way to. `none` is none of a
+  feature's values, and a feature by itself any. They style what's in the container, or its `::before` and `::after`,
+  not the container. `style()` queries and `scroll-state(stuck)`, which is of `position: sticky`, aren't supported. Container units (`cqw`, `cqh`, `cqi`, `cqb`,
   `cqmin`, `cqmax`) are of the nearest container on their axis (an `inline-size` one gives widths only), and of
   the viewport where there's none; what uses them follows its container as it resizes.
   `@media` adapts to viewport width, height, aspect ratio and orientation, with min/max and range syntax.
   Query changes restyle the page, update layer order and animation lookup, and trigger transitions; resizes
   within the same query results reuse the rule index. `<style media>` and stylesheet `<link media>` use
   the same queries, including runtime attribute changes. Repeated links retain their conditions and order.
-  `prefers-color-scheme` and `prefers-reduced-motion` read explicit host preferences through Rust or C
-  (a window follows the system's light or dark for a page with [the native style](#the-native-style));
-  changes restyle the live page and survive reload. `pointer`, `hover`, `any-pointer` and `any-hover` read
+  `prefers-color-scheme`, `prefers-reduced-motion` and `prefers-contrast` read explicit host preferences through Rust or
+  C. Ruin's own window, and [the engine integrations](engines.md#what-the-player-set-in-their-system), set the last two for every
+  page as the user has them in the system: less motion on Windows, macOS and Linux, more contrast on macOS and Linux. It sets light or dark for a page with [the native
+  style](#the-native-style) alone. Changes restyle the live page and survive reload. `pointer`, `hover`, `any-pointer` and `any-hover` read
   host capabilities, including mixed touch/mouse setups. `resolution` supports dppx/x, dpi, dpcm and ranges;
   C, window and web hosts supply their output scale automatically. Ruin is an 8-bit sRGB screen that scrolls:
   `color`, `color-index`, `color-gamut`, `overflow-block`, `overflow-inline` and `scripting` (`enabled`) answer as
@@ -809,7 +1181,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   whether it's round, for `shape` (`rect` unless set), as [a watch](#a-watch-app)'s window does by itself. In Rust,
   the first also says how many bits of gray a screen without colors has, for `monochrome`, as
   [electronic paper](#electronic-paper) is.
-- `env()` reads the host's `safe-area-inset-*`, `safe-area-max-inset-*`, `keyboard-inset-*`, `preferred-text-scale` and, in a window
+- **Values from the host:** `env()` reads its `safe-area-inset-*`, `safe-area-max-inset-*`, `keyboard-inset-*`, `preferred-text-scale` and, in a window
   that sets one, `titlebar-area-*` (`Document::set_env_variables`, `ruin_document_set_env_variables`), with
   a fallback as `var()` takes one: `padding-top: env(safe-area-inset-top, 12px)`. All are 0 until the host
   sets them, except `titlebar-area-*`, which take the fallback; changing them restyles what reads them.
@@ -827,20 +1199,38 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   role (from its tag and `type`, or a `role` attribute naming one of ARIA's), its name (by ARIA's rules:
   `aria-labelledby`, `aria-label`, a `<label>`, `alt`, `title`, then its text), description, value, states
   (focused, checked, pressed, expanded, selected, disabled, required, invalid...), range, bounds and the actions it
-  takes. `role` and 33 `aria-*` attributes are read (`aria-label`, `-labelledby`, `-describedby`, `-hidden`,
-  `-checked`, `-expanded`, `-live`, `-valuenow`...); `aria-owns`, `aria-relevant` and the rest are warned as planned,
-  and a role Ruin doesn't know is a warning. `AccessTree::changes` says what differs between two trees and
-  `Document::access_action` does what a screen reader asks (click, focus, set a value, step a slider, open a list).
+  takes, and the language it's in (`lang`), which a reader chooses its voice by. A table's cells say which row and column
+  they're in and how many they cover, and a `th` whether it names its row or its column. `role` and 41 `aria-*` attributes are
+  read (`aria-label`, `-labelledby`, `-describedby`, `-hidden`, `-checked`, `-expanded`, `-live`, `-owns`,
+  `-valuenow`...); the rest are warned as planned, and a role Ruin doesn't know is a warning. What an element `aria-owns` is
+  among its children there. `AccessTree::changes` says what differs between two trees and
+  `Document::access_action` does what a screen reader asks (click, focus, set a value, step a slider, open a list, move a
+  field's caret). A text field has its text by lines and characters, with the caret (`AccessNode::text`), so a reader says
+  each letter, word and line that the arrow keys come to.
   With the `access` feature, the window speaks it to the platform's screen reader through AccessKit (Narrator and
   NVDA on Windows, VoiceOver on macOS, Orca on Linux), in both window modes, and `AccessTree::to_accesskit` gives
-  the updates to a host of your own. `ruin check --access` adds what a screen reader or a finger can't use: a
+  the updates to a host of your own. A page on the web is read through elements an `AccessMirror` keeps over the canvas
+  ([below](#a-web-page-that-screen-readers-read)), and an engine reads the tree through
+  [the C API](engines.md#screen-readers). Live regions (`aria-live`, `role="status"`, `alert` or `log`) are announced as
+  they change; where nothing does that from the tree, an `Announcer` says what to announce, by `aria-atomic`,
+  `aria-relevant` and `aria-busy`. Where no screen reader can read the page, such as on a console, a `Narrator` gives lines of
+  text for [a voice of the game's own](engines.md#a-voice-of-the-games-own) to say. `Document::access_revision` differs once the tree may, so that a host builds it only
+  then. `ruin check --access` adds what a screen reader or a finger can't use: a
   control, image or heading with no name (`access-unnamed`), text under WCAG's contrast against what's behind it
   (`access-contrast`), and buttons smaller than 24px a side (`access-target-size`).
 - **Names that lead nowhere:** `ruin check` warns about an `animation` with no `@keyframes` of its name
-  (`unknown-animation`), a `grid-area`, `grid-row` or `grid-column` naming what no grid on the page has
+  (`unknown-animation`), a call in `@keyframes` with no `@function` of its name (`undefined-function`), a `grid-area`, `grid-row` or `grid-column` naming what no grid on the page has
   (`unknown-grid-line`), a `label` whose `for` is no element's `id` (`unknown-label-target`), and a `font-family`
   with none of its fonts here, so its text is drawn in Inter (`font-not-found`; `serif` and `monospace` need
   `--system-fonts` or an `@font-face`). An app asks for them with `Document::lints`.
+- **What a page asks for and doesn't get:** `ruin check` warns about characters no font here has, which are drawn as
+  empty boxes (`no-glyph`), a rule for `body` or `html` on a page without one, as Ruin doesn't add them
+  (`rule-without-element`), a class no rule has that's a letter or two from one in a rule (`unknown-class`),
+  and JavaScript in a `<script>` or an attribute such as `onclick` (`script-not-run`). On a page made from text, `Document::lints` also names
+  each style sheet, image, animation and font it was never given (`file-not-loaded`), and `ruin::bind::unbound` says when
+  a page asks for values, as in `{gold}`, and no model was ever bound to it (`not-bound`). In C, `ruin_document_check`
+  finds all of these with the page's other problems, and `ruin_document_problem` reads each: its severity, kind, file,
+  line and column, and what to do about it.
 - **Marks that can't be seen:** `ruin check` warns about a checkbox or radio button that shows nothing when it's checked
   (`unseen-mark`): its mark is too close to the color the page put behind it, or has no room. It judges each as if it were
   checked, and leaves out those that show it another way. An app asks with `Document::mark_lints`.
@@ -848,11 +1238,21 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   capital letters are under 9 pixels high there (`small-text`), the least Valve's review of a game for the Deck takes: 12px
   text, in Inter. It counts transforms and zoom, and says which size would do. `--scale 1.5` checks the page as a game that
   draws its UI half as big again there. From Rust, `Document::small_text_lints` does it for any height.
+- **Pages that ask for too much:** elements inside each other more than 512 deep, an image file of more than 134
+  million pixels, or a hundred blurs in each other are more than Ruin makes room for. It leaves out what's past the
+  limit and draws the rest of the page, so an app can show pages it didn't write. `ruin check` warns about elements
+  too deep to show, values that nest too far and images too large to open; the limits are listed in [the
+  design](design.md#layout-paint-order-and-incremental-updates).
 - **Testing a page:** `ruin::test::Page` opens a page and drives it as a user would: `click`, `type_text`,
-  `press`, `tab`, `advance` time, then finds controls by role and name (`get_by_role`), by label
+  `press` a key, `tap`, `advance` time, then finds controls by role and name (`get`), by label
   (`get_by_label`) or by text (`get_by_text`), reads their state, and compares the tree to a snapshot as text
   (`snapshot`). It runs without a window or a GPU, so it fits `cargo test`.
-- **Blocked navigation:** the `navscope` attribute walls the arrows, d-pad and stick in. An arrow with nowhere to
+- **Testing a renderer:** `ruin::test::Drawing` compares what a renderer of your own drew with the CPU's drawing of the same
+  frame, by the rule Ruin's GPU renderer is held to, says where they differ, and saves pictures of both and of the
+  difference. `ruin::test::PAGES` are pages that are hard to draw right, with changes to make to them. See
+  [Checking what you draw](engines.md#checking-what-you-draw).
+- **Blocked navigation:** the `navscope` attribute walls the arrows, d-pad and stick in, and
+  `-ruin-spatial-navigation-contain: contain` has them look inside an element before beyond it. An arrow with nowhere to
   go leaves `:nav-blocked` and `:nav-blocked(up|right|down|left)` on the focused element, restarts its keyframe
   animations on each hit, and logs one `NavBlocked` event and one UI cue per hit (see
   [input](input.md#hitting-a-wall-blocked-navigation-and-ui-cues)).
@@ -862,7 +1262,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   every player from one window), or nothing (`Owner`, for a game as shipped). See
   [input](input.md#players-own-ui).
 
-`ruin spec` lists all of it, with each planned feature's milestone.
+`ruin spec` lists the elements, attributes, selectors, properties and values Ruin supports, and what it leaves out and why.
 
 ## From Rust
 
@@ -875,7 +1275,8 @@ cargo add ruin --features wgpu-30     # or on wgpu 30, for an engine that still 
 cargo add ruin --features wgpu,precompiled # and its shaders compiled as you build, for Direct3D 12
 cargo add ruin --features window      # and a live-reloading window (on a phone, see An Android app and An iOS app)
 cargo add ruin --features im          # and immediate mode
-cargo add ruin --features bind        # and data binding
+cargo add ruin --features derive      # and a struct of yours as what its page shows and calls
+cargo add ruin --features bind        # or just its values, set one by one
 cargo add ruin --features components  # and the default components and theme
 cargo add ruin --features widgets     # and retained widgets, with the ui! macro
 cargo add ruin --features reflector   # and the inspector
@@ -901,8 +1302,22 @@ For a separate render thread, C hosts record owned `RuinFrame` packets and apply
 [the frame-handoff guide](frames.md) covers ordered deltas, reusable packets and full-snapshot recovery.
 
 Its default feature `math` lays out `<math>` and has the font it's drawn in, STIX Two Math, built in (400 KB). Leave it
-out (`default-features = false`, with the other defaults named, or `--no-default-features` for the C library) and
-you ship neither; a page with a formula says so in a diagnostic.
+out (`default-features = false`, with the other defaults named, or `--no-default-features --features
+api,threads,screen,settings,word-breaks` for the C library) and you ship neither; a page with a formula says so in a
+diagnostic.
+
+Its default feature `word-breaks` ends lines of Thai, Lao, Khmer and Burmese between words, which these languages write no
+spaces between. What finds the words is about 160 KB; leave it out the same way for an app that never shows them. Text in
+these languages then breaks at its spaces, and says so in a diagnostic; put `<wbr>` between words to say where it may. The
+playground and `ruin-web` have it, which is about 120 KB of their download.
+
+Two more defaults are for an app that ships every page and picture it shows: `jpeg` reads JPEG images, and `lottie` plays
+Lottie animations. Leave out the one your pages don't use and what you ship is smaller. An image or an animation that needs
+one that isn't there says so in a diagnostic.
+
+The feature `settings` lets a program with a window of its own, such as a game engine, keep its pages to what the user set in
+their system: `doc.follow_user_settings()`, each frame ([more](engines.md#what-the-player-set-in-their-system)). Ruin's
+window has it already.
 
 Another default, `system-clipboard`, has the window (`window`) copy and paste through the system's clipboard with
 arboard, or on phones with JNI (Android) and clipboard-rs (iOS). Without it the window keeps a clipboard of its own. Either way
@@ -917,24 +1332,90 @@ for d in doc.diagnostics() {
 }
 let frame = doc.frame(Viewport { width: 1000.0, height: 800.0, auto_height: true });
 let image = doc.render(&frame, 2.0); // RGBA8, 2 device pixels per CSS pixel
+let svg = doc.render_svg(&frame)?; // A standalone SVG at the frame's size
 
 // Live update: replace a style sheet, then take a new frame.
 doc.set_stylesheet("theme.css", "body { background: #fff }");
 ```
 
-A live document keeps its frame and updates it in place. Change it (`set_class`, `set_attr`, `set_text`,
-`set_hovered`, `set_state`), then call `update`, which redoes only what the changes reach and says what changed
+**Exporting SVG.** `ruin render page.html -o page.svg` writes the current layout as a still image. Use
+`--size 960xauto` to fit its height to the content or `--time 0.5` to capture an animation half a second in.
+`--scale` scales the drawing. The SVG keeps the page's transparency. The PNG options `--gpu`, `--overdraw`
+and `--paper` are incompatible with SVG output.
+
+In Rust, `Document::render_svg` returns a `Result<String, ruin::svg::Error>`. The SVG contains shapes,
+paths and reusable glyph outlines, so the viewer needs no fonts and the text cannot be selected. Bitmap
+images are embedded as PNGs. A drawing the exporter cannot represent, such as a host canvas, a conic
+gradient, a color emoji, a backdrop filter or a perspective transform, returns the command number and
+the reason. See [the exporter](../crates/ruin/src/svg/mod.rs) for the limits. SVG viewers can differ in
+how they smooth edges, sample images and apply filters.
+
+A game that keeps its files in an archive, or reads them through its engine, opens a page with `PageFiles` instead: it
+asks for each file the page links to by its path, beside the page. While you make the game, it says when one of them
+changed, and `keep_state_from` carries what the player did to the page made again:
+
+```rust
+use ruin::PageFiles;
+
+let read = |path: &str| my_archive.read(path).map_err(|e| e.to_string()); // the file's bytes, or why there are none
+let (mut doc, mut files) = PageFiles::open("ui/hud.html", read)?;
+if files.changed(read) { // now and then, in a debug build
+    let (mut again, its_files) = PageFiles::open("ui/hud.html", read)?;
+    again.keep_state_from(&doc);
+    (doc, files) = (again, its_files);
+}
+```
+
+A host that builds a replacement document can call `doc.replace_page(again)` to carry over control
+state, display settings and the host clipboard. Use the new page's bindings and node handles afterward.
+The [Rune example](../examples/rune/README.md#html-components-in-rune) does this for shared HTML templates.
+
+A host that reads files in its own time asks `files.wanted(&mut doc)` which the page waits for, and gives each with
+`files.give(&mut doc, path, bytes)`, in any order; the page shows meanwhile. The Bevy, macroquad, Godot and Unreal
+integrations and the playground all load pages this way. C has [the same in functions](#embedding-from-c).
+
+A live document keeps its frame and updates it in place. Change it (`set_class`, `set_style`, `set_attr`,
+`set_text`, `set_hovered`, `set_state`), then call `update`, which redoes only what the changes reach and says what changed
 in the display list:
 
 ```rust
-let card = doc.element_by_id("card").unwrap();
-doc.set_class(card, "selected", true);
+let mut card = doc.element("card"); // the element with that `id`
+card.set_class("selected", true);
+card.set_style("opacity", Some("0.5")).result()?; // one CSS property of its own; the rest of its `style` stays
 let damage = doc.update(viewport); // Damage::None, Damage::Paint(command ranges), Damage::Splice or Damage::Full
 let frame = doc.current().unwrap(); // the live frame
 
 if let Some(n) = doc.scroller_at(x, y, (0.0, wheel_dy)) { doc.scroll_by(n, (0.0, wheel_dy)); } // or scroll_to
 let damage = doc.update(viewport); // Damage::Paint: the scroll container's one transform
 ```
+
+`set_style` is for what a game moves each frame: a bar's `width`, a marker's `translate`, a custom property that the
+page's CSS reads. The same value again does nothing, `None` takes it away, and a property or a value that Ruin doesn't
+take is an error that says why. It's `ruin_document_set_style` in C, `SetStyle` in C#, `set_element_style` in Godot,
+`SetElementStyle` in Unreal and `ui.setStyle` in a page's JavaScript.
+
+<a id="an-element-by-its-name"></a>
+**An element by its name.** `doc.element("card")` has what a program does to an element on it: `text` and `set_text`, `attr`,
+`value`, `checked`, `rect`, `focus`, `show_modal`, `append_html`, `remove`. When there's no such element, there's nothing to read, and what's
+set fails (`Change::Failed(SetError::Gone)`): it never panics. It holds the document while it's used, so there's one at a time. The same methods
+are on the document with a `NodeId`, for code that works with many elements at once: `doc.element_by_id("card")` gives one, and
+`doc.element(node)` takes one.
+
+To keep an element, keep its name. A `NodeId` is one element of one page: load the page again, and it names nothing. An
+`ElementRef` finds its element again, and remembers it, so that it's only searched for when it isn't there any more:
+
+```rust
+let play = ElementRef::id("play");
+let potion = ElementRef::row("shop", "potion"); // in the list #shop, the row whose `data-key` is `potion`
+
+play.of(&mut doc).set_text("Resume");           // the page may have been loaded again since
+if potion.of(&mut doc).exists() { … }
+```
+
+It's `ElementRef.Id("play").In(doc)` in C#, `ruin::ElementRef::id("play").in(doc)` in C++, `RuinElementRef(id: "play").in(doc)` in Swift and
+`page:element(ruin.ref "play")` in Lua. Python, Godot and Unreal have one type for both, which is looked up by its name each time:
+`page.element("play")`, `$Hud.get_element("play")` and `View->Element(TEXT("play"))`. In C, keep the number that `ruin_document_find` gives, and hand it back the next time.
+[Lists and records](binding.md#lists-and-records) has the key of a row.
 
 For repeated class changes, `doc.class("selected")` registers a document-scoped `ClassId`;
 `set_class_id` and `has_class_id` use it directly. The C API exposes the same operations through `RuinClass`.
@@ -979,6 +1460,36 @@ let clicked = doc.hit_test(x, y).and_then(|n| list.item_at(&doc, n));
 [`servers_demo.rs`](../examples/rust/servers_demo.rs) is a whole one: a server browser of 250,000 rows, filtered
 and sorted from a search field, region buttons and headings, with bars placed by `set_translate`.
 
+#### Long pages
+
+A long page whose sections aren't alike (a chat, a document, a feed of posts) can keep all its elements and still lay
+out only those near the view:
+
+```css
+.post { content-visibility: auto; contain-intrinsic-size: 200px; }
+```
+
+A post away from the view is a box of its own size and nothing more: what's in it isn't laid out or drawn, and changes
+to it wait until it's near. It's shown half a view before it scrolls into sight, and left out again once it's
+a whole view away and others come near.
+One that has been laid out stays as tall as it was, and `contain-intrinsic-size` is a guess for one that hasn't. Give
+one, or every post is taken to be empty, so they're all in view at first (the diagnostic `no-size-guess`). The guess needn't be good: as posts above the view turn out taller or shorter, the page scrolls with them, and
+what's being read stays where it is.
+
+What's left out is still on the page. Tab, `focus` and `scroll_into_view` reach it, a screen reader reads it, and what
+has the focus or is selected stays laid out wherever it is. `Document::element_rect` of something in it is `None`, as it
+has no place yet, and `Document::hit_test` doesn't find it. `content-visibility: hidden` leaves a box's content out
+until the style changes (its box is as tall as it was with `contain-intrinsic-size: auto 200px`), for a tab or a panel
+that's shown again as it was left: unlike `display: none`, its scroll
+offsets are kept, and nothing in it can be focused.
+
+A host that scrolls its own view of the page (one that updates with `auto_height`) says how far with
+`Document::set_page_scroll`, or the whole page is taken to be in view. After each update it scrolls by
+`Document::take_page_shift` too, which holds the page still as a scroll container is.
+
+Styles are still computed for what's left out. A page of 500 such sections, scrolled by its window, lays out 48 texts of
+its 1,500 and draws 96 things rather than 3,000.
+
 Markup inserted again and again (a row, a card, a widget) is parsed once as a `Template` and copied in after:
 
 ```rust
@@ -986,17 +1497,17 @@ let row = doc.template(r#"<div class="row"><b>_</b> <span>_</span></div>"#)?; //
 let copy = doc.insert_template(list, None, &row)?;                             // as cheap as insert_clone
 ```
 
-`Document::input` answers each input with what it did; a caller that reads input once a frame instead turns the
-event log on and reads the frame's events: presses, drags and releases with the element under them, and the
-buttons activated, fields edited and submitted, focus moved, context menus asked for, and the wheel turned where
-nothing under the pointer scrolled by it (what a map zooms by), for every user. Nothing takes them, so the
-immediate-mode layer, the widgets and the app's own code on one page each read them all; each update starts the
-next frame's. A reader that runs more than once a frame keeps an `EventCursor` and reads each event once.
+`Document::input` answers each input with what it did; a caller that reads input once a frame instead reads
+the frame's events: presses, drags and releases with the element under them, and the buttons activated, fields
+edited and submitted, focus moved, context menus asked for, and the wheel turned where nothing under the
+pointer scrolled by it (what a map zooms by), for every user. Nothing takes them, so the immediate-mode layer,
+the widgets and the app's own code on one page each read them all; each update starts the next frame's.
+(`Document::set_event_log(false)` keeps none, on a page nobody reads them on.) A reader that runs more than
+once a frame keeps an `EventCursor` and reads each event once.
 
 ```rust
-doc.set_event_log(true);
 // ... doc.input(user, input) as input comes in ...
-for e in doc.events() {} // Event { user, node, kind: EventKind::Activated | Press { x, y } | Drag { .. } | .. }
+for e in doc.events() {} // Event { user, node, kind: EventKind::Activated | Press { x, y } | Drag { .. } | .., .. }
 let mut cursor = EventCursor::default();
 let new = cursor.read(&doc); // what's come in since this cursor last read
 doc.update(viewport);
@@ -1055,12 +1566,67 @@ The same log reports the page's keyframe animations as each update reaches them:
 cancel, as `animationstart`, `animationiteration`, `animationend` and `animationcancel` do.
 
 ```rust
-doc.animation_events(); // the last update's: AnimationEvent { node, name, kind: Start | Iteration | End | Cancel, elapsed }
+doc.animation_events(); // the last update's: AnimationEvent { node, pseudo, name, kind: Start | Iteration | End | Cancel, elapsed }
 doc.transition_events(); // TransitionEvent { node, pseudo, property, kind: Run | Start | End | Cancel, elapsed }
 ```
 
 Transition notifications include delays, cancellation and interrupted reversals, and also appear in the
 optional inspector history. Rust and C readers share the same state; see [contracts and differences](transition-events.md).
+
+### Dialogs and popovers
+
+A `<dialog>` or an element with `popover` is hidden until it's opened. Open, it's drawn over the whole page, whatever
+clips, moves or fades the element it's in, and `z-index` can't put anything over it. Most need no code:
+
+```html
+<button popovertarget="more">More</button>
+<div id="more" popover>...</div>
+
+<button commandfor="sure" command="show-modal">Delete</button>
+<dialog id="sure" closedby="any">
+  <form method="dialog">
+    <p>Delete the save?</p>
+    <button value="no" autofocus>Keep it</button>
+    <button value="yes">Delete</button>
+  </form>
+</dialog>
+```
+
+From code, `Document::show_modal`, `show_dialog`, `close_dialog`, `show_popover`, `hide_popover` and `toggle_popover` take
+the user it's for, and the same functions are in the C API (`ruin_document_show_modal`). The first five say as a `Change`
+whether they did anything, and why not. `Document::dialog_return_value` has the `value` of the button that closed a dialog.
+With the event log on, `EventKind::Toggle`, `Cancel` and `Close` say what happened.
+
+- **Focus.** What's opened takes the user's focus (to `autofocus`, or in a dialog the first thing that can have it) and
+  gives it back when it closes. A modal dialog takes every user's, as none can reach the page under it, and gives each
+  their own back.
+- **Closing.** Escape closes the last one opened: a popover unless it's `popover="manual"`, and a dialog unless it's
+  `closedby="none"`. A press outside closes popovers, and a dialog with `closedby="any"`.
+- **Forms.** A submit button in a `form method="dialog"` closes the dialog, unless the form isn't filled in: then its
+  first invalid control takes the focus.
+- **Looks.** `::backdrop` is the box between a dialog or popover and the page:
+  `dialog::backdrop { background: rgb(0 0 0 / 40%) }`. `:modal`, `:popover-open` and `:open` match while they're open.
+  Place a popover by what opened it with [anchors](anchor.md).
+
+What differs from browsers is under Status in [design.md](design.md#status).
+
+### Pages cooked for a build
+
+A page's HTML and CSS can be parsed when a game or an app is built, so that opening the page there doesn't. That's `cook`ing
+it, as engines call it. What's cooked goes along with the page and its style sheets, never in place of them: it's read only for
+the very text it was made from, by the very build of Ruin that made it, and anything else is parsed. So the page looks the
+same either way, a page can change while it's made, and a fix to Ruin's parser leaves nothing old in use. Ruin never cooks by
+itself while a program runs.
+
+| In | |
+|---|---|
+| [Unreal](../examples/unreal/README.md), [Unity](../examples/unity/README.md), [Godot](../examples/godot/README.md) | The plugin does it whenever you package the game, and says what's wrong with a page in the build's log. There's nothing to turn on. |
+| A Rust program with its pages in it | `let mut doc = ruin::page!("menu.html");` (feature `components`), a path from the source file as for `include_str!`. It takes the style sheets along, and an error in the page is a compile error. Images and fonts are given to it as to any page. |
+| Pages beside a program, and [Bevy](../examples/bevy/README.md) | `ruin cook assets/ui` when you make a release, or `ruin::cook::folder` in a build script. It puts `menu.html.cooked` beside each `menu.html`, where `Document::open` and Bevy's loader find it. Ship both, and keep `*.cooked` out of your repository. |
+| Files kept some other way | `doc.cook()` on a page with its files loaded gives the bytes, and `PageFiles::open_cooked` or `Document::from_cooked` takes them (`ruin::cook::Cooked::read`). |
+| C, C# | `ruin_document_cook` and `ruin_document_from_cooked`; `Document.Cook` and `Document.FromCooked`. |
+
+A cache of cooked pages has to know Ruin's build besides the page's files: `ruin::cook::BUILD`, or `ruin_cook_build` in C.
 
 ### The native style
 
@@ -1074,11 +1640,16 @@ The page is the same everywhere; the sheet under it is the system's: iOS on iPho
 Windows 11 on Windows, macOS 26 on a Mac, and on Linux KDE's Breeze in Plasma and GNOME's look everywhere else. The web
 can't tell which it's on, so it has a plain look unless the host says (`Document::set_platform`). A page made without a
 link, or from Rust, calls `doc.use_native_style()`. Ruin's window keeps such a page light or dark as the system is;
-another host says so with `Document::set_media_preferences`. On a desktop it also follows
+another host says so with `Document::set_media_preferences`. On a desktop this page, like any other, also follows
 the accent color and the animation setting the user picked, and on Windows and GNOME the text size, while the app is
-open; another host has `Document::set_system_accent`, `set_env_variables` and `set_media_preferences` for them. Its
+open; another host calls `Document::follow_user_settings` (the feature `settings`) for them, or says so itself with
+`Document::set_user_settings`. Its
 scrollbars are the system's too: they show while something scrolls, and on Windows and GNOME while the mouse is about,
 wider once it's on them. Breeze's always show.
+
+On a desktop, what's in `<main>` is as wide as the system's own windows let it grow: 1000px on Windows, 720 on a Mac,
+and 600 on GNOME and 540 on KDE, in the middle. A page with a layout of its own, such as a board that fills the window,
+says `main { max-width: none }`.
 
 The page says what its parts are, and the style decides where they go: a tab bar floats at the bottom on iOS and is a
 sidebar on a desktop. Plain buttons, fields, checkboxes, sliders and headings need nothing. For the rest:
@@ -1133,11 +1704,11 @@ run_app("game", doc, options, Box::new(|doc, frame| -> FrameFn {
     let gpu = frame.gpu().expect("drawn on the GPU");
     let texture = gpu.device.create_texture(&view_descriptor); // RGBA8 unorm, TEXTURE_BINDING
     doc.set_image("game://view", Arc::new(Image::external(width, height, KEY)?)); // <img src="game://view">
-    frame.set_texture(KEY, Some(texture.clone()))?;
+    frame.set_texture(KEY, Some(texture.clone())).result()?;
     Box::new(move |doc, frame| {
         for input in frame.input() {
             match input {
-                AppInput::Button { down: true, taken: false, .. } => _ = frame.set_cursor_grab(CursorGrab::Locked),
+                AppInput::Button { down: true, taken: false, .. } => _ = frame.grab_cursor(CursorGrab::Locked),
                 AppInput::MouseMotion { dx, dy } => camera.turn(*dx, *dy),
                 AppInput::CloseRequested => doc.set_class(ask, "open", true), // frame.close() when they say so
                 _ => {}
@@ -1154,10 +1725,26 @@ pointer over its elements, except the page's `html` and `body` and the app's own
 showing an `Image::external` texture (`Document::is_app_view`). An element with `pointer-events: none`, a HUD's
 container say, lets the pointer through to the game, as in a browser. A press's release, and moves while it's held,
 belong to whoever took the press. `AppInput::MouseMotion` keeps coming with the cursor locked or at the screen's
-edge. `frame.set_cursor_grab` locks or confines the cursor where the system can (Windows and X11 confine it
-when asked to lock it), `set_cursor_visible`, `set_fullscreen`, `set_title`, `set_decorations` with `drag_window`
-for a title bar the page draws, `set_maximized`, `set_minimized` and `close` command the window, and
-`frame.window()` is winit's window for the rest (`ruin::window::winit` is the version Ruin uses).
+edge. `frame.grab_cursor` locks or confines the cursor where the system can (Windows and X11 confine it
+when asked to lock it), `set_cursor_visible`, `set_fullscreen`, `set_title`, `set_decorations`, `set_maximized`,
+`set_minimized` and `close` command the window, and `frame.window()` is winit's window for the rest
+(`ruin::window::winit` is the version Ruin uses).
+
+A page can draw the title bar itself. Open the window with `decorations: false`, and say in CSS what it's dragged by:
+
+```css
+.title-bar        { window-drag: move }
+.title-bar button { window-drag: none }
+```
+
+The mouse drags the window by the bar as by the system's own, a double click maximizes it or puts it back, and on
+Windows and Wayland a right click opens the system's menu. The page and the app don't hear those presses, and everything
+in the bar inherits this, so give its buttons `none` or they can't be clicked. Minimize, maximize and close are buttons
+like any other: the app calls `set_minimized`, `set_maximized` and `close` when they're activated, and `is_maximized`
+says which icon to show. [`title_bar.rs`](../crates/ruin/examples/window/title_bar.rs) is a whole one:
+`cargo run -p ruin --features window --example window_title_bar`. `app-region: drag` and `no-drag`, the older names in
+Chrome and Electron, work too. A host with a window of its own asks `Document::window_drag_at`, or
+`ruin_document_window_drag_at` in C, before it gives the page a press.
 
 To resize a view, give the page an image of the new size and its texture in the same frame; a texture whose size
 doesn't match its image isn't bound. A renderer of the app's own on the thread that draws can instead implement
@@ -1197,6 +1784,32 @@ It works on Windows, macOS and Linux with glibc: not yet on Android and iOS, whi
 libudev's headers (`libudev-dev` on Debian and Ubuntu, `systemd-devel` on Fedora). Feature `gamepads` is the reading alone:
 `window` has it, and `window-software` takes it if you add it. In an engine, Ruin never reads gamepads: the engine does, and
 gives them to the page.
+
+### A winit window of your own
+
+With the feature `winit`, `ruin::winit` gives a page what your window hears, and your window the cursor and the input
+method the page wants:
+
+```rust
+use ruin::winit::WindowInput;
+
+let mut input = WindowInput::new(window.scale_factor()); // once for each page
+
+// In your ApplicationHandler's `window_event`:
+let heard = input.input(&mut doc, &event);
+if !heard.taken {
+    // The page had no use for it: it's the game's.
+}
+
+// Each frame, after the page's update:
+input.show(&doc, &window);
+```
+
+It follows the window's scale factor. For a page that isn't at the window's top left corner, or that you scroll, set
+`input.origin` to where its corner is, in the window's pixels. `heard.unscrolled` is how much of a wheel's turn nothing on
+the page took. Give the page a clipboard with `Document::set_clipboard`, or copying and pasting are yours to do
+(`heard.outcome` says when). Winit tells of dragged files without their place, so those aren't passed on.
+`ruin::winit::winit` is the winit in use.
 
 ### A window something else made
 
@@ -1262,12 +1875,18 @@ style](#the-native-style), and opens it on the phone or emulator that's connecte
   reach beside a camera cutout, which the safe area then covers.
 - When the keyboard would cover the field being typed in, the page scrolls to keep it in sight. A page with fixed bars
   of its own says how much they cover with `scroll-padding` on `html`, as the native style does for its tabs.
+- `cargo xtask android` puts the library in the APK uncompressed, and with `android:extractNativeLibs="false"` in the
+  manifest, as in the sample's, Android runs it from there. Without that line the phone keeps a second copy, 17 MB for
+  the sample.
+- A phone without Vulkan needs an OpenGL ES driver with storage buffers in vertex shaders, which Arm's Mali drivers don't
+  have. There, and where there's no driver at all, the CPU draws the page.
 - The back button and gesture are the key `BrowserBack`: go back a page, or `frame.close()` on the first. winit runs
   one event loop in a process, so end the process when `run_app` returns, as the sample does, or the app won't open
   again.
 - `android:configChanges` in the manifest names every change, as the sample's does. Android restarts the activity for
-  one that's missing, and the window can't follow it to another. `android:launchMode="singleTask"` keeps a link or
-  another app from opening a second one.
+  one that's missing, and the window can't follow it to another: the app stops answering, and Android closes it.
+  `assetsPaths` is easy to miss: it's the system taking other colors, as from a new wallpaper, and needs the SDK of
+  Android 16 to build. `android:launchMode="singleTask"` keeps a link or another app from opening a second one.
 
 Not there yet: typing with a keyboard that composes words, as the window hears only plain key presses
 (`Options::on_screen_keyboard` is Ruin's own keyboard). Screen readers (`access`) need `android-game-activity`.
@@ -1308,6 +1927,68 @@ looks, and a pinch that moves is a drag. It has run in Apple's simulator, but no
 - An app that isn't an iPad's, with visionOS's glass behind it, waits for winit's next version.
 - In a UIKit app that shows a page in a view of its own, `Document::tap_areas` is where the controls are: give each a
   clear `UIView` with a `hoverStyle`.
+
+### A Linux phone app
+
+On a phone that runs Linux itself, such as one with Phosh or Plasma Mobile, an app is the program you'd open on a Linux
+PC. Its window has the whole screen, at the phone's scale, and turns with it. [The sample](../examples/linux-phone) is a
+whole one.
+
+```rust
+use ruin::window::{Options, run_app};
+
+let options = Options {
+    app_id: Some("org.example.Plot14".into()), // the name of its .desktop file
+    event_driven: true,                        // a page that lies still doesn't use the battery
+    ..Options::default()
+};
+run_app("Plot 14", doc, options, make)?;
+```
+
+- **Its icon.** The phone lists an app that has a `.desktop` file in `/usr/share/applications`, named after the app's id.
+  Without `app_id` the window's id is the program's file name. Say in the file that the app fits a phone
+  (`X-Purism-FormFactor=Workstation;Mobile;`), or Phosh hides it.
+- **Its look.** `ruin:native` is GNOME's on Phosh and KDE's on Plasma Mobile.
+- **The keyboard.** Once a finger has pressed the page, its fields bring up the keyboard on the screen, a password's too,
+  and the page scrolls so that the keyboard doesn't cover the field. `inputmode="none"` keeps it away. A mouse's click
+  makes it a desktop's window again.
+- **The mouse that isn't there.** These phones have a pointer even with no mouse plugged in. Ruin lights nothing up for it
+  until it moves.
+- **Building.** Nura (postmarketOS before) uses musl: build with `RUSTFLAGS="-C target-feature=-crt-static"`, or the
+  program can't open the system's libraries. The feature `gamepads` isn't needed there.
+
+It's tried every night on virtual phones, one with Phosh and one with Plasma Mobile, where the CPU draws. No real phone has
+run it yet.
+
+### A HarmonyOS app
+
+Since HarmonyOS 5, Huawei's phones and tablets don't run Android's apps. Here an app is a Rust library that a few lines of ArkTS load,
+as [the sample](../examples/harmony/README.md) does. `ruin::window` doesn't open its window: winit has HarmonyOS only in
+the beta of its next version, so the app brings winit's beta itself, and gives the page what it hears. Take the sample's
+[`src/app.rs`](../examples/harmony/src/app.rs) and [`src/screen`](../examples/harmony/src/screen) as they are, and put a
+page of your own in place of its list.
+
+```sh
+cargo xtask sdks install harmony        # OpenHarmony's SDK, with no account
+cargo xtask harmony --run               # the sample; a folder's name after it builds an app of your own
+```
+
+- With `Document::set_system_fonts(true)`, `sans-serif` and `system-ui` are the phone's HarmonyOS Sans, other
+  scripts come from its fonts, and emoji are its own.
+- The page fills the window, under the system's bars, and `env(safe-area-inset-*)` is how far they and the keyboard reach
+  in. Without `setKeyboardAvoidMode` in the ArkTS the system shrinks the window instead, and stretches the page meanwhile.
+- `env(preferred-text-scale)` is the text size set on the phone, and `prefers-color-scheme` its dark mode. The page
+  has to say it's both, with `color-scheme: light dark`.
+- The system stops an app whose main thread is busy for 6 seconds, and each word with its keyboard is a wait. Tell it
+  where the caret is only when that changed.
+- The ArkTS side names all six of the plugins that winit asks the system through, or the window never opens.
+- Where there's no GPU, as in the emulator, the sample draws on the CPU straight into the window's own buffer.
+
+Not there yet: the phone's clipboard, and screen readers.
+
+**It has run in an emulator of OpenHarmony**, the open-source system under HarmonyOS, which takes an app that isn't
+signed. It hasn't run on a real phone or in Huawei's emulator, which both need a Huawei developer's account, and drawing with
+a phone's GPU is built but untried.
 
 ### On Linux without a desktop
 
@@ -1359,6 +2040,10 @@ runs, turning the screen off after a while, gamepads, drawing on the GPU, and sc
 ignored. What only a window has does nothing: a title, full screen, a locked mouse, the inspector's own window (it opens
 in the page). It has run on a simulated screen and in a virtual machine, which CI and the nightly use, and not yet on
 a real computer's screen.
+
+Many Linux handhelds for old games have a kernel too old for that, and only its framebuffer to draw on, `/dev/fb0`.
+[The sample launcher](../examples/handheld) does it with Ruin's CPU renderer and ordinary file writes, one file of code
+([`fb.rs`](../examples/handheld/src/fb.rs)) to take into a program of your own, and reads the handheld's buttons.
 
 ### In a terminal
 
@@ -1456,6 +2141,34 @@ its Automotive images. It has been played in that emulator only, not in a real c
   car's own bars, and closes the app the next time. The knob goes to what Tab does: a `button`, a link, `tabindex="0"`.
 - A page with [the native style](#the-native-style) turns dark at night with the car.
 
+### A TV
+
+Android TV and Google TV run an Android app of Ruin's too. [Lamplight](../examples/tv) is one, with rows of shows and a
+player: `cargo xtask android --run examples/tv` opens it on the TV or TV emulator that's connected. It has run in Google's
+emulator only, not on a real TV yet.
+
+- **A remote is a keyboard** with arrows, Enter and Back. The arrows move the focus to what's in that direction, with no
+  code, among what Tab reaches: a `button`, a link, `tabindex="0"`. A list with `navkeys="app"` leaves them to the app,
+  as the sample's rows do to remember where each was left.
+- **`:focus-visible` has to be seen from the couch.** There's no pointer and no hover: the sample's show grows and gets a
+  bright edge.
+- **Sizes:** a page is 960 by 540 pixels on every TV, whatever its resolution. Keep 48px from the sides and 27px from the
+  top and bottom, which some TVs cut off, and letters at 14px or more. The sample's tests measure its page.
+- **Back** goes to where the user came from, and from the first screen out of the app. Google Play checks that.
+- The manifest's activity has the `LEANBACK_LAUNCHER` category and the app a banner, or the home screen doesn't list it.
+  `android.hardware.touchscreen` must be marked as not required.
+- The TV sleeps in the middle of a film unless the app asks it not to: the sample does while a show plays, and stops
+  asking when it's paused.
+
+**On Apple TV** the same sample opens its own window, as winit has none there yet: `cargo xtask ios --run examples/tv`,
+on a Mac, opens it in the Apple TV simulator that's running. Its `src/apple.rs` is the part to copy. It hasn't run on a
+real Apple TV yet.
+
+- **The remote has a touch surface.** [`Input::Swipe`](input.md#remotes) takes the finger on it: a swipe goes along the
+  rows and on when it's flicked, and a slider follows it.
+- **Its Back button** comes to the app first, which passes it on to the system when there's nowhere to go back to.
+- **An app has no files that stay.** The sample keeps where each show was left in the system's settings for the app.
+
 ### Electronic paper
 
 An e-paper panel shows black and white, or a few grays or inks, and keeps its picture without power. A new picture takes
@@ -1500,6 +2213,12 @@ a chip that sleeps on a battery, [the e-paper sample](../examples/epaper/README.
 
 A panel with no controller of its own can move, if your program drives each dot of it. [The PaperS3
 sample](../examples/papers3/README.md) scrolls a list that way, on a simulated panel so far.
+
+An e-reader is a Linux computer with a quick panel and a touch screen over it. [The reading
+app](../examples/ereader/README.md) runs on the reMarkable and Kobo's newer ones: a book is a row of columns
+(`columns: 1` in a box of a set height), so turning a page is a scroll across by one. It sends only the dots that changed,
+answers a press in black and white before the grays come, and flashes only when enough has changed to leave ghosts. It has
+run on an emulated reMarkable, and not on a real e-reader yet.
 
 ### Keyboards a field asks for
 
@@ -1601,6 +2320,9 @@ images it links to through a `Fetch` the host gives it (`Files` reads this machi
 through. What Ruin can't show it leaves out and goes on drawing, and `Browser::diagnostics` lists every such
 thing for the developer. It runs no scripts: a page shows what its markup and style sheets say, as a browser
 with scripts turned off shows it, and a host with an engine of its own plugs it in with `Browser::set_scripting`.
+Its pages can style their scrollbars with `::-webkit-scrollbar`, and write a property by the name it had before it was
+standard (`-webkit-transform`), as many websites do. A page of your own can't: use `scrollbar-width` and
+`scrollbar-color` there, and today's names.
 
 ```rust
 use ruin::components::browser::{Browser, Navigation};
@@ -1634,8 +2356,8 @@ whichever page is shown. Fonts given with `ruin_browser_add_font` (`Browser::add
 host's media and job settings carry from page to page.
 
 The page is a `Document` of its own, so its style sheets can't restyle the host's UI. Draw it in a `canvas` of
-the host's page (`browser::BROWSER`) with `Renderer::render_with`. Tables, frames and video get stand-ins of
-about the right size until Ruin lays them out or plays them.
+the host's page (`browser::BROWSER`) with `Renderer::render_with`. Frames and video get
+stand-ins of about the right size, as gray boxes.
 
 ### 3D views
 
@@ -1650,7 +2372,7 @@ use ruin::view3d::{Camera, Color, Px, Stroke, World};
 
 let radar = doc.element_by_id("radar").unwrap();
 // Looking at the origin from 30° round and 40° up, 80 units away, y up.
-doc.set_camera(radar, Camera::orbit([0.0; 3], 30.0, 40.0, 80.0).fov_deg(38.0));
+doc.set_camera3d(radar, Camera::orbit([0.0; 3], 30.0, 40.0, 80.0).fov_deg(38.0));
 doc.draw3d(radar, |d| {
     d.stroke(Stroke::px(1.0).color(Color::from_hex(0x4fe0cf)).dash(Px(6.0), Px(5.0)));
     for km in [10.0, 20.0, 30.0] {
@@ -1675,17 +2397,22 @@ behind the camera's near plane is cut away, so a floor under the camera still co
 dashed loop's dashes are fitted to come out whole. Shapes are drawn in the order they were recorded, each over
 those before it, except where a solid (below) is nearer.
 
-A camera can keep something in view, so its distance needn't be worked out by hand. `set_camera` then says only
+`.orthographic(height)` makes a camera draw what's far as big as what's near, `height` scene units from the view's top to
+its bottom, for the straight-on views of an editor or a plan. `Camera::orbit([0.0; 3], 0.0, 90.0, 100.0).orthographic(20.0)`
+looks straight down; with a pitch of 0 it looks from the front, and with a yaw of 90 as well, from the right. Shapes, picking, gizmos and fitting
+work alike through either kind; what a wheel changes is the height, not the distance.
+
+A camera can keep something in view, so its distance needn't be worked out by hand. `set_camera3d` then says only
 which way to look, and any distance will do:
 
 ```rust
 use ruin::view3d::{Camera, Fit, Px};
 
-doc.set_camera(stage, Camera::orbit([0.0; 3], yaw, pitch, 1.0));
-doc.fit_camera(stage, Fit::scene());                                   // all that's drawn in it
-doc.fit_camera(stage, Fit::sphere([0.0, 1.0, 0.0], 3.0));              // a ball
-doc.fit_camera(stage, Fit::block([0.0; 3], [8.0, 2.0, 8.0]));          // a box
-doc.fit_camera(stage, Fit::node(ship).margin(Px(24.0)).steady());      // a node of its scene and what it holds
+doc.set_camera3d(stage, Camera::orbit([0.0; 3], yaw, pitch, 1.0));
+doc.fit_camera3d(stage, Fit::scene());                                   // all that's drawn in it
+doc.fit_camera3d(stage, Fit::sphere([0.0, 1.0, 0.0], 3.0));              // a ball
+doc.fit_camera3d(stage, Fit::block([0.0; 3], [8.0, 2.0, 8.0]));          // a box
+doc.fit_camera3d(stage, Fit::node(ship).margin(Px(24.0)).steady());      // a node of its scene and what it holds
 ```
 
 `Fit::points`, `Fit::shape` and `Fit::shapes` take points and any of the scene shapes below, which needn't be drawn. What's
@@ -1693,9 +2420,9 @@ kept fills the box, whole and in the middle, inside a margin (a twentieth of the
 says otherwise), and the camera is placed again when the box is resized, what's kept moves or grows, or the view
 turns. Lines are fitted by their width, dots and labels by their size on screen. Seen from its side a thing can
 take less room than from its front, so a view that turns should be `.steady()`: it fits a ball round what's kept,
-and the camera stays the same distance off. `.zoom(2.0)` comes twice as near as fits, for a wheel to drive. The
+and the camera stays the same distance off. An orthographic camera is given the height that shows it all. `.zoom(2.0)` comes twice as near as fits, for a wheel to drive. The
 near plane moves in step and never cuts what's kept. `view3d(node)` has the camera as it was placed, and
-`unfit_camera` leaves it there. A floor far wider than the rest makes `Fit::scene()` back off to show all of it, so
+`unfit_camera3d` leaves it there. A floor far wider than the rest makes `Fit::scene()` back off to show all of it, so
 name what matters instead.
 
 `pick3d` takes a page point, as `Event`s give them, through whatever transforms the view is drawn under, and
@@ -1708,7 +2435,7 @@ this way. A point behind the camera puts its label just off the view's top left 
 hides; `unpin3d` puts it back. `remove_view3d` makes
 the box plain again.
 
-Labels can make room for each other, as the names on a map do. `doc.rank_pin(label, Some(3), 4.0)` gives a pinned
+Labels can make room for each other, as the names on a map do. `doc.rank_pin3d(label, Some(3), 4.0)` gives a pinned
 label a rank and 4 pixels of room on every side: while it's over one with a higher rank it's `:state(crowded)`, and
 the page's CSS says what that does.
 
@@ -1828,11 +2555,241 @@ letters standing toward the second), as the radar's range labels are. A click an
 a label that's markup (styled, focusable, with a background), pin an element instead.
 
 Opaque filled spheres, capsules and blocks hide what's behind them, whatever order it was recorded in. Where a
-line, ring, arc or grid passes behind one, that part is drawn with 0.3 of its stroke's alpha, so a planet's far
-side and the orbits going round behind it still show, faintly; `Stroke::px(1.0).hidden(0.0)` leaves those parts
-out and `.hidden(1.0)` draws them as if in sight. Fills, text and the outlines of spheres, capsules and blocks
+line, ring or arc passes behind one, that part is drawn dashed and with 0.3 of its stroke's alpha, so a planet's far
+side and the orbits going round behind it still show, faintly. Where it's inside the solid, as a wireframe in a
+ball is, it's as faint but unbroken, so the two can be told apart. `Stroke::px(1.0).hidden(0.0)` leaves those parts
+out and `.hidden(1.0)` draws them as if in sight. A grid's are left out unless told otherwise
+(`d.grid(…).hidden(0.3)`), as a floor isn't seen through what stands on it. Fills, text and the outlines of spheres, capsules and blocks
 behind a solid are hidden, not faded. `examples/orbits.html` with `examples/rust/orbits_demo.rs` (the
 playground's Orbits) has buttons for the three.
+
+Telling behind from inside costs graphics time: a view with such faded lines draws its solids twice, and keeps a second
+depth texture (4 bytes a pixel). A usual editor scene won't notice. On a slow graphics card, with a scene of many or
+detailed solids, turn it off with `.hidden(0.0)` on the strokes (`hidden-line-opacity: 0` in a scene written in markup, share 0 in
+C's `ruin_view3d_hidden_lines`). The second drawing is left out only when every line of the view has share 0,
+so one stroke with another share brings it back.
+
+A shape recorded after `on_top()` is drawn over the scene, whatever in it is nearer, and a click takes it first, until
+`in_scene()`. Shapes on top still hide each other by depth.
+
+#### Gizmos and handles
+
+`ruin::view3d::gizmo` has the handles a level editor puts in its viewport. They're drawn each frame like everything else in
+`draw3d`: the app keeps its own values and one `Gizmos` for each view, and the call that draws a handle also changes the
+value while it's dragged.
+
+```rust
+use ruin::view3d::gizmo::{Gizmos, Tool, TransformGizmo};
+
+let gizmo = TransformGizmo { tool: Tool::Rotate, ..Default::default() };   // kept: the toolbar sets it
+
+// Each frame. `gizmo_input` has the view's camera, the pointer over it, and Ctrl and Shift.
+let input = doc.gizmo_input(stage, User::FIRST).unwrap();
+doc.draw3d(stage, |d| {
+    draw_level(d);
+    let mut g = gizmos.frame(d, &input);
+    let edit = g.transform(1, &mut crate_at, &gizmo);
+    if let Some(before) = edit.finished(crate_at) {
+        undo.push((before, crate_at));                                     // once a drag, not each frame
+    }
+});
+```
+
+`Tool` is `Move`, `Rotate`, `Scale` or `All` of them at once. Moving has an arrow for each axis, a square for each plane and
+a ring for across the screen; the amount dragged is written beside the pointer. `space` is the world's axes or the item's
+own, and handles keep their size on the screen at any distance. The steps in `steps` apply while Ctrl is held, or with
+`StepsWhen::NotHeld` unless it is: a distance, an angle and a scale to go by, or `Step::Grid` to land on multiples. Shift
+drags a tenth as far. `transforms` takes a slice, to drag several at once about their middle, the last one or each its own
+(`pivot`), and `gizmos.before()` has what they were.
+
+`edit.phase` says how the drag stands, from `Began` to `Ended` or `Cancelled`. `gizmos.cancel()` calls a drag off and puts the
+value back, for Escape. While `gizmos.busy()` the pointer is a handle's, so it shouldn't also turn the camera or pick; a press
+that no handle took is the app's.
+
+These make gizmos of your own, each with an id, the value it changes and a `HandleStyle` (its shape, size and colors, the steps it moves and
+turns by, and how high the amount dragged is written beside it):
+
+| Call | Changes |
+|---|---|
+| `axis(id, &mut point, along, &style)` | A point, along a line |
+| `plane(id, &mut point, normal, &style)` | A point, on a plane |
+| `point(id, &mut point, &style)` | A point, across the screen, as a spline's is |
+| `ring(id, center, axis, radius, &mut degrees, &style)` | An angle, by a knob on a ring |
+| `radius(id, center, &mut radius, &style)` | A ball's radius, as a light's or a sound's |
+| `bounds(id, &place, &mut [lo, hi], &style)` | A box's sides, in the axes of `place` |
+| `bounds_by(id, &place, &mut [lo, hi], handles, &style)` | The same by its corners, two sides at once, or by both (`BoxHandles`) |
+| `cylinder(id, &mut rod, &style)`, `capsule`, `cut_cone` | Where its ends are and how far round it is, at each end of a cone |
+| `prism(id, &place, &mut prism, &gizmo)` | A perimeter volume: an outline on the floor, and how high it stands ([below](#perimeter-volumes)) |
+
+While Alt is held, a box or a cylinder grows from its middle: the side across goes as far the other way.
+
+A shape drawn without its handle's call has no handles, which is how to turn them off. `locked`, in a `HandleStyle` and a
+`TransformGizmo`, limits them instead: `Locked::Y` keeps a thing at its height, `Locked::all_but(Locked::X)` leaves one axis,
+and `Locked::Y_LOW` holds one side alone, such as the floor of a box. What's locked has no handle to grab. The axes are those
+the handle moves along: the world's for a `point`, `place`'s for a box.
+
+The rarer things an editor changes have handles too, each beside the picture of what it changes ([below](#showing-what-cant-be-seen)):
+
+| Call | Changes |
+|---|---|
+| `light_cone(id, &mut cone, &style)` | A spot light's reach and its two angles |
+| `frustum(id, &mut frustum, &style)` | A camera's field of view, how far it sees and what it's focused on |
+| `spline(id, &mut spline, on, &style)` | A curve's knots and their tangents, on a plane or across the screen |
+| `dial(id, &mut dial, &style)` | How far something is turned, past a whole turn too |
+| `joint(id, &mut limits, pose, &style)` | How far a joint may swing and twist |
+| `slice(id, &mut slice, &style)` | Where a cut through a volume is |
+
+`marquee(id, color)` is a rectangle dragged over the view where no handle is. It returns a `Marquee` while there is one, whose
+`touches(model.bounds(), &place)` says whether something is in it. `g.draw()` is the recorder, for lines and shapes of your own
+between handles. A viewport that isn't a Ruin page's makes the input itself: `GizmoInput::new(camera, size).at(pointer).down(held)`.
+
+Over a game's own viewport, give the view the game's camera and, on the GPU, its depth, so that walls hide what's behind them:
+
+```rust
+let scene = SceneDepth::reversed([0.0, 0.0, width, height], near);         // where the view is in it, in its pixels
+// `SceneDepth::orthographic` for a camera that is.
+let depth = ViewDepth { depth: depth_view, scene, hidden: 0.25 };          // a quarter still shows of what's behind
+renderer.set_view3d_depth(&queue, doc.view3d_key(stage), Some(depth));
+```
+
+The gizmos are on top, so they always show. [render3d.md](render3d.md#over-a-games-own-scene) has more, and what it takes in
+each engine.
+
+From C they're `ruin_gizmos_*` ([below](#gizmos-from-c)), and C# has `Gizmos3D` ([csharp.md](csharp.md#3d-views)).
+
+`examples/level-editor.html` with `examples/rust/level_editor_demo.rs` (the playground's Level editor) uses all of it: tools and
+snapping, undo and redo, picking by click and by box, a lamp's light, a trigger's box and a camp's perimeter volume.
+
+#### Perimeter volumes
+
+A `Prism` is an outline on the floor and a height: a trigger, a room, the part of a level where something counts.
+
+```rust
+use ruin::view3d::gizmo::{Prism, PrismGizmo};
+
+let mut camp = Prism::new([[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [4.0, 0.0, 3.0], [0.0, 0.0, 3.0]], 2.0);
+let gizmo = PrismGizmo::default();
+
+// Each frame:
+let edit = g.prism(9, &place, &mut camp, &gizmo);
+// When Delete is pressed:
+if let Some(corner) = gizmos.picked_corner(9) {
+    camp.remove(corner);                                                   // fails when only three are left
+}
+```
+
+Its corners go along the floor and its walls in and out, and its top and bottom go up and down. A drag from anywhere on an
+edge of the floor puts a new corner there, and a corner dragged onto the one beside it is taken out. A press on a corner
+picks it. `PrismGizmo` turns each of these off: `corners`, `walls`, `adds`, `removes`, `top` and `bottom`.
+
+An outline that crosses itself has no inside to speak of, so it's drawn red. Each frame of a drag starts from how the outline
+was when it began, so an editor that won't have one keeps its last that didn't cross: `if camp.crosses() { camp = last.clone() }`.
+
+#### An orbit camera
+
+`Orbit` is the camera of an editor or a model viewer: it turns round what it looks at. `Document::orbit3d` moves it by the
+page's input, and sets the view's camera:
+
+```rust
+use ruin::view3d::Orbit;
+
+let mut orbit = Orbit::new([0.0, 1.0, 0.0], 30.0, 25.0, 12.0);             // kept: what it looks at, the way, and how far
+// Each frame, after the input:
+if gizmos.busy() {
+    let _ = doc.leave_orbit3d(stage, User::FIRST);                          // the drag is a handle's
+} else if let Some((x, y)) = doc.orbit3d(stage, User::FIRST, &mut orbit).click {
+    picked = doc.pick3d(stage, x, y);                                       // pressed and let go, without a drag
+}
+```
+
+A drag turns it, with Shift it moves across, and the wheel goes toward what's under the pointer. Two fingers do all three,
+and while the view has the focus so do the arrow keys, Page Up and Page Down. `orbit.pitches(5.0, 85.0)` and
+`.distances(2.0, 50.0)` hold it, and `.flat` takes the perspective away. The fields can be changed at any time; `turn`,
+`pan`, `zoom` and `look_from` are what the input calls, for an app with input of its own.
+
+#### Showing what can't be seen
+
+A light's reach, a joint's limits, a wind, the heat in a wall: `ruin::view3d::show` draws them, with calls on the same `Draw3d`,
+in the fill and stroke set before them. `examples/visualizers.html` with `examples/rust/visualizers_demo.rs` (the playground's
+Visualizers) has them all, moving, with their handles.
+
+| To show | Call |
+|---|---|
+| What a light or a camera reaches | `light_cone(&LightCone)`, `frustum(&Frustum)` |
+| A trigger, a collider | `wire_block`, `wire_sphere`, `wire_capsule`, `wire_cylinder`, `wire_cone`, `wire_bounds`, and with ends of different sizes `wire_cut_cone`, `wire_cut_pyramid` |
+| A solid cone, pyramid or cylinder, whole or with its top cut off | `cut_cone(a, b, radii)`, `cut_pyramid(a, b, sizes, across)` |
+| What a guard sees, a turret's reach | `wedge(&Wedge)`, `wire_wedge`: a slice of a ball or a cylinder, and `Wedge::holds(point)` says what's in it |
+| A room, a trigger with corners of its own | `prism(&floor, up)`, `wire_prism` |
+| A collider made of triangles | `wire_mesh(&mesh, &place, least_deg)` |
+| A donut, part of one, an egg, a dome, an arrow | `torus(&Torus)`, `ellipsoid(&place)`, `half_sphere(center, way, radius)`, `solid_arrow(from, to, radius)`, and `wire_` with each |
+| A road, a rail, a camera's path | `spline(&Spline)`, and `ribs(&spline, width, every)` for how wide it is and how it bends |
+| A curve that isn't Bezier knots yet | `Spline::fit(&points, fit, ends)`, where `SplineFit` is `Through`, `Centripetal`, `BSpline` or `Tcb`; `Spline::hermite`, `Spline::quadratic` |
+| A throw, a spring | `Spline::thrown(from, speed, gravity, seconds)`, `Spline::helix(line, across, radius, turns)` |
+| How far something turns, or may | `dial(&Dial)`, `joint(&JointLimits, pose)` |
+| A rig, and the way a thing faces | `skeleton(&joints, &parents)`, `bone(a, b)`, `axes(&place, size)` |
+| A wind, a current, a gradient | `field(samples, &scale, longest)`, where `lattice(bounds, count)` has the places |
+| Physics | `force`, `contact`, `cast(from, to, hit)`, `sweep(from, to, radius, stopped)` |
+| Where something has been | `trail(&Trail, width, &scale)`, and `trail.at(time)` to draw it there again, faint |
+| Sizes and angles | `measure(a, b, off, text)`, `measure_angle(a, corner, b, radius)` |
+| Heat on a surface | a mesh colored by `mesh.by_value(&values, &scale)`, `contours(&mesh, &values, &levels)`, `probe(at, normal, high, text)` |
+| Heat in a volume | `slice(&Slice, &scale, \|at\| amount)` |
+| A value over time, by what it's of | `plot(at, &Plot, &camera)`, `label(at, text, px)` |
+| The ground, and which way is north | `ground(&Ground)`, `view_cube(side)` |
+| Where most of many points are | `shells(&Shells, &scale)`: one round the densest half of them, one round 9 in 10 |
+| How far points scatter, and which way | `spread(&Spread, 0.95)`: the ball that holds 95 in 100 |
+| The way a flow takes what's in it | a mesh, `Stream::follow(flow, from, within).tube(radius, &scale)` |
+| Three amounts for each of many things | `rulers(&Rulers, &camera)`, and `shadows(&rulers, points, radius, &camera)` on its walls |
+| Land | a model, `Terrain::new(area, points, height).model()`: lit, with its shadows, height lines and water |
+| How much there is on each square of the ground | `towers(&Towers, &scale)`, and `towers.hit(ray)` for the one under the pointer |
+
+They're lines, blocks and meshes like any other: they're picked by the id set before them, go into models, and hide behind
+walls. A skeleton is inside its body, so draw that after `on_top()`.
+
+**Amounts become colors by one scale**, the colors of metal as it gets hotter: black, red, orange, yellow, white. More is
+always brighter, so it reads the same to those who don't see every color, and printed in gray.
+
+```rust
+use ruin::view3d::show::{ColorScale, Ramp};
+
+let heat = ColorScale::new([20.0, 90.0]);                                   // 20 is black, 90 white
+let hill = hill.by_value(&celsius, &heat);                                  // a mesh in those colors, with the light on it
+let wind = ColorScale::lines([0.0, 12.0]);                                  // starts at a dull red: black lines don't show
+let fog = ColorScale::over(&values).ramp(Ramp::BLACKBODY.clearing(0.0));    // from the least to the most, the least clear
+let mine = heat.clone().ramp(Ramp::new(&MY_COLORS));                        // your own, at even steps
+for value in heat.ticks(5) { key_label(value, heat.color(value)); }         // 20, 40, 60, 80
+```
+
+For a key beside the view, `heat.ramp.css("to right")` is the scale as a CSS gradient, `heat.share(value)` how far along it a
+value is, and `heat.color(value).to_hex()` one color of it.
+
+**Land is worked out once.** The sun's shadows and the dim in its hollows are in the model's colors, so it's drawn at the cost of
+its triangles:
+
+```rust
+use ruin::view3d::show::{Cover, Terrain};
+
+let mut land = Terrain::new([[-32.0, -24.0], [32.0, 24.0]], [257, 193], |x, z| height_at(x, z));
+land.water = Some(1.5);
+land.lines = 1.0;                                                           // a line each meter, each fourth stronger
+land.cover = Cover::Land { sand: 2.0, snow: 14.0 };                         // or a color of yours for each height
+let hills = land.model();                                                   // tens of milliseconds: on a job, if it's big
+// Each frame:
+d.model(&hills);
+let there = land.height(x, z);                                              // to stand things on it
+```
+
+The view cube is a view of its own, in a corner of the scene's:
+
+```rust
+let cube = ViewCube::new(&orbit.camera());
+let side = pointer.and_then(|at| cube.side(rect, at));                      // the face, edge or corner under it
+doc.set_camera3d(corner, cube.camera());
+doc.draw3d(corner, |d| { d.view_cube(side); });
+if clicked { going = side; }
+if let Some(to) = going && !orbit.look_from(to, dt).changed() { going = None; }
+```
+
+From C they're `ruin_view3d_*` too, with `RuinColorScale` for the scale, and C#'s `Drawing3D` has a method for each.
 
 #### Scenes
 
@@ -1848,7 +2805,7 @@ use ruin::view3d::{Px, World};
 
 let scene = doc.scene3d_mut(stage).unwrap();
 let planet = scene.add(Shape::sphere([0.0; 3], World(2.5)));
-scene.set_property(planet, "fill", "var(--planet)")?;
+scene.set_property(planet, "fill", "var(--planet)").result()?;
 let moon = scene.add(Shape::group());
 let ball = scene.add_to(moon, Shape::sphere([0.0; 3], World(0.5))).unwrap();
 scene.set_name(ball, Some("Lumen"));
@@ -1923,6 +2880,26 @@ with a scene goes over it. `examples/orbits.html` builds its planet this way, wi
 its orbit and turns the meridians' group, and draws nothing itself; its moons are outlined by `hover:` values and
 picked by their `SceneEvent::Click`.
 
+A scene can be a file, written as elements and read into a view with `load_scene3d(view, name, markup)`: a shape by its
+name, its arguments and properties as attributes, and what it holds inside it. `translate`, `rotate` and `scale` place a
+node, `<material>` names a look, `<camera>` moves the view's camera (a view needs one, from here or from `set_camera3d`, to
+draw anything: a `no-camera` warning says when it has none; with a `height` it's orthographic), and `hover:` and `active:` go before a property as
+they do in `scene!`. The app then finds the nodes it changes by name. What Ruin can't use is among the page's diagnostics, with
+its line:
+
+```xml
+<scene light="1 1 0.5">
+  <camera eye="0 6 12" target="0 0 0" fov="40deg" />
+  <material name="orbit" stroke="var(--line, gray)" stroke-width="1px" />
+  <sphere name="planet" center="0 0 0" radius="2.5" fill="var(--planet, steelblue)" />
+  <ring center="0 0 0" radius="4" material="orbit" />
+  <group name="moon" translate="4 0 0">
+    <sphere name="Lumen" center="0 0 0" radius="0.5" fill="white" hover:fill="gold" />
+    <text at="0 0.85 0" size="13px" fill="white">Lumen</text>
+  </group>
+</scene>
+```
+
 ### Immediate mode
 
 <img alt="Two windows drawn by `ruin::im`: Performance, with a frame-time plot, a progress bar and an inventory list in a collapsing section, and Settings, with a text field, a checkbox, a slider, radio buttons in a grid and two buttons" src="readme/im.png" width="100%">
@@ -1959,21 +2936,28 @@ the others without one; `ui.scope(key, ..)` keys a list's rows by item. Two widg
 the line that built the second (`im.problems()`). Every widget is one of Ruin's components (`ruin::components`,
 feature `components`), a plain element with an `ru-` class, and their default theme is plain CSS: restyle it from
 the page (`#ui .ru-button { .. }`, `--ru-accent`), or put classes of your own on the next widget with
-`ui.class("danger")`. Markup written by hand with the same classes (`<button class="ru-button">`) looks the same,
+`ui.class("danger")`, or declarations with `ui.style("width: 40%")`. `ui.element("ul", |ui| ..)` builds any element
+of the page's own, with what's in it. Markup written by hand with the same classes (`<button class="ru-button">`) looks the same,
 and `components::Kit` puts copies of any component into a page and finds its parts.
+
+Sliders and pickers work by keyboard and by gamepad, and tell a screen reader what they're at, whichever way they're
+written. On a slider the arrow keys go a hundredth of its range, Page Up and Down a tenth, and Home and End to its
+ends. A picker (`combo`) opens with Down, Up, Enter or by typing: the arrow keys and typing then go to an option, Enter
+chooses it, and Escape closes the picker with nothing changed.
 
 For editors and tools, `ruin::im` also has drag fields (`drag`, `drag_int`, and `vec2`/`vec3`/`vec4` with colored
 axes; drag to scrub, click to type), [numeric spin boxes](spin.md) (`spin`, shared with retained widgets
-and C's `ruin_ui_spin`), toggles, searchable pickers (`combo`, `combo_enum`), a menu bar with menus,
+and C's `ruin_ui_spin`), toggles, searchable pickers (`combo`, `combo_enum`), modal windows (`modal`: over a page that waits, the focus kept
+in it, closed by its button or Escape), a menu bar with menus,
 submenus and check items, context menus, tabs, splitters (`split_h`, `split_v` with `pane`), docking (`dock`:
 panels in stacks of tabs, a tab dragged onto another stack's middle to join it, an edge to split it, or between
-tabs to go there, or let go over its own panel to float it in a window moved by its bar and sized by any edge or corner; the layout a `DockLayout` the app keeps and saves as a line of text, and C's `ruin_ui_dock` keeps that line in a `RuinString`), panels, a toolbar with icon buttons, a status bar, tooltips, tree views that follow the arrow keys, logs that build only the lines in view,
+tabs to go there, or let go over its own panel to float it in a window moved by its bar and sized by any edge or corner; the layout a `DockLayout` the app keeps and saves as a line of text, and C's `ruin_ui_dock` keeps that line in a `RuinString`), panels, a toolbar with icon buttons, a status bar, tooltips, toasts (`toasts`: short messages in the corner that go by themselves, from a `Toasts` the app adds to with `show`, their time stopped while the pointer is on them), tree views that follow the arrow keys, logs that build only the lines in view,
 [property grids](properties.md) (`props`: one divider for every row, groups, lists, defaults, a search, and
 `#[derive(Inspect)]` to build one from a struct), color pickers
 (`color`, `color3`: a square of saturation and value, hue and opacity strips, the channels and the hex code), list
 boxes with one or many chosen (`list_box`, `list_box_multi`), and tables whose headings sort and size their columns
 and which build only the rows in view (`table`). The retained widgets (`ruin::widgets`) have the same controls (`dock` takes the layout as a `Var<DockLayout>`, builds each panel's content once and moves it with its panel), their
-tables on `VirtualList`. Multiline text uses `ui.input_text_multiline("Notes", &mut notes)` in immediate mode
+`table` on `VirtualList` with text in its cells, and `table_with` with any widgets. Multiline text uses `ui.input_text_multiline("Notes", &mut notes)` in immediate mode
 or `ui.textarea(doc, parent, "Notes", &notes)` with a retained `Var<String>` (also `textarea("Notes", notes)` in
 `ui!`). C has `ruin_ui_input_text_multiline`; markup uses `<textarea>`. These share the core's editing,
 selection and IME behavior, with Enter inserting a line break. Size them with `.ru-textarea` CSS.
@@ -2016,7 +3000,7 @@ A tab's right click, or Context Menu or Shift+F10 on a focused tab, opens its me
 menus: Close, Close all but this, Close all to the left, Close all to the right, Close all, Float (Dock when
 floating) and Auto-hide (Pin when hidden). Items the panel's options rule out aren't there; items with nothing to
 do are disabled. The closes act on the tab's stack and skip panels that can't close, which keep their tabs.
-`hide_tab_action` leaves a built-in item out, `set_tab_menu(false)` turns the menus off, and the app adds items of
+`set_tab_action_hidden` leaves a built-in item out, `set_tab_menu(false)` turns the menus off, and the app adds items of
 its own: `DockApp::tab_menu` in immediate mode (`ui.dock_with`), `DockHooks::tab_menu` in retained widgets
 (`ui.dock_with`), and C's `RuinDockOptions::tab_menu`. The same hooks' `may_close` vetoes a close the user asks
 for (to confirm unsaved work, say). From code, `close`, `close_others`, `close_left`, `close_right` and
@@ -2079,25 +3063,25 @@ State lives only in memory: Ruin never writes it. A game keeps it across restart
 `scripts.restore_all(&mut doc, saved)`, through its own save system. A block the runtime can't load, or a handler
 that fails, is a problem from `scripts.take_problems()`, with its line; the old code keeps running.
 
-A script's values can be what the page's markup shows, `{{count}}`, its functions what the markup calls, and its handlers
+A script's values can be what the page's markup shows, `{count}`, its functions what the markup calls, and its handlers
 what a button names: [Values in markup](binding.md#a-script).
 
 `binds.attr` and `binds.value` bind attributes and fields, `binds.input` binds a text field both ways, and
 `binds.effect` runs any code of yours when what it read changes.
 
 Markup can say what it binds itself: a `Model` names values, lists, functions, handlers and a translator, and
-`Model::bind` reads `{{expr}}` in text and `data-if`, `data-class-NAME`, `data-attr-NAME`, `data-value`,
-`data-checked`, `data-on-EVENT`, `data-t` and `data-for` on elements. [Values in markup](binding.md) has the whole of it,
+`Model::bind` reads `{expr}` in text and attributes, `{if …}…{/if}` and `{for …}…{/for}` around siblings,
+and [component templates](binding.md#component-templates) anywhere on the page. [Values in markup](binding.md) has the whole of it,
 with the same page in Rust, C and a script:
 
 ```html
-<p>{{name}}: {{score}} points</p>
-<li data-for="task, i in tasks" data-class-done="task.done">{{i + 1}}. {{task.title}}</li>
-<input data-value=name>                       <!-- both ways -->
-<p>{{money(gold)}}</p>                        <!-- a function of the app's -->
-<button data-on-activated="buy(5)">Buy</button> <!-- a handler of the app's -->
-<h1 data-t=title>Settings</h1>                <!-- translated -->
-<p>{{t('greeting', name: name)}}</p>                <!-- host formats named arguments -->
+<p>{name}: {score} points</p>
+{for task, i in tasks}<li class:done="{task.done}">{i + 1}. {task.title}</li>{/for}
+<input value="{name}">                       <!-- both ways -->
+<p>{money(gold)}</p>                        <!-- a function of the app's -->
+<button on:activated="{buy(5)}">Buy</button> <!-- a handler of the app's -->
+<h1>{t('title')}</h1>                        <!-- translated -->
+<p>{t('greeting', name: name)}</p>           <!-- host formats named arguments -->
 ```
 
 ```rust
@@ -2107,7 +3091,8 @@ let model = Model::new(&binds);
 model.value("name", &name).value("score", &score).value("gold", &gold).list("tasks", &tasks);
 model.function("money", |n: u32| format!("{n} g")).handler("buy", move |n: u32| gold.update(|g| *g -= n));
 model.translate(move |request| format_message(request)); // host returns Some(text), or None for a missing message
-let bound = model.bind(&mut binds, &mut doc, doc.tree().root()); // bound.errors: what didn't parse or isn't named
+let root = doc.tree().root();
+let bound = model.bind(&mut binds, &mut doc, root); // bound.errors: what didn't parse or isn't named
 model.locale_changed(); // when the language changes: translated text runs again
 ```
 
@@ -2142,12 +3127,38 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 ui.update(&mut doc); // once a frame, before update: handles input, then changes only what follows a write
 ```
 
+What holds more than one place says which is which, and what's built by name is a `match`. Classes of the page's
+own, an icon or a phone keyboard's hints are named after a widget's arguments:
+
+```rust
+ui! { &mut ui, &mut doc, app; [open, sun, saving]
+    split_h(share) {
+        pane(class = "side") {
+            tree_view(chosen) {
+                tree_item(world.name, world.id, open, icon = "◉") { // `open`, a Var<bool>, opens it
+                    tree_item(sun.name, sun.id)          // chosen, `chosen` holds its id
+                }
+            }
+        }
+        pane() {
+            dock(layout) {
+                "Scene" => { p { "The scene" } }
+                "Log" => { log(lines, |line, out| { out.push_str(line); Level::Info }) }
+                name => { label(name) }                      // any other name the saved layout has
+            }
+        }
+    }
+    save @ button("Save", class:busy = saving.get()) => saving.set(true)
+    tooltip(save, "Writes the file")
+}
+```
+
 A part of the UI that's used in more than one place is a component of the app's own: a function given the `Ui`,
 the page, the parent and its arguments, that builds into the parent and returns the element its children go
 into. `ui!` calls it by its path (`parts::card("Quests", gold)`), or by its bare name once it's listed after the
-values (`[gold] use [card]`), and it takes children and a `=> handler` as an element does. Plain elements take
-handlers for more than activation, and declarations of their style, checked as they compile as `css!` checks a
-sheet:
+values (`[gold] use [card]`), which goes before a widget of that name. It takes children and a `=> handler` as an
+element does. Plain elements take handlers for more than activation, and declarations of their style, checked as
+they compile as `css!` checks a sheet:
 
 ```rust
 use ruin::widgets::{Ui, percent, ui};
@@ -2186,8 +3197,8 @@ doc.set_stylesheet("app.css", ruin::css! {
 ```
 
 The inspector (feature `reflector`) reads a page: `outline` its elements, `details` one element's original markup
-location, box, attributes and computed style, `problems` its diagnostics. `Reflector` shows them in a panel built with the
-widgets in a separate document; they never enter the inspected page's tree:
+location, box with its margin, border and padding, attributes and computed style, `problems` its diagnostics. `Reflector`
+shows them in a panel built with the widgets in a separate document; they never enter the inspected page's tree:
 
 ```rust
 let mut reflector = ruin::reflector::Reflector::mount(&mut panel, panel_root)?;
@@ -2234,10 +3245,17 @@ effects.draw_into(encoder, draw.target, Some(draw.scissor)); // in the canvas's 
 `ruin::fx::cpu::render` draws the same shapes on the CPU, the reference the GPU's are tested against; `cargo run
 -p ruin --features wgpu --example fx_lightning` writes a few frames of lightning around a button.
 
+### A way of your own to write pages
+
+`ruin::reconcile` matches what's built now with what was built before, for a language or a builder of your own beside these.
+[A way of your own to write Ruin](front-ends.md) has a small one in Rust, and Lua with HTML and CSS in it.
+With `bind`, [share HTML components](front-ends.md#sharing-html-components) by giving
+`ruin::bind::ComponentLibrary` the host node, evaluated inputs and children for its slots.
+
 ### Custom layouts
 
 An app can lay an element's children out itself: it defines a layout under a name, and a page names it in CSS,
-`display: layout(<name>)`. The layout reads custom properties as effects do, `--<name>-<input>` on the element
+`display: -ruin-layout(<name>)`. The layout reads custom properties as effects do, `--<name>-<input>` on the element
 and `--<name>-<input>` on each child for its item inputs, so they cascade and a class, `:hover` or an inline
 style changes them; they change at once rather than transition. It's handed the items (the children, but for
 those positioned out of flow or not drawn) and the room the box has, measures them, places each relative to the
@@ -2250,7 +3268,7 @@ doc.define_layout("radial", ruin::layout::custom::Radial); // or your own `impl 
 ```
 
 ```css
-.wheel { display: layout(radial); --radial-radius: 120px; width: 320px; height: 320px }
+.wheel { display: -ruin-layout(radial); --radial-radius: 120px; width: 320px; height: 320px }
 .wheel > .picked { --radial-turn: -6 }
 ```
 
@@ -2258,6 +3276,44 @@ A page that names a layout the app hasn't defined gets an `undefined-layout` war
 out as `flow-root` until it is. `examples/radial.html` (in the playground, with the layout's Rust in a tab) shows
 an ability wheel, a fan and a clock face. From C, `ruin_document_define_layout` takes a callback (see
 [engines.md](engines.md#custom-layouts)).
+
+### A page's shapes
+
+`Document::shapes` says what the page drew in its last frame as shapes, not pixels: each letter, box, border and vector path, with
+its element, its place and its color at that moment of a transition, and the curves around it. So an app can make something else
+of a page than a picture: solid letters, particles that each have a place on a word, a spline to string beads on. The page
+stays an ordinary one, and what you made of it follows its hover, focus and animations. In
+[Fireflies](../examples/unreal/README.md#fireflies), a swarm in Unreal draws a menu so.
+
+```rust
+use ruin::shapes::ShapeKind;
+
+doc.update(viewport);
+for shape in doc.shapes() {
+    if shape.kind == ShapeKind::Letter {
+        // Shapes with the same key have the same outline: make a letter's mesh once, and move it each frame.
+        let mesh = meshes.entry(shape.key).or_insert_with(|| upload(&shape.outline().solid(0.02)));
+        draw(mesh, shape.to_page, shape.color);
+    }
+}
+```
+
+- An outline is lines of cubic curves, in the shape's own units: a letter's are ems, with y up, and a box's CSS pixels.
+  `shape.to_page` turns them into the page's, and `shape.on_page(point)` does it for one point. Its `stroke` is the width of the
+  line drawn along them, or 0 when they're filled.
+- `outline.solid(bevel)` gives it thickness: the triangles of a front, a back and the sides between them, with the front's edge
+  sloped by `bevel` so that it catches the light. Its z goes from 0 to 1, to scale to any thickness. It needs no document, and
+  takes up to a few milliseconds for a hundred curves and longer for more, so make them on a thread that no frame waits for. An
+  outline with far more in it than a letter or an icon, such as a line that crosses itself thousands of times, gives an
+  empty one.
+- `shape.clip` is where a shape shows when a list that scrolls, say, cuts it off. One that's cut off whole isn't listed.
+- One with a gradient has the average of its colors. Shadows, blurred text, pictures and emoji, effects and what's drawn in
+  perspective aren't listed, and a `filter` or a `mask` doesn't change what is.
+- Read a custom property of its element for what else a style can say: `doc.custom_number(shape.element, "--lift")`.
+
+Elsewhere it's `ruin_document_shapes` and `ruin_shape_outline_solid` in [C](engines.md#a-pages-shapes), `Shapes()` in [C#](csharp.md#a-pages-shapes) and Unity,
+`page:shapes()` and `ruin.solid` in [Lua](lua.md), `get_shapes()` in [Godot](../examples/godot/README.md#a-pages-letters-and-lines) and
+`GetShapes` and `MakeSolid` in [Unreal](../examples/unreal/README.md#a-pages-letters-and-lines), for C++ and Blueprints.
 
 ### Controls your app draws
 
@@ -2321,26 +3377,85 @@ On the GPU, with your own wgpu device and a non-sRGB target. The device is wgpu 
 30's with `wgpu-30` in its place (with both on, by any crate in the build, it's 31's); `ruin::gpu::wgpu` is the one in use:
 
 ```rust
-let mut renderer = ruin::gpu::Renderer::new(&device, wgpu::TextureFormat::Bgra8Unorm);
-renderer.prepare(&device, &queue, &frame.display_list.scaled(2.0), doc.engine_mut()); // when the page changed
-list.patch_scaled(&frame.display_list, &ranges, 2.0); // after Damage::Paint: only those commands, scaled
-renderer.patch(&device, &queue, &list, &ranges, engine); // then only their instances
-list.splice_scaled(&frame.display_list, &edit, 2.0); // after Damage::Splice (a list scrolled into another chunk)
-renderer.splice(&device, &queue, &list, &edit, engine); // only the rows that came are drawn and uploaded
-renderer.set_view((width, height), (0.0, scroll_y)); // a resize or scroll: one small write; the same view, none
-renderer.render(&mut encoder, &target_view); // every frame you present; it records the uploads first
+use ruin::gpu::{Renderer, wgpu};
+use ruin::{Document, Viewport};
+
+let mut renderer = Renderer::new(&device, wgpu::TextureFormat::Bgra8Unorm); // once: it compiles the shaders
+
+// Each frame, for a page 1280 by 720 CSS pixels at 2 device pixels each:
+let viewport = Viewport { width: 1280.0, height: 720.0, auto_height: false };
+doc.set_time(seconds); // animations and transitions go by it
+if renderer.update(&device, &queue, &mut doc, viewport, 2.0) {
+    let mut encoder = device.create_command_encoder(&Default::default());
+    renderer.render(&mut encoder, &target_view); // the target is 2560 by 1440
+    queue.submit([encoder.finish()]);
+}
+```
+
+`Renderer::update` updates the page (don't call `Document::update` too) and uploads only what changed. It returns whether
+the page looks different, so a frame where nothing moved needs no drawing, unless the target is new or something else drew
+over it. For a target that isn't the page's size, or a page scrolled as a whole, say what it shows with
+`renderer.set_view((width, height), (0.0, scroll_y))`: one small write.
+
+To take the steps apart, as when several renderers show one page, keep a `ScaledList`. It follows the page's `Damage` and
+says what each renderer is to do:
+
+```rust
+use ruin::ListChange;
+
+let mut list = ruin::ScaledList::new(); // kept from frame to frame
+
+let damage = doc.update(viewport);
+let (frame, engine) = doc.current_with_engine().unwrap(); // there's a frame after an update
+match list.update(&frame.display_list, &damage, 2.0) {
+    ListChange::Time(seconds) => renderer.set_time(seconds), // nothing changed but the clock
+    ListChange::Patch(list, ranges) => { renderer.patch(&device, &queue, list, ranges, engine); }
+    ListChange::Splice(list, edit) => { renderer.splice(&device, &queue, list, edit, engine); }
+    ListChange::Full(list) => renderer.prepare(&device, &queue, list, engine),
+}
+doc.give_back_damage(damage); // its memory is used again
 ```
 
 Colors blend in sRGB, as in a browser. To blend in linear light instead, as most engines blend a scene, make the
 renderer with `Renderer::with_blend(&device, format, Blend::Linear)`, for an sRGB format or a float one that holds
 linear light. It can then draw straight into a scene's texture. What's see-through and light text come out lighter than
 in a browser; solid colors, gradients, blend modes and the filters that change colors are the same. A backdrop color
-you clear to and what you draw into a canvas are linear light too. On the CPU, `ruin::paint::cpu::render_blended`
+you clear to and what you draw into a canvas are linear light too. `Renderer::with_blend_in_background` compiles its
+shaders on another thread, as `Renderer::new_in_background` does. On the CPU, `ruin::paint::cpu::render_blended`
 draws the same.
 
 When you make the wgpu device yourself, ask for the features `ruin::gpu::wanted_features(&adapter)` gives and the limits
 `ruin::gpu::wanted_limits(&adapter)` gives, or at least as much. Ruin then binds many pictures at once where the GPU can,
 so a page with thousands of them takes a few draws. Without them each picture is a draw of its own, which looks the same.
+
+A Windows PC without a graphics driver still has an adapter: WARP, the CPU standing in for a GPU. The shader compiler of the
+one in Windows crashes on most of Ruin's pages, which ends the program, so ask before you make a renderer, and draw on the
+CPU there. Ruin's own window does this by itself, and `ruin::gpu::headless_device` returns `None`:
+
+```rust
+if ruin::gpu::is_cpu_adapter(&adapter.get_info()) {
+    // Draw with `ruin::paint::cpu::Renderer` instead.
+}
+```
+
+Microsoft ships a newer WARP apart from Windows, which draws every page. Ruin's CPU renderer is the simpler way: it needs
+no file, starts sooner, and draws most pages faster. A program that has to draw with the GPU renderer on such a PC, for a
+scene of its own around the page, say, can bring that WARP along. Turn on `precompiled` too (below), as it takes much longer
+to start when the shaders are compiled there:
+
+1. Get the NuGet package [`Microsoft.Direct3D.WARP`](https://www.nuget.org/packages/Microsoft.Direct3D.WARP), 1.0.23 or
+   newer. Its license says what you may do with it and what your own license has to say: read it before you ship the file.
+2. Put `d3d10warp.dll` from its `build/native/bin/x64` (or `arm64`, as your program is) in a folder `WARP` beside your
+   program's `.exe`, not in the `.exe`'s own folder.
+
+`ruin::gpu::headless_device` and Ruin's own window load it from there, and the environment variable `RUIN_WARP` can name
+another by its full path. The window still draws with the CPU renderer unless you ask for `Renderer::Gpu`. A program that
+makes the wgpu instance itself loads the file first, by its full path, with Windows' `LoadLibraryExW`: Direct3D takes the
+one that's loaded over its own. `adapter.get_info().driver` says which it is: `1.0.23.0` is Microsoft's package, and
+`10.0` and up is Windows' own.
+
+WARP 1.0.21 to 1.0.23 drops the device at a fragment shader that returns inside an `if` where depth is tested, if FXC,
+wgpu's default, compiled it. Ruin's shaders don't; give your scene's one `return` at its end, or compile them with DXC.
 
 On Direct3D 12, Ruin's shaders can be compiled as your program builds instead of as it starts:
 
@@ -2453,15 +3568,18 @@ ruin render hud.rs --size 1585x854 --overdraw -o hud-overdraw.png
 To see why a frame costs what it does, capture it: `ruin::render::capture::FrameCapture::next_frame(&mut doc,
 viewport, scale)` keeps the frame by value (its list, the elements it draws for, what the update did and why, every
 draw in order with its clips and cost), draws it again on the CPU up to any draw, lists what shaded a pixel, and
-finds what to change (`capture.findings()`). `ruin capture` prints the same for a page or a saved capture, and the
-inspector's **Frame** section shows it; see [inspection](inspector.md#why-a-frame-cost-what-it-did).
+finds what to change (`capture.findings()`). `capture.steps()` lists the frame in the order it paints, a step for each
+thing drawn, with its element, bounds and cost, and `capture.replay_step(&step)` draws the page as it stood after one.
+`ruin capture` prints a frame's costs and findings for a page or a saved capture, and the inspector's **Frame** section
+shows them; see [inspection](inspector.md#why-a-frame-cost-what-it-did).
 
 ```
 ruin capture hud.rs --size 1585x854 -o hud.ruincap
 ruin capture hud.ruincap --pixel 400 300 --draw 12 --png draw12.png
+ruin capture recording.ruincap --frame 212 --png frame212.png
 ```
 
-The wgpu renderer is under 900 lines over the core: the model for a backend of your own.
+The wgpu renderer (`crates/ruin/src/gpu`) is a backend over the same core: the model for one of your own.
 
 Depend on `ruin` alone, with a module for each stage. Five crates are published beside it, which it brings in:
 `ruin-css`, the markup and CSS readers, `ruin-layout`, layout, text and effects, and `ruin-paint`, display lists, the CPU renderer and images, apart so that Ruin compiles faster, `ruin-macros`, the `ui!`, `scene!` and
@@ -2476,7 +3594,7 @@ feature `precompiled` alone.
 | `ruin::text` | | Fonts, shaping and paragraph layout through Glyphux |
 | `ruin::flow` | | Box layout: CSS block, flexbox and grid, grown from taffy (MIT) |
 | `ruin::layout` | | Styles and text into boxes, laid out by `ruin::flow` |
-| `ruin::image` | | Images: PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS and KTX2 decoded, block-compressed textures included, with lazy mip levels |
+| `ruin::image` | | Images: PNG, JPEG, GIF, WebP, ICO, QOI, BMP, TGA, DDS and KTX2 decoded, block-compressed textures included, with lazy mip levels |
 | `ruin::paint` | | The display list and the CPU reference renderer |
 | `ruin::render` | | The GPU renderer's core: draw data and one shader, for any GPU API |
 | `ruin::document` | | `Document` and `Frame`: the whole pipeline, also at the crate's root |
@@ -2488,27 +3606,37 @@ feature `precompiled` alone.
 | `ruin::widgets` | `widgets` | Retained widgets that follow values in Rust, with bubbling events and the `ui!` macro |
 | `ruin::reflector` | `reflector` | The inspector: a page's outline, element details and problems, as data and as a panel |
 | `ruin::fx` | | Vector effects: lines, arcs, discs and rectangles as GPU instances, with glow and light, lightning, and the effects pages name in CSS |
+| `ruin::winit` | `winit` | A page in a [winit window of your own](#a-winit-window-of-your-own): its input, cursor and input method |
 | `ruin::window` | `window`, or `window-software` without the GPU; `linux-console-kms` for Linux [without a desktop](#on-linux-without-a-desktop) | A window for a page: GPU or native CPU rendering, reloaded live |
 | `ruin::surface` | `surface` | A page drawn on the CPU into a [window something else made](#a-window-something-else-made), by its raw handle |
 | `ruin::terminal` | `terminal` | A page [in a terminal](#in-a-terminal): characters, or pixels where it shows images |
+| `ruin::cast` | `cast` | A live page [shown somewhere else](cast.md): in OBS, a browser, or another Ruin over a network |
 | `ruin::screen` | `screen` | How dense a screen is, from its own report of its size (a monitor's EDID, the display's size): for `ruin::window` and the C API |
+| `ruin::epaper` | | A page's picture in the inks of an [electronic paper](#electronic-paper) panel, and how to refresh it |
+| `ruin::remote` | `remote` | The inspector for a page that runs [somewhere else](inspector.md#a-page-on-another-device): a phone, a headset, another program |
+| `ruin::test` | | A page tested as its users use it: controls found by role and name, clicked and typed into, with no window or GPU |
 
 Not published, in the same repository:
 `ruin-web`, the playground's renderer for the browser, `ruin-capi`, Ruin's C API (documents, input and the
-render core behind a C ABI, with the generated `include/ruin.h`), and `ruin-app`, a small API for apps in
-[Python](python.md) and other languages.
+render core behind a C ABI, with the generated `include/ruin.h`), `ruin-app`, a small API for apps in
+[Python](python.md) and other languages, and `ruin-emoji`, the color emoji font the engine integrations have built in.
 
 ## Embedding from C
 
 A C or C++ program uses Ruin the way it would use Dear ImGui: link one library, call it every frame, and draw
 what it hands back with your own GPU code. Build the static library with `cargo build -p ruin-capi --release`,
 then link `target/release/libruin_capi.a` (`ruin_capi.lib` on Windows) and include
-[`crates/ruin-capi/include/ruin.h`](../crates/ruin-capi/include/ruin.h):
+[`crates/ruin-capi/include/ruin.h`](../crates/ruin-capi/include/ruin.h). For a program that loads a shared library,
+`cargo library` makes one: `target/release/ruin_capi.dll`, `libruin_capi.so` or `libruin_capi.dylib`. It's faster than the
+one that `cargo build --release` makes, and on Linux 7% smaller. With `--no-default-features --features api` the library starts no threads, asks the
+system nothing about its screens and has no formulas: add back what you want of `threads`, `screen` and `math`. The header is
+the same either way. [Ruin on a console](consoles.md) says what such a library needs of the platform under it. To leave out functions too, such as immediate mode, and get a header and wrappers with only
+what's left, use [`cargo xtask wrappers`](wrappers.md).
 
 ```c
 #include "ruin.h"
 
-RuinDocument *doc = ruin_document_from_html(html, RUIN_NUL);
+RuinDocument *doc = ruin_document_from_html(ruin_str(html));
 RuinCore *core = ruin_core_new(8192); // your GPU's largest texture
 
 for (;;) {
@@ -2518,6 +3646,66 @@ for (;;) {
     my_backend_draw(core);
 }
 ```
+
+Text goes in and comes out as a `RuinStr`, a pointer to UTF-8 and its length in bytes, so part of a longer string will do
+and it needs no NUL byte at its end. In C, `RUIN_STR("score")` makes one of a literal and `ruin_str(text)` one of a C
+string. In C++, a function that takes text also takes a literal, a `std::string` or a `std::string_view` as it is:
+
+```cpp
+std::string html = read_page();
+RuinDocument *doc = ruin_document_from_html(html);
+RuinNode title = ruin_document_element(doc, "title");
+```
+
+Ruin copies what it keeps. The function that returns text says how long it's valid. Go by its `len`: an empty one may have a
+null `ptr`.
+
+### Elements in C++
+
+From C++17, [`ruin_element.hpp`](../crates/ruin-capi/include/ruin_element.hpp) makes an element of a page a value with
+everything on it. It's one header over `ruin.h`, and needs neither exceptions nor RTTI:
+
+```cpp
+#include "ruin_element.hpp"
+
+ruin::Element shop = ruin::element(doc, "shop");
+for (ruin::Element row : shop.children()) log(row.text());
+ruin::Element potion = shop.add_element("li", {{"class", "row"}});
+potion.set_text("Potion");
+if (potion.set_class("new", true)) play_sound();   // it wasn't new before
+ruin::Element pressed(doc, event.node);            // of an event's number
+```
+
+- **A setter returns whether it changed anything.**
+- **What fails says why,** to `ruin::on_failure`, and gives an empty value: ``no element has the id `sohp` ``. It prints until you set
+  it to your own log: `ruin::on_failure = [](const std::string &why) { my_log(why); };`.
+- **For an element that may not be there,** `ruin::find(doc, "tip")` says nothing: `if (ruin::Element tip = ruin::find(doc, "tip"))`.
+  `exists()` is `false` for one that was removed, too.
+- **It's a `RuinNode` wherever one is needed,** so every C function takes it. It's a page and a number: copy it freely.
+- **To keep one, keep its name:** `static const ruin::ElementRef play = ruin::ElementRef::id("play")`, then
+  `play.in(doc).set_text("Resume")`. It finds the element again after the page was loaded again, where an `Element` is gone.
+  [An element by its name](#an-element-by-its-name)
+- **Text comes back as a `std::string`** of your own, and as a `std::optional` where there may be none, such as `attribute("title")`.
+
+[`examples/c/element.cpp`](../examples/c/element.cpp) is a whole program.
+
+### Files and drawing
+
+A page made of a string opens no files. Supply component files (`RUIN_FILE_COMPONENTS`) before binding.
+Ask for the templates, style sheets, animations, images and fonts the page names, and hand over
+each from wherever your game keeps them, or say that it hasn't got it, which becomes one of the page's diagnostics:
+
+```c
+RuinStr name;
+for (uint32_t kind; (kind = ruin_document_wanted_file(doc, &name)) != RUIN_FILE_NONE;) {
+    Bytes b = my_archive_read(name.ptr, name.len);
+    if (b.data) ruin_document_load_file(doc, kind, name, b.data, b.len);
+    else ruin_document_file_failed(doc, kind, name, RUIN_STR("not in the archive"));
+}
+```
+
+[`examples/c/first.c`](../examples/c/first.c) is the smallest whole program: a page and its files from memory, drawn on
+the CPU and checked. Run it first on a platform that's new to you.
 
 `my_backend_draw` is yours, and it's short:
 
@@ -2537,10 +3725,10 @@ for (;;) {
    draws.
 
 The header spells out every record, binding and step, and asserts each record's size on both sides.
-[`examples/c/main.c`](../examples/c/main.c) is a complete backend in plain C. It draws on the CPU, with each step
+[`examples/c/backend.h`](../examples/c/backend.h) is a complete backend in plain C. It draws on the CPU, with each step
 commented with what a GPU backend does there, and CI checks every frame it draws against Ruin's CPU renderer.
 
-A 3D view ([3D views](#3d-views)) is drawn from C a frame at a time: `ruin_view3d_set_camera`, then
+A 3D view ([3D views](#3d-views)) is drawn from C a frame at a time: `ruin_view3d_set_camera` (a `height` above 0 makes it orthographic), then
 `ruin_view3d_begin`, shapes (`ruin_view3d_segment`, `_polyline`, `_round` for rings, arcs, discs and sectors,
 `_grid`, `_arrow`, `_sphere`, `_capsule`, `_block`, `_text`) each in the last `ruin_view3d_style`, `ruin_view3d_light` and
 `ruin_view3d_hidden_lines`, and `ruin_view3d_end`. `ruin_view3d_fit` has the camera keep a ball, a box, a scene
@@ -2549,7 +3737,91 @@ where that put it. `ruin_view3d_pick` says what a
 click hit, and `ruin_view3d_pin` keeps a label on a scene point. A scene is built with `ruin_scene_add` (a
 `RuinShape3d`, in a parent or at the top), changed with `ruin_scene_set_transform`, `_set_property` (as CSS
 writes it, or as an override), `_set_material`, `_use_material`, `_set_name`, `_set_class`, `_move` and
-`_remove`, and asked with `ruin_scene_find`, `ruin_scene_pick` and `ruin_scene_pin`.
+`_remove`, and asked with `ruin_scene_find`, `ruin_scene_pick` and `ruin_scene_pin`. `ruin_scene_load` reads one from
+markup.
+
+<a id="gizmos-from-c"></a>[Gizmos and handles](#gizmos-and-handles) are drawn in a frame of their own: `ruin_gizmos_begin` and `ruin_gizmos_end` take the
+place of `ruin_view3d_begin` and `ruin_view3d_end`, and the other `ruin_view3d_*` shapes go between them as before.
+
+```c
+RuinGizmos *gizmos = ruin_gizmos_new();                       // one for each view, kept
+RuinTransformGizmo tool = {0};                                // all zeros moves, in the world's axes
+tool.tool = RUIN_GIZMO_TOOL_ROTATE;
+
+// Each frame, once the page is laid out:
+RuinGizmoInput input;
+ruin_document_gizmo_input(doc, stage, 1, &input);             // or fill it in, over a viewport of your own
+ruin_gizmos_begin(gizmos, doc, stage, &input);
+draw_level(doc);
+RuinEdit edit = ruin_gizmos_transforms(gizmos, 1, &crate, 1, &tool);
+if (edit.phase == RUIN_EDIT_ENDED) {                          // once a drag, not each frame
+    size_t count;
+    push_undo(ruin_gizmos_before(gizmos, &count)[0], crate);
+}
+ruin_gizmos_end(gizmos);
+```
+
+The value is changed in place while it's dragged. `edit.change` is `RUIN_CHANGED` when this frame changed it, and
+`RUIN_CHANGE_FAILED`, with the reason in `ruin_last_error`, when an argument was bad. `ruin_gizmos_axis`, `_plane`, `_point`, `_ring`,
+`_radius` and `_bounds` are the handles for gizmos of your own; their style may be null, and so may the last argument, which gets
+the value from before the drag. `ruin_gizmos_bounds_by` has a box's corners, `ruin_gizmos_cylinder`, `_capsule` and `_cut_cone` shape a
+`RuinRod3d`, and a style's `locked` is `RUIN_LOCKED_` values or'ed together. `ruin_gizmos_marquee` drags a rectangle, and `ruin_gizmos_marquee_holds` and `_touches` say what's in it.
+`ruin_gizmos_busy`, `_hovered` and `_cancel` are for the rest of the editor. Transforms are in Ruin's axes, right-handed with y up:
+an engine with others converts its own on the way in and back.
+
+`ruin_gizmos_prism` shapes [a perimeter volume](#perimeter-volumes) in an array of the host's, which has room for the corners that are added:
+
+```c
+RuinVec3 points[64] = {{0, 0, 0}, {4, 0, 0}, {4, 0, 3}, {0, 0, 3}};
+size_t count = 4;
+float height = 2;
+RuinPrismGizmo shape = {.off = RUIN_PRISM_NO_BOTTOM};         // zeros have every handle
+
+edit = ruin_gizmos_prism(gizmos, 9, place, points, &count, 64, up, &height, &shape);
+if (edit.phase == RUIN_EDIT_ENDED) {
+    size_t had;
+    float stood;
+    const RuinVec3 *before = ruin_gizmos_prism_before(gizmos, &had, &stood);
+}
+```
+
+`ruin_gizmos_picked_corner` is the corner for a Delete key, and `ruin_outline_crosses` says whether an outline crosses itself.
+
+The orbit camera and [the visualizers](#showing-what-cant-be-seen) are there as well. `ruin_document_orbit3d` moves a `RuinOrbit3d` of the host's
+by the input, and each picture is a `ruin_view3d_*` call, with the struct its handles in `ruin_gizmos_*` change:
+
+```c
+RuinLightCone3d lamp = {.at = {0, 4, 0}, .way = {0, -1, 0}, .range = 6, .angle_deg = 50, .inner_deg = 20};
+RuinColorScale heat = {.from = 20, .to = 90};                 // the rest zeros: the colors of hot metal
+
+ruin_view3d_light_cone(doc, lamp);
+ruin_gizmos_light_cone(gizmos, 7, &lamp, NULL, &before);
+ruin_view3d_slice(doc, cut, &heat, temperature_at, world);    // asks `temperature_at` for each point of the cut
+ruin_color_scale_colors(&heat, celsius, count, colors);       // a mesh's colors, for `ruin_mesh3d_new`
+```
+
+What takes a while to work out is made once: `ruin_shells3d_model` and `ruin_terrain3d_model` make a model, and
+`ruin_mesh3d_shell`, `ruin_mesh3d_tube` and `ruin_stream3d_mesh` a mesh.
+
+```c
+float shares[] = {0.5f, 0.9f};
+RuinModel3d *where = ruin_shells3d_model(hits, hit_count, shares, 2, 0, NULL);
+RuinTerrain3d land = {.min_x = -32, .min_z = -24, .max_x = 32, .max_z = 24, .heights = heights, .points_x = 257, .points_z = 193,
+                      .water = 1.5f, .wet = true, .lines = 1};
+RuinModel3d *hills = ruin_terrain3d_model(&land);
+```
+
+What doesn't change is kept, as in Rust. `ruin_mesh3d_new` takes triangles, `ruin_model3d_begin` and
+`ruin_model3d_end` record shapes as a model, and `ruin_voxels_new`, `_write`, `_dig`, `_build` and `_smooth` keep ground
+that can be dug, where `ruin_voxels_hit` says a ray from `ruin_view3d_ray` lands. A frame draws them with
+`ruin_view3d_mesh`, `_model` and `_voxels`, placed by a `RuinTransform3d`, and a scene with `ruin_scene_add_mesh` and
+`_add_model`. Each is a handle of its own, freed by its own function; what draws one keeps it.
+[`examples/c/world.c`](../examples/c/world.c) is a village made this way, with ground to dig.
+
+A backend is given a 3D view as a picture, drawn on the CPU, unless it asks to draw views itself with
+`ruin_core_set_draws_3d`. Then `ruin_core_passes3d` lists the views to draw, with the buffers to write and the draws to make, and
+a camera that moves sends its uniforms alone. The header has the steps under "3D views on the backend's GPU", and
+[`examples/backend3d`](../examples/backend3d/README.md) follows them.
 
 A host's own controls work from C as they do from Rust: `ruin_document_emit` raises an event of its own
 (`RUIN_EVENT_CUSTOM`, its `name` and its detail in `text`), `ruin_document_set_custom_state` turns on what
@@ -2561,13 +3833,12 @@ template and a style sheet; with `RUIN_DEFINE_CAPTURE` a press on it is its own,
 the Tab order. The host reads the gamepad itself, so while such a control has the focus and aims by a stick, it
 keeps that stick's axes (and the buttons it uses) to itself rather than passing them on.
 
-No call unwinds into C: a panic returns `RUIN_ERROR_PANIC`, and `ruin_last_error` says why. Strings are UTF-8,
-passed as a pointer and a length (`RUIN_NUL` for a NUL-terminated one). Check `ruin_abi_version()` against
-`RUIN_ABI_VERSION` at startup.
+No call unwinds into C: a panic returns `RUIN_ERROR_PANIC`, and `ruin_last_error` says why. Check
+`ruin_abi_version()` against `RUIN_ABI_VERSION` at startup.
 
 The header is generated from the crate's Rust sources by `cargo run -p ruin-capi-gen`, and CI fails when the
-committed copy is stale. The same run writes its bindings for C# ([csharp.md](csharp.md)) and Lua
-([lua.md](lua.md)), and a description of it in JSON to make a wrapper for any other language from
+committed copy is stale. The same run writes its bindings for C# ([csharp.md](csharp.md)), Lua
+([lua.md](lua.md)) and Swift ([swift.md](swift.md)), and a description of it in JSON to make a wrapper for any other language from
 ([other-languages.md](other-languages.md)).
 
 ## Conformance
@@ -2600,10 +3871,11 @@ own, give the layout pages' report the counts of a whole run:
 cargo run -p ruin-conform --release -- --standard target/wpt/standard.json
 ```
 
-**Layout pages.** [`conform/`](../conform) also holds 1,717 test pages from Taffy's fixtures: block, flexbox, grid,
-floats and more, each in four variants (border-box or content-box, left-to-right or right-to-left), 6,800 cases in
+**Layout pages.** [`conform/`](../conform) also holds 1,717 test pages from Taffy's fixtures and 10 of Ruin's own: block, flexbox, grid,
+floats and more, each in four variants (border-box or content-box, left-to-right or right-to-left), 6,900 cases in
 all. They come with the boxes a browser (Chrome) measured, and Ruin compares the border box of every element with those,
-to the pixel. They take seconds, so every push runs them:
+to the pixel; Ruin's own, listed in `conform/taffy/own.txt`, `python scripts/measure-fixtures.py` measures in Chrome. They
+take seconds, so every push runs them, and the pages in `conform/lines/`, about lines of text, with `cargo test`:
 
 ```sh
 cargo run -p ruin-conform --release              # tables by group and variant, and what blocks the most cases
@@ -2656,7 +3928,7 @@ section: `cargo test -p ruin-paint --lib coverage -- --nocapture`.
 ## Benchmarks
 
 [`bench/`](../bench/README.md) builds the same scenes in Ruin, Dear ImGui and egui (an idle dashboard, hover, live
-numbers, a theme switch, a resize, a start and a grid of animated spinners) and measures each frame's CPU time, with its upload to the GPU
+numbers, a theme switch, a resize, long lists scrolled, a start and a grid of animated spinners) and measures each frame's CPU time, with its upload to the GPU
 done the same way for every library, its allocations and the bytes it hands the GPU. A start from nothing is held to a
 33 ms budget for its first frame rather than raced: an app starts once, and every frame after counts. The numbers come from CI runners, losses included: the README has the latest, and the
 [performance history](https://azazel-labs.github.io/Ruin/history/) every release on every runner.

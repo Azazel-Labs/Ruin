@@ -19,6 +19,8 @@ pub struct FormAtoms {
     textarea: Atom,
     button: Atom,
     option: Atom,
+    dialog: Atom,
+    open: Atom,
     form: Atom,
     type_name: Atom,
     required: Atom,
@@ -29,6 +31,8 @@ pub struct FormAtoms {
     max: Atom,
     /// The box a text area keeps its starting text in, which is its content.
     ruin_default: Atom,
+    /// The elements that are a view transition's pseudo-elements.
+    pub(crate) views: [Atom; 6],
     /// The tags interned so far that are custom element names: `:defined` matches them once the app defines them.
     custom: Vec<Atom>,
 }
@@ -62,6 +66,8 @@ impl FormAtoms {
             textarea: get("textarea"),
             button: get("button"),
             option: get("option"),
+            dialog: get("dialog"),
+            open: get("open"),
             form: get("form"),
             type_name: get("type"),
             required: get("required"),
@@ -71,9 +77,18 @@ impl FormAtoms {
             min: get("min"),
             max: get("max"),
             ruin_default: get("ruin-default"),
+            views: std::array::from_fn(|i| {
+                use crate::style::view_transition::{PARTS, PICTURE};
+                get(PARTS.get(i).map_or(PICTURE, |p| p.1))
+            }),
             custom: Vec::new(),
         }
     }
+}
+
+/// `:open`: a select showing its picker, or a dialog with its `open` attribute.
+pub(super) fn open(n: &crate::dom::Node, e: &Element, fa: &FormAtoms) -> bool {
+    n.state.contains(ElementState::OPEN) || (e.tag == fa.dialog && e.attr(fa.open).is_some())
 }
 
 /// What an `input` is, by its `type`, as far as these tests tell kinds apart.

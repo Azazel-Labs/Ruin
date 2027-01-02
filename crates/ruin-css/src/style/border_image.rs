@@ -80,12 +80,9 @@ impl BorderImage {
         self.source.is_some()
     }
 
-    /// The `url()` of its image, if it's one.
+    /// The address of its image, if it's a file ([`BgImage::picture`]).
     pub fn url(&self) -> Option<&str> {
-        match &self.source {
-            Some(BgImage::Url(u)) => Some(u),
-            _ => None,
-        }
+        Some(self.source.as_ref()?.picture()?.0)
     }
 }
 
@@ -187,11 +184,11 @@ fn repeat(i: &mut Input<'_, '_>) -> Option<[ImageRepeat; 2]> {
 pub(crate) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> Parsed<bool> {
     match name {
         "border-image-source" => out.push(Decl::BorderImageSource(
-            crate::style::props::take_image(i)?.ok_or(None)?,
+            crate::style::props::take_image(i)?.ok_or(None)?.map(Box::new),
         )),
         "border-image-slice" => {
             let (cuts, fill) = slice(i).ok_or(None)?;
-            out.push(Decl::BorderImageSlice(cuts, fill));
+            out.push(Decl::BorderImageSlice(Box::new(cuts), fill));
         }
         "border-image-width" => out.push(Decl::BorderImageWidth(sides(i, width_one).ok_or(None)?)),
         "border-image-outset" => out.push(Decl::BorderImageOutset(sides(i, outset_one).ok_or(None)?)),
@@ -229,8 +226,8 @@ pub(crate) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> P
                 }
             }
             let (cuts, fill) = cut.unwrap_or((init.slice, init.fill));
-            out.push(Decl::BorderImageSource(src.unwrap_or(None)));
-            out.push(Decl::BorderImageSlice(cuts, fill));
+            out.push(Decl::BorderImageSource(src.unwrap_or(None).map(Box::new)));
+            out.push(Decl::BorderImageSlice(Box::new(cuts), fill));
             out.push(Decl::BorderImageWidth(width.unwrap_or(init.width)));
             out.push(Decl::BorderImageOutset(outset.unwrap_or(init.outset)));
             out.push(Decl::BorderImageRepeat(rep.unwrap_or(init.repeat)));

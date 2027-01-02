@@ -88,11 +88,22 @@ impl Writer {
 pub struct Reader<'a> {
     bytes: &'a [u8],
     at: usize,
+    most: f32,
 }
 
 impl<'a> Reader<'a> {
     pub fn new(bytes: &'a [u8]) -> Reader<'a> {
-        Reader { bytes, at: 0 }
+        Reader {
+            bytes,
+            at: 0,
+            most: f32::INFINITY,
+        }
+    }
+
+    /// Reads bytes from who isn't to be trusted: a number (of 32 bits) that isn't one, or is further from 0 than `most`,
+    /// is an error, as a shape of that size can take forever to draw.
+    pub fn within(bytes: &'a [u8], most: f32) -> Reader<'a> {
+        Reader { bytes, at: 0, most }
     }
 
     /// Where it's got to.
@@ -145,7 +156,11 @@ impl<'a> Reader<'a> {
     }
 
     pub fn f32(&mut self) -> Result<f32, CaptureError> {
-        Ok(f32::from_bits(self.u32()?))
+        let v = f32::from_bits(self.u32()?);
+        if self.most.is_finite() && (v.is_nan() || v.abs() > self.most) {
+            return Err(self.error(format!("{v} is no size or place to draw at")));
+        }
+        Ok(v)
     }
 
     pub fn f64(&mut self) -> Result<f64, CaptureError> {

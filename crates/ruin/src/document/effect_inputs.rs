@@ -1,5 +1,6 @@
 //! Typed host values for effect parameters, without changing styles or layout.
 
+use crate::Change;
 use crate::document::{Document, NodeId};
 use crate::fx::effect::{Kind, Value};
 use crate::paint::EffectInput;
@@ -31,7 +32,7 @@ impl Document {
     /// Overrides one element's effect input, immediately at the next update, without a CSS transition.
     /// Numbers also represent lengths in CSS pixels. Colors are straight-alpha sRGB, components 0 to 1.
     /// `None` restores the current CSS value (including any running CSS transition), or the default.
-    /// Overrides do not inherit. Returns whether the override changed; errors leave everything untouched.
+    /// Overrides do not inherit. One that fails leaves everything untouched.
     /// Replacing or removing an effect registration clears its overrides.
     pub fn set_effect_input(
         &mut self,
@@ -39,7 +40,39 @@ impl Document {
         effect: &str,
         param: &str,
         value: Option<Value>,
-    ) -> Result<bool, EffectInputError> {
+    ) -> Change<EffectInputError> {
+        if let Err(why) = self.takes_effect_input(node, effect, param, value) {
+            return Change::Failed(why);
+        }
+        if self.media.effect_input(node, effect, param) == value {
+            return Change::Unchanged;
+        }
+        let entries = self.media.effect_inputs.entry(node).or_default();
+        entries.retain(|v| &*v.effect != effect || &*v.param != param);
+        if let Some(value) = value {
+            entries.push(EffectInput {
+                effect: effect.into(),
+                param: param.into(),
+                value,
+            });
+        }
+        if entries.is_empty() {
+            self.media.effect_inputs.remove(&node);
+        }
+        self.repainted.push(node);
+        self.extents.clear();
+        self.extents_stale = true;
+        Change::Changed
+    }
+
+    /// Whether effect `effect` can have `value` for its input `param` on `node`.
+    fn takes_effect_input(
+        &self,
+        node: NodeId,
+        effect: &str,
+        param: &str,
+        value: Option<Value>,
+    ) -> Result<(), EffectInputError> {
         if self.tree.element(node).is_none() {
             return Err(EffectInputError::Element);
         }
@@ -67,25 +100,7 @@ impl Document {
                 _ => return Err(EffectInputError::Type),
             }
         }
-        if self.media.effect_input(node, effect, param) == value {
-            return Ok(false);
-        }
-        let entries = self.media.effect_inputs.entry(node).or_default();
-        entries.retain(|v| &*v.effect != effect || &*v.param != param);
-        if let Some(value) = value {
-            entries.push(EffectInput {
-                effect: effect.into(),
-                param: param.into(),
-                value,
-            });
-        }
-        if entries.is_empty() {
-            self.media.effect_inputs.remove(&node);
-        }
-        self.repainted.push(node);
-        self.extents.clear();
-        self.extents_stale = true;
-        Ok(true)
+        Ok(())
     }
 
     /// The host override, not the resolved CSS value. `None` means CSS supplies this input.

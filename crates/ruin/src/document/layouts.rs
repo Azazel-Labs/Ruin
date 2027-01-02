@@ -2,10 +2,11 @@
 //! names that isn't defined.
 
 use super::*;
+use crate::Change;
 use crate::layout::custom::{CustomLayout, Layouts};
 
 impl Document {
-    /// Defines `layout` as `name`: an element styled `display: layout(name)` lays its children out with it, its
+    /// Defines `layout` as `name`: an element styled `display: -ruin-layout(name)` lays its children out with it, its
     /// inputs read from custom properties `--name-<param>` (see [`crate::layout::custom`]). It replaces a layout
     /// defined as `name` before. The next update lays the page out anew.
     ///
@@ -15,7 +16,7 @@ impl Document {
     ///
     /// let mut doc = Document::from_html(
     ///     "page",
-    ///     r#"<div style="display: layout(radial); --radial-radius: 60px"><p>A</p><p>B</p><p>C</p></div>"#,
+    ///     r#"<div style="display: -ruin-layout(radial); --radial-radius: 60px"><p>A</p><p>B</p><p>C</p></div>"#,
     /// );
     /// let page = Viewport { width: 300.0, height: 300.0, auto_height: false };
     /// // Not yet defined: the page says so, and the element is laid out as a flow root.
@@ -55,7 +56,7 @@ impl Document {
     ///
     /// let mut doc = Document::from_html(
     ///     "page",
-    ///     r#"<div id="s" style="display: layout(steps); --steps-rise: 20px">
+    ///     r#"<div id="s" style="display: -ruin-layout(steps); --steps-rise: 20px">
     ///          <p style="width: 30px; height: 10px; margin: 0"></p>
     ///          <p style="width: 30px; height: 10px; margin: 0"></p>
     ///        </div>"#,
@@ -87,11 +88,12 @@ impl Document {
 
     /// Lays out with every layout in `layouts`, in place of those defined before: a host's set, given to each
     /// document it opens. The next update lays the page out anew, unless it's the set the document has.
-    pub fn set_layouts(&mut self, layouts: Layouts) {
-        if !Layouts::same(self.layouter.layouts(), &layouts) {
-            self.layouter.set_layouts(layouts);
+    pub fn set_layouts(&mut self, layouts: Layouts) -> Change {
+        let change = self.layouter.set_layouts(layouts);
+        if change.changed() {
             self.current = None;
         }
+        change
     }
 
     /// The custom layouts defined.
@@ -120,11 +122,74 @@ impl Document {
         }
     }
 
-    /// The elements `layouter` laid out as `display: layout(<name>)` of a layout that isn't defined, styled
+    /// The first text in the page whose words this build can't find, for lines to break between them, as a warning.
+    #[cfg(not(feature = "word-breaks"))]
+    fn word_diagnostics(&self, styles: &Styles, out: &mut Vec<Diagnostic>) {
+        use crate::style::computed::WordBreak;
+        let spaceless =
+            |c: char| matches!(c, '\u{e00}'..='\u{eff}' | '\u{1000}'..='\u{109f}' | '\u{1780}'..='\u{17ff}');
+        let text = |&n: &NodeId| {
+            self.tree
+                .node(n)
+                .text()
+                .is_some_and(|t| !t.is_ascii() && t.contains(spaceless))
+                && self
+                    .tree
+                    .ancestors(n)
+                    .find_map(|p| styles.get(p))
+                    .is_none_or(|s| !matches!(s.word_break, WordBreak::KeepAll | WordBreak::Manual))
+        };
+        if let Some(n) = self.tree.descendants(self.tree.root()).find(text) {
+            let node = self.tree.node(n);
+            out.push(
+                Diagnostic::warning(
+                    "word-breaks-feature",
+                    node.source.unwrap_or(self.page),
+                    node.span,
+                    "Thai, Lao, Khmer and Burmese write no spaces between words, and lines break between them only with \
+                     ruin's `word-breaks` feature. This build breaks them at spaces and explicit breaks.",
+                )
+                .with_help("build with the `word-breaks` feature, which is on by default, or put `<wbr>` between words"),
+            );
+        }
+    }
+
+    /// The elements whose gaps `layout` has no lines in, as the page would have too many, and the first that isn't in every
+    /// column for the same reason, as warnings.
+    pub(crate) fn line_diagnostics(&self, layout: &LayoutResult, out: &mut Vec<Diagnostic>) {
+        for (n, cells) in layout.without_lines() {
+            let node = self.tree.node(n);
+            let most = crate::layout::MOST_CELLS;
+            let message = format!(
+                "no lines are drawn in the gaps of `{}`: it has {cells} cells between them, and lines are drawn for up \
+                 to {most} on a page",
+                self.selector(n)
+            );
+            out.push(
+                Diagnostic::warning("too-many-lines", node.source.unwrap_or(self.page), node.span, message)
+                    .with_help("cells with nothing in them count too: give it fewer rows or columns"),
+            );
+        }
+        if let Some(n) = layout.cut_short() {
+            let node = self.tree.node(n);
+            let message = format!(
+                "`{}` isn't drawn in every column it reaches: the page's boxes are in too many pieces",
+                self.selector(n)
+            );
+            out.push(
+                Diagnostic::warning("too-many-pieces", node.source.unwrap_or(self.page), node.span, message)
+                    .with_help("give the columns more height, or the boxes in them less"),
+            );
+        }
+    }
+
+    /// The elements `layouter` laid out as `display: -ruin-layout(<name>)` of a layout that isn't defined, styled
     /// `styles`, as warnings: each lays its children out as `flow-root` does until it is.
     pub(crate) fn layout_diagnostics(&self, layouter: &Layouter, styles: &Styles, out: &mut Vec<Diagnostic>) {
         #[cfg(not(feature = "math"))]
         self.math_diagnostics(out);
+        #[cfg(not(feature = "word-breaks"))]
+        self.word_diagnostics(styles, out);
         let layouts = layouter.layouts();
         for &n in layouter.undefined_layouts() {
             if self.tree.get(n).is_none() {
@@ -157,7 +222,7 @@ impl Document {
                     node.source.unwrap_or(self.page),
                     node.span,
                     format!(
-                        "`{}` is `display: layout({name})`, but no layout is defined as `{name}`: it lays its \
+                        "`{}` is `display: -ruin-layout({name})`, but no layout is defined as `{name}`: it lays its \
                          children out as `flow-root` does",
                         self.selector(n)
                     ),

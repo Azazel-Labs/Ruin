@@ -11,6 +11,16 @@ impl Ui<'_> {
     /// A log of `lines`, each shown as `show` writes it, with its level's color: only the lines in view are
     /// built, so a log of a hundred thousand lines costs what a screenful does. It keeps to the end as lines come
     /// while it's scrolled to the end.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # use ruin::im::Level;
+    /// # im.frame(&mut doc, |ui| {
+    /// let lines = [(Level::Info, "Loaded harbor.map"), (Level::Warn, "No sound device")];
+    /// ui.log("output", &lines, |&(level, text)| (level, text));
+    /// # });
+    /// ```
     #[track_caller]
     pub fn log<T>(&mut self, id: &str, lines: &[T], show: impl Fn(&T) -> (Level, &str)) {
         let s = self.widget(Kind::Log, Some(id));

@@ -2,24 +2,42 @@ use super::*;
 use crate::dom::{Diagnostic, SourceId, parse};
 use crate::style::{CascadeInput, Origin, RuleIndex, USER_AGENT_CSS, compute, parse_sheet};
 
+mod again;
 mod anchors;
+mod baselines;
 mod bidi;
+mod blocks_in_inline;
 mod boxes;
+mod boxes_in_boxes;
+mod breaking;
 mod fast;
+mod float_shapes;
 mod floats_in_text;
+mod gaps;
+mod grid_fits;
 mod grids;
+mod in_lines;
 mod inline_boxes;
 mod inline_edges;
 mod lanes;
 mod leaves;
+mod masonry;
+mod moves;
 mod multicol;
+mod nested;
 mod nowrap;
 mod pages;
+mod pictures;
+mod ratio;
+mod rows;
 mod ruby;
 mod spacing;
+mod subgrid;
+mod tables;
 mod text_box;
 mod updates;
 mod vertical_align;
+mod walks;
 mod whitespace;
 mod writing_modes;
 
@@ -30,6 +48,11 @@ struct Page {
 }
 
 fn page(html: &str, css: &str, viewport: Viewport) -> Page {
+    page_in(html, css, viewport, TextEngine::new())
+}
+
+/// [`page`], its text set by `engine`.
+fn page_in(html: &str, css: &str, viewport: Viewport, mut engine: TextEngine) -> Page {
     let mut atoms = Atoms::default();
     let html = format!("<html><body>{html}</body></html>");
     let m = parse(SourceId(0), &html, &mut atoms);
@@ -58,7 +81,6 @@ fn page(html: &str, css: &str, viewport: Viewport) -> Page {
         &mut diags,
     );
     assert!(diags.is_empty(), "{diags:?}");
-    let mut engine = TextEngine::new();
     let result = layout(&m.tree, &atoms, &styles, &mut engine, viewport);
     Page {
         tree: m.tree,

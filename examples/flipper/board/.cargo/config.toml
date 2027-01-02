@@ -1,0 +1,10 @@
+[build]
+target = "thumbv7em-none-eabihf"
+
+[target.thumbv7em-none-eabihf]
+rustflags = [
+    # The STM32WB55's Cortex-M4.
+    "-Ctarget-cpu=cortex-m4",
+    # An app is a file that isn't linked yet: the firmware puts it where there's room, and fills in its own calls.
+    "-Clink-args=--script=flipperzero-rt.ld --Bstatic --relocatable --discard-all --strip-all --lto-O3 --lto-whole-program-visibility",
+]

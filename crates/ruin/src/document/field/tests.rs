@@ -1,4 +1,5 @@
 use super::*;
+use crate::Modifiers;
 use crate::document::Platform;
 use crate::document::Viewport;
 use crate::document::focus::{FocusFrom, Key};
@@ -82,7 +83,7 @@ fn fields_show_values_and_placeholders() {
     // The placeholder is dimmer than a value.
     let color = |doc: &Document, n: NodeId| doc.current().unwrap().styles.get(field(doc, n).inner).unwrap().color;
     assert_ne!(color(&doc, a), color(&doc, b));
-    assert!(step(&mut doc, |d| d.set_value(b, "Ada\n")));
+    assert!(step(&mut doc, |d| d.set_value(b, "Ada\n")).changed());
     assert_eq!((doc.value(b), shown(&doc, b).as_str()), (Some("Ada"), "Ada"));
     assert!(!placeholder(&doc, b));
     assert_eq!(color(&doc, a), color(&doc, b));
@@ -119,7 +120,7 @@ fn users_edit_a_field_together() {
     let mut doc = Document::from_html("form.html", FORM);
     step(&mut doc, |_| ());
     let a = id(&doc, "a");
-    assert!(step(&mut doc, |d| d.focus(P1, Some(a), FocusFrom::Keyboard)));
+    assert!(step(&mut doc, |d| d.focus(P1, Some(a), FocusFrom::Keyboard)).changed());
     assert_eq!(doc.editing(P1), Some(a));
     assert_eq!(doc.selection(P1).map(|s| (s.anchor, s.caret)), Some((2, 2)));
     let end = caret_x(&doc, P1);
@@ -134,7 +135,7 @@ fn users_edit_a_field_together() {
     assert!(c.h > 10.0, "{c:?}");
     step(&mut doc, |d| d.focus(p2(), Some(a), FocusFrom::Keyboard));
     assert_eq!(
-        step(&mut doc, |d| d.key_down(p2(), Key::Home, false)),
+        step(&mut doc, |d| d.key_down(p2(), Key::Home, Modifiers::NONE)),
         KeyOutcome::Caret(a)
     );
     assert_eq!(caret_x(&doc, p2()), 0.0);
@@ -149,29 +150,29 @@ fn users_edit_a_field_together() {
     assert_eq!(doc.value(a), Some("oh hi!"));
     assert_eq!(doc.selection(p2()).unwrap().caret, 3);
     // Shift+Left selects back; Backspace deletes the selection.
-    step(&mut doc, |d| d.key_down(P1, Key::Left, true));
-    step(&mut doc, |d| d.key_down(P1, Key::Left, true));
+    step(&mut doc, |d| d.key_down(P1, Key::Left, Modifiers::SHIFT));
+    step(&mut doc, |d| d.key_down(P1, Key::Left, Modifiers::SHIFT));
     assert_eq!(doc.selected_text(P1), Some("i!"));
     let sel = field(&doc, a).marks[0].unwrap().selection;
     assert!(has_class(&doc, sel, "on"));
     assert_eq!(
-        step(&mut doc, |d| d.key_down(P1, Key::Backspace, false)),
+        step(&mut doc, |d| d.key_down(P1, Key::Backspace, Modifiers::NONE)),
         KeyOutcome::Edited(a)
     );
     assert_eq!(doc.value(a), Some("oh h"));
     assert!(!has_class(&doc, sel, "on"));
     // Deleting over the second user's caret moves it to where the deletion was.
     step(&mut doc, |d| d.select(P1, 1, 4));
-    step(&mut doc, |d| d.key_down(P1, Key::Delete, false));
+    step(&mut doc, |d| d.key_down(P1, Key::Delete, Modifiers::NONE));
     assert_eq!(doc.value(a), Some("o"));
     assert_eq!(doc.selection(p2()).unwrap().caret, 1);
     // Left and Right move the caret, not the focus; Down moves the focus to the next field, editing there.
-    step(&mut doc, |d| d.key_down(p2(), Key::Left, false));
+    step(&mut doc, |d| d.key_down(p2(), Key::Left, Modifiers::NONE));
     assert_eq!(doc.selection(p2()).unwrap().caret, 0);
     assert_eq!(doc.focused(p2()), Some(a));
     let b = id(&doc, "b");
     assert_eq!(
-        step(&mut doc, |d| d.key_down(p2(), Key::Down, false)),
+        step(&mut doc, |d| d.key_down(p2(), Key::Down, Modifiers::NONE)),
         KeyOutcome::Focused(b)
     );
     assert_eq!(doc.editing(p2()), Some(b));
@@ -179,14 +180,14 @@ fn users_edit_a_field_together() {
     assert!(!has_class(&doc, caret2, "on"));
     // Enter submits for a user on the host's keyboard.
     assert_eq!(
-        step(&mut doc, |d| d.key_down(P1, Key::Enter, false)),
+        step(&mut doc, |d| d.key_down(P1, Key::Enter, Modifiers::NONE)),
         KeyOutcome::Submitted(a)
     );
     // Select all, then type over it; the caret steps over a whole character.
-    step(&mut doc, |d| d.key_down(P1, Key::SelectAll, false));
+    step(&mut doc, |d| d.key_down(P1, Key::SelectAll, Modifiers::NONE));
     step(&mut doc, |d| d.insert_text(P1, "n\u{e9}"));
     assert_eq!(doc.value(a), Some("n\u{e9}"));
-    step(&mut doc, |d| d.key_down(P1, Key::Left, false));
+    step(&mut doc, |d| d.key_down(P1, Key::Left, Modifiers::NONE));
     assert_eq!(doc.selection(P1).unwrap().caret, 1);
 }
 
@@ -204,10 +205,10 @@ fn limits_passwords_scrolling_and_clicks() {
 
     step(&mut doc, |d| d.focus(P1, Some(p), FocusFrom::Keyboard));
     let three = caret_x(&doc, P1);
-    step(&mut doc, |d| d.key_down(P1, Key::Left, false));
+    step(&mut doc, |d| d.key_down(P1, Key::Left, Modifiers::NONE));
     let two = caret_x(&doc, P1);
     assert!(two < three && two > 0.0, "{two} {three}");
-    step(&mut doc, |d| d.key_down(P1, Key::SelectAll, false));
+    step(&mut doc, |d| d.key_down(P1, Key::SelectAll, Modifiers::NONE));
     assert_eq!(doc.selected_text(P1), None);
 
     step(&mut doc, |d| d.focus(P1, Some(w), FocusFrom::Keyboard));
@@ -218,7 +219,7 @@ fn limits_passwords_scrolling_and_clicks() {
     // The caret, moved with its text box, is inside the field's 40px content box.
     let caret = caret_x(&doc, P1) + dx;
     assert!((0.0..=40.0).contains(&caret), "{caret}");
-    step(&mut doc, |d| d.key_down(P1, Key::Home, false));
+    step(&mut doc, |d| d.key_down(P1, Key::Home, Modifiers::NONE));
     assert_eq!(doc.translate(inner), None);
 
     // A click puts the caret at the nearest character boundary.
@@ -257,11 +258,11 @@ fn a_translated_fields_keyboard_and_caret_follow_it() {
     assert_eq!(input.rect, seen);
     assert!(input.caret.x >= seen.x, "{:?}", input.caret);
     // Text past the field's end scrolls it: a click by its right edge is then at the end, the scroll counted once.
-    step(&mut doc, |d| d.key_down(P1, Key::End, false));
+    step(&mut doc, |d| d.key_down(P1, Key::End, Modifiers::NONE));
     step(&mut doc, |d| d.insert_text(P1, " and a long tail that overflows"));
     let len = doc.value(f).unwrap().len();
-    step(&mut doc, |d| d.key_down(P1, Key::Home, false));
-    step(&mut doc, |d| d.key_down(P1, Key::End, false));
+    step(&mut doc, |d| d.key_down(P1, Key::Home, Modifiers::NONE));
+    step(&mut doc, |d| d.key_down(P1, Key::End, Modifiers::NONE));
     step(&mut doc, |d| d.focus_at(P1, seen.right() - 3.0, seen.y + seen.h / 2.0));
     assert_eq!(doc.selection(P1).unwrap().caret, len);
     let caret = doc.text_input(P1).unwrap().caret;
@@ -270,7 +271,7 @@ fn a_translated_fields_keyboard_and_caret_follow_it() {
     let two = p2();
     doc.set_keyboard_mode(two, KeyboardMode::OnScreen);
     step(&mut doc, |d| d.focus(two, Some(f), FocusFrom::Keyboard));
-    step(&mut doc, |d| d.key_down(two, Key::Enter, false));
+    step(&mut doc, |d| d.key_down(two, Key::Enter, Modifiers::NONE));
     assert!(doc.keyboard_open(two));
     let root = doc.fields.keyboards[1].as_ref().unwrap().root;
     let (_, ky) = doc.translate(root).unwrap();
@@ -287,7 +288,7 @@ fn on_screen_keyboards_type_for_their_user() {
     let two = p2();
     doc.set_keyboard_mode(two, KeyboardMode::OnScreen);
     step(&mut doc, |d| d.focus(two, Some(b), FocusFrom::Keyboard));
-    let KeyOutcome::Focused(q) = step(&mut doc, |d| d.key_down(two, Key::Enter, false)) else {
+    let KeyOutcome::Focused(q) = step(&mut doc, |d| d.key_down(two, Key::Enter, Modifiers::NONE)) else {
         panic!("Enter didn't open the keyboard")
     };
     assert!(doc.keyboard_open(two));
@@ -300,11 +301,11 @@ fn on_screen_keyboards_type_for_their_user() {
     assert!(ky >= rect.bottom() && kx >= 0.0, "{kx} {ky} {rect:?}");
     // Tab goes around the keyboard's keys alone.
     for _ in 0..50 {
-        step(&mut doc, |d| d.key_down(two, Key::Tab, false));
+        step(&mut doc, |d| d.key_down(two, Key::Tab, Modifiers::NONE));
         assert!(doc.os_key(two, doc.focused(two).unwrap()).is_some());
     }
     // So do the arrow keys.
-    step(&mut doc, |d| d.key_down(two, Key::Down, false));
+    step(&mut doc, |d| d.key_down(two, Key::Down, Modifiers::NONE));
     assert!(doc.os_key(two, doc.focused(two).unwrap()).is_some());
     // Type "Qw": Shift, q, w.
     let key = |doc: &Document, a: Action| {
@@ -318,7 +319,7 @@ fn on_screen_keyboards_type_for_their_user() {
     );
     for k in [shift, qk, wk] {
         step(&mut doc, |d| d.focus(two, Some(k), FocusFrom::Keyboard));
-        step(&mut doc, |d| d.key_down(two, Key::Enter, false));
+        step(&mut doc, |d| d.key_down(two, Key::Enter, Modifiers::NONE));
     }
     assert_eq!(doc.value(b), Some("Qw"));
     // The symbols page, by clicks.
@@ -331,9 +332,9 @@ fn on_screen_keyboards_type_for_their_user() {
     assert_eq!(doc.value(b), Some("Qw"));
     // The first user can't focus the second's keys, by keys, a script or the pointer.
     step(&mut doc, |d| d.focus(P1, Some(go), FocusFrom::Keyboard));
-    assert!(!step(&mut doc, |d| d.focus(P1, Some(qk), FocusFrom::Script)));
+    assert!(!step(&mut doc, |d| d.focus(P1, Some(qk), FocusFrom::Script)).changed());
     for _ in 0..8 {
-        step(&mut doc, |d| d.key_down(P1, Key::Tab, false));
+        step(&mut doc, |d| d.key_down(P1, Key::Tab, Modifiers::NONE));
         assert!(!doc.fields.keyboards[1].as_ref().unwrap().has(doc.focused(P1).unwrap()));
     }
     let r = doc.element_rect(qk).unwrap();
@@ -346,12 +347,12 @@ fn on_screen_keyboards_type_for_their_user() {
     assert!(!doc.keyboard_open(two));
     assert_eq!((doc.focused(two), doc.editing(two)), (Some(b), Some(b)));
     // Escape closes it too; the focus moving away closes it and ends the edit.
-    step(&mut doc, |d| d.key_down(two, Key::Enter, false));
+    step(&mut doc, |d| d.key_down(two, Key::Enter, Modifiers::NONE));
     assert_eq!(
-        step(&mut doc, |d| d.key_down(two, Key::Escape, false)),
+        step(&mut doc, |d| d.key_down(two, Key::Escape, Modifiers::NONE)),
         KeyOutcome::Focused(b)
     );
-    step(&mut doc, |d| d.key_down(two, Key::Enter, false));
+    step(&mut doc, |d| d.key_down(two, Key::Enter, Modifiers::NONE));
     step(&mut doc, |d| d.focus(two, Some(go), FocusFrom::Pointer));
     assert!(!doc.keyboard_open(two));
     assert_eq!(doc.editing(two), None);
@@ -463,7 +464,7 @@ fn real_keyboards_type_while_the_on_screen_one_is_open() {
     let a = id(&doc, "a");
     doc.set_keyboard_mode(P1, KeyboardMode::OnScreen);
     step(&mut doc, |d| d.focus(P1, Some(a), FocusFrom::Keyboard));
-    let Some(q) = step(&mut doc, |d| d.open_keyboard(P1, true)) else {
+    let Some(q) = step(&mut doc, |d| d.open_keyboard(P1, KeyboardFocus::Key)) else {
         panic!("no keyboard")
     };
     let key = |doc: &mut Document, k: &str| {
@@ -548,7 +549,8 @@ fn an_empty_fields_caret_is_where_its_text_is_aligned() {
         ("text-align: right", 200.0),
         ("text-align: center", 100.0),
         ("text-align: end", 200.0),
-        ("direction: rtl", 200.0),
+        // In view: a caret is drawn to the right of its place, and here nothing is right of it.
+        ("direction: rtl", 199.0),
         ("direction: rtl; text-align: end", 0.0),
     ] {
         let mut doc = Document::from_html("p.html", &html(style));
@@ -617,5 +619,78 @@ fn an_emptied_field_keeps_its_size_and_baseline() {
             let inner = doc.element_rect(field(&doc, id(&doc, f)).inner).unwrap();
             assert!(inner.h > 10.0, "{look}: {f}'s text box is {inner:?}");
         }
+    }
+}
+
+/// The caret steps over a whole emoji, flag or accented letter; Delete takes one whole, Backspace an emoji whole
+/// and an accent alone; a click lands beside one, never in it; and a password shows a dot for each.
+#[test]
+fn carets_move_by_whole_characters() {
+    let family = "👨\u{200d}👩\u{200d}👧";
+    let html = format!(
+        r#"<html><body><input id="a" value="a{family}e&#x301;b"><input id="p" type="password" value="{family}🇫🇷c">
+        <textarea id="t">{family}x</textarea></body></html>"#
+    );
+    let mut doc = Document::from_html("chars.html", &html);
+    let (a, p, t) = (id(&doc, "a"), id(&doc, "p"), id(&doc, "t"));
+    let emoji = 1 + family.len();
+    step(&mut doc, |d| d.focus(P1, Some(a), FocusFrom::Keyboard));
+    step(&mut doc, |d| d.select(P1, 0, 0));
+    let mut stops = Vec::new();
+    for _ in 0..5 {
+        stops.push(doc.selection(P1).unwrap().caret);
+        step(&mut doc, |d| d.key_down(P1, Key::Right, Modifiers::NONE));
+    }
+    assert_eq!(stops, [0, 1, emoji, emoji + 3, emoji + 4]);
+    step(&mut doc, |d| d.key_down(P1, Key::Left, Modifiers::NONE));
+    step(&mut doc, |d| d.key_down(P1, Key::Backspace, Modifiers::NONE));
+    assert_eq!(doc.value(a).unwrap(), format!("a{family}eb"));
+    step(&mut doc, |d| d.key_down(P1, Key::Backspace, Modifiers::NONE));
+    step(&mut doc, |d| d.key_down(P1, Key::Backspace, Modifiers::NONE));
+    assert_eq!(doc.value(a), Some("ab"));
+    step(&mut doc, |d| d.set_value(a, &format!("{family}ab")));
+    step(&mut doc, |d| d.select(P1, 0, 0));
+    step(&mut doc, |d| d.key_down(P1, Key::Delete, Modifiers::NONE));
+    assert_eq!(doc.value(a), Some("ab"));
+
+    assert_eq!(shown(&doc, p).chars().count(), 3);
+    step(&mut doc, |d| d.focus(P1, Some(p), FocusFrom::Keyboard));
+    step(&mut doc, |d| d.select(P1, 0, 0));
+    step(&mut doc, |d| d.key_down(P1, Key::Right, Modifiers::NONE));
+    assert_eq!(doc.selection(P1).unwrap().caret, family.len());
+    let before = caret_x(&doc, P1);
+    step(&mut doc, |d| d.key_down(P1, Key::Right, Modifiers::NONE));
+    assert!(caret_x(&doc, P1) > before);
+
+    let v = doc.value(t).unwrap().to_owned();
+    let rect = doc.element_rect(t).unwrap();
+    for x in 0..rect.w as usize {
+        doc.pointer_in_field(P1, t, rect.x + x as f32, rect.y + 6.0);
+        if let Some(e) = doc.selection(P1).filter(|e| e.field == t) {
+            assert!(grapheme::is_boundary(&v, e.caret), "{x}: {}", e.caret);
+        }
+    }
+}
+
+/// A field's characters are found in one pass over its text, whatever they are.
+#[test]
+fn long_text_is_edited_in_time_that_grows_with_it() {
+    for text in ["🇦".repeat(40_000), format!("e{}", "\u{301}".repeat(10_000))] {
+        let mut doc = Document::from_html("long.html", "<input id='f'>");
+        doc.update(viewport());
+        let f = id(&doc, "f");
+        let began = std::time::Instant::now();
+        doc.set_value(f, &text);
+        doc.focus(User::FIRST, Some(f), FocusFrom::Keyboard);
+        doc.update(viewport());
+        for key in [Key::Left, Key::WordLeft, Key::WordRight, Key::Backspace] {
+            doc.key_down(User::FIRST, key, Modifiers::NONE);
+            doc.insert_text(User::FIRST, "x");
+            doc.update(viewport());
+        }
+        doc.select(User::FIRST, 0, text.len());
+        doc.update(viewport());
+        let took = began.elapsed();
+        assert!(took.as_secs() < 20, "{took:?}");
     }
 }

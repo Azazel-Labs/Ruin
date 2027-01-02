@@ -1,0 +1,104 @@
+//! The store: everything the boats brought back, with a search, a filter and an order to put it in.
+
+use crate::parts::{crowns, say, Empty, Panel};
+
+pub fn Store(p) {
+    let game = p.game;
+    let ui = p.ui;
+    let search = ui.search.to_lowercase();
+    let all = game.finds();
+    let finds = all
+        .iter()
+        .filter(|f| ui.kind == "All" || f.kind == ui.kind)
+        .filter(|f| f.name.to_lowercase().contains(search) || f.from.to_lowercase().contains(search))
+        .collect::<Vec>();
+    match ui.sort {
+        "name" => finds.sort_by(|a, b| a.name.cmp(b.name)),
+        "demand" => finds.sort_by(|a, b| b.demand.partial_cmp(a.demand)?),
+        _ => finds.sort_by(|a, b| b.price.cmp(a.price)),
+    }
+    let worth = finds.iter().map(|f| f.price).sum::<i64>();
+    let sell_all = || {
+        let made = 0;
+        for f in finds {
+            made += game.sell(f.id)?;
+        }
+        say(ui, `Sold ${finds.len()} for ${crowns(made)}`, false);
+    };
+    <Panel title="In the store" note={<span class="note">{finds.len()} of {all.len()}</span>}>
+        <div class="tools">
+            <input
+                type="search"
+                aria-label="Search"
+                placeholder="Search by name or wreck"
+                value={ui.search}
+                oninput={|text| ui.search = text}
+            />
+            <div class="kinds" role="group" aria-label="Kind">
+                {for kind in ["All"].iter().chain(game.kinds()) {
+                    <button key={kind} class="chip" aria-pressed={`${ui.kind == kind}`} onclick={|| ui.kind = kind}>
+                        {kind}
+                    </button>
+                }}
+            </div>
+            <select aria-label="Order" value={ui.sort} oninput={|sort| ui.sort = sort}>
+                <option value="price">Dearest first</option>
+                <option value="demand">Most wanted first</option>
+                <option value="name">By name</option>
+            </select>
+            <button class="main" disabled={finds.is_empty()} onclick={sell_all}>
+                {if finds.is_empty() { "Sell these" } else { `Sell these for ${crowns(worth)}` }}
+            </button>
+        </div>
+        {if all.is_empty() {
+            <Empty>There's nothing here yet. Send a boat out, and see what it brings.</Empty>
+        } else if finds.is_empty() {
+            <Empty>Nothing like that. Try another search, or <button onclick={|| {
+                ui.search = "";
+                ui.kind = "All";
+            }}>show everything</button></Empty>
+        } else {
+            <ul class="finds">
+                {for f in finds { <Find key={f.id} find={f} game={game} ui={ui} /> }}
+            </ul>
+        }}
+    </Panel>
+}
+
+fn Find(p) {
+    let f = p.find;
+    let change = ((f.demand - 1.0) * 100.0).round() as i64;
+    let sell = || {
+        match p.game.sell(f.id) {
+            Ok(made) => say(p.ui, `Sold for ${crowns(made)}`, false),
+            Err(why) => say(p.ui, why, true),
+        }
+    };
+    <li class="find">
+        <div>
+            <h3>{f.name}</h3>
+            <p>{f.kind}, from {f.from}</p>
+        </div>
+        <span class={["change", if change < 0 { "down" }]}>Demand {if change >= 0 { "+" }}{change}%</span>
+        <button onclick={sell}>Sell for {f.price}</button>
+    </li>
+}
+
+<style>
+    .note { color: var(--mist); }
+    .tools { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+    .tools input { flex: 1; min-width: 200px; }
+    .kinds { display: flex; gap: 4px; }
+    .chip { background: transparent; color: var(--mist); }
+    .chip[aria-pressed="true"] { background: var(--panel); color: var(--foam); border-color: var(--lamp); }
+    .finds { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 10px; }
+    .find {
+        display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 10px;
+        border: 1px solid var(--line); background: var(--water);
+    }
+    .find div { flex: 1; }
+    .find h3 { font-size: 15px; }
+    .find p { color: var(--mist); font-size: 13px; }
+    .change { color: var(--moss); font-variant-numeric: tabular-nums; }
+    .change.down { color: var(--rust); }
+</style>

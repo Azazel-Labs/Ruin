@@ -4,6 +4,7 @@ use super::*;
 fn a_canvas_is_a_host_slot() {
     let html = r#"<html><head><style>
         body { margin: 0; font-size: 14px }
+        canvas { display: block }
         .game { width: 200px; height: 100px; border: 2px solid black; padding: 3px; border-radius: 10px }
         .shift { margin-left: 30px }
     </style></head><body>
@@ -44,6 +45,7 @@ fn a_canvas_is_a_host_slot() {
 
 const SVG: &str = r##"<html><head><style>
     body { margin: 0; font-size: 14px; color: #0000ff }
+    svg { display: block }
     .icon { width: 40px; color: #00ff00 }
     .icon:hover { color: #ff0000 }
     .hot { color: #ff00ff }
@@ -234,6 +236,7 @@ fn halves() -> Arc<image::Image> {
 fn imgs_show_their_images_sized_and_fitted() {
     let html = r#"<html><head><style>
         body { margin: 0 }
+        img { display: block }
         #a { width: 40px }
         #b { width: 40px; height: 40px; object-fit: contain }
         #d { width: 40px; image-rendering: pixelated }
@@ -382,6 +385,7 @@ fn backgrounds_show_images_sized_placed_and_repeated() {
 fn lottie_plays_by_the_clock() {
     let html = r#"<html><head><style>
         body { margin: 0 }
+        lottie { display: block }
         #wide { width: 100px; height: 50px }
     </style></head><body>
         <lottie id="l" src="slide.json" width="200" height="200">fallback text</lottie>
@@ -391,9 +395,10 @@ fn lottie_plays_by_the_clock() {
     assert_eq!(doc.update(viewport()), Damage::Full);
     assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
     assert!(!doc.is_animating());
-    let warnings = doc.set_animation("slide.json", SLIDE).unwrap();
+    doc.set_animation("slide.json", SLIDE).unwrap();
+    let warnings = doc.animation_warnings("slide.json");
     assert!(warnings.is_empty(), "{warnings:?}");
-    assert!(doc.set_animation("bad.json", "{}").is_err());
+    assert!(doc.set_animation("bad.json", "{}").failed());
     step(&mut doc, |_| {});
     assert!(doc.is_animating());
     let frame = doc.current().unwrap().clone();
@@ -518,7 +523,7 @@ fn a_moving_animation_with_effects_draws_as_fresh_frames() {
 fn svg_paint_is_css() {
     let html = r##"<html><head><style>
         body { margin: 0; color: #0000ff }
-        svg { width: 30px; height: 30px; fill: #00ff00 }
+        svg { display: block; width: 30px; height: 30px; fill: #00ff00 }
         .css rect { fill: #ff0000 }
         .outline { fill: none; stroke: currentColor; stroke-width: 4 }
         .outline:hover { stroke: #ff00ff }
@@ -557,6 +562,7 @@ fn svg_paint_is_css() {
 
 const CLIPS: &str = r##"<html><head><style>
     body { margin: 0 }
+    svg { display: block }
     .box { width: 40px; height: 40px; background: #ff0000 }
     .round { clip-path: circle(50%) }
     .corner { clip-path: polygon(0 0, 100% 0, 0 100%) }
@@ -641,6 +647,7 @@ fn clip_paths_and_uses_paint_and_patch() {
 
 const MASKS: &str = r##"<html><head><style>
     body { margin: 0 }
+    svg { display: block }
     .box { width: 40px; height: 40px; background: #ff0000 }
     .fade { mask-image: linear-gradient(to right, black, transparent) }
     .solid { mask-image: linear-gradient(black, black) }
@@ -788,7 +795,7 @@ fn svg_text_paints_and_patches() {
 fn sprites_tints_and_border_images_draw_from_one_file() {
     let html = r#"<html><head><style>
         body { margin: 0 }
-        img { image-rendering: pixelated }
+        img { display: block; image-rendering: pixelated }
         #f { width: 20px; height: 10px; border: 3px solid #000; border-image: url("halves.png#xywh=0,0,4,2") 1 }
         #t { image-tint: rgba(0, 255, 0, 0.5) }
     </style></head><body>
@@ -956,7 +963,7 @@ fn border_image_pieces_meet_without_seams() {
 }
 
 #[test]
-fn jpeg_gif_and_webp_files_show_and_an_animation_says_it_shows_one_frame() {
+fn jpeg_gif_and_webp_files_show_and_an_animation_plays() {
     let page = r#"<html><head><style>div { width: 20px; height: 20px; background: url(anim.gif) }</style></head>
         <body><img src="photo.jpg"><img src="art.webp"><div></div></body></html>"#;
     let mut doc = Document::from_html("formats.html", page);
@@ -981,16 +988,9 @@ fn jpeg_gif_and_webp_files_show_and_an_animation_says_it_shows_one_frame() {
             .count(),
         3
     );
-    let warnings: Vec<_> = doc
-        .diagnostics()
-        .into_iter()
-        .filter(|d| d.code == "animated-image")
-        .collect();
-    assert_eq!(warnings.len(), 1, "{warnings:?}");
-    assert!(warnings[0].message.contains("anim.gif"));
-    // Where the page names it: the background declaration, in the page's sheet.
-    let rendered = doc.render_diagnostics(&warnings);
-    assert!(rendered.contains("background: url(anim.gif)"), "{rendered}");
+    // An animation plays, so there's nothing to say of it.
+    assert!(doc.diagnostics().iter().all(|d| d.code != "animated-image"));
+    assert!(doc.is_animating());
 }
 
 /// An animation's image layers show image files named beside it, loaded as the page's images are: wanted until
@@ -1004,7 +1004,8 @@ fn lottie_images_load_beside_their_animation() {
         <lottie src="anims/a.json" width="40" height="40"></lottie></body></html>"#;
     let mut doc = Document::from_html("pics.html", html);
     doc.update(viewport());
-    assert!(doc.set_animation("anims/a.json", anim).unwrap().is_empty());
+    doc.set_animation("anims/a.json", anim).unwrap();
+    assert!(doc.animation_warnings("anims/a.json").is_empty());
     assert_eq!(doc.wanted_images(), ["anims/images/pic.png"]);
     step(&mut doc, |_| {});
     let image = doc.render_on_white(&doc.current().unwrap().clone(), 1.0);
@@ -1042,7 +1043,9 @@ fn lottie_elements_play_on_their_own() {
     at(&doc, a, 3.0);
     at(&doc, b, 6.0);
     // Played again, it goes on from where it was, here at half speed.
-    step(&mut doc, |d| assert!(d.play_lottie(a) && d.set_lottie_speed(a, 0.5)));
+    step(&mut doc, |d| {
+        assert!(d.play_lottie(a) && d.set_lottie_speed(a, 0.5).changed())
+    });
     step(&mut doc, |d| d.set_time(1.0));
     at(&doc, a, 5.0);
     step(&mut doc, |d| assert!(d.seek_lottie(a, 8.0)));
@@ -1055,7 +1058,7 @@ fn lottie_elements_play_on_their_own() {
     step(&mut doc, |d| d.set_time(3.0));
     at(&doc, a, 10.0 - 1e-3);
     // Backwards, it holds the stretch's start.
-    step(&mut doc, |d| assert!(d.set_lottie_speed(a, -1.0)));
+    step(&mut doc, |d| assert!(d.set_lottie_speed(a, -1.0).changed()));
     step(&mut doc, |d| d.set_time(3.2));
     at(&doc, a, 8.0);
     step(&mut doc, |d| d.set_time(4.0));
@@ -1067,7 +1070,7 @@ fn lottie_elements_play_on_their_own() {
     at(&doc, a, 10.0 - 1e-3);
     assert!(doc.is_animating());
     step(&mut doc, |d| {
-        assert!(d.set_lottie_speed(a, 1.0) && d.play_lottie_segment(a, None))
+        assert!(d.set_lottie_speed(a, 1.0).changed() && d.play_lottie_segment(a, None))
     });
     at(&doc, a, 0.0);
     step(&mut doc, |d| d.set_time(4.5));
@@ -1095,7 +1098,8 @@ fn lottie_text_sets_in_the_page_fonts() {
         )
     };
     let mut doc = Document::from_html("text.html", html);
-    let warnings = doc.set_animation("t.json", &file("Inter")).unwrap();
+    doc.set_animation("t.json", &file("Inter")).unwrap();
+    let warnings = doc.animation_warnings("t.json");
     assert!(warnings.is_empty(), "{warnings:?}");
     step(&mut doc, |_| {});
     let glyphs = |doc: &Document| {
@@ -1104,7 +1108,8 @@ fn lottie_text_sets_in_the_page_fonts() {
     };
     assert_eq!(glyphs(&doc), 2);
     // A family the page doesn't have is set in its default font, and says so.
-    let warnings = doc.set_animation("t.json", &file("Nowhere Sans")).unwrap();
+    doc.set_animation("t.json", &file("Nowhere Sans")).unwrap();
+    let warnings = doc.animation_warnings("t.json");
     assert_eq!(
         warnings,
         ["text in font family `Nowhere Sans`, which isn't loaded, is set in the default font"]

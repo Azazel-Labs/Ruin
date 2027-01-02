@@ -113,3 +113,74 @@ fn lines_holding_scenes_and_clip_paths_added_and_taken_out_splice_as_fresh_cores
         "{projections} projections, {clip_paths} clip paths added"
     );
 }
+
+/// A box in 3D, `n` in all with those in it, each with some of what draws: a border, a background, text, a turn.
+fn piece(seed: &mut u64, n: &mut usize, deep: usize) -> String {
+    let mut any = |of: u64| {
+        *seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (*seed >> 33) % of
+    };
+    let id = *n;
+    *n += 1;
+    let style: String = [
+        ["", "border: 1px solid #c44", "border: 3px dashed #4c4"][any(3) as usize],
+        ["", "background: #fc8", "background: #8cfa"][any(3) as usize],
+        [
+            "",
+            "transform: translateZ(9px)",
+            "transform: rotateY(30deg)",
+            "transform: translateX(4px)",
+        ][any(4) as usize],
+        ["", "", "", "overflow: hidden", "opacity: 0.6", "border-radius: 6px"][any(6) as usize],
+        ["", "transform-style: preserve-3d"][any(2) as usize],
+    ]
+    .join(";");
+    let text = ["", "some text", "x"][any(3) as usize];
+    let kids = if deep == 0 { 0 } else { any(4) };
+    let kids: String = (0..kids).map(|_| piece(seed, n, deep - 1)).collect();
+    format!("<div class='r' id='r{id}' style='{style}'>{text}{kids}</div>")
+}
+
+/// A page of rows in 3D by `seed`, the pointer going from row to row, some of them restyled as it does.
+fn hovered(seed: u64, in_world: bool) -> (usize, usize) {
+    let (mut state, mut n) = (seed.wrapping_mul(7919) + 1, 0);
+    let rows: String = (0..4).map(|_| piece(&mut state, &mut n, 2)).collect();
+    let page = format!(
+        "<style>#box {{ transform-style: preserve-3d }} .r {{ min-height: 12px }} .r:hover {{ background: #48f }} \
+         .on {{ border: 2px solid #111; background: none }}</style><div id='box'>{rows}</div>"
+    );
+    let mut doc = Document::from_html("rows.html", &page);
+    doc.set_in_world(in_world);
+    splice_steps(doc, 0..14usize, |doc, &k| {
+        let row = |j: usize| format!("r{}", (seed as usize + j * 5) % n);
+        let over = doc.element_by_id(&row(k));
+        doc.set_hovered(User::FIRST, over);
+        if k % 3 == 2 {
+            let node = doc.element_by_id(&row(k + 1)).unwrap();
+            let on = k % 2 == 0;
+            doc.set_class(node, "on", on);
+        }
+    })
+}
+
+#[test]
+fn rows_in_3d_hovered_one_after_another_draw_as_fresh_cores_do() {
+    // One row loses its background as the next gets its own: as many commands as before, but the first row's
+    // group ends one sooner.
+    const ROWS: &str = "<style>#box { transform-style: preserve-3d } .row { height: 30px; border: 1px solid #c44 } \
+        .row:hover { background: #48f }</style><div id='box'><div class='row' id='a'></div><div class='row' id='b'></div></div>";
+    for in_world in [false, true] {
+        let mut doc = Document::from_html("rows.html", ROWS);
+        doc.set_in_world(in_world);
+        splice_steps(doc, ["b", "a", "b", "a"], |doc, id| {
+            let over = doc.element_by_id(id);
+            doc.set_hovered(User::FIRST, over);
+        });
+    }
+    let seeds = std::env::var("RUIN_SEEDS").map_or(0..40, |s| 0..s.parse().unwrap());
+    for seed in seeds {
+        hovered(seed, seed % 2 == 0);
+    }
+}

@@ -6,7 +6,8 @@
 
 mod names;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
+mod touch_pad;
 
 use bevy::clipboard::{Clipboard, ClipboardRead};
 use bevy::input::ButtonState;
@@ -18,11 +19,14 @@ use bevy::prelude::*;
 use bevy::time::Real;
 use bevy::window::{Ime, WindowEvent};
 use ruin::{
-    Button, Gesture, Input, KeyEvent, KeyOutcome, Modifiers, PadKind, PlayingWith, Pointer, Response, User, WHEEL_LINE,
+    Button, FocusDomain, Gesture, Input, KeyEvent, KeyOutcome, Modifiers, PadKind, PlayingWith, Pointer, Response,
+    Takes, User, WHEEL_LINE,
 };
 
 use crate::Absorb;
 use crate::page::RuinPage;
+pub use touch_pad::RuinTouchPad;
+pub(crate) use touch_pad::update_touch_pads;
 
 /// Which of Bevy's input a page takes: all of it, unless said.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,7 +34,8 @@ pub struct PageInput {
     /// The mouse, touches and touchpad gestures.
     pub pointer: bool,
     /// Keys. A page always gets them while a player types in one of its fields. For a HUD over a game played with the
-    /// keyboard turn it off, or Tab and the arrow keys move the focus among the page's buttons.
+    /// keyboard turn it off, or Tab and the arrow keys move the focus among the page's buttons. Those with an `accesskey`
+    /// hear their key and their gamepad's button either way.
     pub keyboard: bool,
     /// Gamepads: they move the focus, activate and scroll.
     pub gamepad: bool,
@@ -107,6 +112,8 @@ enum Press {
 /// What lasts from one frame's input to the next's.
 #[derive(Default)]
 pub(crate) struct Router {
+    /// The pages share each player's focus: a click on one's field ends the typing in another's.
+    focus: FocusDomain,
     /// The mouse, in a window's logical pixels.
     mouse: Option<(Entity, Vec2)>,
     /// The mouse buttons down, and whose they are: whoever took the first.
@@ -137,7 +144,7 @@ impl Router {
     }
 
     /// Finds the kind of each player's gamepad: the one they used last, while it's connected, or any of theirs.
-    fn find_pads(&mut self, pads: &Query<(Entity, &Gamepad, Option<&Name>)>, user: impl Fn(Entity) -> User) {
+    fn find_pads(&mut self, pads: &Pads, user: impl Fn(Entity) -> User) {
         for (player, (playing, last)) in User::ALL.into_iter().zip(self.playing.iter_mut().zip(&mut self.pads)) {
             let theirs = |&(entity, ..): &(Entity, &Gamepad, Option<&Name>)| user(entity) == player;
             let pad = (last.and_then(|p| pads.get(p).ok()).filter(theirs)).or_else(|| pads.iter().find(theirs));
@@ -153,7 +160,7 @@ impl Router {
     }
 }
 
-/// What a window's event says of what player 1 plays with: the keyboard and mouse.
+/// What a window's event says of what player 1 plays with: the keyboard and mouse, or the screen.
 trait Follow {
     fn follow(&mut self, event: &WindowEvent);
 }
@@ -168,7 +175,13 @@ impl Follow for PlayingWith {
                 button: Button::Primary,
             }),
             WindowEvent::MouseWheel(e) => self.take(&Input::Wheel { dx: e.x, dy: e.y }),
-            WindowEvent::KeyboardInput(e) if e.state == ButtonState::Pressed => self.use_keys(),
+            WindowEvent::KeyboardInput(e) if e.state == ButtonState::Pressed => {
+                self.take(&Input::Key(KeyEvent::down(&names::key(&e.logical_key), "")));
+            }
+            WindowEvent::TouchInput(e) if e.phase == TouchPhase::Started => self.take(&Input::PointerDown {
+                pointer: Pointer::touch(e.id, 0.0, 0.0),
+                button: Button::Primary,
+            }),
             _ => {}
         }
     }
@@ -230,7 +243,8 @@ impl Pages<'_, '_, '_> {
         let query = &mut *self.query;
         let listed = self.order.iter().copied().filter(|&e| {
             let place = query.get_mut(e).ok().and_then(|(_, mut p)| p.live_mut()?.place);
-            place.is_some_and(|p| p.window == Some(window))
+            // It isn't drawn on a page in the world.
+            place.is_some_and(|p| p.window == Some(window) && p.standing.is_none())
         });
         listed.collect()
     }
@@ -370,6 +384,34 @@ impl Pages<'_, '_, '_> {
         listed.collect()
     }
 
+    /// The pages in `window` that hear what a player presses, from the top, with the one they're typing in first, and
+    /// whether each gets all of it, as `want` says, or its access keys alone. None is behind one that's a window.
+    fn hearing(
+        &mut self,
+        window: Option<Entity>,
+        user: User,
+        want: impl Fn(&PageInput) -> bool,
+    ) -> Vec<(Entity, bool)> {
+        let all = self.within(window, want);
+        let mut hearing = Vec::new();
+        for page in self.within(window, |i| *i != PageInput::NONE) {
+            hearing.push((page, all.contains(&page)));
+            if self.live(page, |l| l.doc.takes()) == Some(Takes::Everywhere) {
+                break;
+            }
+        }
+        hearing.sort_by_key(|&(page, _)| self.live(page, |l| l.doc.text_input(user).is_some()) != Some(true));
+        hearing
+    }
+
+    /// Gives `page` what a player pressed, or only its access keys.
+    fn press_on(&mut self, (page, all): (Entity, bool), user: User, input: Input<'_>) -> bool {
+        if all {
+            return self.send(page, user, input).taken;
+        }
+        self.live(page, |l| l.doc.access_key(user, input).taken) == Some(true)
+    }
+
     /// `at` on `page`, in CSS pixels, and whether that's in its viewport.
     fn on_page(&mut self, page: Entity, at: Vec2) -> (Vec2, bool) {
         let (_, mut p) = self.query.get_mut(page).expect("a page listed this frame");
@@ -448,6 +490,13 @@ impl Pages<'_, '_, '_> {
     }
 }
 
+/// The gamepads players hold: not the pages' own touch controls.
+type Pads<'w, 's> = Query<'w, 's, (Entity, &'static Gamepad, Option<&'static Name>), Without<RuinTouchPad>>;
+
+/// What decides which page is over another: its camera's order and its camera, whether it's over the view rather than in the
+/// world, its own order, and how near it is.
+type Rank = (isize, Entity, bool, i32, std::cmp::Reverse<u32>);
+
 /// Gives this frame's input to the pages.
 #[expect(clippy::too_many_arguments, reason = "a system's parameters are what it reads")]
 pub(crate) fn route_input(
@@ -455,7 +504,8 @@ pub(crate) fn route_input(
     mut pad_buttons: MessageReader<GamepadButtonStateChangedEvent>,
     mut pad_axes: MessageReader<GamepadAxisChangedEvent>,
     mut query: Query<(Entity, &'static mut RuinPage)>,
-    pads: Query<(Entity, &Gamepad, Option<&Name>)>,
+    pads: Pads,
+    touch_pads: Query<(), With<RuinTouchPad>>,
     players: Query<&RuinPlayer>,
     mut clipboard: Option<ResMut<Clipboard>>,
     time: Res<Time<Real>>,
@@ -466,11 +516,23 @@ pub(crate) fn route_input(
     #[cfg(feature = "inspector")] mut inspectors: NonSendMut<crate::inspect::Inspectors>,
 ) {
     let router = &mut *router;
-    let mut order: Vec<((isize, Entity, i32), Entity)> = Vec::new();
+    let mut order: Vec<(Rank, Entity)> = Vec::new();
+    let mut standing = false;
     for (entity, mut page) in &mut query {
-        let rank = page.order;
+        let (rank, takes) = (page.order, page.takes);
+        if let Some(live) = page.live_mut() {
+            live.doc.join_focus_domain(&router.focus);
+            live.doc.set_takes(takes);
+        }
         if let Some(place) = page.live_mut().and_then(|l| l.place) {
-            order.push(((place.camera_order, place.camera, rank), entity));
+            let far = place.standing.map_or(0.0, |s| s.distance);
+            standing |= place.standing.is_some();
+            // Floats above zero are in the order of their bits.
+            let far = std::cmp::Reverse(far.to_bits());
+            order.push((
+                (place.camera_order, place.camera, place.standing.is_none(), rank, far),
+                entity,
+            ));
         }
     }
     order.sort_by(|a, b| b.cmp(a));
@@ -497,14 +559,16 @@ pub(crate) fn route_input(
 
     let mut keys_taken = false;
     let mut pointer_taken = false;
+    let mut moved = false;
     for event in events.read() {
+        moved |= matches!(event, WindowEvent::CursorMoved(_));
         router.playing[0].follow(event);
         match event {
             WindowEvent::CursorMoved(e) => {
                 router.mouse = Some((e.window, e.position));
                 let now = pages.now;
-                let moved = |p: Vec2, _| Input::PointerMove(Pointer::mouse(p.x, p.y).at_time(now));
-                if pages.inspect_at(e.window, e.position, moved) {
+                let to = |p: Vec2, _| Input::PointerMove(Pointer::mouse(p.x, p.y).at_time(now));
+                if pages.inspect_at(e.window, e.position, to) {
                     // What's under an inspector's panel has no mouse on it.
                     for page in pages.within(Some(e.window), |i| i.pointer) {
                         pages.leave_mouse(page);
@@ -606,12 +670,20 @@ pub(crate) fn route_input(
         }
     }
 
+    // A panel moves under a mouse that's still, as its camera does.
+    if standing && let Some((window, at)) = router.mouse {
+        let (inspecting, _) = pages.inspecting();
+        if !inspecting && !moved {
+            pages.move_mouse(window, at, router.press);
+        }
+    }
+
     let user = |pad: Entity| {
         let player = players.get(pad).ok().and_then(|p| User::new(p.0));
         player.unwrap_or(User::FIRST)
     };
     let mut pads_taken = false;
-    for e in pad_buttons.read() {
+    for e in pad_buttons.read().filter(|e| !touch_pads.contains(e.entity)) {
         let Some(button) = names::pad_button(e.button) else {
             continue;
         };
@@ -619,16 +691,22 @@ pub(crate) fn route_input(
         if down {
             router.picked_up(user(e.entity), e.entity);
         }
-        for page in pages.within(None, |i| i.gamepad) {
-            let r = pages.send(page, user(e.entity), Input::Pad { button, down });
-            pads_taken |= r.taken;
-            // Every page hears a button come up, so none keeps it held.
-            if r.taken && down {
+        // Every page hears a button come up, so none keeps it held.
+        let to_pages = match down {
+            true => pages.hearing(None, user(e.entity), |i| i.gamepad),
+            false => (pages.within(None, |i| i.gamepad).into_iter())
+                .map(|p| (p, true))
+                .collect(),
+        };
+        for page in to_pages {
+            let taken = pages.press_on(page, user(e.entity), Input::Pad { button, down });
+            pads_taken |= taken;
+            if taken && down {
                 break;
             }
         }
     }
-    for e in pad_axes.read() {
+    for e in pad_axes.read().filter(|e| !touch_pads.contains(e.entity)) {
         let Some((axis, sign)) = names::pad_axis(e.axis) else {
             continue;
         };
@@ -825,18 +903,22 @@ fn key(pages: &mut Pages<'_, '_, '_>, router: &mut Router, e: &KeyboardInput) ->
     let mouse = router.mouse.filter(|m| m.0 == e.window).map(|m| m.1);
     let mut taken = pages.inspect_key(e.window, mouse, event, text);
     // A page let go of its keys when an inspector took the keyboard.
-    let to_pages = if taken {
-        Vec::new()
-    } else {
-        pages.within(Some(e.window), |i| i.keyboard)
+    let to_pages = match (taken, down) {
+        (true, _) => Vec::new(),
+        (_, true) => pages.hearing(Some(e.window), User::FIRST, |i| i.keyboard),
+        // Every page hears a key come up, so none keeps it held.
+        (_, false) => (pages.within(Some(e.window), |i| i.keyboard).into_iter())
+            .map(|p| (p, true))
+            .collect(),
     };
     for page in to_pages {
-        let mut took = pages.send(page, User::FIRST, Input::Key(event)).taken;
-        if let Some(text) = text {
-            took |= pages.send(page, User::FIRST, Input::Text(text)).taken;
+        let mut took = pages.press_on(page, User::FIRST, Input::Key(event));
+        if let Some(text) = text
+            && page.1
+        {
+            took |= pages.send(page.0, User::FIRST, Input::Text(text)).taken;
         }
         taken |= took;
-        // Every page hears a key come up, so none keeps it held.
         if took && down {
             break;
         }
@@ -851,13 +933,12 @@ fn key(pages: &mut Pages<'_, '_, '_>, router: &mut Router, e: &KeyboardInput) ->
 
 fn modifiers(held: &[Key]) -> Modifiers {
     let on = |key: Key| held.contains(&key);
-    Modifiers::new(
-        on(Key::Shift),
-        on(Key::Control),
-        on(Key::Alt),
-        on(Key::Super) || on(Key::Meta),
-    )
-    .with_alt_graph(on(Key::AltGraph))
+    Modifiers::NONE
+        .with_shift(on(Key::Shift))
+        .with_ctrl(on(Key::Control))
+        .with_alt(on(Key::Alt))
+        .with_meta(on(Key::Super) || on(Key::Meta))
+        .with_alt_graph(on(Key::AltGraph))
 }
 
 fn ime(pages: &mut Pages<'_, '_, '_>, router: &mut Router, e: &Ime) -> bool {

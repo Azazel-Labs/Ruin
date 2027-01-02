@@ -1,115 +1,12 @@
 //! Final data structures that represent the high-level UI layout
 use crate::flow::geometry::{AbsoluteAxis, Line, Point, Rect, Size};
-use crate::flow::style::{AlignItemsKeyword, AlignSelf, AlignmentSafety, AvailableSpace, CheapCloneStr, Position};
+use crate::flow::style::{
+    AlignItemsKeyword, AlignSelf, AlignmentSafety, AvailableSpace, CheapCloneStr, ContainingBlockClaims, Position,
+};
 use crate::flow::style_helpers::TaffyMaxContent;
 use crate::flow::sys::DefaultCheapStr;
 use crate::flow::tree::NodeId;
 use crate::flow::util::sys::{f32_max, f32_min};
-
-/// Scrollable overflow and the physical directions in which scrolling starts at the end edge.
-///
-/// The rectangle uses physical x/y coordinates relative to the client area's top-left edge.
-/// To obtain border-box coordinates, add `border.left`/`border.top`, plus the horizontal
-/// scrollbar gutter in RTL (where the vertical scrollbar is on the left). RTL does not mirror
-/// these coordinates. For a scroll container, unreachable overflow is clipped: on normal axes
-/// the start is zero, while on reversed axes the end is at most the client extent.
-/// Non-scroll containers retain all overflow, for propagation and hit testing, and have no flags.
-///
-/// Rectangles contain `(0, 0)`: left/top are non-positive and right/bottom non-negative.
-/// Algorithms accumulate ordinary rectangles from [`Rect::ZERO`] and pack them only at output.
-/// The sign bits of the stored right/bottom encode reversal, including when an extent is zero.
-/// Always use [`Self::rect`] before doing geometry with this value.
-#[derive(Copy, Clone, Debug)]
-pub struct ScrollableOverflow(Rect<f32>);
-
-impl ScrollableOverflow {
-    /// Empty overflow with normal scroll origins.
-    pub const ZERO: Self = Self(Rect::ZERO);
-
-    /// Pack an origin-containing rectangle and its physical scroll-origin directions.
-    #[inline]
-    pub fn new(rect: Rect<f32>, reversed: Point<bool>) -> Self {
-        debug_assert!(rect.left <= 0.0 && rect.top <= 0.0 && rect.right >= 0.0 && rect.bottom >= 0.0);
-        Self(Rect {
-            right: rect.right.copysign(if reversed.x { -1.0 } else { 1.0 }),
-            bottom: rect.bottom.copysign(if reversed.y { -1.0 } else { 1.0 }),
-            ..rect
-        })
-    }
-
-    /// The physical overflow rectangle, with the packed signs restored.
-    #[inline(always)]
-    pub fn rect(self) -> Rect<f32> {
-        Rect {
-            right: self.0.right.abs(),
-            bottom: self.0.bottom.abs(),
-            ..self.0
-        }
-    }
-
-    /// The physical left overflow edge.
-    #[inline(always)]
-    pub fn left(self) -> f32 {
-        self.0.left
-    }
-
-    /// The physical right overflow edge, with its sign restored.
-    #[inline(always)]
-    pub fn right(self) -> f32 {
-        self.0.right.abs()
-    }
-
-    /// The physical top overflow edge.
-    #[inline(always)]
-    pub fn top(self) -> f32 {
-        self.0.top
-    }
-
-    /// The physical bottom overflow edge, with its sign restored.
-    #[inline(always)]
-    pub fn bottom(self) -> f32 {
-        self.0.bottom.abs()
-    }
-
-    /// Whether the physical x/y scroll origins are at the right/bottom edges.
-    #[inline(always)]
-    pub fn is_reversed(self) -> Point<bool> {
-        Point {
-            x: self.0.right.is_sign_negative(),
-            y: self.0.bottom.is_sign_negative(),
-        }
-    }
-
-    /// Swap the physical axes, preserving origin directions and signed zeroes.
-    #[inline]
-    pub fn transpose(self) -> Self {
-        Self(self.0.transpose())
-    }
-}
-
-impl From<(Rect<f32>, Point<bool>)> for ScrollableOverflow {
-    #[inline]
-    fn from((rect, reversed): (Rect<f32>, Point<bool>)) -> Self {
-        Self::new(rect, reversed)
-    }
-}
-
-impl Default for ScrollableOverflow {
-    #[inline]
-    fn default() -> Self {
-        Self::ZERO
-    }
-}
-
-impl PartialEq for ScrollableOverflow {
-    #[inline]
-    fn eq(&self, other: &Self) -> bool {
-        self.0.left.to_bits() == other.0.left.to_bits()
-            && self.0.right.to_bits() == other.0.right.to_bits()
-            && self.0.top.to_bits() == other.0.top.to_bits()
-            && self.0.bottom.to_bits() == other.0.bottom.to_bits()
-    }
-}
 
 /// Whether we are performing a full layout, or we merely need to size the node
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -324,11 +221,35 @@ pub struct Baselines {
 }
 
 impl Baselines {
+    /// A container takes the first baseline it encounters and the most recent last one.
+    #[inline]
+    pub(crate) fn include(&mut self, [first, last]: [f32; 2]) {
+        self.first.get_or_insert(first);
+        self.last = Some(last);
+    }
+
+    /// Moves both baselines with their content.
+    #[inline]
+    pub(crate) fn shifted(self, offset: f32) -> Self {
+        Self {
+            first: self.first.map(|y| y + offset),
+            last: self.last.map(|y| y + offset),
+        }
+    }
+
     /// A `Baselines` with neither a first nor a last baseline
     pub const NONE: Self = Self {
         first: None,
         last: None,
     };
+
+    /// A `Baselines` whose first and last are the same: those of one line, or of a bottom edge in place of one.
+    pub const fn one(baseline: Option<f32>) -> Self {
+        Self {
+            first: baseline,
+            last: baseline,
+        }
+    }
 
     /// Create a `Baselines` from just a first baseline
     pub const fn from_first(first: Option<f32>) -> Self {
@@ -457,7 +378,10 @@ impl AxisStaticPosition {
         /// aligns the box to. Normal and Stretch (and anything else that is not an end or
         /// center alignment) fall back to start-alignment for static-position purposes.
         fn edge_for(keyword: AlignItemsKeyword, axis_is_rtl: bool) -> AxisStaticEdge {
-            let start_position = !matches!(keyword, AlignItemsKeyword::End | AlignItemsKeyword::FlexEnd) ^ axis_is_rtl;
+            let start_position = !matches!(
+                keyword,
+                AlignItemsKeyword::End | AlignItemsKeyword::FlexEnd | AlignItemsKeyword::LastBaseline
+            ) ^ axis_is_rtl;
             match keyword {
                 AlignItemsKeyword::Center => AxisStaticEdge::Center,
                 _ if start_position => AxisStaticEdge::Start,
@@ -494,8 +418,21 @@ pub struct OofCandidate {
     pub order: u32,
     /// The position style of the node (`Position::Absolute` or `Position::Fixed`)
     pub position: Position,
+    /// Whether the node is in the top layer, whose boxes only the initial containing block holds
+    pub top_layer: bool,
     /// The static position of the box in each axis
     pub static_position: Point<AxisStaticPosition>,
+}
+
+impl OofCandidate {
+    /// Whether a box with these claims is the candidate's containing block.
+    #[inline(always)]
+    pub fn claimed_by(&self, claims: ContainingBlockClaims) -> bool {
+        match self.top_layer {
+            true => claims.top_layer,
+            false => claims.for_position(self.position),
+        }
+    }
 }
 
 /// A list of [`OofCandidate`]s.
@@ -663,12 +600,8 @@ impl LayoutOutput {
     /// A blank layout output
     pub const DEFAULT: Self = Self::HIDDEN;
 
-    /// Constructor to create a `LayoutOutput` from just the size, scrollable overflow rectangle and baselines
-    pub fn from_sizes_and_baselines(
-        size: Size<f32>,
-        #[allow(unused_variables)] scrollable_overflow_rect: ScrollableOverflow,
-        baselines: Baselines,
-    ) -> Self {
+    /// Constructor to create a `LayoutOutput` from just the size and baselines
+    pub fn from_sizes_and_baselines(size: Size<f32>, baselines: Baselines) -> Self {
         Self {
             size,
             baselines,
@@ -678,11 +611,6 @@ impl LayoutOutput {
             oof_candidates: OofCandidates::NONE,
             oof_positioning_area: None,
         }
-    }
-
-    /// Construct a `LayoutOutput` from just the container size and scrollable overflow rectangle
-    pub fn from_sizes(size: Size<f32>, scrollable_overflow_rect: ScrollableOverflow) -> Self {
-        Self::from_sizes_and_baselines(size, scrollable_overflow_rect, Baselines::NONE)
     }
 
     /// Swap the horizontal and vertical axes of the output (inverse of [`LayoutInput::transpose`]).
@@ -706,7 +634,7 @@ impl LayoutOutput {
 
     /// Construct a `LayoutOutput` from just the container's size.
     pub fn from_outer_size(size: Size<f32>) -> Self {
-        Self::from_sizes(size, ScrollableOverflow::ZERO)
+        Self::from_sizes_and_baselines(size, Baselines::NONE)
     }
 }
 
@@ -785,25 +713,6 @@ impl Layout {
     pub fn content_box_height(&self) -> f32 {
         self.size.height - self.padding.top - self.padding.bottom - self.border.top - self.border.bottom
     }
-
-    /// Get the size of the node's content box
-    #[inline]
-    pub fn content_box_size(&self) -> Size<f32> {
-        Size {
-            width: self.content_box_width(),
-            height: self.content_box_height(),
-        }
-    }
-
-    /// Get x offset of the node's content box relative to it's parent's border box
-    pub fn content_box_x(&self) -> f32 {
-        self.location.x + self.border.left + self.padding.left
-    }
-
-    /// Get x offset of the node's content box relative to it's parent's border box
-    pub fn content_box_y(&self) -> f32 {
-        self.location.y + self.border.top + self.padding.top
-    }
 }
 
 /// The additional information from layout algorithm
@@ -813,107 +722,4 @@ pub enum DetailedLayoutInfo<S: CheapCloneStr = DefaultCheapStr> {
     Grid(crate::flow::util::sys::Box<crate::flow::compute::grid::DetailedGridInfo<S>>),
     /// For node that hasn't had any detailed information yet
     None,
-}
-
-#[cfg(test)]
-mod scrollable_overflow_tests {
-    use super::ScrollableOverflow;
-    use crate::flow::geometry::{Point, Rect};
-
-    #[test]
-    fn side_accessors_match_restored_rectangle() {
-        for rect in [
-            Rect::ZERO,
-            Rect {
-                left: -0.0,
-                top: -0.0,
-                right: 0.0,
-                bottom: 0.0,
-            },
-            Rect {
-                left: -10.0,
-                top: -20.0,
-                right: 30.0,
-                bottom: 40.0,
-            },
-        ] {
-            for x in [false, true] {
-                for y in [false, true] {
-                    let overflow = ScrollableOverflow::new(rect, Point { x, y });
-                    let restored = overflow.rect();
-                    assert_eq!(overflow.left().to_bits(), restored.left.to_bits());
-                    assert_eq!(overflow.right().to_bits(), restored.right.to_bits());
-                    assert_eq!(overflow.top().to_bits(), restored.top.to_bits());
-                    assert_eq!(overflow.bottom().to_bits(), restored.bottom.to_bits());
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn packing_preserves_flags_rectangles_and_signed_zeroes() {
-        for right in [0.0, 10.0] {
-            for bottom in [0.0, 20.0] {
-                for x in [false, true] {
-                    for y in [false, true] {
-                        let rect = Rect {
-                            left: -0.0,
-                            right,
-                            top: -0.0,
-                            bottom,
-                        };
-                        let reversed = Point { x, y };
-                        let overflow = ScrollableOverflow::new(rect, reversed);
-                        assert_eq!(overflow.left().to_bits(), (-0.0_f32).to_bits());
-                        assert_eq!(overflow.top().to_bits(), (-0.0_f32).to_bits());
-                        assert_eq!(overflow.right().to_bits(), right.to_bits());
-                        assert_eq!(overflow.bottom().to_bits(), bottom.to_bits());
-                        assert_eq!(overflow.is_reversed(), reversed);
-                        assert_eq!(overflow.0.right.is_sign_negative(), x);
-                        assert_eq!(overflow.0.bottom.is_sign_negative(), y);
-                        assert_eq!(overflow.transpose().is_reversed(), Point { x: y, y: x });
-                        assert_eq!(overflow.transpose().transpose(), overflow);
-                    }
-                }
-            }
-        }
-        assert_eq!(ScrollableOverflow::default(), ScrollableOverflow::ZERO);
-        assert_ne!(
-            ScrollableOverflow::ZERO,
-            ScrollableOverflow::new(Rect::ZERO, Point { x: true, y: false })
-        );
-        assert_ne!(
-            ScrollableOverflow::ZERO,
-            ScrollableOverflow::new(
-                Rect {
-                    left: -0.0,
-                    ..Rect::ZERO
-                },
-                Point { x: false, y: false }
-            )
-        );
-        assert_ne!(
-            ScrollableOverflow::ZERO,
-            ScrollableOverflow::new(
-                Rect {
-                    top: -0.0,
-                    ..Rect::ZERO
-                },
-                Point { x: false, y: false }
-            )
-        );
-    }
-
-    #[test]
-    #[cfg(debug_assertions)]
-    #[should_panic]
-    fn packing_rejects_invalid_rectangles() {
-        ScrollableOverflow::new(
-            Rect {
-                left: 1.0,
-                ..Rect::ZERO
-            },
-            Point { x: false, y: false },
-        );
-    }
 }

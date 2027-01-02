@@ -90,6 +90,18 @@ impl Renderer {
             }
             encoder.pop_debug_group();
         }
+        self.draw_late(encoder, bind0, passes, (runs, name));
+        encoder.pop_debug_group();
+    }
+
+    /// Draws the filter passes `passes` of a backdrop, whose copy pass is drawn, each into its own texture.
+    pub(crate) fn draw_late(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        bind0: &wgpu::BindGroup,
+        passes: Range<usize>,
+        (runs, name): (&mut Vec<(Range<u32>, Shading)>, &mut String),
+    ) {
         for i in passes {
             let Some(t) = self.pass_textures.get(i).copied().flatten() else {
                 continue;
@@ -133,11 +145,10 @@ impl Renderer {
                 }
             }
         }
-        encoder.pop_debug_group();
     }
 
     /// A render pass into `view` for backdrop pass `pass`, named for it in `name`.
-    fn begin_late(
+    pub(crate) fn begin_late(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         view: &wgpu::TextureView,

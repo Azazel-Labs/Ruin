@@ -3,8 +3,8 @@
 //! one set is reported, at its declaration, rather than ignored.
 
 use super::*;
-use crate::style::computed::{BlendMode, ClipPathValue, Isolation, MaskValue, Position};
-use crate::style::values::{LengthAuto, Size};
+use crate::style::computed::{BlendMode, ClipPathValue, Isolation};
+use crate::style::values::Size;
 
 /// Whether `style` (its parent's `parent`) is a plain inline element: `display: inline`, not floated or
 /// positioned out of flow, in a parent whose content is laid out as text (not a flex or grid container, whose
@@ -64,16 +64,9 @@ const UNUSED: &[Unused] = &[
     },
     Unused {
         set: |s| s.aspect_ratio.is_some(),
-        declares: |d| matches!(d, Decl::AspectRatio(Some(_))),
+        declares: |d| matches!(d, Decl::AspectRatio(Some(_)) | Decl::AutoAspectRatio(_)),
         code: APPLY,
         message: "`aspect-ratio` doesn't apply to an inline element",
-        help: BOXED,
-    },
-    Unused {
-        set: |s| s.position == Position::Relative && s.inset.iter().any(|i| matches!(i, LengthAuto::Length(_))),
-        declares: |d| matches!(d, Decl::Inset(_, LengthAuto::Length(_))),
-        code: "unsupported-value",
-        message: "an inline element isn't moved by its `position: relative` insets",
         help: BOXED,
     },
     Unused {
@@ -105,15 +98,15 @@ const UNUSED: &[Unused] = &[
         help: BOXED,
     },
     Unused {
-        set: |s| !matches!(s.clip_path, ClipPathValue::None),
+        set: |s| !matches!(s.clip_path.path(), ClipPathValue::None),
         declares: |d| matches!(d, Decl::ClipPath(c) if !matches!(c, ClipPathValue::None)),
         code: "unsupported-value",
         message: "an inline element isn't clipped by its `clip-path`",
         help: BOXED,
     },
     Unused {
-        set: |s| !matches!(s.mask, MaskValue::None),
-        declares: |d| matches!(d, Decl::Mask(m) if !matches!(m, MaskValue::None)),
+        set: |s| s.mask_image.is_some(),
+        declares: |d| matches!(d, Decl::MaskImage(Some(_))),
         code: "unsupported-value",
         message: "an inline element isn't masked by its `mask`",
         help: BOXED,

@@ -23,12 +23,84 @@ pub struct RunSpacing {
     /// On the last run: a line break that ends the text ends its line, with no empty line after it, as in a block of
     /// CSS. Otherwise there's one, where a text field's caret goes.
     pub ends_at_break: bool,
+    /// Where lines may break in it (CSS `line-break` and `word-break`).
+    pub breaking: Breaking,
+    /// How its characters stand, in a line that's turned down the page (CSS `text-orientation` and
+    /// `text-combine-upright`): those upright take their height along it.
+    pub standing: Standing,
+}
+
+/// A [`LineBreaking`] in one byte, as every run laid out is kept with one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Breaking(u8);
+
+impl Breaking {
+    pub(crate) fn manual(self, manual: bool) -> Self {
+        Self(self.0 | u8::from(manual) << 5)
+    }
+
+    pub(super) fn is_manual(self) -> bool {
+        self.0 & 32 != 0
+    }
+
+    pub(crate) fn anywhere(self, anywhere: bool) -> Self {
+        Self(self.0 | u8::from(anywhere) << 6)
+    }
+
+    #[cfg(feature = "word-breaks")]
+    pub(super) fn compounds(self) -> bool {
+        self.0 & (32 | 64) == 0 && LineBreaking::from(self).words == WordBreaking::Normal
+    }
+}
+
+/// Letters and marks in the scripts with automatic word detection. Spaces, explicit
+/// break opportunities and punctuation between runs keep their usual line breaks.
+pub(super) fn unspaced(c: char) -> bool {
+    matches!(c, '\u{e01}'..='\u{e3a}' | '\u{e40}'..='\u{e4e}' | '\u{e81}'..='\u{edf}'
+        | '\u{1780}'..='\u{17d3}' | '\u{17d7}' | '\u{17dc}'..='\u{17dd}'
+        | '\u{1000}'..='\u{103f}' | '\u{1050}'..='\u{108f}' | '\u{109a}'..='\u{109f}'
+        | '\u{a9e0}'..='\u{a9ef}' | '\u{a9fa}'..='\u{a9fe}' | '\u{aa60}'..='\u{aa7f}')
+}
+
+impl From<LineBreaking> for Breaking {
+    fn from(b: LineBreaking) -> Breaking {
+        let strictness = match b.strictness {
+            Strictness::Strict => 0,
+            Strictness::Normal => 1,
+            Strictness::Loose => 2,
+        };
+        let words = match b.words {
+            WordBreaking::Normal => 0,
+            WordBreaking::KeepAll => 1,
+            WordBreaking::BreakAll => 2,
+        };
+        Breaking(strictness | words << 2 | u8::from(b.chinese_or_japanese) << 4)
+    }
+}
+
+impl From<Breaking> for LineBreaking {
+    fn from(b: Breaking) -> LineBreaking {
+        LineBreaking {
+            strictness: match b.0 & 3 {
+                0 => Strictness::Strict,
+                1 => Strictness::Normal,
+                _ => Strictness::Loose,
+            },
+            words: match b.0 >> 2 & 3 {
+                0 => WordBreaking::Normal,
+                1 => WordBreaking::KeepAll,
+                _ => WordBreaking::BreakAll,
+            },
+            chinese_or_japanese: b.0 & 16 != 0,
+        }
+    }
 }
 
 /// How far apart tab stops are.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TabSize {
-    /// That many spaces of the run's font, with its letter and word spacing.
+    /// That many spaces of the run's font, with its letter and word spacing. A block's text says it in pixels, as
+    /// its stops go by the block's own spaces.
     Spaces(f32),
     Px(f32),
 }
@@ -51,7 +123,7 @@ pub(crate) const BALANCED_LINES: usize = 10;
 
 impl RunSpacing {
     pub(crate) fn hash_into(&self, h: &mut impl Hasher) {
-        (self.nowrap, self.ends_at_break).hash(h);
+        (self.nowrap, self.ends_at_break, self.breaking).hash(h);
         self.word.to_bits().hash(h);
         match self.tab {
             None => 0u8.hash(h),
@@ -59,6 +131,7 @@ impl RunSpacing {
             Some(TabSize::Px(px)) => (2u8, px.to_bits()).hash(h),
         }
         self.hyphen.hash(h);
+        self.standing.hash(h);
     }
 }
 
@@ -84,7 +157,8 @@ impl TextEngine {
             spans.push(span);
             return;
         }
-        if r.spacing.word == 0.0 || r.inline_box.is_some() {
+        let manual = r.spacing.breaking.is_manual() && !span.nowrap;
+        if r.inline_box.is_some() || (span.nowrap && r.spacing.word == 0.0) {
             spans.push(span);
             return;
         }
@@ -92,41 +166,48 @@ impl TextEngine {
             spans.push(span);
             return;
         };
+        let joins = thai::joins(t, r.spacing.breaking);
+        if r.spacing.word == 0.0 && !manual && joins.is_empty() {
+            spans.push(span);
+            return;
+        }
+        let mut joined = joins.iter().copied().peekable();
         let [start_edge, end_edge] = span.edges;
         let base = span.letter_spacing;
         let first = spans.len();
         let mut from = r.range.start;
-        let mut separating = None;
+        let mut previous = None;
         for (i, c) in t.char_indices() {
-            let s = separates_words(c);
-            if separating.is_some_and(|was| was != s) {
+            // Protect only the two letters at a join. Adjacent compounds can
+            // still break between their words.
+            let keep =
+                manual && unspaced(c) || joined.next_if_eq(&i).is_some() || joined.peek() == Some(&(i + c.len_utf8()));
+            let part = (r.spacing.word != 0.0 && separates_words(c), keep);
+            if let Some((space, keep)) = previous
+                && (space, keep) != part
+            {
                 let mut piece = span.clone();
                 piece.range = from..r.range.start + i;
                 piece.edges = [0.0; 2];
-                piece.letter_spacing = if separating == Some(true) {
-                    base + r.spacing.word
-                } else {
-                    base
-                };
+                piece.nowrap |= keep;
+                piece.letter_spacing = if space { base + r.spacing.word } else { base };
                 spans.push(piece);
                 from = r.range.start + i;
             }
-            separating = Some(s);
+            previous = Some(part);
         }
         span.range = from..r.range.end;
         span.edges = [0.0; 2];
-        span.letter_spacing = if separating == Some(true) {
-            base + r.spacing.word
-        } else {
-            base
-        };
+        let (space, keep) = previous.unwrap_or_default();
+        span.nowrap |= keep;
+        span.letter_spacing = if space { base + r.spacing.word } else { base };
         spans.push(span);
         spans[first].edges[0] = start_edge;
         spans.last_mut().expect("a span").edges[1] = end_edge;
     }
 
     /// The advance of a space in `font` at `size` pixels per em.
-    fn space_advance(&mut self, font: FontId, size: f32) -> f32 {
+    pub(crate) fn space_advance(&mut self, font: FontId, size: f32) -> f32 {
         match self.fonts.get(font.0 as usize) {
             Some(f) => self.shaper.shape_line(f, " ").width * size,
             None => 0.25 * size,
@@ -143,8 +224,8 @@ impl TextEngine {
     }
 
     /// [`TextEngine::lay_lines`], then each tab narrowed to its stop and each line broken at a soft hyphen ended
-    /// with its hyphen; a hyphen that makes its line overflow sets the lines again a hyphen narrower. Then, with
-    /// a [`WrapStyle`], lines balanced. Returns whether any line is right to left.
+    /// with its hyphen; a hyphen that makes its line overflow sets the lines again a hyphen narrower. Then those past
+    /// the most it may have are cut and, with a [`WrapStyle`], the others balanced. Returns whether any line is right to left.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn lay_spaced(
         &mut self,
@@ -154,7 +235,7 @@ impl TextEngine {
         style: &ParagraphStyle,
         fallback: FontId,
         runs: &[TextRun],
-        wrap_style: WrapStyle,
+        (wrap_style, most): (WrapStyle, Option<u16>),
         out: &mut Paragraph,
     ) -> bool {
         let rtl = self.lay_lines(text, ids, spans, style, fallback, out);
@@ -173,7 +254,10 @@ impl TextEngine {
                 self.space_lines(out, text, runs, None);
             }
         }
+        clamp_lines(out, most);
+        // Cut, its last line isn't one to make longer.
         if wrap_style != WrapStyle::Auto
+            && !(out.clamped && wrap_style == WrapStyle::Pretty)
             && style.wrap
             && self.bands.is_empty()
             && let Some(width) = style.width
@@ -203,11 +287,8 @@ impl TextEngine {
                     continue;
                 }
                 let at = end - '\u{ad}'.len_utf8();
-                let Some(hyphen) = runs
-                    .iter()
-                    .find(|r| r.range.contains(&at))
-                    .and_then(|r| r.spacing.hyphen)
-                else {
+                let run = runs.iter().find(|r| r.range.contains(&at));
+                let Some((hyphen, standing)) = run.and_then(|r| Some((r.spacing.hyphen?, r.spacing.standing))) else {
                     continue;
                 };
                 let Some(g) = glyphs[line.glyphs.clone()]
@@ -217,7 +298,7 @@ impl TextEngine {
                 else {
                     continue;
                 };
-                let Some((glyph, advance)) = self.hyphen_glyph(g.font, hyphen, g.size) else {
+                let Some((glyph, advance)) = self.hyphen_glyph(g.font, hyphen, g.size, standing) else {
                     continue;
                 };
                 (g.glyph, g.advance) = (glyph, advance);
@@ -238,11 +319,16 @@ impl TextEngine {
         over
     }
 
-    /// The glyph of `c` in `font` and its advance at `size`: a hyphen (U+2010) the font lacks is a hyphen-minus.
-    fn hyphen_glyph(&mut self, font: FontId, c: char, size: f32) -> Option<(u32, f32)> {
-        let f = self.fonts.get(font.0 as usize)?;
-        let c = if !f.has_glyph(c) && c == '\u{2010}' { '-' } else { c };
-        let glyph = f.glyph(c)?;
+    /// The glyph of hyphen `c` in `font` and its advance at `size`, along a line it stands in as `standing` says.
+    fn hyphen_glyph(&mut self, font: FontId, c: char, size: f32, standing: Standing) -> Option<(u32, f32)> {
+        self.fonts.get(font.0 as usize)?;
+        let c = self.hyphen_in(font, c);
+        let glyph = self.fonts[font.0 as usize].glyph(c)?;
+        if self.stands(font, c, standing) {
+            let f = self.formed(font, c, Form::Vertical);
+            return Some((f.glyph, f.tall * size));
+        }
+        let f = &self.fonts[font.0 as usize];
         let advance = self.shaper.shape_line(f, c.encode_utf8(&mut [0; 4])).width * size;
         Some((glyph, advance))
     }
@@ -285,6 +371,8 @@ impl TextEngine {
             WrapStyle::Pretty => (width, 0.75 * width, 6),
         };
         let unbalanced = out.content_width;
+        // Cut, it's to have as much of the text in as many lines.
+        let cut = out.clamped.then(|| out.lines.last().map_or(0, |l| l.range.end));
         let mut trial = Paragraph::default();
         let lay = |engine: &mut TextEngine, w: f32, p: &mut Paragraph| {
             let at = ParagraphStyle {
@@ -294,6 +382,13 @@ impl TextEngine {
             engine.lay_lines(text, ids, spans, &at, fallback, p);
             if spaced {
                 engine.space_lines(p, text, runs, None);
+            }
+            if let Some(end) = cut {
+                clamp_lines(p, Some(n as u16));
+                if p.lines.last().is_none_or(|l| l.range.end < end) {
+                    return false;
+                }
+                p.content_width = p.lines.iter().map(|l| l.width).fold(0.0, f32::max);
             }
             p.lines.len() == n && p.content_width <= w + 1e-3 && (wrap_style == WrapStyle::Balance || words(p))
         };

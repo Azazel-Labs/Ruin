@@ -30,6 +30,24 @@ fn tick(page: &mut Document, time: f64) {
 }
 
 #[test]
+fn idle_updates_between_transitions_report_each_end_once() {
+    let (mut doc, node) = page("1s linear");
+    for (time, on) in [(2.0, true), (6.0, false)] {
+        tick(&mut doc, time);
+        assert!(events(&doc).is_empty());
+        doc.set_class(node, "on", on);
+        doc.update(viewport());
+        assert_eq!(events(&doc), [(Run, 0.0), (Start, 0.0)]);
+        tick(&mut doc, time + 1.0);
+        assert_eq!(events(&doc), [(End, 1.0)]);
+        assert_eq!(doc.update(viewport()), Damage::None);
+        assert!(events(&doc).is_empty());
+        let fresh = doc.frame(viewport());
+        assert_eq!(doc.current().unwrap().display_list, fresh.display_list);
+    }
+}
+
+#[test]
 fn lifecycle_delays_negative_offsets_and_zero_duration() {
     for (timing, first, times) in [
         (

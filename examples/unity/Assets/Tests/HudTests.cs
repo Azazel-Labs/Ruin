@@ -52,13 +52,13 @@ public sealed unsafe class HudTests
         }
     }
 
-    ulong Element(string id) => overlay.Document.Element(id);
+    Element Element(string id) => overlay.Document.Element(id);
 
     string Name => overlay.Document.Value(Element("name"));
 
-    string Clicks => overlay.Document.TextContent(Element("clicks"));
+    string Clicks => Element("clicks").Text;
 
-    ulong Focused => RuinNative.ruin_document_focused(overlay.Document.Raw, 1);
+    Element Focused => overlay.Document.Element(RuinNative.ruin_document_focused(overlay.Document.Raw, 1));
 
     float LogScroll
     {
@@ -133,6 +133,27 @@ public sealed unsafe class HudTests
         input.Type("X");
         yield return input.Done();
         Assert.AreEqual("aXb", Name);
+    }
+
+    // As typing "nihao" in pinyin goes: the letters show as they come, Enter and the arrows are the input method's, and the
+    // words that are chosen come as text.
+    [UnityTest]
+    public IEnumerator AnInputMethodComposesInTheField()
+    {
+        ClearName();
+        input.Type("a");
+        input.Compose("ni");
+        input.Press(Key.LeftArrow);
+        input.Compose("ni hao");
+        input.Press(Key.Enter);
+        yield return input.Done();
+        Assert.AreEqual("a", Name);
+        Assert.AreEqual(0, activated);
+        input.Compose("");
+        input.Type("\u4f60\u597d");
+        input.Press(Key.Backspace);
+        yield return input.Done();
+        Assert.AreEqual("a\u4f60", Name);
     }
 
     [UnityTest]
@@ -305,6 +326,28 @@ public sealed unsafe class HudTests
     unsafe uint KeyboardMode => RuinNative.ruin_document_keyboard_mode(overlay.Document.Raw, 1);
 
     [UnityTest]
+    public IEnumerator TouchControlsAreAGamepad()
+    {
+        var doc = overlay.Document;
+        doc.SetAttribute(Element("play"), "touch-control", "south");
+        yield return null;
+        var play = input.PointOf("play");
+        input.TouchDown(1, play);
+        yield return input.Done();
+        yield return null;
+        var pad = InputSystem.GetDevice("Ruin touch controls") as Gamepad;
+        Assert.IsNotNull(pad, "the first touch adds it");
+        Assert.IsTrue(pad.buttonSouth.isPressed);
+        Assert.AreEqual(RuinNative.RUIN_PAD_NONE, doc.PlayingWith(1), "it's no gamepad to the page");
+        input.TouchUp(1, play);
+        yield return input.Done();
+        yield return null;
+        Assert.IsFalse(pad.buttonSouth.isPressed);
+        // The page is the next test's too.
+        doc.SetAttribute(Element("play"), "touch-control", null);
+    }
+
+    [UnityTest]
     public IEnumerator AGamepadTypesOnRuinsKeyboard()
     {
         ClearName();
@@ -344,8 +387,8 @@ public sealed unsafe class HudTests
     {
         string file = Path.Combine(Application.temporaryCachePath, "ruin-values.html");
         File.WriteAllText(file,
-            "<p id=gold>{{money(gold)}}</p><p data-for='item in shop'>{{item.name}}</p>"
-            + "<button id=buy data-on-activated='buy(shop, 5)'>Buy</button>");
+            "<p id=gold>{money(gold)}</p>{for item in shop}<p>{item.name}</p>{/for}"
+            + "<button id=buy on:activated='{buy(shop, 5)}'>Buy</button>");
         var shop = new GameObject("Shop");
         var over = shop.AddComponent<RuinOverlay>();
         over.page = file;
@@ -366,7 +409,7 @@ public sealed unsafe class HudTests
             });
             yield return null;
             yield return null;
-            string Gold() => over.Document.TextContent(over.Document.Element("gold"));
+            string Gold() => over.Document.Element("gold").Text;
             Assert.AreEqual("40 g", Gold());
             hand = new VirtualInput(over);
             hand.Click("buy");

@@ -12,7 +12,8 @@ public partial class RuinPage
 
     /// <summary>
     /// The page: an HTML file, as <c>res://</c> or a path. Its style sheets, images, fonts and animations load from
-    /// beside it. Setting it opens the page.
+    /// beside it. Setting it opens the page. Without one, a script's is the file beside it with its name: <c>hud.gd</c> shows
+    /// <c>hud.html</c>.
     /// </summary>
     [Export(PropertyHint.File, "*.html")]
     public string Page
@@ -39,6 +40,25 @@ public partial class RuinPage
         {
             _gpu = value;
             _view?.Set(Native.Gpu, _gpu);
+        }
+    }
+
+    private RuinTakes _takesInput = RuinTakes.Shown;
+
+    /// <summary>
+    /// What the page keeps from what's behind it, the game and the controls there. <see cref="RuinTakes.Shown"/>: the mouse and touches where
+    /// it shows something, and all over it when its <c>html</c> or <c>body</c> has a background, as a HUD and most menus want.
+    /// <see cref="RuinTakes.Everywhere"/>: all of them, as a window does, with the game showing around it. <see cref="RuinTakes.Nothing"/>: none, for a page
+    /// that only watches: it gets the player's input before anyone else, and all of it goes on.
+    /// </summary>
+    [Export]
+    public RuinTakes TakesInput
+    {
+        get => _takesInput;
+        set
+        {
+            _takesInput = value;
+            _view?.Set(Native.TakesInput, (int)_takesInput);
         }
     }
 
@@ -75,6 +95,39 @@ public partial class RuinPage
         }
     }
 
+    private int _touchDevice = 0;
+
+    /// <summary>
+    /// The gamepad that the page's touch controls (its <c>touch-control</c> elements) play as: the device of the joypad events
+    /// they send, which the game's input actions and <c>Input.get_joy_axis</c> hear of. -1 for none.
+    /// </summary>
+    [Export]
+    public int TouchDevice
+    {
+        get => _touchDevice;
+        set
+        {
+            _touchDevice = value;
+            _view?.Set(Native.TouchDevice, _touchDevice);
+        }
+    }
+
+    private bool _touchHaptics = true;
+
+    /// <summary>
+    /// Tick a phone's motor as a finger presses a touch control. An Android export needs the VIBRATE permission for it.
+    /// </summary>
+    [Export]
+    public bool TouchHaptics
+    {
+        get => _touchHaptics;
+        set
+        {
+            _touchHaptics = value;
+            _view?.Set(Native.TouchHaptics, _touchHaptics);
+        }
+    }
+
     private bool _onScreenKeyboard = false;
 
     /// <summary>
@@ -90,6 +143,58 @@ public partial class RuinPage
         {
             _onScreenKeyboard = value;
             _view?.Set(Native.OnScreenKeyboard, _onScreenKeyboard);
+        }
+    }
+
+    private bool _followUserSettings = true;
+
+    /// <summary>
+    /// Tell the page what the player set in their system: less motion (<c>prefers-reduced-motion</c>), more contrast
+    /// (<c>prefers-contrast</c>), the text size (<c>env(preferred-text-scale)</c>) and the accent color. Turn it off for a game that
+    /// has settings of its own for them.
+    /// </summary>
+    [Export]
+    public bool FollowUserSettings
+    {
+        get => _followUserSettings;
+        set
+        {
+            _followUserSettings = value;
+            _view?.Set(Native.FollowUserSettings, _followUserSettings);
+        }
+    }
+
+    private bool _readAloud = false;
+
+    /// <summary>
+    /// Read the page aloud, as a screen reader would, for a player who has none: what the focus comes to, what they change
+    /// and what the page announces. Godot's text to speech says it when the project has it on (Audio, General, Text to
+    /// Speech), and <see cref="Spoken"/> is emitted for a voice of the game's own either way.
+    /// </summary>
+    [Export]
+    public bool ReadAloud
+    {
+        get => _readAloud;
+        set
+        {
+            _readAloud = value;
+            _view?.Set(Native.ReadAloud, _readAloud);
+        }
+    }
+
+    private float _voiceRate = 1.0f;
+
+    /// <summary>
+    /// How fast Godot's voice reads, from 0.1 to 10: many who listen to a screen reader all day have it at 2 or more.
+    /// </summary>
+    [Export]
+    public float VoiceRate
+    {
+        get => _voiceRate;
+        set
+        {
+            _voiceRate = value;
+            _view?.Set(Native.VoiceRate, _voiceRate);
         }
     }
 
@@ -120,6 +225,45 @@ public partial class RuinPage
     public delegate void ElementFocusedEventHandler(string id);
 
     /// <summary>
+    /// A finger tapped a touch control that takes <c>gestures</c>, <paramref name="at"/> a point of the view: the <paramref name="count"/>th time in a row.
+    /// </summary>
+    [Signal]
+    public delegate void TappedEventHandler(string id, Vector2 at, int count);
+
+    /// <summary>
+    /// A finger lay still for half a second on a touch control that takes <c>gestures</c>.
+    /// </summary>
+    [Signal]
+    public delegate void LongPressedEventHandler(string id, Vector2 at);
+
+    /// <summary>
+    /// A finger flicked across a touch control that takes <c>gestures</c>, by <paramref name="speed"/> pixels a second.
+    /// </summary>
+    [Signal]
+    public delegate void SwipedEventHandler(string id, Vector2 speed);
+
+    /// <summary>
+    /// Two fingers moved on a touch control that takes <c>gestures</c>: how far they panned since the last of these, how many
+    /// times as far apart they are, and how many degrees they turned.
+    /// </summary>
+    [Signal]
+    public delegate void PinchedEventHandler(string id, Vector2 pan, float scale, float degrees);
+
+    /// <summary>
+    /// A node of the 3D scene in an element was clicked: <paramref name="node"/> is its name, or that of the nearest group around it that
+    /// has one.
+    /// </summary>
+    [Signal]
+    public delegate void SceneClickedEventHandler(string id, string node);
+
+    /// <summary>
+    /// While <see cref="ReadAloud"/> is on: a line for a voice of the game's own to say. One that <paramref name="interrupts"/> cuts off what's being
+    /// said, and the others wait for it to end. <paramref name="language"/> is the page's there, such as <c>pt-BR</c>, or empty.
+    /// </summary>
+    [Signal]
+    public delegate void SpokenEventHandler(string text, bool interrupts, string language);
+
+    /// <summary>
     /// The page opened, or opened again, and its first frame is laid out: what the game writes into the page goes
     /// here, so it's written again after a reload.
     /// </summary>
@@ -140,6 +284,31 @@ public partial class RuinPage
         CallView(Native.ShowInspector, open);
 
     /// <summary>
+    /// Says once more what the player is on and all it's in: for a button that asks "where am I?". Without <see cref="ReadAloud"/> too.
+    /// </summary>
+    public void ReadFocus() =>
+        CallView(Native.ReadFocus);
+
+    /// <summary>
+    /// Reads the whole page out from its top: for a button that does. Without <see cref="ReadAloud"/> too.
+    /// </summary>
+    public void ReadPage() =>
+        CallView(Native.ReadPage);
+
+    /// <summary>
+    /// Says <paramref name="to"/> in place of <paramref name="word"/>, one of the voice's own such as "button" or "checked", for a page in another language.
+    /// Returns whether it has that word: <see cref="GetVoiceWords"/> lists them.
+    /// </summary>
+    public bool SetVoiceWord(string word, string to) =>
+        CallView(Native.SetVoiceWord, word, to).AsBool();
+
+    /// <summary>
+    /// The voice's own words, in English.
+    /// </summary>
+    public string[] GetVoiceWords() =>
+        CallView(Native.GetVoiceWords).AsStringArray();
+
+    /// <summary>
     /// Shows <paramref name="html"/> instead of the file, until <see cref="Page"/> is set again. Its links are read from <paramref name="folder"/>. Returns whether
     /// it could.
     /// </summary>
@@ -153,15 +322,22 @@ public partial class RuinPage
         CallView(Native.IsPageLoaded).AsBool();
 
     /// <summary>
+    /// How far fingers moved on the page's <c>look</c> controls since this was last asked, in the view's pixels: what a camera
+    /// turns by.
+    /// </summary>
+    public Vector2 TakeLook() =>
+        CallView(Native.TakeLook).AsVector2();
+
+    /// <summary>
     /// Draws <paramref name="texture"/> wherever the page draws the picture <paramref name="src"/>: an <c>&lt;img src&gt;</c>, or a <c>url()</c> in its styles. Any
     /// <c>Texture2D</c> does, such as a SubViewport's <c>get_texture()</c>: it's drawn from as it is, never copied, so what a camera
-    /// draws into it shows on the page each frame, with the page's corners, fits and filters. Say <paramref name="transparent"/> for a
+    /// draws into it shows on the page each frame, with the page's corners, fits and filters. Say <c>TRANSPARENT</c> for a
     /// viewport whose background is. It stays for the pages opened after this one; <c>null</c> takes it back.
     ///
     /// With <see cref="Gpu"/> off, the page shows the texture as it was when it was given.
     /// </summary>
-    public void SetImageTexture(string src, Texture2D? texture, bool transparent = false) =>
-        CallView(Native.SetImageTexture, src, texture!, transparent);
+    public void SetImageTexture(string src, Texture2D? texture, RuinAlpha alpha = RuinAlpha.Opaque) =>
+        CallView(Native.SetImageTexture, src, texture!, (int)alpha);
 
     /// <summary>
     /// Whether the page has an element with this <paramref name="id"/>.
@@ -237,7 +413,7 @@ public partial class RuinPage
 
     /// <summary>
     /// Sets a CSS property in an element's <c>style</c> attribute, such as a bar's <c>width</c>. An empty value takes the
-    /// property away.
+    /// property away. False too for one that Ruin doesn't take, with the reason in Godot's output.
     /// </summary>
     public bool SetElementStyle(string id, string property, string value) =>
         CallView(Native.SetElementStyle, id, property, value).AsBool();
@@ -261,6 +437,26 @@ public partial class RuinPage
     /// </summary>
     public Rect2 GetElementRect(string id) =>
         CallView(Native.GetElementRect, id).AsRect2();
+
+    /// <summary>
+    /// What the page drew in its last frame, as shapes and not as pixels: each letter, box, border and vector path, from the
+    /// first drawn to the last, as it is at this moment of a transition. Nodes of the game's can be made of them, or
+    /// follow them. Each is a dictionary: <c>id</c>, its element's or the nearest one's around it that has one; <c>kind</c>,
+    /// "letter", "box", "border" or "path"; <c>key</c>, the same for shapes with the same outline; <c>transform</c>, from its outline's
+    /// units to the view's; <c>color</c>, its color now; and <c>clip</c>, the Rect2 it shows in when a list that scrolls, say, cuts it
+    /// off, or null. Shadows, pictures, emoji, effects and what's drawn in perspective aren't among them.
+    /// </summary>
+    public Godot.Collections.Array<Godot.Collections.Dictionary> GetShapes() =>
+        CallView(Native.GetShapes).AsGodotArray<Godot.Collections.Dictionary>();
+
+    /// <summary>
+    /// The curves around a shape, by its place in the last <see cref="GetShapes"/>: <c>curves</c>, an Array of Curve2D, each a line around
+    /// it or around a hole in it; <c>stroke</c>, the width of the line drawn along them, or 0 when they're filled; and <c>even_odd</c>,
+    /// whether only what they wind around an odd number of times is inside. A letter's units are ems, with y up. Empty when
+    /// there's no such shape. Most frames change none: keep what you make of one by its <c>key</c>.
+    /// </summary>
+    public Godot.Collections.Dictionary GetShapeOutline(int shape) =>
+        CallView(Native.GetShapeOutline, shape).AsGodotDictionary();
 
     /// <summary>
     /// The <c>id</c> of the element drawn at a place in the view, or of the nearest one around it that has an <c>id</c>. Empty
@@ -302,15 +498,59 @@ public partial class RuinPage
         CallView(Native.SetStylesheet, name, css).AsBool();
 
     /// <summary>
+    /// Which text is drawn from its letters' distance fields rather than from masks: from <paramref name="from"/> device pixels to the em (48
+    /// to begin with, 0 for all of it), or <paramref name="zoomedFrom"/> where it's scaled or turned (20 to begin with), with <paramref name="em"/> texels of a
+    /// field to an em (64 to begin with, from 16 to 256). A field serves every size and place, also turned and zoomed, but
+    /// takes more memory and longer to make than one size's mask.
+    /// False when there can't be such fields. Opening another page puts them back.
+    /// </summary>
+    public bool SetTextFields(float from, float zoomedFrom = 20.0f, float em = 64.0f) =>
+        CallView(Native.SetTextFields, from, zoomedFrom, em).AsBool();
+
+    /// <summary>
     /// The problems Ruin found in the page's HTML and CSS, as text. Empty when there are none.
     /// </summary>
     public string GetDiagnostics() =>
         CallView(Native.GetDiagnostics).AsString();
 
     /// <summary>
-    /// Gives the page's markup a value: <c>{{gold}}</c> shows it, <c>data-if="gold &amp;gt; 0"</c> tests it, and a field with
-    /// <c>data-value="gold"</c> edits it. An Array of Dictionaries is a list for <c>data-for="item in shop"</c>, whose rows show
-    /// <c>{{item.name}}</c>. It's on the page in the next frame, and the same value again costs next to nothing. Set what
+    /// Shows a 3D scene in an element, in place of the one it had. <paramref name="markup"/> is a <c>&lt;scene&gt;</c> of shapes, as Ruin's guide
+    /// describes, and what's wrong in it is in <see cref="GetDiagnostics"/>. With no markup the scene is taken away.
+    /// </summary>
+    public bool SetElementScene(string id, string markup) =>
+        CallView(Native.SetElementScene, id, markup).AsBool();
+
+    /// <summary>
+    /// Looks at an element's scene from <paramref name="eye"/> toward <paramref name="target"/>, <paramref name="fov"/> degrees of it from the view's top to its bottom.
+    /// </summary>
+    public bool SetElementCamera(string id, Vector3 eye, Vector3 target, float fov = 45.0f) =>
+        CallView(Native.SetElementCamera, id, eye, target, fov).AsBool();
+
+    /// <summary>
+    /// Sets a property of a node of an element's scene, as in its markup: <c>fill</c>, <c>stroke</c>, <c>opacity</c>. A property or
+    /// value that isn't one is a warning.
+    /// </summary>
+    public bool SetSceneProperty(string id, string node, string property, string value) =>
+        CallView(Native.SetSceneProperty, id, node, property, value).AsBool();
+
+    /// <summary>
+    /// Places a node of an element's scene in its group: moved, turned and scaled as a Node3D would be. A Transform3D that's
+    /// sheared loses that.
+    /// </summary>
+    public bool SetSceneTransform(string id, string node, Transform3D transform) =>
+        CallView(Native.SetSceneTransform, id, node, transform).AsBool();
+
+    /// <summary>
+    /// The name of the node drawn at a place in the view, of an element's scene, or of the nearest group around it that has
+    /// one. Empty for none.
+    /// </summary>
+    public string GetSceneNodeAt(string id, Vector2 position) =>
+        CallView(Native.GetSceneNodeAt, id, position).AsString();
+
+    /// <summary>
+    /// Gives the page's markup a value: <c>{gold}</c> shows it, <c>{if gold &amp;gt; 0}</c> tests it, and a field with
+    /// <c>value="{gold}"</c> edits it. An Array of Dictionaries is a list for <c>{for item in shop}</c>, whose rows show
+    /// <c>{item.name}</c>. It's on the page in the next frame, and the same value again costs next to nothing. Set what
     /// the page needs in <c>_ready</c>: a page that was never given a value shows its braces as they're written. The values
     /// stay when another page opens. False when no page can read this <paramref name="name"/>: it takes letters, digits and <c>_</c>.
     /// </summary>
@@ -318,26 +558,28 @@ public partial class RuinPage
         CallView(Native.SetData, name, value).AsBool();
 
     /// <summary>
-    /// The value <see cref="SetData"/> gave this <paramref name="name"/>, or what the user made of it since, in a control bound to it. Its numbers
-    /// are floats. Null when it has none.
+    /// The value <see cref="SetData"/> gave this <paramref name="name"/>, the same Array or Dictionary if it's one, or what the user made of it since
+    /// in a control bound to it. Null when it has none.
     /// </summary>
     public Variant GetData(string name) =>
         CallView(Native.GetData, name);
 
     /// <summary>
-    /// Gives the page's markup a function: <c>{{money(gold)}}</c> shows what it returns. Its numbers are floats. It works its
-    /// answer out from its arguments and changes nothing, this view included: it's called as the page is drawn, and
-    /// again only when an argument is different, or when it's set again. False when no page can call this <paramref name="name"/>: it
-    /// takes letters, digits and <c>_</c>, and <c>t</c>, <c>t_attr</c>, <c>fixed</c> and <c>round</c> are Ruin's own.
+    /// Gives the page's markup a function: <c>{money(gold)}</c> shows what it returns. It's given what <see cref="SetData"/> was: an int
+    /// is an int, and <c>weight(item)</c> gets your own Dictionary. It works its answer out from its arguments and changes
+    /// nothing, this view included: it's called as the page is drawn, and again only when an argument is different, or
+    /// when it's set again. False when no page can call this <paramref name="name"/>: it takes letters, digits and <c>_</c>, and <c>t</c>, <c>t_attr</c>,
+    /// <c>fixed</c> and <c>round</c> are Ruin's own.
     /// </summary>
     public bool SetFunction(string name, Callable function) =>
         CallView(Native.SetFunction, name, function).AsBool();
 
     /// <summary>
-    /// Gives the page's markup a handler: <c>data-on-activated="buy(item.name)"</c> calls it when the element is activated,
-    /// <c>data-on-submitted</c> when Enter is pressed in it, with the values of its arguments then. Its numbers are floats. It
-    /// can do anything, <see cref="SetData"/> included, and is called before the view's signals. False for a <paramref name="name"/> that
-    /// <see cref="SetFunction"/> refuses.
+    /// Gives the page's markup a handler: <c>on:activated="{buy(item.name)}"</c> calls it when the element is activated,
+    /// <c>on:submitted</c> when Enter is pressed in it, with the values of its arguments then. It's given what <see cref="SetData"/>
+    /// was: an int is an int, and <c>buy(item)</c> gets your own Dictionary, for <c>shop.erase(item)</c>. <c>buy(row)</c> gets the row
+    /// that what was pressed is in by now, and nothing is called for an item that's gone. It can do anything, <see cref="SetData"/>
+    /// included, and is called before the view's signals. False for a <paramref name="name"/> that <see cref="SetFunction"/> refuses.
     /// </summary>
     public bool SetHandler(string name, Callable handler) =>
         CallView(Native.SetHandler, name, handler).AsBool();
@@ -347,9 +589,15 @@ public partial class RuinPage
     {
         _page = _view!.Get(Native.Page).AsString();
         _gpu = _view!.Get(Native.Gpu).AsBool();
+        _takesInput = (RuinTakes)_view!.Get(Native.TakesInput).AsInt32();
         _zoom = _view!.Get(Native.Zoom).AsSingle();
         _scene = _view!.Get(Native.Scene).As<SubViewport>();
+        _touchDevice = _view!.Get(Native.TouchDevice).AsInt32();
+        _touchHaptics = _view!.Get(Native.TouchHaptics).AsBool();
         _onScreenKeyboard = _view!.Get(Native.OnScreenKeyboard).AsBool();
+        _followUserSettings = _view!.Get(Native.FollowUserSettings).AsBool();
+        _readAloud = _view!.Get(Native.ReadAloud).AsBool();
+        _voiceRate = _view!.Get(Native.VoiceRate).AsSingle();
     }
 
     /// <summary>The names the extension has for its API.</summary>
@@ -357,13 +605,24 @@ public partial class RuinPage
     {
         public static readonly StringName Page = "page";
         public static readonly StringName Gpu = "gpu";
+        public static readonly StringName TakesInput = "takes_input";
         public static readonly StringName Zoom = "zoom";
         public static readonly StringName Scene = "scene";
+        public static readonly StringName TouchDevice = "touch_device";
+        public static readonly StringName TouchHaptics = "touch_haptics";
         public static readonly StringName OnScreenKeyboard = "on_screen_keyboard";
+        public static readonly StringName FollowUserSettings = "follow_user_settings";
+        public static readonly StringName ReadAloud = "read_aloud";
+        public static readonly StringName VoiceRate = "voice_rate";
         public static readonly StringName Reload = "reload";
         public static readonly StringName ShowInspector = "show_inspector";
+        public static readonly StringName ReadFocus = "read_focus";
+        public static readonly StringName ReadPage = "read_page";
+        public static readonly StringName SetVoiceWord = "set_voice_word";
+        public static readonly StringName GetVoiceWords = "get_voice_words";
         public static readonly StringName LoadHtml = "load_html";
         public static readonly StringName IsPageLoaded = "is_page_loaded";
+        public static readonly StringName TakeLook = "take_look";
         public static readonly StringName SetImageTexture = "set_image_texture";
         public static readonly StringName HasElement = "has_element";
         public static readonly StringName SetElementText = "set_element_text";
@@ -381,13 +640,21 @@ public partial class RuinPage
         public static readonly StringName SetElementValue = "set_element_value";
         public static readonly StringName GetElementValue = "get_element_value";
         public static readonly StringName GetElementRect = "get_element_rect";
+        public static readonly StringName GetShapes = "get_shapes";
+        public static readonly StringName GetShapeOutline = "get_shape_outline";
         public static readonly StringName GetElementAt = "get_element_at";
         public static readonly StringName ActivateElement = "activate_element";
         public static readonly StringName FocusElement = "focus_element";
         public static readonly StringName GetFocusedElement = "get_focused_element";
         public static readonly StringName ScrollToElement = "scroll_to_element";
         public static readonly StringName SetStylesheet = "set_stylesheet";
+        public static readonly StringName SetTextFields = "set_text_fields";
         public static readonly StringName GetDiagnostics = "get_diagnostics";
+        public static readonly StringName SetElementScene = "set_element_scene";
+        public static readonly StringName SetElementCamera = "set_element_camera";
+        public static readonly StringName SetSceneProperty = "set_scene_property";
+        public static readonly StringName SetSceneTransform = "set_scene_transform";
+        public static readonly StringName GetSceneNodeAt = "get_scene_node_at";
         public static readonly StringName SetData = "set_data";
         public static readonly StringName GetData = "get_data";
         public static readonly StringName SetFunction = "set_function";

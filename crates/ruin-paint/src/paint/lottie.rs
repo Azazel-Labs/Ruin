@@ -12,8 +12,8 @@
 //! property, with Bézier easing, holds, curved motion paths and the loop, wiggle and time expressions, the blur,
 //! drop shadow, fill, tint, tritone and stroke effects, and text layers (aligned, tracked, wrapped in a box,
 //! stroked) set in the glyphs the file carries or, through [`Animation::set_fonts`], in a text engine's fonts.
-//! What a file uses beyond that is listed in [`Animation::warnings`] and left out: other effects, text animators
-//! and text on a path, other expressions, 3D, blend modes, layer styles, strokes of merged paths (they follow each
+//! What a file uses beyond that is listed in [`Animation::warnings`] and left out: other effects, text animators'
+//! skews, text on a path, other expressions, 3D, blend modes, layer styles, strokes of merged paths (they follow each
 //! shape's outline) and twist.
 mod animators;
 mod effects;
@@ -40,12 +40,14 @@ use model::*;
 use modifiers::*;
 use outline::*;
 pub use playback::{Marker, Playback};
+use ruin_css::sort::Sort as _;
+use ruin_css::{Change, SetError};
 use shapes::*;
 use spec::*;
 use star::*;
 use text::*;
 
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 use std::sync::Arc;
 
 use crate::dom::json::{self, Value};
@@ -63,6 +65,18 @@ const MAX_DEPTH: u32 = 16;
 /// The circle's Bézier constant: control points this far along the tangent, over the radius.
 const KAPPA: f32 = 0.552_284_8;
 
+/// What an animation does when it gets to its end.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Repeat {
+    /// It holds its last frame.
+    #[default]
+    Once,
+    /// It goes round again.
+    Loop,
+}
+
+ruin_css::when!(Repeat: Loop else Once);
+
 /// A parsed Lottie animation.
 #[derive(Clone, Debug)]
 pub struct Animation {
@@ -75,9 +89,9 @@ pub struct Animation {
     pub in_point: f32,
     pub out_point: f32,
     layers: Vec<Layer>,
-    comps: FastMap<String, Vec<Layer>>,
+    comps: SlimMap<String, Vec<Layer>>,
     /// The image assets, by id.
-    images: FastMap<String, ImageAsset>,
+    images: SlimMap<String, ImageAsset>,
     /// The fonts it lists, with the glyphs it carries for them.
     fonts: Vec<Font>,
     /// The stretches of its timeline it names, in the file's order.
@@ -89,11 +103,14 @@ pub struct Animation {
 }
 
 /// The id of the next animation parsed.
-static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static NEXT_ID: crate::atomic::AtomicU64 = crate::atomic::AtomicU64::new(0);
 
 impl Animation {
-    /// Parses a Lottie JSON file (Composition § Animation).
+    /// Parses a Lottie JSON file (Composition § Animation). Without the feature `lottie`, it always fails.
     pub fn parse(text: &str) -> Result<Animation, String> {
+        if cfg!(not(feature = "lottie")) {
+            return Err("this program was built without Ruin's feature `lottie`, which plays them".into());
+        }
         let v = json::parse(text).map_err(|e| format!("not JSON: {e}"))?;
         let num = |k: &str| v.at(k).as_f32().filter(|n| n.is_finite());
         let (Some(width), Some(height), Some(fps)) = (num("w"), num("h"), num("fr")) else {
@@ -124,7 +141,7 @@ impl Animation {
         }
         let fonts = fonts(o.at("fonts"), o.at("chars"), &mut w);
         let top = layers(o.at("layers"), &mut w);
-        let (mut comps, mut images) = (FastMap::default(), FastMap::default());
+        let (mut comps, mut images) = (SlimMap::default(), SlimMap::default());
         for a in o.at("assets").items() {
             match (a.at("id").as_str(), a.get("layers")) {
                 (Some(id), Some(l)) => {
@@ -177,13 +194,13 @@ impl Animation {
                 files.push(f);
             }
         }
-        files.sort_unstable();
+        files.order();
         files
     }
 
     /// Gives the image layers that show image file `file` (as [`Animation::image_files`] names it) its pixels.
     /// Frames kept in a [`Scratch`] from before are drawn again.
-    pub fn set_image(&mut self, file: &str, image: Arc<crate::image::Image>) {
+    pub fn set_image(&mut self, file: &str, image: Arc<crate::image::Image>) -> Change {
         let mut set = false;
         for a in self.images.values_mut() {
             if a.file.as_deref() == Some(file) {
@@ -191,9 +208,11 @@ impl Animation {
                 set = true;
             }
         }
-        if set {
-            self.id = NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if !set {
+            return Change::Failed(SetError::NotTaken);
         }
+        self.id = NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Change::Changed
     }
 
     /// Its marker named `name`, the first when it has more than one.
@@ -207,7 +226,8 @@ impl Animation {
     }
 
     /// The frame shown `seconds` after it starts: looping, or holding the last frame.
-    pub fn frame_at(&self, seconds: f64, looping: bool) -> f32 {
+    pub fn frame_at(&self, seconds: f64, repeat: Repeat) -> f32 {
+        let looping = repeat == Repeat::Loop;
         let frames = f64::from((self.out_point - self.in_point).max(0.0));
         let mut f = seconds.max(0.0) * f64::from(self.fps);
         if looping && frames > 0.0 {
@@ -278,6 +298,13 @@ impl Animation {
     /// The index in `scratch` of frame `frame` drawn through `to_page` without its translation, drawn now unless
     /// it's the one kept for this animation.
     fn drawn(&self, frame: f32, to_page: &Transform, scratch: &mut Scratch) -> usize {
+        // There's no animation to draw then (see [`Animation::parse`]), and what draws one is left out of the program.
+        if cfg!(not(feature = "lottie")) {
+            if scratch.drawn.is_empty() {
+                scratch.drawn.push(Drawn::default());
+            }
+            return 0;
+        }
         let (w, h) = (self.width, self.height);
         let linear = [to_page[0], to_page[1], to_page[2], to_page[3], 0.0, 0.0];
         let key = [frame, w, h, linear[0], linear[1], linear[2], linear[3]].map(f32::to_bits);
@@ -453,7 +480,14 @@ impl Animation {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "lottie"))]
 mod coverage;
-#[cfg(test)]
+#[cfg(all(test, feature = "lottie"))]
 mod tests;
+
+#[cfg(all(test, not(feature = "lottie")))]
+#[test]
+fn a_build_without_lottie_says_so() {
+    let why = Animation::parse(r#"{"v":"5.7.0","fr":30,"ip":0,"op":30,"w":40,"h":40,"layers":[]}"#).err();
+    assert!(why.is_some_and(|w| w.contains("`lottie`")));
+}

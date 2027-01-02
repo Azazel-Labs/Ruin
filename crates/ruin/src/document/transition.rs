@@ -1,6 +1,7 @@
 //! Starting transitions from a restyle, and the moves and inputs they animate.
 
 use super::*;
+use ruin_css::sort::Sort as _;
 
 /// Adds to `nodes` the boxes whose geometry changed from `old` to `new`, and to `texts` the texts whose layout
 /// did, when the two have the same shape: the same boxes and texts in the same order, styled by the same
@@ -17,11 +18,13 @@ pub(crate) fn layout_moves(
     if old.root() != new.root() || old.boxes.len() != new.boxes.len() || old.texts.len() != new.texts.len() {
         return false;
     }
+    // The same boxes and texts in the same places of their lists, as after a resize: only where they are is compared.
+    let same = new.same_shape(old);
     let budget = (new.boxes.len() + new.texts.len()) / 2;
     let mut moved = 0;
     let mut spaces = crate::paint::Spaces::default();
     for (i, (a, b)) in old.boxes.iter().zip(&new.boxes).enumerate() {
-        if a.node != b.node || old.children(a) != new.children(b) {
+        if !same && (a.node != b.node || old.children(a) != new.children(b)) {
             return false;
         }
         // Drawn in a group that moved with it, a box that moved is drawn the same.
@@ -51,6 +54,9 @@ pub(crate) fn layout_moves(
     }
     // A box on a motion path is placed against the box holding it, which may have moved or resized without it
     // (even one that draws nothing): when any box's geometry changed, those boxes are drawn again.
+    if !styles.any(|s| s.has_motion_path()) {
+        return moved <= budget;
+    }
     let resized = |(a, b): (&BoxLayout, &BoxLayout)| a.rect != b.rect || a.border != b.border || a.padding != b.padding;
     let mut on_paths = new
         .boxes
@@ -72,7 +78,13 @@ pub(crate) fn layout_moves(
 pub(crate) struct TransitionCtx<'a> {
     pub tree: &'a Tree,
     pub styles: &'a Styles,
+    /// The layout before.
     pub layout: &'a LayoutResult,
+    /// The layout after, for the size of an element that had no box before (`@starting-style` starts its transitions).
+    /// While there's none, one whose transform is of its size is left in `from`, to go on with once there is.
+    pub fresh: Option<&'a LayoutResult>,
+    /// Whether that is what this goes on with: only the transforms of what was left.
+    pub late: bool,
     pub viewport: (f32, f32),
     /// The registered custom properties, which transition by restyling (see `crate::document::property`), not as effects'
     /// inputs.
@@ -95,7 +107,20 @@ pub(crate) fn rendered(tree: &Tree, styles: &Styles, node: NodeId) -> bool {
         })
 }
 
-/// Starts, turns and stops transitions after restyling. `from` is consumed; `repaint` receives changed targets.
+/// The properties of `node` that `tracks` animate, a bit for each ([`Animatable::bit`]).
+fn running(tracks: &[Track], node: NodeId) -> u128 {
+    if tracks.is_empty() {
+        return 0;
+    }
+    let at = tracks.partition_point(|t| t.node < node);
+    tracks[at..]
+        .iter()
+        .take_while(|t| t.node == node)
+        .fold(0, |k, t| k | t.property.bit())
+}
+
+/// Starts, turns and stops transitions after restyling. `from` is consumed, but for what waits for a layout
+/// ([`TransitionCtx::fresh`]); `repaint` receives changed targets.
 /// Transform lengths resolve against the previous layout. Returns whether any targets were added.
 pub(crate) fn transition(
     media: &mut Media,
@@ -109,13 +134,16 @@ pub(crate) fn transition(
         tree,
         styles,
         layout,
+        fresh,
+        late,
         viewport,
         registry,
     } = cx;
     let time = media.time;
     let before = repaint.len();
+    let box_of = |node: NodeId| layout.box_of(node).or_else(|| fresh?.box_of(node));
     // The size of the box a transform's percentages are of (its `transform-box`).
-    let size = |node: NodeId| match (layout.box_of(node), styles.get(node)) {
+    let size = |node: NodeId| match (box_of(node), styles.get(node)) {
         (Some(b), Some(s)) => {
             let r = crate::paint::transform_rect(s, b);
             (r.w, r.h)
@@ -128,27 +156,59 @@ pub(crate) fn transition(
     // node order, an element's waiting tracks are the last ones, so it finds its own there.
     let mut added: Vec<Track> = Vec::new();
     let mut gone: Vec<usize> = Vec::new();
-    from.sort_by_key(|(node, _)| *node);
+    let mut waiting = Vec::new();
+    from.order_by_key(|(node, _)| *node);
     for (node, was) in from.drain(..) {
         if !rendered(tree, styles, node) {
             continue;
         }
         let Some(style) = styles.get(node) else { continue };
-        ramp_inputs(
-            media,
-            style,
-            node,
-            &was,
-            &style.length_ctx(styles.root, viewport),
-            registry,
-            repaint,
-        );
+        if !late {
+            ramp_inputs(
+                media,
+                style,
+                node,
+                &was,
+                &style.length_ctx(styles.root, viewport),
+                registry,
+                repaint,
+            );
+        }
+        // Only what its `transition` names can start, and only what runs can turn or stop: most elements have
+        // neither, and the others a few of all there are.
+        let runs = running(&media.tracks, node)
+            | added
+                .iter()
+                .rev()
+                .take_while(|t| t.node == node)
+                .fold(0, |k, t| k | t.property.bit());
+        let may = runs | style.transitions.as_ref().map_or(0, |t| t.named());
+        if may == 0 {
+            continue;
+        }
         let now = AnimatedValues::of(style);
         let ctx = style.length_ctx(styles.root, viewport);
+        let sized = fresh.is_some() || layout.box_of(node).is_some();
         let size = size(node);
-        for p in Animatable::ALL.into_iter().filter(|p| p.applies_to(style)) {
+        let mut waits = false;
+        for p in Animatable::ALL {
+            if may & p.bit() == 0 || !p.applies_to(style) {
+                continue;
+            }
+            if late && p != Animatable::Transform {
+                continue;
+            }
             // Most of a restyled element's properties stay as they were: nothing starts, turns or stops.
             if was.unchanged(&now, p) {
+                continue;
+            }
+            if !sized
+                && p == Animatable::Transform
+                && [&was, &now]
+                    .iter()
+                    .any(|v| crate::style::animation::percentages(&v.transform))
+            {
+                waits = true;
                 continue;
             }
             let running = added
@@ -207,23 +267,7 @@ pub(crate) fn transition(
             let allow_discrete = timing
                 .as_ref()
                 .is_some_and(|t| t.behavior == crate::style::transition::TransitionBehavior::AllowDiscrete);
-            let ends = ends.filter(|(a, b, _)| {
-                allow_discrete
-                    || match (a, b) {
-                        (AnimatedValue::Shadows(a), AnimatedValue::Shadows(b)) => {
-                            crate::style::transition::shadow::compatible(a, b)
-                        }
-                        (AnimatedValue::Filters(a), AnimatedValue::Filters(b)) => {
-                            crate::style::transition::filter::compatible(a, b)
-                        }
-                        // `auto`, a keyword or a nonlinear math function with a percentage, against anything else.
-                        (AnimatedValue::Layout(a), AnimatedValue::Layout(b)) => a.interpolates(b),
-                        (AnimatedValue::OffsetDistance(a), AnimatedValue::OffsetDistance(b)) => a.interpolates(b),
-                        (AnimatedValue::OffsetRotate(a), AnimatedValue::OffsetRotate(b)) => a.interpolates(b),
-                        (AnimatedValue::ClipPath(a), AnimatedValue::ClipPath(b)) => a.interpolates(b),
-                        _ => true,
-                    }
-            });
+            let ends = ends.filter(|(a, b, _)| allow_discrete || a.interpolates(b));
             let track = timing.zip(ends).map(|(tm, (start, to, back))| {
                 // Going back to where a running transition started takes as long as it took to get here (CSS's
                 // reversing shortening).
@@ -259,7 +303,11 @@ pub(crate) fn transition(
             }
             repaint.push(node);
         }
+        if waits {
+            waiting.push((node, was));
+        }
     }
+    from.append(&mut waiting);
     // Over, or no longer what the element's style says (its style changed without a transition of it, it no
     // longer transitions the property, or it's no longer drawn): the style's value is drawn from now on.
     // Keyframe animations are kept up to date by `animate::sync`. Tracks are sorted by node, so what an element's
@@ -270,13 +318,24 @@ pub(crate) fn transition(
     let mut index = 0;
     let sort = !added.is_empty();
     media.tracks.append(&mut added);
+    let view = media.view_transition.clone();
     media.tracks.retain(|t| {
         index += 1;
         if gone.next_if_eq(&(index - 1)).is_some() {
             return false;
         }
         let stays = t.animation.is_some()
-            || time < t.end()
+            // Those of a view transition's boxes are its own.
+            || view.as_ref().is_some_and(|v| time < t.end() && v.drives(t.node))
+            // A box's way to where it's laid out is started and turned by the layout (see [`glide`]).
+            || t.property == Animatable::Place
+                && time < t.end()
+                && styles
+                    .get(t.node)
+                    .is_some_and(|s| s.transitions.as_ref().is_some_and(|tr| tr.covers(t.property)))
+                && (!restyled || rendered(tree, styles, t.node))
+            || t.property != Animatable::Place
+                && time < t.end()
                 && (!restyled
                     || styles.get(t.node).is_some_and(|s| {
                         let (_, values, shown) = match &mut element {
@@ -305,7 +364,7 @@ pub(crate) fn transition(
     });
     if sort {
         // Two sorted runs, the tracks there were and the new ones: merged in one pass.
-        media.tracks.sort_by_key(|t| (t.node, t.property));
+        media.tracks.order_by_key(|t| (t.node, t.property));
     }
     // The same of effects' inputs.
     let effects = media.effects.clone();
@@ -356,7 +415,7 @@ pub(crate) fn ramp_inputs(
                 .iter()
                 .rev()
                 .find(|(n, _)| &**n == property)
-                .map(|(_, v)| &**v);
+                .map(|(_, v)| crate::style::told::plain(v));
             let after = style.custom_property(property);
             if before == after {
                 continue;

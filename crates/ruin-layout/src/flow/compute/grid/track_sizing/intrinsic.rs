@@ -1,6 +1,20 @@
 //! Resolving intrinsic track sizes: distributing items' contributions to base sizes and growth limits.
 
 use super::*;
+use ruin_css::sort::Sort as _;
+
+/// Whether a track:
+///   - has an Auto MIN track sizing function
+///   - Does not have a MinContent MAX track sizing function
+///
+/// The latter condition was added in order to match Chrome. But I believe it is due to the provision
+/// under minmax here <https://www.w3.org/TR/css-grid-1/#track-sizes> which states that:
+///
+///    "If the max is less than the min, then the max will be floored by the min (essentially yielding minmax(min, min))"
+#[inline(always)]
+fn has_auto_min_track_sizing_function(track: &GridTrack) -> bool {
+    track.min_track_sizing_function.is_auto() && !track.max_track_sizing_function.is_min_content()
+}
 
 /// 11.5 Resolve Intrinsic Track Sizes
 #[allow(clippy::too_many_arguments)]
@@ -27,7 +41,7 @@ pub(crate) fn resolve_intrinsic_track_sizes<Tree: LayoutPartialTree>(
     // Items that cross a flexible track are all processed together in a single batch (regardless of their span), so
     // they only need to be moved to the end of the list. And the order in which items within a batch are processed
     // does not affect the result, so the remaining items only need to be sorted if any of them span more than one track.
-    let mut items: Vec<&mut GridItem> = items.iter_mut().collect();
+    let mut items: Vec<&mut GridItem> = items.iter_mut().filter(|item| item.takes_part(axis)).collect();
     let mut needs_sort = false;
     let mut non_flex_item_count = 0;
     // Partitioned in place: the items that don't cross a flexible track keep their order.
@@ -39,7 +53,7 @@ pub(crate) fn resolve_intrinsic_track_sizes<Tree: LayoutPartialTree>(
         }
     }
     if needs_sort {
-        items[..non_flex_item_count].sort_by_key(|item| item.span(axis));
+        items[..non_flex_item_count].order_by_key(|item| item.span(axis));
     }
     let items = items.as_mut_slice();
 
@@ -101,7 +115,16 @@ pub(crate) fn resolve_intrinsic_track_sizes<Tree: LayoutPartialTree>(
                                 let limit = track
                                     .max_track_sizing_function
                                     .definite_limit(axis_inner_node_size, |val, basis| item_sizer.calc(val, basis));
-                                axis_min_content_size.maybe_min(limit).max(axis_minimum_size)
+                                // Sized to its max-content, it takes that here already, as it does for items that span
+                                // more: they'd share out what this one has yet to get otherwise.
+                                let content_size = if axis_available_grid_space == AvailableSpace::MaxContent
+                                    && has_auto_min_track_sizing_function(track)
+                                {
+                                    item_sizer.max_content_contribution(item, axis_tracks)
+                                } else {
+                                    axis_min_content_size
+                                };
+                                content_size.maybe_min(limit).max(axis_minimum_size)
                             }
                             _ => item_sizer.minimum_contribution(item, axis_tracks),
                         };
@@ -239,8 +262,8 @@ pub(crate) fn resolve_intrinsic_track_sizes<Tree: LayoutPartialTree>(
                         is_flex,
                         space,
                         tracks,
-                        has_intrinsic_min_track_sizing_function,
-                        fit_content_limit,
+                        &has_intrinsic_min_track_sizing_function,
+                        &fit_content_limit,
                         IntrinsicContributionType::Minimum,
                     );
                 } else {
@@ -248,8 +271,8 @@ pub(crate) fn resolve_intrinsic_track_sizes<Tree: LayoutPartialTree>(
                         is_flex,
                         space,
                         tracks,
-                        has_intrinsic_min_track_sizing_function,
-                        |track| track.growth_limit,
+                        &has_intrinsic_min_track_sizing_function,
+                        &|track| track.growth_limit,
                         IntrinsicContributionType::Minimum,
                     );
                 }
@@ -275,8 +298,8 @@ pub(crate) fn resolve_intrinsic_track_sizes<Tree: LayoutPartialTree>(
                         is_flex,
                         space,
                         tracks,
-                        has_min_or_max_content_min_track_sizing_function,
-                        fit_content_limit,
+                        &has_min_or_max_content_min_track_sizing_function,
+                        &fit_content_limit,
                         IntrinsicContributionType::Minimum,
                     );
                 } else {
@@ -284,8 +307,8 @@ pub(crate) fn resolve_intrinsic_track_sizes<Tree: LayoutPartialTree>(
                         is_flex,
                         space,
                         tracks,
-                        has_min_or_max_content_min_track_sizing_function,
-                        |track| track.growth_limit,
+                        &has_min_or_max_content_min_track_sizing_function,
+                        &|track| track.growth_limit,
                         IntrinsicContributionType::Minimum,
                     );
                 }
@@ -303,19 +326,6 @@ pub(crate) fn resolve_intrinsic_track_sizes<Tree: LayoutPartialTree>(
         // helper function, and is used to compute the limit to distribute up to for each track.
         // Wrapping the method on GridTrack is necessary in order to resolve percentage fit-content arguments.
         if axis_available_grid_space == AvailableSpace::MaxContent {
-            /// Whether a track:
-            ///   - has an Auto MIN track sizing function
-            ///   - Does not have a MinContent MAX track sizing function
-            ///
-            /// The latter condition was added in order to match Chrome. But I believe it is due to the provision
-            /// under minmax here <https://www.w3.org/TR/css-grid-1/#track-sizes> which states that:
-            ///
-            ///    "If the max is less than the min, then the max will be floored by the min (essentially yielding minmax(min, min))"
-            #[inline(always)]
-            fn has_auto_min_track_sizing_function(track: &GridTrack) -> bool {
-                track.min_track_sizing_function.is_auto() && !track.max_track_sizing_function.is_min_content()
-            }
-
             /// Whether a track has a MaxContent min track sizing function
             #[inline(always)]
             fn has_max_content_min_track_sizing_function(track: &GridTrack) -> bool {
@@ -365,8 +375,8 @@ pub(crate) fn resolve_intrinsic_track_sizes<Tree: LayoutPartialTree>(
                             is_flex,
                             space,
                             tracks,
-                            has_max_content_min_track_sizing_function,
-                            |_| f32::INFINITY,
+                            &has_max_content_min_track_sizing_function,
+                            &|_| f32::INFINITY,
                             IntrinsicContributionType::Maximum,
                         );
                     } else {
@@ -376,8 +386,8 @@ pub(crate) fn resolve_intrinsic_track_sizes<Tree: LayoutPartialTree>(
                             is_flex,
                             space,
                             tracks,
-                            has_auto_min_track_sizing_function,
-                            fit_content_limited_growth_limit,
+                            &has_auto_min_track_sizing_function,
+                            &fit_content_limited_growth_limit,
                             IntrinsicContributionType::Maximum,
                         );
                     }
@@ -402,8 +412,8 @@ pub(crate) fn resolve_intrinsic_track_sizes<Tree: LayoutPartialTree>(
                     is_flex,
                     space,
                     tracks,
-                    has_max_content_min_track_sizing_function,
-                    |track| track.growth_limit,
+                    &has_max_content_min_track_sizing_function,
+                    &|track| track.growth_limit,
                     IntrinsicContributionType::Maximum,
                 );
             }
@@ -432,7 +442,7 @@ pub(crate) fn resolve_intrinsic_track_sizes<Tree: LayoutPartialTree>(
                 let space = axis_min_content_size;
                 let tracks = &mut axis_tracks[item.track_range_excluding_lines(axis)];
                 if space > 0.0 {
-                    distribute_item_space_to_growth_limit(space, tracks, has_intrinsic_max_track_sizing_function);
+                    distribute_item_space_to_growth_limit(space, tracks, &has_intrinsic_max_track_sizing_function);
                 }
             }
             // Mark any tracks whose growth limit changed from infinite to finite in this step as infinitely growable for the next step.
@@ -453,7 +463,7 @@ pub(crate) fn resolve_intrinsic_track_sizes<Tree: LayoutPartialTree>(
                 let space = axis_max_content_size;
                 let tracks = &mut axis_tracks[item.track_range_excluding_lines(axis)];
                 if space > 0.0 {
-                    distribute_item_space_to_growth_limit(space, tracks, has_max_content_max_track_sizing_function);
+                    distribute_item_space_to_growth_limit(space, tracks, &has_max_content_max_track_sizing_function);
                 }
             }
             // Mark any tracks whose growth limit changed from infinite to finite in this step as infinitely growable for the next step.
@@ -482,13 +492,14 @@ pub(crate) fn crossed_flex_factor_sum(tracks: &[GridTrack]) -> f32 {
 
 /// 11.5.1. Distributing Extra Space Across Spanned Tracks
 /// <https://www.w3.org/TR/css-grid-1/#extra-space>
-#[inline(always)]
+///
+/// What it asks of tracks is `dyn` so that there's one copy of it for all its callers, which made this the largest function of the grid.
 pub(crate) fn distribute_item_space_to_base_size(
     is_flex: bool,
     space: f32,
     tracks: &mut [GridTrack],
-    track_is_affected: impl Fn(&GridTrack) -> bool,
-    track_limit: impl Fn(&GridTrack) -> f32,
+    track_is_affected: &dyn Fn(&GridTrack) -> bool,
+    track_limit: &dyn Fn(&GridTrack) -> f32,
     intrinsic_contribution_type: IntrinsicContributionType,
 ) {
     if is_flex {
@@ -510,8 +521,8 @@ pub(crate) fn distribute_item_space_to_base_size(
             distribute_item_space_to_base_size_inner(
                 space,
                 tracks,
-                filter,
-                |track| track.flex_factor(),
+                &filter,
+                &|track| track.flex_factor(),
                 track_limit,
                 intrinsic_contribution_type,
             )
@@ -519,8 +530,8 @@ pub(crate) fn distribute_item_space_to_base_size(
             distribute_item_space_to_base_size_inner(
                 space,
                 tracks,
-                filter,
-                |_| 1.0,
+                &filter,
+                &|_| 1.0,
                 track_limit,
                 intrinsic_contribution_type,
             )
@@ -530,7 +541,7 @@ pub(crate) fn distribute_item_space_to_base_size(
             space,
             tracks,
             track_is_affected,
-            |_| 1.0,
+            &|_| 1.0,
             track_limit,
             intrinsic_contribution_type,
         )
@@ -541,15 +552,15 @@ pub(crate) fn distribute_item_space_to_base_size(
     fn distribute_item_space_to_base_size_inner(
         space: f32,
         tracks: &mut [GridTrack],
-        track_is_affected: impl Fn(&GridTrack) -> bool,
-        track_distribution_proportion: impl Fn(&GridTrack) -> f32,
-        track_limit: impl Fn(&GridTrack) -> f32,
+        track_is_affected: &dyn Fn(&GridTrack) -> bool,
+        track_distribution_proportion: &dyn Fn(&GridTrack) -> f32,
+        track_limit: &dyn Fn(&GridTrack) -> f32,
         intrinsic_contribution_type: IntrinsicContributionType,
     ) {
         // Skip this distribution if there is either
         //   - no space to distribute
         //   - no affected tracks to distribute space to
-        if space == 0.0 || !tracks.iter().any(&track_is_affected) {
+        if space == 0.0 || !tracks.iter().any(track_is_affected) {
             return;
         }
 
@@ -573,10 +584,10 @@ pub(crate) fn distribute_item_space_to_base_size(
         let extra_space = distribute_space_up_to_limits(
             extra_space,
             tracks,
-            &track_is_affected,
-            &track_distribution_proportion,
+            track_is_affected,
+            track_distribution_proportion,
             get_base_size,
-            &track_limit,
+            track_limit,
         );
 
         // 3. Distribute remaining span beyond limits (if any)
@@ -611,7 +622,7 @@ pub(crate) fn distribute_item_space_to_base_size(
                 extra_space,
                 tracks,
                 |track| track_is_affected(track) && filter(track),
-                &track_distribution_proportion,
+                track_distribution_proportion,
                 get_base_size,
                 |track| track.fit_content_limit(),
             );
@@ -636,7 +647,7 @@ pub(crate) fn distribute_item_space_to_base_size(
 pub(crate) fn distribute_item_space_to_growth_limit(
     space: f32,
     tracks: &mut [GridTrack],
-    track_is_affected: impl Fn(&GridTrack) -> bool,
+    track_is_affected: &dyn Fn(&GridTrack) -> bool,
 ) {
     // Skip this distribution if there is either
     //   - no space to distribute

@@ -7,7 +7,7 @@ use ruin::PlayerInput;
 
 use crate::document::{RuinDocument, RuinNode};
 use crate::domain::user_of;
-use crate::ffi::{Fail, RuinStatus, with, with_status};
+use crate::ffi::{Fail, RuinChange, with, with_change};
 
 /// Anyone's input works anywhere, as the user the host sends it as. The default.
 pub const RUIN_PLAYER_INPUT_SHARED: u32 = 0;
@@ -30,14 +30,13 @@ const MODES: [PlayerInput; 3] = [PlayerInput::Shared, PlayerInput::Follow, Playe
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, values(mode = RuinPlayerInput))]
-pub unsafe extern "C" fn ruin_document_set_player_input(doc: *mut RuinDocument, mode: u32) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_player_input(doc: *mut RuinDocument, mode: u32) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let mode = (MODES.get(mode as usize).copied())
                 .ok_or_else(|| Fail::range(format!("player input mode {mode} isn't one this library knows")))?;
-            d.doc.set_player_input(mode);
-            Ok(())
+            Ok(d.doc.set_player_input(mode))
         })
     }
 }
@@ -81,13 +80,12 @@ pub unsafe extern "C" fn ruin_document_acting_as(doc: *mut RuinDocument, user: u
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_acting_as(doc: *mut RuinDocument, user: u32, player: u32) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_acting_as(doc: *mut RuinDocument, user: u32, player: u32) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let (user, player) = (user_of(user)?, user_of(player)?);
-            d.doc.set_acting_as(user, player);
-            Ok(())
+            Ok(d.doc.set_acting_as(user, player))
         })
     }
 }
@@ -99,6 +97,7 @@ pub unsafe extern "C" fn ruin_document_set_acting_as(doc: *mut RuinDocument, use
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(get = player))]
 pub unsafe extern "C" fn ruin_document_player_of(doc: *mut RuinDocument, node: RuinNode) -> u32 {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {

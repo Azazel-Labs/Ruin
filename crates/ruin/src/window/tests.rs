@@ -3,7 +3,7 @@
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::JoinHandle;
 
-use crate::document::{Contrast, Mirror};
+use crate::document::{ColorScheme, Mirror};
 
 use winit::event::MouseScrollDelta;
 
@@ -206,6 +206,35 @@ fn event_driven_scheduler_runs_transitions_until_they_finish() {
     assert!(!page.needs_frame(), "the final transition frame can go to sleep");
     page.input(Input::Redraw);
     assert!(page.needs_frame());
+}
+
+/// A page whose only motion is an animated picture sleeps between its frames, and for good once it's scrolled away.
+#[test]
+fn a_window_sleeps_between_the_frames_of_a_picture() {
+    let gif = include_bytes!("../../tests/gpu/smoke/film.gif");
+    let mut page = Page::new(
+        PathBuf::from("film.html"),
+        Options {
+            event_driven: true,
+            ..Options::default()
+        },
+        Document::from_html("film.html", "<img src='film.gif'>"),
+    );
+    page.doc.load_image("film.gif", gif).unwrap();
+    page.watched.clear();
+    page.size = SIZE;
+    page.update(&mut None);
+    page.redraw = false;
+    // Its first frame lasts half a second.
+    assert!(!page.needs_frame());
+    let due = page.picture_due().unwrap();
+    assert!(due > Duration::ZERO && due <= Duration::from_millis(500), "{due:?}");
+    page.started -= Duration::from_millis(500);
+    assert!(page.needs_frame());
+    page.update(&mut None);
+    // The second is its last, and stays.
+    assert!(!page.needs_frame());
+    assert_eq!(page.picture_due(), None);
 }
 
 /// The page as a document of the test's own draws it after the same changes: the mirror must match.
@@ -878,84 +907,27 @@ fn the_page_hears_only_what_changed_about_the_system() {
 }
 
 #[test]
-fn a_page_follows_the_users_settings() {
-    use crate::document::SystemAccent;
-    use crate::style::values::Color;
-    use crate::window::settings::Settings;
-    let page = |html: &str, options| Page::new(PathBuf::from("no-such-page"), options, Document::from_html("p", html));
-    let native = "<link rel='stylesheet' href='ruin:native'><p>Hi</p>";
-    let accent = SystemAccent::both(Color::from_hex(0x7a3b00));
-    let now = Settings {
-        accent: Some(accent),
-        text_scale: Some(1.25),
+fn the_page_hears_the_users_settings_and_the_options_own_win() {
+    use crate::document::Contrast;
+    let now = UserSettings {
         reduced_motion: Some(true),
-        scheme: Some(ColorScheme::Dark),
-        more_contrast: Some(true),
+        contrast: Some(Contrast::More),
+        text_scale: Some(1.25),
+        ..UserSettings::default()
     };
-    for (html, options, still) in [
-        (native, Options::default(), true),
-        ("<p>Hi</p>", Options::default(), false),
-        (
-            native,
-            Options {
-                media_preferences: Some(MediaPreferences::default()),
-                ..Options::default()
-            },
-            false,
-        ),
-    ] {
-        let mut page = page(html, options);
-        page.doc.load_links_with(|_| Err(String::new()));
+    for (media_preferences, follows) in [(None, true), (Some(MediaPreferences::default()), false)] {
+        let options = Options {
+            media_preferences,
+            ..Options::default()
+        };
+        let doc = Document::from_html("p", "<p>Hi</p>");
+        let mut page = Page::new(PathBuf::from("no-such-page"), options, doc);
         page.input(Input::Settings(now));
-        page.follow_scheme();
-        assert_eq!(page.doc.system_accent(), accent);
+        let heard = page.doc.media_preferences();
+        assert_eq!(heard.reduced_motion, follows);
+        assert_eq!(heard.contrast == Contrast::More, follows);
         assert_eq!(page.doc.env_variables().text_scale, 1.25);
-        let follows = page.doc.media_preferences();
-        assert_eq!(follows.reduced_motion, still, "{html}");
-        assert_eq!(follows.color_scheme == ColorScheme::Dark, still, "{html}");
-        assert_eq!(follows.contrast == Contrast::More, still, "{html}");
     }
-    // A preview of another system keeps that system's accent.
-    let mut other = page(native, Options::default());
-    let platform = Platform::ALL.into_iter().find(|p| Some(*p) != Platform::here());
-    other.doc.set_platform(platform);
-    let usual = other.doc.system_accent();
-    other.input(Input::Settings(now));
-    assert_eq!(other.doc.system_accent(), usual);
-}
-
-#[cfg(windows)]
-#[test]
-fn windows_tells_its_settings_once_until_one_changes() {
-    let watch = settings::Watch::new(|| ()).expect("every Windows Ruin runs on has them");
-    let now = watch.news().expect("not read yet");
-    assert!(now.accent.is_some());
-    assert!(now.text_scale.is_some_and(|s| (1.0..=2.25).contains(&s)));
-    assert!(now.reduced_motion.is_some());
-    assert_eq!(watch.news(), None);
-}
-
-/// A Mac's are read as the window opens, and again once it's back in front.
-#[cfg(target_os = "macos")]
-#[test]
-fn a_macs_settings_are_read_again_once_its_window_is_back() {
-    let watch = settings::Watch::new(|| ()).expect("every Mac has them");
-    let now = watch.news().expect("not read yet");
-    assert!(now.accent.is_some() && now.reduced_motion.is_some());
-    assert_eq!(watch.news(), None);
-    watch.back();
-    assert_eq!(watch.news(), Some(now));
-}
-
-#[cfg(target_os = "linux")]
-#[test]
-fn a_linux_desktop_with_no_accent_picked_has_the_usual_one() {
-    use crate::document::SystemAccent;
-    use crate::style::values::Color;
-    use crate::window::settings::portal::accent;
-    let picked = SystemAccent::both(Color::rgba(1.0, 0.5, 0.0, 1.0));
-    assert_eq!(accent((1.0, 0.5, 0.0)), Some(picked));
-    assert_eq!(accent((-1.0, -1.0, -1.0)), None);
 }
 
 #[test]
@@ -1019,6 +991,46 @@ fn a_tap_on_a_field_asks_for_the_keyboard_again() {
     assert!(touch(field, field), "the one being typed into, too");
     assert!(!touch((20.0, 60.0), (20.0, 60.0)), "not a paragraph");
     assert!(!touch(field, (20.0, 90.0)), "nor a drag");
+}
+
+/// A Linux phone is a desktop as far as the window knows: what's typed comes from the keyboard on its screen once a
+/// finger has pressed the page, until a mouse does.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_finger_means_a_keyboard_on_the_screen() {
+    let html = "<style>* { margin: 0 } input { display: block; height: 40px }</style><input type=password>";
+    let mut page = Page::new(
+        PathBuf::from("no-such-page"),
+        Options::default(),
+        Document::from_html("page.html", html),
+    );
+    page.input(Input::Resized {
+        size: SIZE,
+        scale: 1.0,
+        density: ScreenDensity::UNKNOWN,
+    });
+    page.update(&mut None);
+    assert!(!page.types_on_glass());
+    for phase in [TouchPhase::Started, TouchPhase::Ended] {
+        page.input(Input::Touch {
+            id: 1,
+            phase,
+            at: (20.0, 20.0),
+            force: None,
+        });
+    }
+    assert!(page.types_on_glass());
+    assert!(page.wanted_ime().is_some_and(|ime| ime.on), "for a password, too");
+    page.input(Input::Cursor(Some((20.0, 20.0))));
+    page.input(Input::Button {
+        button: Button::Primary,
+        down: true,
+    });
+    assert!(!page.types_on_glass());
+    assert!(
+        page.wanted_ime().is_some_and(|ime| !ime.on),
+        "typed with plain keys alone"
+    );
 }
 
 /// A phone's keyboard makes the window shorter: the page scrolls the field over it, clear of the page's own bar.
@@ -1250,4 +1262,186 @@ fn a_windows_page_scrolls_by_its_scrollbar() {
     page.input(Input::Cursor(Some((x, 50.0))));
     page.update(&mut None);
     assert_eq!(page.scroll, 0.0, "let go of");
+}
+
+/// Touch controls on the page are a gamepad to the app: told in order, held, and let go with the finger or the window.
+#[test]
+fn touch_controls_come_as_a_gamepads_news() {
+    use crate::document::{PadAxis, PadButton};
+    let html = r#"<html><head><style>
+        body { margin: 0 }
+        div { position: absolute; top: 0; width: 100px; height: 100px }
+    </style></head><body>
+        <div id="a" touch-control="left-stick" touch-dead-zone="0"></div>
+        <div style="left: 150px" touch-control="south"></div></body></html>"#;
+    let mut page = Page::new(
+        PathBuf::from("touch.html"),
+        Options::default(),
+        Document::from_html("touch.html", html),
+    );
+    (page.size, page.scale) = (SIZE, SCALE);
+    type Now = (Vec<AppInput>, bool, f32);
+    let now = Arc::new(std::sync::Mutex::new(Now::default()));
+    let app = now.clone();
+    page.app.on = true;
+    let mut app: Option<FrameFn> = Some(Box::new(move |_, frame| {
+        let pad = frame.is_pad_down(User::FIRST, PadButton::South);
+        let news = frame.input().iter().filter(|i| !matches!(i, AppInput::Touch { .. }));
+        *app.lock().unwrap() = (
+            news.cloned().collect(),
+            pad,
+            frame.pad_axis(User::FIRST, PadAxis::LeftX),
+        );
+    }));
+    page.update(&mut app);
+    let at = |x: f32, y: f32| (x * SCALE, y * SCALE);
+    let south = |down| AppInput::PadButton {
+        user: User::FIRST,
+        button: PadButton::South,
+        down,
+        taken: false,
+    };
+    page.touch(1, TouchPhase::Started, at(50.0, 50.0), None);
+    page.touch(1, TouchPhase::Moved, at(100.0, 50.0), None);
+    page.touch(2, TouchPhase::Started, at(200.0, 50.0), None);
+    page.update(&mut app);
+    let axis = |value| AppInput::PadAxis {
+        user: User::FIRST,
+        axis: PadAxis::LeftX,
+        value,
+        taken: false,
+    };
+    assert_eq!(*now.lock().unwrap(), (vec![axis(1.0), south(true)], true, 1.0));
+    // A tap between two frames is told of whole.
+    page.touch(2, TouchPhase::Ended, at(200.0, 50.0), None);
+    page.touch(2, TouchPhase::Started, at(200.0, 50.0), None);
+    page.touch(2, TouchPhase::Ended, at(200.0, 50.0), None);
+    page.update(&mut app);
+    let tap = vec![south(false), south(true), south(false)];
+    assert_eq!(*now.lock().unwrap(), (tap, false, 1.0));
+    // A control that's gone lets go with no input: the app hears of it in the frame after.
+    let a = page.doc.element_by_id("a").unwrap();
+    page.doc.set_attr(a, "disabled", Some(""));
+    page.update(&mut app);
+    page.update(&mut app);
+    assert_eq!(*now.lock().unwrap(), (vec![axis(0.0)], false, 0.0));
+}
+
+/// A page's own title bar: what it's pressed for goes to the window, and neither the page nor its app hears of it.
+#[test]
+fn a_title_bar_the_page_draws_moves_the_window() {
+    use title_bar::Asked;
+    let html = "<style>html, body { margin: 0 } #bar { height: 40px; window-drag: move }
+        button { width: 40px; height: 40px; window-drag: none }</style>
+        <div id='bar'><button id='close'>X</button></div><button id='under'>Under</button>";
+    let mut page = Page::new(
+        PathBuf::from("bar.html"),
+        Options::default(),
+        Document::from_html("bar.html", html),
+    );
+    page.watched.clear();
+    page.doc.set_event_log(true);
+    page.app.on = true;
+    (page.size, page.scale) = (SIZE, SCALE);
+    page.update(&mut None);
+    let button = |page: &mut Page, button, down| page.input(Input::Button { button, down });
+    let at = |page: &mut Page, x: f32, y: f32| page.input(Input::Cursor(Some((x * SCALE, y * SCALE))));
+    let heard = |page: &mut Page| {
+        let presses = |i: &AppInput| matches!(i, AppInput::Button { .. });
+        let n = page.app.input.iter().filter(|i| presses(i)).count();
+        page.app.input.clear();
+        n
+    };
+    let asked = |page: &mut Page| std::mem::take(&mut page.title_bar.asked);
+    let click = |page: &mut Page| {
+        button(page, Button::Primary, true);
+        button(page, Button::Primary, false);
+    };
+    // Pressed, it drags the window once the mouse has moved off the place, once a press.
+    at(&mut page, 200.0, 20.0);
+    button(&mut page, Button::Primary, true);
+    at(&mut page, 202.0, 21.0);
+    assert_eq!(asked(&mut page), []);
+    at(&mut page, 210.0, 21.0);
+    at(&mut page, 230.0, 21.0);
+    button(&mut page, Button::Primary, false);
+    at(&mut page, 250.0, 21.0);
+    assert_eq!(asked(&mut page), [Asked::Drag]);
+    // A click right after that isn't a double click with it, and does nothing. Two are, and a third starts over.
+    at(&mut page, 200.0, 20.0);
+    click(&mut page);
+    assert_eq!(asked(&mut page), []);
+    click(&mut page);
+    click(&mut page);
+    assert_eq!(asked(&mut page), [Asked::Maximize]);
+    // Elsewhere on it, or later, it isn't one.
+    at(&mut page, 260.0, 20.0);
+    click(&mut page);
+    page.started -= Duration::from_secs(2);
+    click(&mut page);
+    assert_eq!(asked(&mut page), []);
+    // The menu opens as the right button's let go.
+    button(&mut page, Button::Secondary, true);
+    assert_eq!(asked(&mut page), []);
+    button(&mut page, Button::Secondary, false);
+    assert_eq!(asked(&mut page), [Asked::Menu(260.0 * SCALE, 20.0 * SCALE)]);
+    assert_eq!(heard(&mut page), 0);
+    // A drag whose release never came leaves the next click elsewhere whole.
+    page.started -= Duration::from_secs(2);
+    button(&mut page, Button::Primary, true);
+    at(&mut page, 200.0, 20.0);
+    assert_eq!(asked(&mut page), [Asked::Drag]);
+    // Its button is the page's, and so is a press that began on the page and is let go on the bar.
+    at(&mut page, 20.0, 20.0);
+    button(&mut page, Button::Primary, true);
+    button(&mut page, Button::Primary, false);
+    let close = page.doc.element_by_id("close").unwrap();
+    let clicked =
+        |e: &crate::document::Event| e.node == close && matches!(e.kind, crate::document::EventKind::Activated);
+    assert!(page.doc.events().iter().any(clicked));
+    at(&mut page, 20.0, 60.0);
+    button(&mut page, Button::Primary, true);
+    at(&mut page, 200.0, 20.0);
+    button(&mut page, Button::Primary, false);
+    assert_eq!((asked(&mut page), heard(&mut page)), (vec![], 4));
+}
+
+/// A phone's window system has a pointer though no mouse is plugged in: it lights up nothing until it moves.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_mouse_nobody_moves_hovers_nothing_after_a_finger() {
+    let html = "<style>* { margin: 0 } p { height: 40px } p:hover { color: red }</style><p id=one>One</p>";
+    let mut page = Page::new(
+        PathBuf::from("no-such-page"),
+        Options::default(),
+        Document::from_html("page.html", html),
+    );
+    page.input(Input::Resized {
+        size: SIZE,
+        scale: 1.0,
+        density: ScreenDensity::UNKNOWN,
+    });
+    page.update(&mut None);
+    let p = page.doc.element_by_id("one").unwrap();
+    let lit = |page: &Page| page.doc.hovered(User::FIRST) == Some(p);
+    let tap = |page: &mut Page| {
+        for phase in [TouchPhase::Started, TouchPhase::Ended] {
+            page.input(Input::Touch {
+                id: 1,
+                phase,
+                at: (20.0, 80.0),
+                force: None,
+            });
+        }
+    };
+    page.input(Input::Cursor(Some((20.0, 20.0))));
+    assert!(lit(&page), "a desktop's mouse hovers what opens under it");
+    tap(&mut page);
+    assert!(!lit(&page), "a finger takes the mouse's hover away");
+    page.input(Input::Cursor(Some((20.0, 20.0))));
+    page.input(Input::Cursor(None));
+    page.input(Input::Cursor(Some((20.0, 20.0))));
+    assert!(!lit(&page), "told of again where it lies, it hasn't moved");
+    page.input(Input::Cursor(Some((21.0, 20.0))));
+    assert!(lit(&page), "moved, it hovers again");
 }

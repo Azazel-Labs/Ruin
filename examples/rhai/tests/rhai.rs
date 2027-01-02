@@ -177,15 +177,6 @@ set_text(by_id(\"out\"), `${state.items.len()} ${state.gold}`);
 }
 
 #[test]
-fn elements_that_are_gone_are_errors() {
-    let html = "<p id=out>-</p><script type=text/rhai>set_text(12345678, \"x\");</script>";
-    let (_doc, mut s) = start(html);
-    let problems = s.take_problems();
-    assert_eq!(problems.len(), 1, "{problems:?}");
-    assert!(problems[0].message.contains("no element"), "{problems:?}");
-}
-
-#[test]
 fn the_sample_page_runs_with_no_problems() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("page");
     let mut doc = Document::open(dir.join("counter.html")).unwrap();
@@ -217,7 +208,7 @@ fn the_shopping_list_shows_what_the_script_has() {
         let main = doc.tree().descendants(doc.tree().root()).filter(|&n| {
             let parent = doc.tree().get(n).and_then(|n| n.parent());
             let tag = |n| doc.tree().element(n).map(|e| doc.atoms().name(e.tag).to_owned());
-            tag(n).as_deref() == Some("span") && parent.and_then(tag).as_deref() == Some("li")
+            tag(n).as_deref() == Some("span") && parent.and_then(tag).as_deref() == Some("shopping-item")
         });
         main.map(|n| {
             let text = doc.tree().descendants(n).filter_map(|n| doc.tree().get(n)?.text());
@@ -293,7 +284,7 @@ fn the_binding_guides_shop_runs_from_its_script() {
     let buttons = tree.descendants(tree.root()).filter(|&n| {
         tree.element(n).is_some_and(|e| {
             doc.atoms()
-                .get("data-on-activated")
+                .get("on:activated")
                 .is_some_and(|a| e.attr(a).is_some())
         })
     });
@@ -306,7 +297,7 @@ fn the_binding_guides_shop_runs_from_its_script() {
 
 #[test]
 fn a_page_shows_state_as_it_changes_and_across_a_reload() {
-    let html = "<button id=go>Go</button><p id=out>{{count}} for {{hero.name}}</p><script type=text/rhai id=hud>
+    let html = "<button id=go>Go</button><p id=out>{count} for {hero.name}</p><script type=text/rhai id=hud>
 state.count = state.count ?? 1;
 state.hero = #{ name: \"Ada\" };
 on(by_id(\"go\"), \"activated\", || state.count += 1);
@@ -325,8 +316,8 @@ on(by_id(\"go\"), \"activated\", || state.count += 1);
 #[test]
 fn markup_calls_the_scripts_functions_and_handlers() {
     let html =
-        "<p id=out>{{twice(n)}} {{pick(n)}} {{pick(n, 1)}}</p><button id=go data-on-activated='go(n, 2)'>Go</button>
-<p id=bad>{{broken(n)}}</p><p>{{state(1)}}</p><script type=text/rhai id=hud>
+        "<p id=out>{twice(n)} {pick(n)} {pick(n, 1)}</p><button id=go on:activated='{go(n, 2)}'>Go</button>
+<p id=bad>{broken(n)}</p><p>{state(1)}</p><script type=text/rhai id=hud>
 state.n = 3;
 fn twice(n) { n * 2 }
 fn pick(n) { `one ${n}` }
@@ -354,8 +345,8 @@ on(\"go\", |n, by| state.n = n * by);
 
 #[test]
 fn a_name_the_script_never_sets_is_reported_where_its_read() {
-    let html = "<p>{{count}}</p>
-<p>{{cuont}}</p><script type=text/rhai>state.count = 1;</script>";
+    let html = "<p>{count}</p>
+<p>{cuont}</p><script type=text/rhai>state.count = 1;</script>";
     let (_doc, mut s) = start(html);
     let problems = s.take_problems();
     assert_eq!(problems.len(), 1, "{problems:?}");
@@ -375,4 +366,48 @@ on(by_id(\"k\"), \"knob-change\", |e| set_text(by_id(\"out\"), `${e.kind} ${e.de
     assert!(doc.emit(User::FIRST, knob, "knob-change", "0.5"));
     s.dispatch(&mut doc);
     assert_eq!(text(&doc, "out"), "knob-change 0.5");
+}
+
+#[test]
+fn an_element_has_a_type_of_its_own() {
+    let html = "<button id=go title=Go>Go</button><p id=out></p><ul id=shop><li data-key=rope>Rope<li data-key=7>Map</ul>
+<script type=text/rhai>
+let button = by_id(\"go\");
+let out = by_id(\"out\");
+on(button, \"activated\", |e| {
+    out.text += `${e.node == button} ${e.node != out} ${out == ()}`;
+    row(\"shop\", \"rope\").set_text(\"Sold\");
+    button.set_class(\"on\", true);
+});
+out.text = `${button.text} ${button.attr(\"title\")} ${button.has_class(\"on\")} ${button.exists} ${row(\"shop\", 7).text} ${row(\"shop\", \"axe\")};`;
+</script>";
+    let (mut doc, mut s) = start(html);
+    assert_eq!(s.take_problems(), []);
+    assert_eq!(text(&doc, "out"), "Go Go false true Map ;");
+    press(&mut doc, &mut s, "go");
+    assert_eq!(s.take_problems(), []);
+    assert_eq!(text(&doc, "out"), "Go Go false true Map ;true true false");
+    assert_eq!(text(&doc, "shop"), "SoldMap");
+    let go = doc.element_by_id("go").unwrap();
+    assert!(doc.element(go).has_class("on"));
+}
+
+#[test]
+fn an_element_that_was_taken_away_says_so() {
+    let html = "<button id=go>Go</button><p id=out>-</p><p id=old>Old</p><script type=text/rhai>
+let old = by_id(\"old\");
+on(by_id(\"go\"), \"activated\", || { by_id(\"out\").set_text(`${old.exists}`); old.text = \"x\"; });
+</script>";
+    let (mut doc, mut s) = start(html);
+    assert_eq!(s.take_problems(), []);
+    let old = doc.element_by_id("old").unwrap();
+    doc.remove(old).unwrap();
+    press(&mut doc, &mut s, "go");
+    assert_eq!(text(&doc, "out"), "false");
+    let problems = s.take_problems();
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(
+        problems[0].message.contains("isn't on the page any more"),
+        "{problems:?}"
+    );
 }

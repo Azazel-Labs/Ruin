@@ -11,9 +11,8 @@ when that child originates a decoration. A propagated ancestor decoration instea
 used thickness. Descendants cannot resize it by setting their own thickness without originating a new line.
 
 `from-font` uses the originating element's first available font, weight, style and size, even when its first
-text is in a differently styled descendant. `auto` retains Ruin's existing first-decorated-run metric choice.
-Decorated descendants share immutable records; undecorated styles allocate none. Painting uses the existing
-fill, gradient and path commands on CPU and GPU, with no new shader or renderer binding.
+text is in a differently styled descendant, and so does `auto`. The line is as far up or down as that element's
+`vertical-align` puts it, not those of the elements in it.
 
 The [current Text Decoration draft](https://drafts.csswg.org/css-text-decor-4/#text-decoration-thickness-property)
 also admits `thin`, `medium` and `thick`; Ruin uses 1px, 3px and 5px, as for border widths. The captured Chrome
@@ -22,11 +21,11 @@ cases agree with Chrome. See [the runnable probe](fixtures/decoration-thickness-
 [captured computed values](fixtures/decoration-thickness-oracle.txt). These values do not establish pixel parity
 with a browser's typography.
 
-Existing decoration limits remain: geometry rounds thickness and positions to CSS pixels before device scaling,
-with a minimum of one CSS pixel, including zero or negative thickness. Position still follows the first decorated
-run's font; line-through uses an ascent estimate. Same-kind nested lines retain the innermost decoration rather
+Limits: geometry rounds thickness and positions to CSS pixels before device scaling,
+with a minimum of one CSS pixel, including zero or negative thickness. Position follows the
+originating element's font; line-through uses an ascent estimate. Same-kind nested lines retain the innermost decoration rather
 than stacking. SVG decoration, thickness animation and decoration shadows are not implemented. Unsupported
-animation is diagnosed. Double/dotted/dashed/wavy styles use the selected thickness for their existing geometry.
+animation is diagnosed. Double, dotted, dashed and wavy lines are drawn with the selected thickness.
 
 # Underline placement and skip-ink
 
@@ -64,8 +63,8 @@ first character.
 
 Each character but spaces, punctuation and control or format characters gets a mark (one per cluster, so a
 ligature gets one): the mark's character shaped in the run's font at half its size, centered on the character's
-advance, its em box against the text's over or under edge. In vertical typographic mode the marks stand upright
-to the right or left, against upright characters' em boxes. The marks are glyph runs, so CPU and GPU draw them as
+advance, its font box against the text's over or under edge. In vertical typographic mode the marks stand upright
+to the right or left, touching the base font's edge as ruby annotations do. The marks are glyph runs, so CPU and GPU draw them as
 any text. Unlike browsers, they don't make the line taller when the leading has no room for them, and on a ruby
 base they overlap an annotation on the same side instead of going outside it. Text shadows don't shadow them.
 

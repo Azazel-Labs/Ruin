@@ -1,0 +1,25 @@
+<!doctype html>
+<html>
+<head>
+  <title>Inventory</title>
+  <link rel="components" href="components/inventory.html">
+  <style>
+    body { margin: 0; padding: 24px; font: 16px sans-serif; background: #10141b; color: #f3f6fa }
+    h1 { margin: 0 0 16px; font-size: 24px }
+    inventory-item { display: flex; gap: 16px; align-items: center; padding: 16px; margin-bottom: 8px;
+                     border-radius: 10px; background: #1b222e }
+    .details { flex: 1 }
+    p { margin: 4px 0 0; color: #abb6c9 }
+    button { background: #d1ebff; color: #142737; border: none; padding: 8px 16px; border-radius: 8px }
+  </style>
+</head>
+<body>
+  <h1>Inventory</h1>
+  {for item in inventory key item.id}
+    <inventory-item gear="{item}" on:equip="{equip(item.id)}">
+      <span slot="title">{item.name}</span>
+      <p>{item.description}</p>
+    </inventory-item>
+  {/for}
+</body>
+</html>

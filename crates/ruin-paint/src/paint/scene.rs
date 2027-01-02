@@ -15,6 +15,7 @@ use super::*;
 use crate::style::computed::BackfaceVisibility;
 use crate::style::transform3d::{self as t3, M4};
 use crate::style::transition::AnimatedValue;
+use ruin_css::sort::Sort as _;
 
 /// A box drawn as one plane of a 3D scene.
 #[derive(Clone, Debug, PartialEq)]
@@ -82,7 +83,7 @@ const CUT_LINES: usize = cpu::MAX_EXACT_EDGES - 4;
 
 /// Box `node`'s own matrix in a 3D scene, in page pixels: its transform about its `transform-origin` (a running
 /// transition's value in its place, and the host's translate before it), seen through its holder's perspective.
-/// The identity for a box with no transform.
+/// The identity for a box with no transform whose holder has no perspective.
 pub fn scene_matrix(
     tree: &Tree,
     styles: &Styles,
@@ -97,7 +98,15 @@ pub fn scene_matrix(
     let rect = transform_rect(style, b);
     let ctx = style.length_ctx(styles.root, viewport);
     let translate = media.translate(node, rect.w, rect.h);
-    let eye = holder_eye(tree, styles, layout, viewport, node, (0.0, 0.0));
+    let eye = holder_eye(
+        tree,
+        styles,
+        layout,
+        viewport,
+        node,
+        (0.0, 0.0),
+        DrawnIn::when(media.in_world),
+    );
     let motion = motion_transform(tree, styles, layout, viewport, media, node);
     if let Some(k) = media.track(node, Animatable::Transform)
         && let AnimatedValue::Transform(v) = media.tracks[k].at(media.time)
@@ -112,7 +121,9 @@ pub fn scene_matrix(
     if let Some(m) = box_matrix4(style, rect, &ctx, translate, eye, motion) {
         return m;
     }
-    element_transform(style, rect, &ctx, translate, motion).map_or(t3::IDENTITY, |t| t3::from_2d(&t))
+    // Seen through the eye with no 3D function of its own too: what it holds may stand off it.
+    let own = element_transform(style, rect, &ctx, translate, motion).map_or(t3::IDENTITY, |t| t3::from_2d(&t));
+    crate::style::transition::placed([0.0; 4], eye.unwrap_or_default(), &own)
 }
 
 /// The 3D scene box `root` starts (one whose style [preserves 3D](ComputedStyle::preserves_3d)), in page pixels.
@@ -223,7 +234,7 @@ impl Collect<'_> {
             && style.effect.is_none()
             && style.backdrop_filter.is_empty()
             && !media.playing.contains_key(&b.node)
-            && !media.images.contains_key(&b.node)
+            && !media.shows_image(b.node, style)
             && !media.views.contains_key(&b.node)
             && (self.may_be_hollow)(b.node, style);
         out.push(ScenePlane {
@@ -475,7 +486,7 @@ fn order(planes: &[ScenePlane], mut polys: Vec<Poly>, out: &mut Vec<ScenePiece>,
             }
         }
     }
-    on.sort_by_key(|p| p.plane);
+    on.order_by_key(|p| p.plane);
     // The viewer is at z = +∞: in front of the plane when its normal points up z.
     let (near, far) = if s[2] >= 0.0 { (front, back) } else { (back, front) };
     order(planes, far, out, budget);
@@ -586,16 +597,12 @@ fn flat_rows(m: &M4) -> [[f64; 3]; 3] {
 
 impl Scene {
     /// Piece `k`'s plane's matrix as drawn in coordinates starting at `origin` on the page: what the piece's
-    /// [`Cmd::PushTransform`] or [`Cmd::PushProjection`] holds.
-    pub fn drawn(&self, k: usize, origin: (f32, f32)) -> Placement {
+    /// [`Cmd::PushTransform`] or [`Cmd::PushProjection`] holds, on a page `drawn_in` that.
+    pub fn drawn(&self, k: usize, origin: (f32, f32), drawn_in: DrawnIn) -> Placement {
         let m = &self.planes[self.pieces[k].plane as usize].m;
         let (ox, oy) = origin;
         let m = t3::mul(&t3::mul(&t3::translate(-ox, -oy, 0.0), m), &t3::translate(ox, oy, 0.0));
-        let p = t3::flatten(&m);
-        match t3::as_2d(&p) {
-            Some(t) => Placement::Flat(t),
-            None => Placement::Projected(p),
-        }
+        plane_placement(&m, drawn_in)
     }
 
     /// The clip piece `k` is drawn in where it was cut, in coordinates starting at `origin` on the page: `None`
@@ -810,7 +817,7 @@ impl Builder<'_> {
             let clip = scene.cut_clip(k, self.origin);
             let clipped = clip.is_some();
             self.cmds.extend(clip.map(Cmd::PushClipPath));
-            let flat = match scene.drawn(k, self.origin) {
+            let flat = match scene.drawn(k, self.origin, DrawnIn::when(self.media.in_world)) {
                 Placement::Flat(t) => {
                     self.cmds.push(Cmd::PushTransform(t));
                     true
@@ -866,169 +873,4 @@ impl Builder<'_> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn plane(i: u32, m: M4, extent: [f32; 4]) -> ScenePlane {
-        ScenePlane {
-            i,
-            m,
-            extends: false,
-            shown: true,
-            extent,
-            hollow: false,
-        }
-    }
-
-    fn sorted(planes: Vec<ScenePlane>) -> Scene {
-        let mut planes = planes;
-        let mut polys = Vec::new();
-        for (k, p) in planes.iter_mut().enumerate() {
-            let poly = seen(p);
-            p.shown = poly.is_some();
-            if let Some(points) = poly {
-                polys.push(Poly {
-                    plane: k as u32,
-                    points,
-                    cuts: Vec::new(),
-                });
-            }
-        }
-        let mut pieces = Vec::new();
-        order(&planes, polys, &mut pieces, &mut MAX_PIECES.clone());
-        Scene { planes, pieces }
-    }
-
-    /// Seen from 800 px in front of (100, 100).
-    fn eye(m: &M4) -> M4 {
-        crate::style::transition::placed([0.0; 4], [100.0, 100.0, 800.0], m)
-    }
-
-    #[test]
-    fn nearer_planes_draw_later_whatever_their_order() {
-        let near = plane(0, eye(&t3::translate(0.0, 0.0, 50.0)), [0.0, 0.0, 200.0, 200.0]);
-        let far = plane(1, eye(&t3::translate(0.0, 0.0, -50.0)), [0.0, 0.0, 200.0, 200.0]);
-        let s = sorted(vec![near, far]);
-        let order: Vec<u32> = s.pieces.iter().map(|p| p.plane).collect();
-        assert_eq!(order, [1, 0]);
-        assert!(s.pieces.iter().all(|p| p.cuts.is_empty()));
-    }
-
-    #[test]
-    fn coplanar_planes_keep_the_boxes_order() {
-        let a = plane(0, eye(&t3::rotate(0.0, 1.0, 0.0, 30.0)), [0.0, 0.0, 200.0, 200.0]);
-        let b = plane(1, eye(&t3::rotate(0.0, 1.0, 0.0, 30.0)), [50.0, 50.0, 100.0, 100.0]);
-        let s = sorted(vec![a.clone(), b.clone()]);
-        assert_eq!(s.pieces.iter().map(|p| p.plane).collect::<Vec<_>>(), [0, 1]);
-        let s = sorted(vec![b, a]);
-        assert_eq!(s.pieces.iter().map(|p| p.plane).collect::<Vec<_>>(), [0, 1]);
-    }
-
-    #[test]
-    fn crossing_planes_are_cut_and_drawn_either_side() {
-        // One flat, one turned about the vertical through the middle: each half of the flat one is on one side.
-        let flat = plane(0, eye(&t3::IDENTITY), [0.0, 0.0, 200.0, 200.0]);
-        let turned = plane(
-            1,
-            eye(&crate::style::transition::placed(
-                [100.0, 100.0, 100.0, 100.0],
-                [0.0; 3],
-                &t3::rotate(0.0, 1.0, 0.0, 60.0),
-            )),
-            [0.0, 0.0, 200.0, 200.0],
-        );
-        let s = sorted(vec![flat, turned]);
-        assert_eq!(s.pieces.len(), 3, "{:?}", s.pieces);
-        // The flat one splits the turned one: its back half, then the flat one, then its front half.
-        assert_eq!(s.pieces.iter().map(|p| p.plane).collect::<Vec<_>>(), [1, 0, 1]);
-        assert!(s.pieces[1].cuts.is_empty());
-        // The two halves meet along x = 100 on the page.
-        let (back, front) = (&s.pieces[0], &s.pieces[2]);
-        assert_eq!(back.cuts.len(), 1);
-        let hit = |k: usize, x: f32| s.at(k, [x, 100.0]).is_some();
-        assert!(hit(0, 90.0) != hit(0, 110.0));
-        assert!(hit(2, 90.0) != hit(2, 110.0));
-        assert!(hit(0, 90.0) != hit(2, 90.0));
-        assert!(!front.cuts.is_empty());
-        // Each half's clip keeps its own side.
-        for k in [0, 2] {
-            let clip = s.cut_clip(k, (0.0, 0.0)).expect("a cut");
-            let Some(ExactShape::Cut { points, edges }) = &clip.parts[0].exact else {
-                panic!("a cut");
-            };
-            let inside = |x: f32| cpu::cut_coverage(points, *edges, x, 100.0) > 0.5;
-            assert_eq!(inside(80.0), hit(k, 80.5), "piece {k}");
-            assert_eq!(inside(120.0), hit(k, 120.5), "piece {k}");
-        }
-    }
-
-    #[test]
-    fn nothing_is_cut_along_a_hollow_plane() {
-        // As above, but the flat one draws nothing of its own: the turned one is drawn whole.
-        let flat = ScenePlane {
-            extends: true,
-            hollow: true,
-            ..plane(0, eye(&t3::IDENTITY), [0.0, 0.0, 200.0, 200.0])
-        };
-        let turned = plane(
-            1,
-            eye(&crate::style::transition::placed(
-                [100.0, 100.0, 100.0, 100.0],
-                [0.0; 3],
-                &t3::rotate(0.0, 1.0, 0.0, 60.0),
-            )),
-            [0.0, 0.0, 200.0, 200.0],
-        );
-        let s = sorted(vec![flat, turned.clone()]);
-        assert_eq!(
-            s.pieces.len(),
-            3,
-            "the hollow one is cut by the turned one: {:?}",
-            s.pieces
-        );
-        assert_eq!(s.pieces.iter().map(|p| p.plane).collect::<Vec<_>>(), [0, 1, 0]);
-        assert!(s.pieces[1].cuts.is_empty(), "the turned one is whole");
-        // Two hollow planes keep the boxes' order, cutting nothing.
-        let hollow = |p: ScenePlane| ScenePlane { hollow: true, ..p };
-        let s = sorted(vec![
-            hollow(turned),
-            hollow(plane(1, eye(&t3::IDENTITY), [0.0, 0.0, 200.0, 200.0])),
-        ]);
-        assert_eq!(s.pieces.iter().map(|p| p.plane).collect::<Vec<_>>(), [0, 1]);
-        assert!(s.pieces.iter().all(|p| p.cuts.is_empty()));
-    }
-
-    #[test]
-    fn what_is_behind_the_eye_is_cut_away_before_sorting() {
-        // Turned so its right side reaches past the eye.
-        let m = eye(&crate::style::transition::placed(
-            [100.0, 100.0, 100.0, 100.0],
-            [0.0; 3],
-            &t3::rotate(0.0, 1.0, 0.0, -80.0),
-        ));
-        let p = plane(0, m, [-4000.0, 0.0, 4000.0, 200.0]);
-        let points = seen(&p).expect("partly seen");
-        let mw = wide(&m);
-        for q in &points {
-            assert!(lift(&mw, q[0], q[1])[3] >= f64::from(vector::NEAR_W) - 1e-9);
-        }
-        // Wholly behind it: not seen.
-        let behind = plane(1, eye(&t3::translate(0.0, 0.0, 900.0)), [0.0, 0.0, 200.0, 200.0]);
-        assert!(seen(&behind).is_none());
-    }
-
-    #[test]
-    fn planes_seen_edge_on_or_turned_away_are_dropped() {
-        let edge = plane(
-            0,
-            crate::style::transition::placed([100.0, 100.0, 100.0, 100.0], [0.0; 3], &t3::rotate(0.0, 1.0, 0.0, 90.0)),
-            [0.0, 0.0, 200.0, 200.0],
-        );
-        assert!(seen(&edge).is_none());
-        let away = ScenePlane {
-            shown: false,
-            ..plane(1, t3::IDENTITY, [0.0, 0.0, 10.0, 10.0])
-        };
-        assert!(sorted(vec![away]).pieces.is_empty());
-    }
-}
+mod tests;

@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<title>Shop</title>
+<link rel="stylesheet" href="shop.css">
+<body>
+<h1>{gold} gold</h1>
+{for item in items}<div class="item">
+  <span>{item.name}, {item.price} gold</span>
+  <button on:activated="{buy(item)}" disabled="{item.price > gold}">Buy</button>
+</div>{/for}
+{if !items}<p>Sold out</p>{/if}
+</body>

@@ -47,6 +47,33 @@ impl Frame {
         }
     }
 
+    /// What a step along `outer`'s blocks is along this frame's lines, and along its blocks: 1, -1 or 0.
+    pub fn along_blocks_of(self, outer: Frame) -> (f32, f32) {
+        let (_, step) = outer.axes();
+        let (lines, blocks) = self.axes();
+        (dot(step, lines), dot(step, blocks))
+    }
+
+    /// Which way on the page its lines run and its blocks stack.
+    fn axes(self) -> ((f32, f32), (f32, f32)) {
+        match self {
+            Frame::Page => ((1.0, 0.0), (0.0, 1.0)),
+            Frame::Lr => ((0.0, 1.0), (1.0, 0.0)),
+            Frame::Rl => ((0.0, 1.0), (-1.0, 0.0)),
+            Frame::Up => ((0.0, -1.0), (1.0, 0.0)),
+        }
+    }
+
+    /// Whether its lines, and its blocks, go the other way than what they lie along in `outer`.
+    pub fn flipped_in(self, outer: Frame) -> Size<bool> {
+        let ((lines, blocks), (outer_lines, outer_blocks)) = (self.axes(), outer.axes());
+        let against = |a| dot(a, outer_lines) + dot(a, outer_blocks) < 0.0;
+        Size {
+            width: against(lines),
+            height: against(blocks),
+        }
+    }
+
     /// Sides on the page, as this frame has them.
     pub fn sides_in<T: Copy>(self, r: Rect<T>) -> Rect<T> {
         let page = [r.top, r.right, r.bottom, r.left];
@@ -85,6 +112,7 @@ impl Frame {
         if self == Frame::Page {
             return t;
         }
+        t.contain_intrinsic = s.contain_intrinsic.transpose();
         t.margin = self.sides_in(s.margin);
         t.padding = self.sides_in(s.padding);
         t.border = self.sides_in(s.border);
@@ -93,6 +121,7 @@ impl Frame {
         t.min_size = s.min_size.transpose();
         t.max_size = s.max_size.transpose();
         t.overflow = s.overflow.transpose();
+        t.scrollbars = s.scrollbars.transpose();
         t.aspect_ratio = s.aspect_ratio.map(|r| 1.0 / r);
         t
     }
@@ -122,60 +151,10 @@ impl Frame {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn frames_are_their_writing_modes_sides() {
-        for m in [
-            WritingMode::HorizontalTb,
-            WritingMode::VerticalRl,
-            WritingMode::VerticalLr,
-            WritingMode::SidewaysRl,
-            WritingMode::SidewaysLr,
-        ] {
-            assert_eq!(Frame::of(m).sides(), m.sides(false), "{m:?}");
-        }
-    }
-
-    #[test]
-    fn sides_go_in_and_back_out() {
-        let r = Rect {
-            top: 1.0,
-            right: 2.0,
-            bottom: 3.0,
-            left: 4.0,
-        };
-        for f in [Frame::Page, Frame::Lr, Frame::Rl, Frame::Up] {
-            assert_eq!(f.sides_out(f.sides_in(r)), r, "{f:?}");
-        }
-        // Vertical-rl: block-start (its top) is the page's right, inline-start (its left) the page's top.
-        let rl = Frame::Rl.sides_in(r);
-        assert_eq!((rl.top, rl.left, rl.bottom, rl.right), (2.0, 1.0, 4.0, 3.0));
-    }
-
-    #[test]
-    fn places_turn_onto_the_page() {
-        let (at, size) = (
-            Point { x: 10.0, y: 20.0 },
-            Size {
-                width: 30.0,
-                height: 40.0,
-            },
-        );
-        let outer = Size {
-            width: 200.0,
-            height: 100.0,
-        };
-        let turned = Size {
-            width: 40.0,
-            height: 30.0,
-        };
-        assert_eq!(Frame::Lr.place(at, size, outer), (Point { x: 20.0, y: 10.0 }, turned));
-        // Blocks from the right: 100 across on the page, the box's block-start 20 in from it.
-        assert_eq!(Frame::Rl.place(at, size, outer), (Point { x: 40.0, y: 10.0 }, turned));
-        // Lines from the bottom: 200 down on the page.
-        assert_eq!(Frame::Up.place(at, size, outer), (Point { x: 20.0, y: 160.0 }, turned));
-    }
+/// How far `a` goes along `b`.
+fn dot(a: (f32, f32), b: (f32, f32)) -> f32 {
+    a.0 * b.0 + a.1 * b.1
 }
+
+#[cfg(test)]
+mod tests;

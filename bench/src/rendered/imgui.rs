@@ -78,12 +78,9 @@ impl ImguiApp {
             return false;
         }
         self.width = self.scene.width(frame);
-        if self.scene == Scene::Numbers {
-            numbers(&mut self.labels, frame);
-            for label in &mut self.labels {
-                label.push_str("###value");
-            }
-        }
+        numbers(self.scene, &mut self.labels, frame, |_, label| {
+            label.push_str("###value")
+        });
         let io = self.ctx.io_mut();
         io.set_display_size([self.width, HEIGHT]);
         io.set_display_framebuffer_scale([self.scale; 2]);

@@ -43,7 +43,7 @@ fn frame(s: &mut Session, time: f64) -> Option<Damage> {
     let damage = page.update(pane.width, pane.height, time);
     let changed = !matches!(damage, Damage::None);
     page.doc.give_back_damage(damage);
-    s.inspector.update(&mut page.doc, changed, pane, None)
+    s.inspector.update(&mut page.doc, PageUpdate::when(changed), pane, None)
 }
 
 fn key(s: &mut Session, key: &str, down: bool, mods: u32) -> String {
@@ -164,6 +164,7 @@ fn picks_land_where_the_pane_is_scrolled_to() {
         &Message::Scroll {
             x: 0.0,
             y: low.1 - 150.0,
+            shifted: 0.0,
         },
         0.0,
     );
@@ -227,7 +228,7 @@ fn the_overlay_says_how_big_it_is() {
     let json = crate::inspector_json(Some((&canvas, true)), None, &mut s.inspector);
     assert_eq!(
         json,
-        "{\"width\":1200,\"height\":600,\"open\":true,\"perf\":false,\"changed\":true,\"opened\":null,\"saved\":[],\"error\":null}"
+        "{\"width\":1200,\"height\":600,\"open\":true,\"perf\":false,\"recording\":false,\"animating\":false,\"changed\":true,\"opened\":null,\"saved\":[],\"error\":null}"
     );
     assert_eq!(crate::inspector_json(None, None, &mut s.inspector), "null");
     // The perf overlay alone draws over the page too.
@@ -271,4 +272,26 @@ fn base64_pads_what_is_left_over() {
         assert_eq!(crate::base64(bytes.as_bytes()), text);
     }
     assert_eq!(crate::base64(&[0xfb, 0xff, 0xfe]), "+//+");
+}
+
+/// The toolbar's Record to fix opens the inspector and records, and pressed again says what it recorded.
+#[test]
+fn record_to_fix_records_the_page_as_it_is_used() {
+    let mut s = session();
+    s.message(&Message::Record(true), 0.0);
+    frame(&mut s, 0.0);
+    frame(&mut s, 0.1);
+    assert!(s.inspector.is_open() && s.inspector.is_recording());
+    for i in 0..4 {
+        let page = s.page.as_mut().unwrap();
+        let note = page.doc.element_by_id("note").unwrap();
+        page.doc.set_text(note, &format!("Note {i}"));
+        frame(&mut s, 0.2 + f64::from(i) * 0.1);
+    }
+    s.message(&Message::Record(false), 1.0);
+    for i in 0..4 {
+        frame(&mut s, 1.0 + f64::from(i) * 0.1);
+    }
+    assert!(s.inspector.is_open() && !s.inspector.is_recording());
+    assert!(!s.inspector.is_animating(), "it rests once it has said what it found");
 }

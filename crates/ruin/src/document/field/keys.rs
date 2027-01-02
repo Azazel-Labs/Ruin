@@ -1,9 +1,13 @@
 //! What keys do in a text field: move the caret and selection, delete, copy, cut and paste, and Enter.
 
-use super::{EnterKey, InputMode, KeyboardMode, next, prev, word_end, word_start};
+use crate::KeyboardFocus;
+use ruin_css::grapheme;
+
+use super::{EnterKey, InputMode, KeyboardMode, Selection};
 use crate::dom::NodeId;
 
 use crate::document::Document;
+use crate::document::characters::{word_end, word_start};
 use crate::document::focus::{Key, KeyOutcome, User};
 
 impl Document {
@@ -69,25 +73,24 @@ impl Document {
             Key::Home | Key::End if on_field && area.is_some() => {
                 to(self.area_line_edge(area.expect("a text area"), e.caret, key == Key::End))
             }
-            Key::Left | Key::Right if on_field => {
-                let left = key == Key::Left;
-                to(match (shift, r.is_empty(), left) {
+            // Left is on in text read from the right, and Right back.
+            Key::Left | Key::Right if on_field => to(
+                match (shift, r.is_empty(), (key == Key::Left) != self.rtl_at_caret(e)) {
                     (false, false, true) => r.start,
                     (false, false, false) => r.end,
-                    (_, _, true) => prev(v, e.caret),
-                    (_, _, false) => next(v, e.caret),
+                    (_, _, true) => grapheme::prev(v, e.caret),
+                    (_, _, false) => grapheme::next(v, e.caret),
+                },
+            ),
+            Key::WordLeft | Key::WordRight if on_field => {
+                let back = (key == Key::WordLeft) != self.rtl_at_caret(e);
+                to(match (shift || r.is_empty(), back) {
+                    (true, true) => word_start(v, e.caret),
+                    (true, false) => word_end(v, e.caret),
+                    (false, true) => r.start,
+                    (false, false) => r.end,
                 })
             }
-            Key::WordLeft if on_field => to(if shift || r.is_empty() {
-                word_start(v, e.caret)
-            } else {
-                r.start
-            }),
-            Key::WordRight if on_field => to(if shift || r.is_empty() {
-                word_end(v, e.caret)
-            } else {
-                r.end
-            }),
             Key::Home if on_field => to(0),
             Key::End if on_field => to(len),
             Key::SelectAll => (0, len),
@@ -130,7 +133,7 @@ impl Document {
                     && self.input_hints_of(field).is_some_and(|h| h.mode != InputMode::None) =>
             {
                 return Some(
-                    self.open_keyboard(user, true)
+                    self.open_keyboard(user, KeyboardFocus::Key)
                         .map_or(KeyOutcome::Ignored, KeyOutcome::Focused),
                 );
             }
@@ -140,6 +143,11 @@ impl Document {
         };
         self.select(user, anchor, caret);
         Some(KeyOutcome::Caret(field))
+    }
+
+    /// Whether the caret of `e` is on a line read from right to left.
+    fn rtl_at_caret(&self, e: Selection) -> bool {
+        self.field_index(e.field).is_some_and(|i| self.field_rtl(i, e.caret))
     }
 
     /// Enter in one-line field `field` from `user`'s real keyboard: it moves the focus on or back when the

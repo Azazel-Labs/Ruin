@@ -1,6 +1,7 @@
 //! List boxes, with one choice or many, and tables: headings that sort and size their columns over rows of
 //! text, only those in view built.
 
+use ruin_css::sort::Sort as _;
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
 use std::rc::Rc;
@@ -9,7 +10,7 @@ use crate::bind::Var;
 use crate::components::{
     self as c, Column, Sort, column_width, list_key, select_click, write_cell_style, write_column_widths,
 };
-use crate::document::{Document, Event, EventKind, FocusFrom, Key, NodeId, VirtualList};
+use crate::document::{Document, Event, EventKind, FocusFrom, Key, Modifiers, NodeId, VirtualList};
 
 use crate::widgets::basic::set_label;
 use crate::widgets::{Reply, Ui};
@@ -41,6 +42,19 @@ type ListKeyFn = dyn Fn(Key, bool, Option<usize>) -> Option<usize>;
 impl Ui {
     /// A list box of `items`, setting `current` to the index of the one clicked, or that Up, Down, Home or End
     /// moves to; none is chosen while `current` is past the end.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// let level = ui.var(0usize);
+    /// let levels = ["Harbor", "Old town", "Lighthouse"];
+    /// ui! { &mut ui, &mut doc, app; [level, levels]
+    ///     list_box("Level", level, levels) // `level` is the index of the one chosen
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn list_box<S: AsRef<str>>(
         &mut self,
@@ -86,11 +100,11 @@ impl Ui {
         let anchor = Rc::new(Cell::new(None::<usize>));
         let choose = {
             let (sel, anchor) = (selected.clone(), anchor.clone());
-            move |i: usize, ctrl: bool, shift: bool| {
+            move |i: usize, mods: Modifiers| {
                 let mut s = sel.peek();
                 s.resize(len, false);
                 let mut a = anchor.get();
-                let changed = select_click(&mut s, &mut a, i, ctrl, shift);
+                let changed = select_click(&mut s, &mut a, i, mods);
                 anchor.set(a);
                 if changed {
                     sel.set(s);
@@ -99,12 +113,11 @@ impl Ui {
         };
         let ch = choose.clone();
         let click = move |doc: &mut Document, i: usize, e: &Event| {
-            let m = doc.modifiers(e.user);
-            ch(i, m.ctrl || m.meta, m.shift);
+            ch(i, doc.modifiers(e.user));
         };
         let key: Rc<ListKeyFn> = Rc::new(move |key, shift, at| {
             let to = list_key(key, at, len)?;
-            choose(to, false, shift);
+            choose(to, Modifiers::NONE.with_shift(shift));
             Some(to)
         });
         self.list_input(node, &rows, click, key);
@@ -181,7 +194,30 @@ impl Ui {
     /// order `compare` (given two rows and the column) puts them; dragging a heading's edge sets its column's
     /// width; a press on a row sets `vars.selected` to its index in `rows`. Give it a height (it fills a panel's
     /// body); the columns scroll sideways when they're wider than it. Its rows are made at the first update
-    /// after it's drawn.
+    /// after it's drawn. [`Ui::table_with`] has widgets in its cells.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// use ruin::components::Column;
+    /// use ruin::widgets::TableVars;
+    ///
+    /// let players = ui.var(vec![("Ada", 120), ("Bo", 95), ("Cy", 180)]);
+    /// let vars = TableVars::new(&ui, vec![Column::new("Name", 160.0), Column::new("Score", 80.0)]);
+    /// ui.table(&mut doc, app, &players, &vars,
+    ///     |player, column, text| match column { // what a cell shows
+    ///         0 => text.push_str(player.0),
+    ///         _ => text.push_str(&player.1.to_string()),
+    ///     },
+    ///     |a, b, column| match column { // how a column sorts
+    ///         0 => a.0.cmp(b.0),
+    ///         _ => a.1.cmp(&b.1),
+    ///     },
+    /// );
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn table<T: 'static>(
         &mut self,
@@ -192,22 +228,9 @@ impl Ui {
         cell: impl Fn(&T, usize, &mut String) + 'static,
         compare: impl Fn(&T, &T, usize) -> Ordering + 'static,
     ) -> NodeId {
-        let table = self.component(doc, parent, &c::TABLE).node;
-        let cols = vars.columns.clone();
-        let mut buf = String::new();
-        self.effect(doc, move |doc| {
-            buf.clear();
-            cols.with(|c| write_column_widths(c, &mut buf));
-            doc.set_attr(table, "style", Some(&buf));
-        });
-        let head = self.component(doc, table, &c::TABLE_HEAD).node;
-        let count = vars.columns.with(Vec::len);
+        let (table, body, count) = self.table_parts(doc, parent, vars);
+        // The template of its rows.
         let mut style = String::new();
-        for i in 0..count {
-            self.heading(doc, head, i, vars);
-        }
-        // The body, and the template of its rows.
-        let body = self.component(doc, table, &c::TABLE_BODY).node;
         let template = self.component(doc, body, &c::TABLE_ROW).node;
         for i in 0..count {
             let td = self.component(doc, template, &c::TABLE_CELL).node;
@@ -265,7 +288,7 @@ impl Ui {
                     order.extend(0..r.len());
                     let s = sort.peek();
                     if let Some(col) = s.column {
-                        order.sort_by(|&a, &b| s.order(compare(&r[a], &r[b], col)));
+                        order.order_by(|&a, &b| s.order(compare(&r[a], &r[b], col)));
                     }
                     list.set_count(doc, r.len());
                     rebind.set(true);
@@ -289,6 +312,30 @@ impl Ui {
             });
         });
         table
+    }
+
+    /// A table's element with `vars`' headings, its body, and how many columns it has.
+    #[track_caller]
+    pub(super) fn table_parts(
+        &mut self,
+        doc: &mut Document,
+        parent: NodeId,
+        vars: &TableVars,
+    ) -> (NodeId, NodeId, usize) {
+        let table = self.component(doc, parent, &c::TABLE).node;
+        let cols = vars.columns.clone();
+        let mut buf = String::new();
+        self.effect(doc, move |doc| {
+            buf.clear();
+            cols.with(|c| write_column_widths(c, &mut buf));
+            doc.set_attr(table, "style", Some(&buf));
+        });
+        let head = self.component(doc, table, &c::TABLE_HEAD).node;
+        let count = vars.columns.with(Vec::len);
+        for i in 0..count {
+            self.heading(doc, head, i, vars);
+        }
+        (table, self.component(doc, table, &c::TABLE_BODY).node, count)
     }
 
     /// Table column `i`'s heading: a click sorts by it (when it's sortable), and dragging its edge sizes it.

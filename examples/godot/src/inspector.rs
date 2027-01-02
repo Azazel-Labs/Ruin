@@ -42,6 +42,13 @@ impl Inspector {
         }
     }
 
+    /// `page` took the place of `old`, as its files changed: what was picked and folded there is so here.
+    pub fn replace_page(&mut self, old: &Document, page: &mut Document) {
+        if let Some(o) = &mut self.overlay {
+            o.panel.replace_page(Some(old), page);
+        }
+    }
+
     /// Opens it over `page`, drawn on the GPU when `gpu`, or closes it.
     fn set_open(&mut self, page: &mut Document, open: bool, gpu: bool) {
         self.overlay = open.then(|| {
@@ -72,6 +79,10 @@ impl Inspector {
             return true;
         }
         o.page.frame(size, frame.scale, time)
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.overlay.is_some()
     }
 
     /// The panel's document, while what's typed goes to it: its filter boxes are text fields.

@@ -182,9 +182,18 @@ pub enum Placement {
     Hidden,
 }
 
+/// How far in front of a page drawn into a 3D scene the eye of its projections is, in CSS pixels: see [`holder_eye`]. Far,
+/// as what's as near to it as that shows nothing, and near enough that a height is exact to a small part of a pixel.
+pub const WORLD_PERSPECTIVE: f32 = 10000.0;
+
 /// Where the eye a box's transform is seen through is: its parent's `perspective`, `[x, y, d]`, the eye `d`
 /// pixels in front of `(x, y)` (its `perspective-origin`), in the coordinates the box is drawn in, which are the
 /// page's moved by `origin`. `None` when the parent has none.
+///
+/// On a page drawn into a 3D scene ([`DrawnIn::World`]) the camera is the eye, wherever it goes, and what the
+/// page says of its own is left out but for having one, or being in `-ruin-spatial: page`: what's lifted `z` off the page
+/// stands `z` off it, right in front of where it was. The map here only has to say how far, so every eye is
+/// [`WORLD_PERSPECTIVE`] in front of the page's corner: a point is then divided by its depth and nothing else.
 pub fn holder_eye(
     tree: &Tree,
     styles: &Styles,
@@ -192,9 +201,16 @@ pub fn holder_eye(
     viewport: (f32, f32),
     node: NodeId,
     origin: (f32, f32),
+    drawn_in: DrawnIn,
 ) -> Option<[f32; 3]> {
     let parent = tree.get(node)?.parent()?;
     let style = styles.get(parent)?;
+    if drawn_in == DrawnIn::World {
+        // In `-ruin-spatial: page` too, but in a 3D scene of its own only for the box that starts it: the rest are seen
+        // through that one's.
+        let seen = style.perspective.is_some() || (styles.get(node)?.spatial.in_page() && !style.preserves_3d());
+        return seen.then_some([-origin.0, -origin.1, WORLD_PERSPECTIVE]);
+    }
     let d = style.perspective?;
     let ctx = style.length_ctx(styles.root, viewport);
     let r = layout.boxes[layout.box_index(parent)?].rect;
@@ -246,15 +262,21 @@ pub fn box_matrix4(
     m.iter().all(|v| v.is_finite()).then_some(m)
 }
 
-/// What a 4×4 matrix makes of a box: [`Placement`].
-pub fn placement_of(style: &ComputedStyle, m: &M4) -> Placement {
+/// What a 4×4 matrix makes of a box, on a page `drawn_in` a 3D scene or not: [`Placement`].
+pub fn placement_of(style: &ComputedStyle, m: &M4, drawn_in: DrawnIn) -> Placement {
     if style.backface_visibility == crate::style::computed::BackfaceVisibility::Hidden && t3::back_facing(m) {
         return Placement::Hidden;
     }
+    plane_placement(m, drawn_in)
+}
+
+/// [`placement_of`] for a plane whichever way it faces: flat when its projection is a 2D matrix, unless that would lose
+/// how far off the page it is in a 3D scene.
+pub(crate) fn plane_placement(m: &M4, drawn_in: DrawnIn) -> Placement {
     let p = t3::flatten(m);
     match t3::as_2d(&p) {
-        Some(t) => Placement::Flat(t),
-        None => Placement::Projected(p),
+        Some(t) if drawn_in == DrawnIn::Page || p[8] == 1.0 => Placement::Flat(t),
+        _ => Placement::Projected(p),
     }
 }
 
@@ -294,14 +316,14 @@ fn drawn_placement(
             let pivot = transform_pivot(style, rect, ctx, translate);
             let m =
                 crate::style::transition::placed(pivot, eye.unwrap_or_default(), &with_motion4(&v.matrix4(), motion));
-            return Some(match placement_of(style, &m) {
+            return Some(match placement_of(style, &m, DrawnIn::when(media.in_world)) {
                 Placement::Hidden => Placement::Projected(HIDDEN),
                 Placement::Flat(t) => Placement::Projected(vector::projective_of(&t)),
                 p => p,
             });
         }
     } else if let Some(m) = box_matrix4(style, rect, ctx, translate, eye, motion) {
-        return Some(placement_of(style, &m));
+        return Some(placement_of(style, &m, DrawnIn::when(media.in_world)));
     }
     let t = drawn_transform(style, rect, ctx, translate, motion, track.is_some());
     match track {
@@ -322,16 +344,43 @@ pub(crate) fn with_motion4(v: &M4, motion: Option<vector::Transform>) -> M4 {
 impl Builder<'_> {
     /// [`holder_eye`] for box `node`, in the coordinates being drawn in.
     pub(crate) fn eye(&self, node: NodeId) -> Option<[f32; 3]> {
-        holder_eye(self.tree, self.styles, self.layout, self.viewport, node, self.origin)
+        let drawn_in = DrawnIn::when(self.media.in_world);
+        holder_eye(
+            self.tree,
+            self.styles,
+            self.layout,
+            self.viewport,
+            node,
+            self.origin,
+            drawn_in,
+        )
+    }
+
+    /// [`Builder::placement`] of box `b`, `drawn` where it's drawn: about where it's laid out, as what asks for its
+    /// transform without drawing it has it.
+    pub(crate) fn placed_at(&self, style: &ComputedStyle, b: &BoxLayout, drawn: &BoxLayout) -> Option<Placement> {
+        match style.crisp_edges > 0.0 {
+            true => self.placement(style, &self.laid(b)),
+            false => self.placement(style, drawn),
+        }
     }
 
     /// [`drawn_placement`] for box `b` (in the coordinates being drawn in), its track found as the builder's
     /// others are (see [`Builder::track`]).
     pub(crate) fn placement(&self, style: &ComputedStyle, b: &BoxLayout) -> Option<Placement> {
-        let eye = self.eye(b.node);
         let track = self.track(b.node, Animatable::Transform);
-        let motion = self.motion(style, b.node);
+        // Nothing moves most boxes (see [`may_move`]).
+        if track.is_none() && !style.has_transform() && !self.media.translated(b.node) {
+            return None;
+        }
         let rect = transform_rect(style, b);
+        if track.is_none() && !style.has_transform() {
+            // Only the host moves it, as a list's rows are: what's below comes to the same.
+            let (x, y) = self.media.translate(b.node, rect.w, rect.h)?;
+            return (x.is_finite() && y.is_finite()).then_some(Placement::Flat([1.0, 0.0, 0.0, 1.0, x, y]));
+        }
+        let eye = self.eye(b.node);
+        let motion = self.motion(style, b.node);
         drawn_placement(style, rect, &self.ctx(style), self.media, b.node, eye, track, motion)
     }
 
@@ -376,7 +425,15 @@ pub fn placement_now(
         None => style.transforms().iter().any(TransformFn::is_3d),
     };
     if off_plane {
-        let eye = holder_eye(tree, styles, layout, viewport, node, (0.0, 0.0));
+        let eye = holder_eye(
+            tree,
+            styles,
+            layout,
+            viewport,
+            node,
+            (0.0, 0.0),
+            DrawnIn::when(media.in_world),
+        );
         return match drawn_placement(style, rect, &ctx, media, node, eye, track, motion)? {
             Placement::Projected(HIDDEN) => Some(Placement::Hidden),
             p => Some(p),
@@ -412,32 +469,48 @@ impl Placement {
 /// affine can't take to its own coordinates. Filters and backdrops read what's drawn around a pixel; clip paths are
 /// placed on device pixels; canvases and effects draw into device pixels themselves. A projection around one
 /// that's drawn into a layer is too, so the layer's own transforms stay affine. Both renderers follow it.
-pub fn projection_layers(cmds: &[Cmd]) -> Vec<bool> {
+///
+/// Drawn into a 3D scene ([`DrawnIn::World`]), which only the GPU renderer does, a page's own
+/// projections are never a layer's: a filter inside one draws in a flat page of its own, which the scene shows through
+/// the projection. Only one inside such a pass is as above, and clip paths are placed by the pixel, so they make none.
+pub fn projection_layers(cmds: &[Cmd], drawn_in: DrawnIn) -> Vec<bool> {
+    let in_world = drawn_in == DrawnIn::World;
     let mut layers = Vec::new();
-    let mut open: Vec<usize> = Vec::new();
+    // The projections open, each with how many passes it was opened in.
+    let mut open: Vec<(usize, usize)> = Vec::new();
+    let mut passes = 0usize;
     for cmd in cmds {
         match cmd {
             Cmd::PushProjection(_) => {
-                open.push(layers.len());
+                open.push((layers.len(), passes));
                 layers.push(false);
             }
             Cmd::PopProjection => {
-                if let Some(k) = open.pop()
+                if let Some((k, _)) = open.pop()
                     && layers[k]
-                    && let Some(&outer) = open.last()
+                    && let Some(&(outer, at)) = open.last()
+                    && (!in_world || at > 0)
                 {
                     layers[outer] = true;
                 }
             }
+            Cmd::PushClipPath(_) if in_world => {}
             Cmd::PushFilter(_)
             | Cmd::Backdrop { .. }
             | Cmd::PushClipPath(_)
             | Cmd::Host { .. }
             | Cmd::Effect { .. } => {
-                if let Some(&k) = open.last() {
+                if let Some(&(k, at)) = open.last()
+                    && (!in_world || at > 0)
+                {
                     layers[k] = true;
                 }
             }
+            _ => {}
+        }
+        match cmd {
+            Cmd::PushLayer { .. } | Cmd::PushFilter(_) | Cmd::PushMask { .. } => passes += 1,
+            Cmd::PopLayer | Cmd::PopFilter | Cmd::PopMask => passes = passes.saturating_sub(1),
             _ => {}
         }
     }

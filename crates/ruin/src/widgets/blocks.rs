@@ -120,11 +120,11 @@ impl<T: Clone + PartialEq + 'static, K: Eq + Hash + 'static> Rows for Each<T, K>
         }
         // In order: from the last row up, each moved only when what follows it isn't what should.
         let mut next = anchor;
+        let mut tops = Vec::new();
         for r in rows.iter().rev() {
-            let Some(scope) = ui.scopes[r.scope as usize].as_ref() else {
-                continue;
-            };
-            for &top in scope.tops.iter().rev() {
+            tops.clear();
+            ui.tops(r.scope, parent, &mut tops);
+            for &top in tops.iter().rev() {
                 if doc.tree().get(top).and_then(|n| n.next_sibling()) != Some(next) {
                     _ = doc.move_node(top, parent, Some(next));
                 }
@@ -144,6 +144,20 @@ impl Ui {
 
     /// Builds `build` into `parent` while `cond` returns true, and takes what it built away while it returns false.
     /// `build` is given the UI, the page and `parent`; it runs again each time `cond` turns true.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// let health = ui.var(12);
+    /// ui! { &mut ui, &mut doc, app; [health]
+    ///     if health.get() < 20 {
+    ///         p.warning { "Find a healer!" }
+    ///     }
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn show_if(
         &mut self,
@@ -176,6 +190,22 @@ impl Ui {
     /// whose key is still there is kept (moved to its item's place, its item's value set), and the others are
     /// built or taken away. `row` is given the UI, the page, `parent` and the row's item as a value the row's
     /// widgets follow.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// #[derive(Clone, PartialEq)]
+    /// struct Player { id: u32, name: String }
+    /// let players = ui.var(vec![Player { id: 1, name: "Ada".into() }]);
+    /// ui! { &mut ui, &mut doc, app; [players]
+    ///     for player in players by player.id { // the id tells rows apart when the list changes
+    ///         text("{}", player.get().name)
+    ///     }
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn each<T, K>(
         &mut self,
@@ -291,6 +321,38 @@ impl Ui {
         scope
     }
 
+    /// Adds to `out` all that scope `s` has in `parent`, which it was built into, in the page's order: what it put
+    /// there, and what blocks of its own have there now, each before its anchor.
+    fn tops(&self, s: u32, parent: NodeId, out: &mut Vec<NodeId>) {
+        let Some(scope) = self.scopes.get(s as usize).and_then(Option::as_ref) else {
+            return;
+        };
+        // Both are in the order they were made, so one pass finds each anchor's block.
+        let mut blocks = scope
+            .blocks
+            .iter()
+            .filter_map(|&b| self.blocks.get(b as usize)?.as_ref())
+            .filter(|b| b.parent == parent)
+            .peekable();
+        for &top in &scope.tops {
+            if let Some(block) = blocks.next_if(|b| b.anchor == top) {
+                match &block.kind {
+                    BlockKind::If { content, .. } => {
+                        if let Some(c) = *content {
+                            self.tops(c, parent, out);
+                        }
+                    }
+                    BlockKind::Each(rows) => {
+                        for c in rows.scopes() {
+                            self.tops(c, parent, out);
+                        }
+                    }
+                }
+            }
+            out.push(top);
+        }
+    }
+
     /// Takes away what scope `s` made: its blocks' content, its bindings and handlers, and its elements.
     #[track_caller]
     pub(crate) fn drop_scope(&mut self, doc: &mut Document, s: u32) {
@@ -336,12 +398,14 @@ impl Ui {
                 }
             }
         }
+        self.close_modals_in(doc, &scope.tops);
         for n in scope.tops {
             _ = doc.remove(n);
         }
         if scope.extras {
             self.ticks.retain(|(owner, _)| *owner != s);
             self.popups.drop_scope(s);
+            self.drop_modals(s);
         }
         for done in scope.drops {
             done();

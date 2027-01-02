@@ -1,8 +1,9 @@
 use super::*;
+use crate::style::computed::FontStyle;
 
 fn engine() -> (TextEngine, FontId) {
     let mut e = TextEngine::new();
-    let font = e.choose(&[MATH_FAMILY.into()], 400, false).font;
+    let font = e.choose(&[MATH_FAMILY.into()], 400, FontStyle::Normal).font;
     (e, font)
 }
 
@@ -26,9 +27,9 @@ fn the_built_in_font_says_how_math_is_set() {
 fn a_page_with_no_math_never_has_the_font() {
     let mut e = TextEngine::new();
     let count = e.faces.len();
-    let inter = e.choose(&["Inter".into()], 400, false).font;
+    let inter = e.choose(&["Inter".into()], 400, FontStyle::Normal).font;
     assert_eq!(e.faces.len(), count);
-    let math = e.choose(&[MATH_FAMILY.into()], 400, false).font;
+    let math = e.choose(&[MATH_FAMILY.into()], 400, FontStyle::Normal).font;
     assert_eq!(e.faces.len(), count + 1);
     assert_ne!(inter, math);
     e.add_math_face();
@@ -82,7 +83,7 @@ fn an_arrow_grows_across() {
 #[test]
 fn a_font_with_no_math_table_gets_measures_from_its_others() {
     let mut e = TextEngine::new();
-    let font = e.choose(&["Inter".into()], 400, false).font;
+    let font = e.choose(&["Inter".into()], 400, FontStyle::Normal).font;
     let k = e.font_math(font).constants.clone();
     assert!(k.axis_height > 0.2 && k.axis_height < 0.35, "{}", k.axis_height);
     assert!(k.fraction_rule_thickness > 0.0);
@@ -114,7 +115,7 @@ fn a_cut_off_table_is_no_table() {
     let math = table_at(&whole, 0, b"MATH").unwrap();
     // At every length, reading says nothing rather than panicking.
     for cut in (math..math + 400).step_by(7).chain([0, 3, 11, 40]) {
-        let data = Arc::new(whole[..cut].to_vec());
+        let data = Arc::new(whole[..cut].to_vec()).into();
         if let Some(t) = MathTable::read(&data, 0, 1000.0) {
             _ = t.constants();
             for glyph in 0..50 {

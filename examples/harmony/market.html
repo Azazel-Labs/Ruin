@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>Market</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --ground: light-dark(#f1f3f5, #000000);
+    --card: light-dark(#ffffff, #202224);
+    --ink: light-dark(#191919, #e8e9ea);
+    --dim: light-dark(#66696d, #9a9da1);
+    --line: light-dark(#e4e6e9, #35383b);
+    --blue: light-dark(#0a59f7, #317af7);
+    /* On a tablet, or a phone on its side, the list stays narrow enough to read across. */
+    --side: max(16px, (100% - 640px) / 2);
+  }
+  * { box-sizing: border-box }
+  [hidden] { display: none !important }
+  /* The page is as tall as the window, which gets shorter while the keyboard is up, so the field stays over it. */
+  body {
+    margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--ground); color: var(--ink);
+    font: 400 calc(16px * env(preferred-text-scale)) / 1.35 system-ui, sans-serif;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  }
+  header { padding: 16px calc(var(--side) + 8px) 12px }
+  h1 { margin: 0; font-size: 1.875em; line-height: 1.2; font-weight: 700 }
+  header p { margin: 2px 0 0; color: var(--dim); font-size: 0.875em }
+
+  main { flex: 1; min-height: 0; overflow-y: auto; padding: 4px var(--side) 16px }
+  .card { margin: 0; padding: 4px 0; list-style: none; border-radius: 20px; background: var(--card) }
+  .card li + li .row { border-top: 1px solid var(--line) }
+  .card li { padding: 0 16px }
+  .row {
+    display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; padding: 8px 0; border: 0;
+    background: none; color: inherit; font: inherit; text-align: left;
+  }
+  .row:active { opacity: 0.6 }
+  .picture { width: 1.5em; font-size: 1.375em; line-height: 1; text-align: center; flex: none }
+  .name { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere }
+  .tick {
+    width: 22px; height: 22px; flex: none; border-radius: 50%; border: 1.5px solid var(--dim); padding: 3px;
+    transition: background-color 160ms, border-color 160ms;
+  }
+  .tick svg { display: block; width: 100%; height: 100%; fill: none; stroke: white; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: 0 }
+  .got .tick { background: var(--blue); border-color: var(--blue) }
+  .got .tick svg { opacity: 1 }
+  .got .name { color: var(--dim); text-decoration: line-through }
+  .got .picture { opacity: 0.5 }
+
+  .between { display: flex; align-items: center; justify-content: space-between; padding: 20px 8px 8px 16px }
+  h2 { margin: 0; font-size: 0.875em; font-weight: 500; color: var(--dim) }
+  #clear { border: 0; border-radius: 18px; padding: 8px 12px; background: none; color: var(--blue); font: inherit; font-size: 0.875em; font-weight: 500 }
+  #clear:active { background: var(--line) }
+  .empty { padding: 32px 24px; text-align: center; color: var(--dim) }
+
+  .add {
+    display: flex; gap: 10px; padding: 10px var(--side) calc(10px + env(safe-area-inset-bottom)); background: var(--ground);
+    border-top: 1px solid var(--line);
+    /* Along with the keyboard, as it comes and goes. */
+    transition: padding-bottom 200ms ease-out;
+  }
+  #new {
+    flex: 1; min-width: 0; height: 48px; padding: 0 18px; border: 0; border-radius: 24px; background: var(--card);
+    color: inherit; font: inherit; outline: 2px solid transparent; outline-offset: -2px;
+  }
+  #new:focus { outline-color: var(--blue) }
+  #new::placeholder { color: var(--dim) }
+  #add {
+    width: 48px; height: 48px; flex: none; border: 0; border-radius: 50%; padding: 12px; background: var(--blue);
+    transition: scale 120ms, opacity 160ms;
+  }
+  #add:active { scale: 0.92 }
+  #add:disabled { opacity: 0.4 }
+  #add svg { display: block; width: 100%; height: 100%; fill: none; stroke: white; stroke-width: 2.5; stroke-linecap: round }
+</style>
+</head>
+<body>
+<header>
+  <h1>Market</h1>
+  <p id="left" aria-live="polite">{left}</p>
+</header>
+<main>
+  {if todo}<ul class="card" id="todo" aria-label="To buy">
+    {for item in todo}<li>
+      <button class="row" role="checkbox" aria-checked="false" on:activated="{tick(item.id)}">
+        <span class="picture" aria-hidden="true">{item.picture}</span>
+        <span class="name">{item.name}</span>
+        <span class="tick"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 13l5 5 9-11"/></svg></span>
+      </button>
+    </li>{/for}
+  </ul>{/if}
+  {if !todo}<p class="card empty">That’s everything. What else?</p>{/if}
+  {if basket}<div class="between">
+    <h2>In the basket</h2>
+    <button id="clear" on:activated="{clear()}">Clear</button>
+  </div>{/if}
+  {if basket}<ul class="card" id="basket" aria-label="In the basket">
+    {for item in basket}<li>
+      <button class="row got" role="checkbox" aria-checked="true" on:activated="{tick(item.id)}">
+        <span class="picture" aria-hidden="true">{item.picture}</span>
+        <span class="name">{item.name}</span>
+        <span class="tick"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 13l5 5 9-11"/></svg></span>
+      </button>
+    </li>{/for}
+  </ul>{/if}
+</main>
+<div class="add">
+  <input id="new" value="{typed}" on:submitted="{add()}" placeholder="Add something" aria-label="Add something" enterkeyhint="done">
+  <button id="add" aria-label="Add" disabled="{!typed}" on:activated="{add()}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+</div>
+</body>
+</html>

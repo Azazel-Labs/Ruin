@@ -142,7 +142,7 @@ impl<M: Measure> View<'_, M> {
             let width = self.compute_child_layout(k, input).size.width + margin.left + margin.right;
             items.push(Item { k, margin, width });
         }
-        let columns = self.columns(&items);
+        let columns = self.columns(n, &items);
         let wider = |a: Option<usize>, b: Option<usize>| {
             a.is_some_and(|a| items[a].width > b.map_or(0.0, |b| items[b].width) + 0.01)
         };
@@ -227,19 +227,35 @@ impl<M: Measure> View<'_, M> {
         let descent = bases()
             .map(|i| tall(i) - items[i].margin.top - laid[i].1)
             .fold(0.0, f32::max);
-        let height = over + ascent + descent + under;
+        // CSS Ruby §3.6: the line height already includes leading. An annotation sits against its
+        // base's font box, adding height only for the part that doesn't fit in that space.
+        let mut above = ascent;
+        let mut below = descent;
+        for i in bases() {
+            let kind = self.boxes.kind(items[i].k);
+            if self.node(items[i].k).len != 0 || !matches!(kind, Kind::Text(_) | Kind::TextBox(..)) {
+                above = 0.0;
+                below = 0.0;
+                break;
+            }
+            let (a, b) = self.measure.ruby_leading(kind, laid[i].0.height, laid[i].1);
+            above = above.min(a);
+            below = below.min(b);
+        }
+        let extra = (over - above).max(0.0);
+        let height = extra + ascent + descent + (under - below).max(0.0);
         if perform {
             for c in &columns {
                 let rows = [
                     (c.over, None),
-                    (c.base, Some(over + ascent)),
-                    (c.under, Some(over + ascent + descent)),
+                    (c.base, Some(extra + ascent)),
+                    (c.under, Some(extra + ascent + descent - below)),
                 ];
                 for (row, (member, at)) in rows.into_iter().enumerate() {
                     let Some(i) = member else { continue };
                     let item = &items[i];
                     let y = match (row, at) {
-                        (0, _) => over - tall(i),
+                        (0, _) => extra + above - tall(i),
                         (1, Some(baseline)) => baseline - item.margin.top - laid[i].1,
                         (_, at) => at.unwrap_or(0.0),
                     };
@@ -265,10 +281,9 @@ impl<M: Measure> View<'_, M> {
             width: inputs.known_dimensions.width.unwrap_or(width + across),
             height: inputs.known_dimensions.height.unwrap_or(height + down),
         };
-        let baseline = (heights_needed && bases().next().is_some()).then_some(top + over + ascent);
+        let baseline = (heights_needed && bases().next().is_some()).then_some(top + extra + ascent);
         LayoutOutput::from_sizes_and_baselines(
             size,
-            crate::flow::ScrollableOverflow::ZERO,
             Baselines {
                 first: baseline,
                 last: baseline,
@@ -277,20 +292,26 @@ impl<M: Measure> View<'_, M> {
     }
 
     /// The ruby's items made into columns (see the module's notes).
-    fn columns(&self, items: &[Item]) -> Vec<Column> {
+    fn columns(&self, n: NodeId, items: &[Item]) -> Vec<Column> {
+        // Rows are stored in block order. In vertical-lr, line-over is on the right,
+        // at block-end rather than block-start (CSS Writing Modes, line-relative directions).
+        let flipped = self.boxes.frame(n) == Frame::Lr;
         let mut columns: Vec<Column> = Vec::new();
         for (i, item) in items.iter().enumerate() {
             let last = columns.last_mut();
             match self.boxes.ruby_role(item.k) {
-                RubyRole::Annotation { under } => match last {
-                    Some(c) if !under && c.over.is_none() => c.over = Some(i),
-                    Some(c) if under && c.under.is_none() => c.under = Some(i),
-                    _ => columns.push(Column {
-                        over: (!under).then_some(i),
-                        under: under.then_some(i),
-                        ..Column::default()
-                    }),
-                },
+                RubyRole::Annotation { under } => {
+                    let under = under ^ flipped;
+                    match last {
+                        Some(c) if !under && c.over.is_none() => c.over = Some(i),
+                        Some(c) if under && c.under.is_none() => c.under = Some(i),
+                        _ => columns.push(Column {
+                            over: (!under).then_some(i),
+                            under: under.then_some(i),
+                            ..Column::default()
+                        }),
+                    }
+                }
                 _ => columns.push(Column {
                     base: Some(i),
                     ..Column::default()

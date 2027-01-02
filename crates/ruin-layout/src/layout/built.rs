@@ -3,6 +3,7 @@
 use super::*;
 use crate::style::math::Names;
 use custom::custom_box;
+use ruin_css::sort::Sort as _;
 
 impl Built {
     pub(crate) fn new(
@@ -13,7 +14,7 @@ impl Built {
         viewport: Viewport,
         // Whether flex is laid out the plain way, a classic scrollbar's width (0 for overlay ones), and the
         // custom layouts it lays out with.
-        (plain_flex, scrollbar, layouts): (bool, f32, &custom::Layouts),
+        (plain_flex, scrollbar, layouts, opaque): (bool, f32, &custom::Layouts, &Option<Arc<dyn OpaqueRows>>),
         old: Option<Built>,
     ) -> Built {
         // A tree built before is cleared and filled again, its leaves' contents kept to fill.
@@ -50,8 +51,8 @@ impl Built {
         marked.clear();
         // But for the shared content of the leaves a splice let go of.
         for leaf in leaves.drain(..) {
-            if !leaf.dead && spare.len() < SPARE_TEXTS {
-                spare.push_back(leaf.content);
+            if !leaf.dead {
+                keep_spare(&mut spare, leaf.content);
             }
         }
         info.clear();
@@ -61,12 +62,18 @@ impl Built {
         // and the text engine's for as many paragraphs. The boxes that don't hold a text mostly hold others, and
         // take a cache (a few more for those that hold both).
         let (boxes_at_most, texts) = (tree.elements() + 1, tree.len().saturating_sub(tree.elements() + 1));
+        // But for the lines that hold inline boxes and no text, such as a button's under a paragraph.
+        let lines = if leaves.capacity() == 0 {
+            lines_of_boxes(tree, styles)
+        } else {
+            0
+        };
         boxes.reserve(
-            boxes_at_most,
+            boxes_at_most + lines,
             boxes_at_most.saturating_sub(texts) + boxes_at_most / 32 + 8,
         );
         if leaves.capacity() == 0 {
-            leaves.reserve(texts);
+            leaves.reserve(texts + lines);
             engine.reserve(texts);
         }
         // The document node is the initial containing block.
@@ -87,7 +94,9 @@ impl Built {
             multicol: false,
             plain_flex,
             scrollbar,
+            replaced: None,
             layouts: layouts.clone(),
+            opaque: opaque.clone(),
             undefined_layouts: Vec::new(),
             dirty,
             replay,
@@ -95,7 +104,9 @@ impl Built {
             restyled: true,
             viewport_boxes,
             marked,
+            splits: Vec::new(),
             inline: InlineBuilder::default(),
+            alikes: Vec::new(),
             dead: 0,
             splice_kids,
             splice_parents,
@@ -115,16 +126,20 @@ impl Built {
             styles,
             engine,
             viewport,
-            br: atoms.get("br"),
+            breaks: [atoms.get("br"), atoms.get("wbr")],
             replaced: Replaced::new(atoms, built.scrollbar),
             math: Names::new(atoms),
             built: &mut built,
             kids: Vec::new(),
             scratch: InlineBuilder::default(),
             like: [None; LIKE],
+            untrimmed: None,
+            trim_looks: 0,
             anonymous: None,
+            alikes: Vec::new(),
+            first_line: None,
         };
-        for child in tree.children(tree.root()) {
+        for child in tree.rendered(tree.root()) {
             if let Some(n) = b.element(child) {
                 b.kids.push(n);
             }
@@ -132,6 +147,7 @@ impl Built {
         let kids = std::mem::take(&mut b.kids);
         built.boxes.set_children(doc, &kids);
         built.frames(styles);
+        built.boxes.collapse_tables();
         built
     }
 
@@ -147,13 +163,25 @@ impl Built {
             for i in 0..self.boxes.kids_of(n).len() {
                 let k = self.boxes.kids_of(n)[i];
                 let own = match self.boxes.kind(k) {
+                    // Rows, columns and groups of them go as their table does.
+                    _ if self.boxes.part(k).is_some_and(Part::goes_as_its_table) => f,
                     Kind::Element(e) | Kind::TextBox(e, _) => styles.get(e).map_or(f, |s| Frame::of(s.writing_mode)),
-                    Kind::Text(_) | Kind::Document => f,
+                    Kind::Text(_) | Kind::Document | Kind::Anon => f,
                 };
                 self.boxes.set_frames(k, f, own);
                 stack.push((k, own));
             }
         }
+    }
+
+    /// Keeps the shape lines go around beside element `n`, if it floats and has one. Its lengths may be in viewport
+    /// units.
+    pub(crate) fn set_float_shape(&mut self, n: NodeId, style: &ComputedStyle, ctx: &LengthCtx) {
+        let spec = ShapeSpec::of(style, ctx, &self.opaque);
+        if spec.is_some() {
+            self.uses_viewport(n);
+        }
+        self.boxes.set_float_shape(n.index(), spec);
     }
 
     /// Notes that element `n`'s `ruin::flow` style has a length in viewport units.
@@ -168,6 +196,24 @@ impl Built {
 }
 
 impl Built {
+    /// The names of what's laid out some way of its own, looked up again only when `atoms` has more than it did: they're
+    /// only ever added to.
+    pub(crate) fn replaced(&mut self, atoms: &Atoms) -> Replaced {
+        match self.replaced {
+            Some((n, r)) if n == atoms.len() && r.scrollbar == self.scrollbar => r,
+            _ => {
+                let r = Replaced::new(atoms, self.scrollbar);
+                self.replaced = Some((atoms.len(), r));
+                r
+            }
+        }
+    }
+
+    /// Whether the boxes can keep their root font, direction and writing mode.
+    fn same_root(&self, tree: &Tree, styles: &Styles) -> bool {
+        self.root == styles.root && self.rtl == root_rtl(tree, styles) && self.frame == root_frame(tree, styles)
+    }
+
     /// [`Layouter::splice`]'s work on the kept tree. False when it can't be done in place.
     pub(crate) fn splice(
         &mut self,
@@ -178,11 +224,7 @@ impl Built {
         viewport: Viewport,
         splice: Splice<'_>,
     ) -> bool {
-        if self.root != styles.root
-            || self.viewport != viewport
-            || self.rtl != root_rtl(tree, styles)
-            || self.frame != root_frame(tree, styles)
-        {
+        if self.viewport != viewport || !self.same_root(tree, styles) {
             return false;
         }
         if self.info.len() < tree.capacity() {
@@ -190,42 +232,16 @@ impl Built {
         }
         // What the removed nodes had goes: nothing reaches their boxes once their parents' children are made again.
         for &n in splice.removed {
-            let Some(info) = self.info.get_mut(n.index()) else {
-                continue;
-            };
-            let info = std::mem::take(info);
-            if info.viewport {
-                self.viewport_boxes.retain(|&v| v != n);
-            }
-            let boxed = info.flow.map(|f| self.boxes.kind(f));
-            if let Some(f) = info.flow {
-                self.dead += 1;
-                self.boxes.forget_anchor(f);
-            }
-            // A text box's leaf is its box, counted once; an anonymous text leaf is a box of its own.
-            let (leaf, own_box) = match boxed {
-                Some(Kind::TextBox(_, l)) => (Some(l), false),
-                _ => (info.leaf, true),
-            };
-            if let Some(l) = leaf {
-                let leaf = &mut self.leaves[l as usize];
-                if !leaf.dead {
-                    leaf.dead = true;
-                    leaf.forget(engine);
-                    let content = std::mem::replace(&mut leaf.content, self.empty.clone());
-                    if self.spare.len() < SPARE_TEXTS {
-                        self.spare.push_back(content);
-                    }
-                    leaf.unwrapped = None;
-                    leaf.retired = [None, None];
-                    self.dead += usize::from(own_box);
-                }
-            }
+            self.forget(n, engine);
         }
+        let replaced = self.replaced(atoms);
+        let fits = |b: &Built, n| b.fits(tree, styles, viewport, replaced, n);
+        let Some(turned) = self.turned(tree, styles, engine, splice.turned, fits) else {
+            return false;
+        };
         if self.dead * 2 > self.boxes.len() {
             return false;
         }
-        let replaced = Replaced::new(atoms, self.scrollbar);
         let mut parents = std::mem::take(&mut self.splice_parents);
         parents.clear();
         parents.extend(
@@ -233,9 +249,14 @@ impl Built {
                 .parents
                 .iter()
                 .filter(|&&p| tree.get(p).is_some())
-                .map(|&p| (tree.ancestors(p).count(), p)),
+                // What's in an element with no box is in the one around it.
+                .filter_map(|&p| match styles.unboxed(p) {
+                    true => styles.box_parent(tree, p),
+                    false => Some(p),
+                })
+                .map(|p| (tree.ancestors(p).count(), p)),
         );
-        parents.sort_unstable();
+        parents.order();
         parents.dedup();
         let mut kids = std::mem::take(&mut self.splice_kids);
         let built_kids = std::mem::take(&mut self.splice_built);
@@ -244,18 +265,45 @@ impl Built {
             styles,
             engine,
             viewport,
-            br: atoms.get("br"),
+            breaks: [atoms.get("br"), atoms.get("wbr")],
             replaced,
             math: Names::new(atoms),
             scratch: std::mem::take(&mut self.inline),
+            alikes: std::mem::take(&mut self.alikes),
             built: self,
             kids: built_kids,
             like: [None; LIKE],
+            untrimmed: None,
+            trim_looks: 0,
             anonymous: None,
+            first_line: None,
         };
         let existing_boxes = b.built.boxes.len();
         b.built.boxes.take_anchor_clash();
         let mut ok = true;
+        // Boxes whose content is left out now, or put back, are made again in the places they had.
+        for (n, flow) in turned {
+            // One in a line of text is in its content too, which only building it again changes.
+            let parent = b.built.boxes.parent(flow);
+            let boxed = |&p: &crate::flow::NodeId| matches!(b.built.boxes.kind(p), Kind::Element(_));
+            let Some(parent) = parent.filter(boxed) else {
+                ok = false;
+                break;
+            };
+            let Some(made) = b.element(n) else {
+                ok = false;
+                break;
+            };
+            kids.clear();
+            kids.extend(
+                b.built
+                    .boxes
+                    .kids_of(parent)
+                    .iter()
+                    .map(|&k| if k == flow { made } else { k }),
+            );
+            b.built.boxes.set_children(parent, &kids);
+        }
         'parents: for &(_, p) in &parents {
             // What isn't laid out has no children to make: an element not rendered, or a replaced element's (an
             // svg's drawing).
@@ -270,17 +318,33 @@ impl Built {
             if style.display == Display::None {
                 continue;
             }
-            if replaced.is(tree, p) || tree.ancestors(p).any(|a| replaced.is(tree, a)) {
+            if replaced.is(tree, styles, p) || tree.ancestors(p).any(|a| replaced.is(tree, styles, a)) {
                 continue;
             }
             let Some(flow) = b.built.info[p.index()].flow else {
+                if styles.in_skipped(tree, p) {
+                    continue;
+                }
                 ok = false;
                 break;
             };
+            if b.built.info[p.index()].skipped {
+                continue;
+            }
             // An earlier ancestor splice may have built this whole subtree, including generated
             // markers. Its queued descendant splice is already satisfied, even for a text box.
             if u64::from(flow) as usize >= existing_boxes {
                 continue;
+            }
+            // What's in an inline element split around a block may be in the text around it.
+            if b.built.boxes.split(flow) {
+                ok = false;
+                break;
+            }
+            // An inline element that was a box for the block in it is text again without one.
+            if style.display.is_inline() && b.holds(p) != Among::Blocks {
+                ok = false;
+                break;
             }
             if !matches!(b.built.boxes.kind(flow), Kind::Element(e) if e == p) {
                 ok = false;
@@ -293,16 +357,17 @@ impl Built {
                 WhiteSpaceCollapse::Collapse | WhiteSpaceCollapse::Discard
             );
             kids.clear();
-            for child in tree.rendered(p) {
+            for child in styles.laid_in(tree, p) {
                 if let NodeKind::Text(t) = &tree.node(child).kind {
-                    if !collapses || !t.bytes().all(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r')) {
+                    let t = &t.as_bytes()[tree.letter_len(child)..];
+                    if !collapses || !t.iter().all(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r')) {
                         ok = false;
                         break 'parents;
                     }
                     continue;
                 }
                 let child_style = styles.get(child);
-                if inline_runs && child_style.is_some_and(joins_runs) {
+                if inline_runs && child_style.is_some_and(|s| b.replaced.joins_runs(tree, styles, child, s)) {
                     ok = false;
                     break 'parents;
                 }
@@ -316,11 +381,27 @@ impl Built {
                     kids.push(f);
                 }
             }
+            // One that needs an anonymous cell or table around its children is made again with the tree.
+            if !b.built.boxes.proper_kids(flow, &kids) {
+                ok = false;
+                break 'parents;
+            }
+            // Its text went, or it would have ended above: so do the leaves that held it.
+            for i in 0..b.built.boxes.kids_of(flow).len() {
+                let kid = b.built.boxes.kids_of(flow)[i];
+                if let Kind::Text(l) = b.built.boxes.kind(kid)
+                    && b.built.leaves[l as usize].owner == p
+                {
+                    b.built.drop_leaf(l, true, b.engine);
+                }
+            }
             b.built.boxes.set_children(flow, &kids);
         }
         // A new box named as another is, whose order between them a splice can't keep.
         ok &= !b.built.boxes.take_anchor_clash();
         b.built.inline = std::mem::take(&mut b.scratch);
+        b.alikes.clear();
+        b.built.alikes = std::mem::take(&mut b.alikes);
         let mut built = std::mem::take(&mut b.kids);
         built.clear();
         self.splice_built = built;
@@ -329,8 +410,136 @@ impl Built {
         self.splice_parents = parents;
         self.moved = true;
         self.restyled = true;
-        self.frames(styles);
+        // Left half done, boxes may hold each other: they're made again, not walked.
+        if ok {
+            self.frames(styles);
+            self.boxes.collapse_tables();
+        }
         ok
+    }
+
+    /// Whether inline element `n`, whose box is `t`, goes in a line now. One with nothing in it but floats and positioned
+    /// boxes has a box only while it has no margin, border or padding of its own, which show in a line (see
+    /// [`Builder::flush`]).
+    fn lines_up(&self, tree: &Tree, styles: &Styles, replaced: Replaced, n: NodeId, t: crate::flow::NodeId) -> bool {
+        let Some(style) = styles.get(n).filter(|s| s.display.is_inline()) else {
+            return false;
+        };
+        let around = styles.box_parent(tree, n).and_then(|p| styles.get(p));
+        if !joins_runs(style)
+            || !matches!(self.boxes.kind(t), Kind::Element(_))
+            || replaced.is(tree, styles, n)
+            || !around.is_some_and(|p| p.display.lays_out_text())
+        {
+            return false;
+        }
+        let ctx = style.length_ctx(styles.root, (self.viewport.width, self.viewport.height));
+        [1, 3]
+            .into_iter()
+            .any(|i| inline_side(n, style, i, &ctx, &styles.layout_samples) != OfWidth::ZERO)
+    }
+
+    /// Whether text is all that's in box `n` of an element's: it's the element's own leaf, or the only one in it.
+    fn text_alone(&self, n: crate::flow::NodeId) -> bool {
+        match self.boxes.kind(n) {
+            Kind::TextBox(..) => true,
+            Kind::Element(_) => {
+                matches!(self.boxes.kids_of(n), &[k] if matches!(self.boxes.kind(k), Kind::Text(_)))
+            }
+            _ => false,
+        }
+    }
+
+    /// Lets go of leaf `l`, whose text isn't on the page any more. `own_box`: it's a box of its own, not an element's.
+    fn drop_leaf(&mut self, l: u32, own_box: bool, engine: &mut TextEngine) {
+        let leaf = &mut self.leaves[l as usize];
+        if leaf.dead {
+            return;
+        }
+        leaf.dead = true;
+        leaf.forget(engine);
+        let content = std::mem::replace(&mut leaf.content, self.empty.clone());
+        keep_spare(&mut self.spare, content);
+        leaf.unwrapped = None;
+        leaf.retired = [None, None];
+        self.dead += usize::from(own_box);
+    }
+
+    /// Lets go of what node `n` had: its box, and the text leaf it was in, which nothing reaches any more.
+    pub(crate) fn forget(&mut self, n: NodeId, engine: &mut TextEngine) {
+        let Some(info) = self.info.get_mut(n.index()) else {
+            return;
+        };
+        let info = std::mem::take(info);
+        self.boxes.set_float_shape(n.index(), None);
+        if info.viewport {
+            self.viewport_boxes.retain(|&v| v != n);
+        }
+        let boxed = info.flow.map(|f| self.boxes.kind(f));
+        if let Some(f) = info.flow {
+            self.dead += 1;
+            self.boxes.forget_anchor(f);
+            self.boxes.retire(f);
+            self.boxes.set_table(f, None);
+        }
+        // A text box's leaf is its box, counted once; an anonymous text leaf is a box of its own.
+        let (leaf, own_box) = match boxed {
+            Some(Kind::TextBox(_, l)) => (Some(l), false),
+            _ => (info.leaf.map(LeafAt::get), true),
+        };
+        if let Some(l) = leaf {
+            self.drop_leaf(l, own_box, engine);
+        }
+    }
+
+    /// Whether this is still the same kind of box, in the same place among the boxes and text around it.
+    fn fits(&self, tree: &Tree, styles: &Styles, viewport: Viewport, replaced: Replaced, n: NodeId) -> bool {
+        let (Some(info), Some(style)) = (self.info.get(n.index()), styles.get(n)) else {
+            return false;
+        };
+        let flex_text = !self.plain_flex && flex_place(style).is_some();
+        if info.marker_position != style.marker
+            || info
+                .flow
+                .filter(|&t| !self.boxes.part(t).is_some_and(Part::goes_as_its_table))
+                .is_some_and(|t| self.boxes.frame(t) != Frame::of(style.writing_mode))
+            || (!self.vertical && style.writing_mode.is_vertical())
+            // In columns or not, its text is a leaf of its own or its child.
+            || Frag::of(style, &style.length_ctx(styles.root, (viewport.width, viewport.height)))
+                .columns
+                .is_some()
+                != self.boxes.frag_of(n).columns.is_some()
+            || info.display != Some(style.display)
+            || info.white_space != Some(style.white_space)
+            || info.floated != lifted_out(style)
+            || info.laid != Laid::of(style)
+            || info.flex_text != flex_text
+            || info.text_box_trim != style.text_box.trim
+            || info.trim_chain
+            || (info.clips != clips(style) && info.flow.is_some_and(|t| self.text_alone(t)))
+            // It's in the text before its blocks and after them, too.
+            || info.flow.is_some_and(|t| self.boxes.split(t) || self.lines_up(tree, styles, replaced, n, t))
+            || info.flow.is_some_and(|t| {
+                !self.boxes.anchor_names_are(t, style.anchor_names())
+                    || !self.boxes.anchor_scope_is(t, style.anchor_scope())
+            })
+        {
+            return false;
+        }
+        if let Some(t) = info.flow
+            && (replaced.table_part(tree, styles, n) != self.boxes.part(t)
+                // In a table it's in an anonymous cell, or out of flow in none. Beside text, a block breaks
+                // the line it's in, and one out of flow doesn't.
+                || (style.position.out_of_flow() != self.boxes.out_of_flow(t)
+                    && (self.boxes.parent(t).is_some_and(|p| self.boxes.part(p).is_some())
+                        || styles
+                            .box_parent(tree, n)
+                            .and_then(|p| styles.get(p))
+                            .is_some_and(|p| p.display.lays_out_text()))))
+        {
+            return false;
+        }
+        true
     }
 
     /// Takes in `changed` in place. Returns false if it can't, and everything must be built again.
@@ -343,11 +552,7 @@ impl Built {
         viewport: Viewport,
         changed: &[NodeId],
     ) -> bool {
-        if self.info.len() != tree.capacity()
-            || self.root != styles.root
-            || self.rtl != root_rtl(tree, styles)
-            || self.frame != root_frame(tree, styles)
-        {
+        if self.info.len() != tree.capacity() || !self.same_root(tree, styles) {
             return false;
         }
         #[cfg(feature = "math")]
@@ -362,19 +567,23 @@ impl Built {
             self.viewport = viewport;
             self.moved = true;
             self.restyled = true;
-            let replaced = Replaced::new(atoms, self.scrollbar);
+            let replaced = self.replaced(atoms);
             let mut rel = Relative::default();
             for &n in &self.viewport_boxes {
                 let (Some(style), Some(t)) = (styles.get(n), self.info.get(n.index()).and_then(|i| i.flow)) else {
                     return false;
                 };
+                if self.boxes.split(t) || self.lines_up(tree, styles, replaced, n, t) {
+                    return false;
+                }
                 let ctx = style.length_ctx(styles.root, (viewport.width, viewport.height));
                 rel.calcs.clear();
                 let mut ts = replaced.style(tree, n, styles, style, &ctx, &mut rel);
                 replaced.control_baseline(tree, n, style, engine, &mut ts);
                 if self.info[n.index()].marker.is_some()
+                    && !self.info[n.index()].skipped
                     && matches!(self.boxes.kind(t), Kind::Element(_))
-                    && self.boxes.kids_of(t).is_empty()
+                    && self.boxes.kids_of(t).iter().all(|&k| self.boxes.out_of_flow(k))
                 {
                     markers::empty_strut(style, engine, &mut ts);
                 }
@@ -391,6 +600,8 @@ impl Built {
                 let c = custom_box(&self.layouts, &mut self.undefined_layouts, n, style, &ctx);
                 self.boxes.set_custom(n.index(), c);
                 self.boxes.set_frag(n.index(), Frag::of(style, &ctx));
+                self.boxes
+                    .set_float_shape(n.index(), ShapeSpec::of(style, &ctx, &self.opaque));
                 #[cfg(feature = "math")]
                 if let Some(names) = &math {
                     let spec = MathSpec::of(names, tree, n, style, &ctx, engine);
@@ -399,9 +610,12 @@ impl Built {
                     }
                 }
                 self.boxes.set_default_anchor(n, t, style);
+                self.boxes
+                    .restyle_table(tree, replaced.spans, n, t, style, &ctx, &mut ts);
                 self.boxes.set_style(t, ts);
             }
         }
+        let replaced = self.replaced(atoms);
         let mut dirty = std::mem::take(&mut self.dirty);
         dirty.clear();
         for &n in changed {
@@ -409,37 +623,20 @@ impl Built {
                 return false;
             };
             match &tree.node(n).kind {
-                NodeKind::Text(_) => match info.leaf {
+                NodeKind::Text(_) => match info.leaf.map(LeafAt::get) {
                     Some(l) => dirty.push(l),
                     None => return false,
                 },
                 NodeKind::Element(_) => {
                     let Some(style) = styles.get(n) else { return false };
-                    let flex_text = !self.plain_flex && flex_place(style).is_some();
-                    if info.marker_position != style.marker
-                        || info
-                            .flow
-                            .is_some_and(|t| self.boxes.frame(t) != Frame::of(style.writing_mode))
-                        || (!self.vertical && style.writing_mode.is_vertical())
-                        // In columns or not, its text is a leaf of its own or its child.
-                        || Frag::of(style, &style.length_ctx(styles.root, (viewport.width, viewport.height)))
-                            .columns
-                            .is_some()
-                            != self.boxes.frag_of(n).columns.is_some()
-                        || info.display != Some(style.display)
-                        || info.white_space != Some(style.white_space)
-                        || info.floated != (style.float != Float::None)
-                        || info.flex_text != flex_text
-                        || info.text_box_trim != style.text_box.trim
-                        || info.trim_chain
-                        || info.flow.is_some_and(|t| {
-                            !self.boxes.anchor_names_are(t, style.anchor_names())
-                                || !self.boxes.anchor_scope_is(t, style.anchor_scope())
-                        })
-                    {
+                    if info.skipped != styles.skips.skips(n, style) || !self.fits(tree, styles, viewport, replaced, n) {
                         return false;
                     }
-                    if let Some(l) = info.leaf {
+                    if let Some(l) = info.leaf.map(LeafAt::get) {
+                        // An anonymous table in the text has the direction of the element it's in, which isn't kept.
+                        if self.boxes.holds_anonymous(self.leaves[l as usize].node) {
+                            return false;
+                        }
                         dirty.push(l);
                     }
                     self.moved = true;
@@ -448,17 +645,18 @@ impl Built {
                     if let Some(t) = info.flow {
                         let ctx = style.length_ctx(styles.root, (viewport.width, viewport.height));
                         let mut rel = Relative::default();
-                        let replaced = Replaced::new(atoms, self.scrollbar);
                         let mut ts = replaced.style(tree, n, styles, style, &ctx, &mut rel);
                         replaced.control_baseline(tree, n, style, engine, &mut ts);
                         if info.marker.is_some()
+                            && !info.skipped
                             && matches!(self.boxes.kind(t), Kind::Element(_))
-                            && self.boxes.kids_of(t).is_empty()
+                            && self.boxes.kids_of(t).iter().all(|&k| self.boxes.out_of_flow(k))
                         {
                             markers::empty_strut(style, engine, &mut ts);
                         }
                         // An empty field's text box keeps its line (see `Builder::element`).
                         if replaced.is_field_text(tree, n)
+                            && !info.skipped
                             && matches!(self.boxes.kind(t), Kind::Element(_))
                             && self.boxes.kids_of(t).iter().all(|&k| self.boxes.out_of_flow(k))
                         {
@@ -474,6 +672,9 @@ impl Built {
                         let c = custom_box(&self.layouts, &mut self.undefined_layouts, n, style, &ctx);
                         self.boxes.set_custom(n.index(), c);
                         self.boxes.set_frag(n.index(), Frag::of(style, &ctx));
+                        let shape = ShapeSpec::of(style, &ctx, &self.opaque);
+                        let shaped = shape.is_some();
+                        self.boxes.set_float_shape(n.index(), shape);
                         #[cfg(feature = "math")]
                         if let Some(names) = &math {
                             let spec = MathSpec::of(names, tree, n, style, &ctx, engine);
@@ -482,9 +683,14 @@ impl Built {
                             }
                         }
                         self.boxes.set_default_anchor(n, t, style);
+                        self.boxes
+                            .restyle_table(tree, replaced.spans, n, t, style, &ctx, &mut ts);
                         self.boxes.set_style(t, ts);
-                        viewport_lengths = rel.viewport;
-                        dirty.extend(info.leaves.clone().filter(|&l| self.leaves[l as usize].owner == n));
+                        viewport_lengths = rel.viewport || shaped;
+                        dirty.extend(info.leaves.clone().filter(|&l| {
+                            let leaf = &self.leaves[l as usize];
+                            leaf.owner == n && !leaf.dead
+                        }));
                     }
                     if info.leaf.is_none() && info.flow.is_none() {
                         return false;
@@ -496,28 +702,37 @@ impl Built {
                 NodeKind::Document => return false,
             }
         }
+        self.boxes.collapse_tables();
         dirty.sort_unstable();
         dirty.dedup();
+        // Text of a leaf that was let go of is in none now: that's a new tree.
+        if dirty.iter().any(|&l| self.leaves[l as usize].dead) {
+            return false;
+        }
         let mut b = Builder {
             tree,
             styles,
             engine,
             viewport,
-            br: atoms.get("br"),
-            replaced: Replaced::new(atoms, self.scrollbar),
+            breaks: [atoms.get("br"), atoms.get("wbr")],
+            replaced: self.replaced(atoms),
             math: Names::new(atoms),
             scratch: std::mem::take(&mut self.inline),
+            alikes: std::mem::take(&mut self.alikes),
             built: self,
             kids: Vec::new(),
             like: [None; LIKE],
+            untrimmed: None,
+            trim_looks: 0,
             anonymous: None,
+            first_line: None,
         };
         for &l in &dirty {
             let leaf = &b.built.leaves[l as usize];
-            let (owner, run) = (leaf.owner, leaf.run);
+            let (owner, run) = (leaf.owner, leaf.run());
             let content = match b.retexted(l as usize) {
                 Some(c) => Some(c),
-                None => b.leaf_content(owner, run),
+                None => b.leaf_content(owner, &run),
             };
             let leaf = &mut b.built.leaves[l as usize];
             // A leaf that's now only collapsible whitespace goes away: that's a new tree.
@@ -529,6 +744,8 @@ impl Built {
             }
         }
         b.built.inline = std::mem::take(&mut b.scratch);
+        b.alikes.clear();
+        b.built.alikes = std::mem::take(&mut b.alikes);
         // A leaf whose new content answers what it was asked as the old did moves nothing; the rest are measured
         // again, with the boxes holding them. Either way, what it's asked is kept from now on.
         for &l in &dirty {
@@ -557,8 +774,12 @@ impl Built {
         } = self;
         let node = leaves[l].node;
         // Text around inline boxes places them, and text beside floats is set by where they are: it's laid out
-        // again with them.
-        if !boxes.kids_of(node).is_empty() || leaves[l].bands.is_some() {
+        // again with them. So is text with a first line of its own style, which its size doesn't tell of.
+        if !boxes.kids_of(node).is_empty() || leaves[l].bands().is_some() || leaves[l].first().is_some() {
+            return false;
+        }
+        // Its line may sit on another baseline of a box in a line with a height of its own, which its size doesn't tell.
+        if boxes.height_hides_lines(node) && boxes.in_line(node) {
             return false;
         }
         // Text within what its records answer, as they did for the text before, answers them alike: they're
@@ -674,6 +895,8 @@ impl Built {
         let measure = Measurer {
             leaves: &mut self.leaves,
             engine,
+            sized: SizedBoxes::default(),
+            rebanded: false,
         };
         self.boxes.compute(self.doc, avail, measure);
         // In document order, as before, each once.
@@ -682,7 +905,7 @@ impl Built {
         marked.sort_unstable();
         marked.dedup();
         for &n in &marked {
-            let Some(leaf) = self.info[n as usize].marker else {
+            let Some(leaf) = self.info[n as usize].marker.map(LeafAt::get) else {
                 continue;
             };
             let node = self.leaves[leaf as usize].node;
@@ -693,6 +916,8 @@ impl Built {
                     Measurer {
                         leaves: &mut self.leaves,
                         engine,
+                        sized: SizedBoxes::default(),
+                        rebanded: false,
                     },
                 );
                 // Intrinsic measurement supplies the image sizes. Place them in the complete
@@ -705,6 +930,8 @@ impl Built {
                         Measurer {
                             leaves: &mut self.leaves,
                             engine,
+                            sized: SizedBoxes::default(),
+                            rebanded: false,
                         },
                     );
                 }
@@ -718,36 +945,77 @@ impl Built {
     pub(crate) fn compute(
         &mut self,
         tree: &Tree,
+        atoms: &Atoms,
         styles: &Styles,
         engine: &mut TextEngine,
         viewport: Viewport,
         mut out: LayoutResult,
         (flow, positioned, lifted): (&mut Vec<Item>, &mut Vec<Lift>, &mut Vec<Lift>),
-        last: &mut [TextLayout],
+        last: Option<&mut LayoutResult>,
+        read: ReadOut<'_>,
     ) -> LayoutResult {
         profiling::scope!("ruin compute boxes");
         self.lay_out_boxes(engine);
         out.boxes.clear();
-        // Nearly a box laid out per box, so a first readout doesn't grow the list over and over.
-        out.boxes.reserve(self.boxes.len());
+        // Room for as many as last time, or for a first readout, a box laid out per box but for the lines, which are a
+        // text each.
+        let (boxes, items) = match &last {
+            Some(last) => (last.boxes.len(), last.items.len()),
+            None => {
+                let lines = self
+                    .leaves
+                    .iter()
+                    .filter(|l| matches!(self.boxes.kind(l.node), Kind::Text(_)));
+                let boxes = self.boxes.len() - lines.count();
+                (boxes, boxes + self.leaves.len())
+            }
+        };
+        out.boxes.reserve(boxes);
         // The texts are written over in place (see [`Walk::text`]), and what's left over dropped after.
         out.items.clear();
         // A text laid out per leaf, and an item per box and per text, likewise.
         out.texts.reserve(self.leaves.len().saturating_sub(out.texts.len()));
-        out.items.reserve(self.boxes.len() + self.leaves.len());
-        out.by_node.clear();
-        out.by_node.resize(tree.capacity(), None);
-        out.rules.clear();
-        out.columns.clear();
+        let again = match (&read, &last) {
+            (ReadOut::Again(steps), Some(last)) => {
+                out.as_shaped(last);
+                Some(*steps)
+            }
+            _ => {
+                out.shape = out.pass;
+                out.items.reserve(items);
+                out.by_node.clear();
+                out.by_node.resize(tree.capacity(), NO_BOX);
+                for leaf in &mut self.leaves {
+                    leaf.walked = Walked::NONE;
+                }
+                None
+            }
+        };
+        let (last_boxes, last) = match last {
+            Some(last) => (&last.boxes[..], &mut last.texts[..]),
+            None => (&[][..], &mut [][..]),
+        };
+        let mut steps = match read {
+            ReadOut::Noted(steps) => Some(steps),
+            _ => None,
+        };
+        if let Some(steps) = &mut steps {
+            steps.start(&self.boxes);
+        }
+        out.gaps.clear();
+        out.continuations.clear();
+        out.cut_short = None;
+        (out.cells, out.lines_left_out) = (0, false);
         out.faded.clear();
         #[cfg(feature = "math")]
         out.math.clear();
+        out.tables.clear();
         flow.clear();
         positioned.clear();
         lifted.clear();
-        for leaf in &mut self.leaves {
-            leaf.walked = Walked::NONE;
-        }
+        let body = (!self.boxes.hoisted_of(self.doc).is_empty())
+            .then(|| body_of(tree, atoms))
+            .flatten();
         let mut walk = Walk {
             boxes: &self.boxes,
             info: &self.info,
@@ -763,17 +1031,42 @@ impl Built {
             was: 0.0,
             depth: 0,
             clipped: false,
+            carried: false,
             cols: None,
             claims: Claims::default(),
+            body,
+            grown: 0,
             texts: 0,
             last,
+            from: again::FROM_PAGE,
+            steps: steps.as_deref_mut(),
+            plain: self.boxes.read_plainly(),
+            tree: Some(tree),
+            phased: None,
+            climbs: false,
         };
-        let top = walk.collect(self.doc, (0.0, 0.0), Holds::All);
+        let top = match again {
+            Some(steps) => {
+                walk.again(steps, last_boxes);
+                None
+            }
+            None => {
+                walk.phased = walk.pulled(self.doc).then_some(self.doc);
+                walk.climbs = walk.phased.is_some();
+                Some(walk.collect(self.doc, (0.0, 0.0), Holds::All))
+            }
+        };
         let bottom = walk.bottom;
         let texts = walk.texts;
         out.texts.truncate(texts);
-        out.top = top;
-        out.faded.sort_unstable();
+        if let Some(top) = top {
+            out.top = top;
+        }
+        self.splits_fade(tree, styles, &mut out.faded);
+        out.faded.order();
+        if let Some(steps) = steps {
+            steps.finish(&out);
+        }
         // Every paragraph on the page was just laid out: the engine can forget the rest.
         engine.trim();
         let doc_height = self.boxes.filled_height(self.doc);
@@ -789,10 +1082,33 @@ impl Built {
     }
 }
 
+/// The `body` in the page's `html`, which is where its overflow is the viewport's.
+fn body_of(tree: &Tree, atoms: &Atoms) -> Option<NodeId> {
+    let child = |of: NodeId, name: &str| {
+        let name = atoms.get(name)?;
+        tree.children(of)
+            .find(|&n| tree.element(n).is_some_and(|e| e.tag == name))
+    };
+    child(child(tree.root(), "html")?, "body")
+}
+
+/// How [`Built::compute`] reads the layout out.
+pub(crate) enum ReadOut<'a> {
+    /// Whole.
+    Whole,
+    /// Whole, noting what the next can be read again by.
+    Noted(&'a mut Steps),
+    /// By what the last one noted, as only the room there is changed since.
+    Again(&'a Steps),
+}
+
 /// Lays out the leaves' text for [`Boxes::compute`].
 struct Measurer<'a> {
     leaves: &'a mut [Leaf],
     engine: &'a mut TextEngine,
+    sized: SizedBoxes,
+    /// See [`boxes::Measure::rebanded`].
+    rebanded: bool,
 }
 
 impl Measurer<'_> {
@@ -802,6 +1118,16 @@ impl Measurer<'_> {
             Kind::Text(l) | Kind::TextBox(_, l) => Some((self.leaves.get_mut(l as usize)?, &mut *self.engine)),
             _ => None,
         }
+    }
+
+    /// [`Measurer::of`], with the inline boxes in the text `boxes` big.
+    fn sized(&mut self, kind: Kind, boxes: &[crate::text::InlineBox]) -> Option<(&mut Leaf, &mut TextEngine)> {
+        let (Kind::Text(l) | Kind::TextBox(_, l)) = kind else {
+            return None;
+        };
+        let leaf = self.leaves.get_mut(l as usize)?;
+        leaf.set_boxes(boxes, &mut self.sized);
+        Some((leaf, &mut *self.engine))
     }
 }
 
@@ -813,11 +1139,13 @@ impl boxes::Measure for Measurer<'_> {
         style: &crate::flow::Style,
         bands: &[crate::text::Band],
     ) -> (crate::flow::LayoutOutput, f32) {
-        let output = measure_box(self.leaves, self.engine, inputs, kind, style, bands);
+        // The floats it's beside now, before its baselines are read: those of the last layout may have moved its lines.
         let performed = inputs.run_mode == crate::flow::RunMode::PerformLayout;
         if performed && let Some((leaf, _)) = self.of(kind) {
-            leaf.bands = (!bands.is_empty()).then(|| bands.into());
+            let other = leaf.set_bands(bands);
+            self.rebanded |= other;
         }
+        let output = measure_box(self.leaves, self.engine, inputs, kind, style, bands);
         let from = match inputs.run_mode {
             // Beside floats, it lays out by where it is, not by its width alone.
             _ if !bands.is_empty() => f32::INFINITY,
@@ -836,11 +1164,29 @@ impl boxes::Measure for Measurer<'_> {
         width_only: bool,
         bands: &[crate::text::Band],
     ) -> crate::flow::Size<f32> {
-        let Some((leaf, engine)) = self.of(kind) else {
+        let Some((leaf, engine)) = self.sized(kind, boxes) else {
             return crate::flow::Size::ZERO;
         };
-        leaf.set_boxes(boxes);
         leaf.measure(engine, known, avail, width_only, bands)
+    }
+
+    fn box_alone(&mut self, kind: Kind) -> Option<f32> {
+        let (leaf, _) = self.of(kind)?;
+        let run = match &leaf.content.runs[..] {
+            [run] if run.range.len() == leaf.content.text.len() => run,
+            _ => return None,
+        };
+        let alone = run.inline_box.is_some()
+            && leaf.fit().is_none()
+            && leaf.first().is_none()
+            && leaf.moves().is_none()
+            && leaf.place.is_none();
+        alone.then_some(run.edges[0] + run.edges[1])
+    }
+
+    fn unbroken(&mut self, kind: Kind) -> Option<f32> {
+        let (leaf, engine) = self.of(kind)?;
+        leaf.unbroken(engine)
     }
 
     fn inline_stretch_from(
@@ -849,9 +1195,11 @@ impl boxes::Measure for Measurer<'_> {
         inputs: &crate::flow::LayoutInput,
         style: &crate::flow::Style,
     ) -> f32 {
-        // Lines aligned anywhere but the left move their boxes with the width.
+        // Lines aligned anywhere but the left move their boxes with the width, and so may `position: relative`.
         match self.of(kind) {
-            Some((leaf, _)) if leaf.bands.is_none() && leaf.align == crate::text::TextAlign::Left => {
+            Some((leaf, _))
+                if leaf.bands().is_none() && leaf.moves().is_none() && leaf.align == crate::text::TextAlign::Left =>
+            {
                 stretch_from(self.leaves, self.engine, inputs, kind, style)
             }
             _ => f32::INFINITY,
@@ -867,15 +1215,42 @@ impl boxes::Measure for Measurer<'_> {
         out: &mut Vec<crate::flow::Point<f32>>,
     ) {
         out.clear();
-        if let Some((leaf, engine)) = self.of(kind) {
-            leaf.set_boxes(boxes);
-            leaf.bands = (!bands.is_empty()).then(|| bands.into());
+        if let Some((leaf, engine)) = self.sized(kind, boxes) {
+            let other = leaf.set_bands(bands);
             leaf.places(engine, width, out);
+            self.rebanded |= other;
         }
     }
 
+    fn ruby_leading(&mut self, kind: Kind, height: f32, baseline: f32) -> (f32, f32) {
+        let Some((leaf, engine)) = self.of(kind) else {
+            return (0.0, 0.0);
+        };
+        let [run] = &leaf.content.runs[..] else {
+            return (0.0, 0.0);
+        };
+        let (ascent, descent, normal) = engine.metrics(run.font);
+        // A taller box may have padding, an explicit height or more than one line.
+        if (height - run.line_height.unwrap_or(normal * run.size)).abs() > 0.01 {
+            return (0.0, 0.0);
+        }
+        (
+            (baseline - ascent * run.size).max(0.0),
+            (height - baseline - descent * run.size).max(0.0),
+        )
+    }
+
+    fn line_height(&mut self, kind: Kind) -> f32 {
+        let Some((leaf, engine)) = self.of(kind) else {
+            return 0.0;
+        };
+        leaf.content.runs.first().map_or(0.0, |run| {
+            run.line_height.unwrap_or_else(|| engine.metrics(run.font).2 * run.size)
+        })
+    }
+
     fn floats(&mut self, kind: Kind) -> Option<Arc<[u32]>> {
-        self.of(kind)?.0.floats.clone()
+        self.of(kind)?.0.floats().cloned()
     }
 
     fn line_at(
@@ -886,29 +1261,78 @@ impl boxes::Measure for Measurer<'_> {
         bands: &[crate::text::Band],
         at: usize,
     ) -> Option<LineAt> {
-        let (leaf, engine) = self.of(kind)?;
-        leaf.set_boxes(boxes);
+        let (leaf, engine) = self.sized(kind, boxes)?;
         Some(leaf.line_at(engine, width, bands, at))
+    }
+
+    fn held_by(
+        &mut self,
+        kind: Kind,
+        boxes: &[crate::text::InlineBox],
+        width: f32,
+        bands: &[crate::text::Band],
+        i: usize,
+    ) -> Option<crate::flow::Rect<f32>> {
+        let (leaf, engine) = self.sized(kind, boxes)?;
+        let holds = leaf.held()?.by(i)?;
+        leaf.held_area(engine, width, bands, &holds)
+    }
+
+    fn moved_by(&mut self, kind: Kind, width: f32, i: usize) -> crate::flow::Point<f32> {
+        self.of(kind)
+            .map_or(crate::flow::Point::ZERO, |(leaf, _)| leaf.float_moved(width, i))
+    }
+
+    fn cuts(
+        &mut self,
+        kind: Kind,
+        boxes: &[crate::text::InlineBox],
+        width: f32,
+        bands: &[crate::text::Band],
+        i: usize,
+        float: bool,
+    ) -> bool {
+        let Some((leaf, engine)) = self.sized(kind, boxes) else {
+            return false;
+        };
+        leaf.cuts(engine, width, bands, i, float)
     }
 
     fn clear_bands(&mut self, kind: Kind) {
         if let Some((leaf, _)) = self.of(kind) {
-            leaf.bands = None;
+            let other = leaf.set_bands(&[]);
+            self.rebanded |= other;
         }
+    }
+
+    fn clamp(&mut self, kind: Kind, lines: Option<u16>, cut: bool) {
+        if let Some((leaf, _)) = self.of(kind) {
+            self.rebanded |= leaf.clamp(lines, cut);
+        }
+    }
+
+    fn bottoms(&mut self, kind: Kind, width: f32, bands: &[crate::text::Band], out: &mut Vec<f32>) {
+        out.clear();
+        if let Some((leaf, engine)) = self.of(kind) {
+            let params = leaf.params(Some(width + 1e-3), crate::text::TextAlign::Left);
+            let p = leaf.laid(engine, &params, bands);
+            out.extend(p.lines.iter().map(|l| l.top + l.height));
+        }
+    }
+
+    fn rebanded(&mut self) -> bool {
+        std::mem::take(&mut self.rebanded)
     }
 
     fn baselines(&mut self, kind: Kind, width: f32, bands: Option<&[crate::text::Band]>) -> Option<(f32, f32)> {
         let (leaf, engine) = self.of(kind)?;
-        if let Some(bands) = bands {
+        // With no floats beside it now or as it's painted, its lines are the ones it keeps.
+        if let Some(bands) = bands
+            && !(bands.is_empty() && leaf.bands().is_none())
+        {
             // Measurement queries must not replace the exclusion bands retained for painting.
             let params = leaf.params(Some(width + 1e-3), leaf.align);
-            let p = if bands.is_empty() {
-                engine
-                    .layout_unaligned(&leaf.content.text, &leaf.content.runs, &params)
-                    .0
-            } else {
-                engine.layout_around(&leaf.content.text, &leaf.content.runs, &params, bands)
-            };
+            let p = leaf.laid(engine, &params, bands);
             return Some((p.lines.first()?.baseline, p.lines.last()?.baseline));
         }
         leaf.baselines(engine, width)
@@ -918,10 +1342,7 @@ impl boxes::Measure for Measurer<'_> {
         let Some((leaf, engine)) = self.of(kind) else {
             return 0.0;
         };
-        let Some(share) = leaf.place.and_then(|p| p.align).filter(|a| *a != 0.0) else {
-            return 0.0;
-        };
-        share * (room.height - leaf.text_bottom(engine, room.width))
+        leaf.lowered(engine, room)
     }
 
     fn lines(&mut self, kind: Kind, width: f32, out: &mut Vec<(f32, f32)>) {
@@ -938,7 +1359,7 @@ impl boxes::Measure for Measurer<'_> {
         let c = &leaf.content;
         let run = c.runs.iter().filter(|r| r.inline_box.is_some()).nth(i);
         run.and_then(|r| c.run_styles.get(r.style as usize))
-            .map_or((0.0, 0.0), |s| (s.align.ascent, s.align.descent))
+            .map_or((0.0, 0.0), |s| (s.shares[0], s.shares[1]))
     }
 
     #[cfg(feature = "math")]
@@ -957,4 +1378,28 @@ impl boxes::Measure for Measurer<'_> {
     fn math_radical(&mut self, font: FontId, size: f32, target: f32) -> crate::text::MathShape {
         self.engine.math_sign(font, '\u{221a}', size, target)
     }
+}
+
+/// About how many lines hold inline boxes, for [`Built::new`] to make room for: one for each element that lays its
+/// children out as blocks and lines and has an inline box among them.
+fn lines_of_boxes(tree: &Tree, styles: &Styles) -> usize {
+    if !styles.any(|s| s.display.is_inline_box()) {
+        return 0;
+    }
+    let (mut lines, mut last) = (0, None);
+    for n in tree.descendants(tree.root()) {
+        if !styles.get(n).is_some_and(|s| s.display.is_inline_box()) {
+            continue;
+        }
+        let holder = tree.get(n).and_then(|_| styles.box_parent(tree, n));
+        let flows = |s: &ComputedStyle| {
+            use crate::style::computed::Display::{Flex, Grid, GridLanes};
+            !matches!(s.display.inner(), Flex | Grid | GridLanes)
+        };
+        if holder != last && holder.and_then(|h| styles.get(h)).is_some_and(flows) {
+            lines += 1;
+        }
+        last = holder;
+    }
+    lines
 }

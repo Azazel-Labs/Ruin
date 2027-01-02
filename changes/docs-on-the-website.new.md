@@ -1,0 +1,1 @@
+**The docs are on the website.** [All of them](https://azazel-labs.github.io/Ruin/docs/) are pages there now, with a list of the rest beside each one and a search through every section. The guide is in chapters, so you can open the one you need.

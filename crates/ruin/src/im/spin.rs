@@ -10,6 +10,17 @@ pub(crate) struct State {
 impl Ui<'_> {
     /// A numeric field with increment/decrement arrows. Enter or blur commits; Escape cancels.
     /// Up/Down step once (Shift: ten), PageUp/PageDown ten times. Values use f64 precision.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # use ruin::im::SpinSpec;
+    /// # let mut players = 4.0;
+    /// # im.frame(&mut doc, |ui| {
+    /// let spec = SpinSpec::new(1.0, 1.0, 16.0, 0).expect("the range is right"); // step, min, max, decimals
+    /// ui.spin("Players", &mut players, spec);
+    /// # });
+    /// ```
     #[track_caller]
     pub fn spin(&mut self, label: &str, value: &mut f64, spec: SpinSpec) -> Response {
         let slot = self.widget(Kind::Spin, Some(label));

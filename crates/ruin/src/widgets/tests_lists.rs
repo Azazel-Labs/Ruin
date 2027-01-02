@@ -1,7 +1,7 @@
 //! Tests of colors, list boxes and tables: what input does to each, that every frame changed live draws as a
 //! frame of the same page from scratch, and that a UI changed live draws as one built afresh with the same values.
 
-use crate::components::{self as c, Made};
+use crate::components::{self as c, Hex, Made};
 use crate::document::{Button, DisplayList, FocusFrom, Input, Key, KeyEvent, Modifiers, Pointer, User};
 
 use super::tests_tools::{center, click, click_on, down, has_class, key, mounted, run, same, up, viewport};
@@ -107,6 +107,15 @@ fn colors_pick_from_the_square_the_strips_and_the_hex_code() {
     up(&mut doc, (r.x + r.w + 30.0, at.1), Button::Primary);
     run(&mut ui, &mut doc);
     assert!(close(c.peek(), [0.0, 0.5, 0.5, 1.0]), "{:?}", c.peek());
+    // Escape closes it after a drag in it too, and the focus goes back to its button.
+    key(&mut doc, Key::Escape);
+    run(&mut ui, &mut doc);
+    run(&mut ui, &mut doc);
+    assert!(!has_class(&doc, popup, "open"));
+    assert_eq!(doc.focused(User::FIRST), Some(swatch));
+    click_on(&mut doc, swatch);
+    run(&mut ui, &mut doc);
+    run(&mut ui, &mut doc);
     // The opacity strip's middle.
     click_on(&mut doc, strips[1]);
     run(&mut ui, &mut doc);
@@ -131,7 +140,7 @@ fn colors_pick_from_the_square_the_strips_and_the_hex_code() {
     run(&mut ui, &mut doc);
     run(&mut ui, &mut doc);
     let mut code = String::new();
-    c::write_hex(c.peek(), true, &mut code);
+    c::write_hex(c.peek(), Hex::Rgba, &mut code);
     assert_eq!(doc.value(hex), Some(code.as_str()), "left, it shows the color");
     click_on(&mut doc, hex);
     run(&mut ui, &mut doc);
@@ -145,6 +154,7 @@ fn colors_pick_from_the_square_the_strips_and_the_hex_code() {
     assert_eq!(text_in(&doc, made.value.unwrap()), "#FF800080");
     assert_eq!(doc.value(hex), Some("#FF800080"));
     // What the closed colors draw is what a fresh page with the same colors draws.
+    doc.focus(User::FIRST, None, FocusFrom::Keyboard);
     settle(&mut ui, &mut doc);
     let (cv, tv) = (c.peek(), tint.peek());
     let want = fresh(|ui, doc| {
@@ -221,11 +231,11 @@ fn list_boxes_choose_one_or_many() {
     click_on(&mut doc, r[1]);
     run(&mut ui, &mut doc);
     assert_eq!(many.peek(), [false, true, false, false, false]);
-    hold(&mut doc, Modifiers::new(true, false, false, false));
+    hold(&mut doc, Modifiers::SHIFT);
     click_on(&mut doc, r[3]);
     run(&mut ui, &mut doc);
     assert_eq!(many.peek(), [false, true, true, true, false]);
-    hold(&mut doc, Modifiers::new(false, true, false, false));
+    hold(&mut doc, Modifiers::CTRL);
     click_on(&mut doc, r[2]);
     run(&mut ui, &mut doc);
     assert_eq!(many.peek(), [false, true, false, true, false]);
@@ -470,4 +480,76 @@ fn colors_lists_and_tables_leave_nothing_behind() {
     assert_eq!((b, h, s), (base.0 + 1, base.1, base.2));
     assert!(ui.ticks.is_empty() && ui.popups.list.is_empty());
     assert_eq!(doc.tree().children(root).count(), 1, "only the anchor");
+}
+
+/// Rows a list and a condition build under a tree's row, some of them only at a later update.
+#[test]
+fn rows_that_come_later_to_a_tree_are_as_deep_as_what_they_are_under() {
+    let mut doc = Document::from_html("tree.html", r#"<body><div id="ui"></div></body>"#);
+    let root = doc.element_by_id("ui").unwrap();
+    let mut ui = Ui::mount(&mut doc, root).unwrap();
+    let (chosen, open, lit) = (ui.var(None::<u32>), ui.var(true), ui.var(false));
+    let kids = ui.var(vec![(1u32, "Sun")]);
+    let tree = ui.tree_view(&mut doc, root, &chosen);
+    let (o, l, k) = (open.clone(), lit.clone(), kids.clone());
+    ui.tree_item(&mut doc, &tree, "World", 0, Some(&open), move |ui, doc, under| {
+        let (o, l, tree) = (o.clone(), l.clone(), under.clone());
+        ui.each(
+            doc,
+            under.node(),
+            &k,
+            |k| k.0,
+            move |ui, doc, _, kid| {
+                let (id, name) = kid.get();
+                let l = l.clone();
+                ui.tree_item(doc, &tree, name, id, Some(&o), move |ui, doc, under| {
+                    let (l, tree) = (l.clone(), under.clone());
+                    ui.show_if(
+                        doc,
+                        under.node(),
+                        move || l.get(),
+                        move |ui, doc, _| {
+                            ui.tree_item(doc, &tree, "Light", 100 + id, None, |_, _, _| {});
+                        },
+                    );
+                });
+            },
+        );
+    });
+    ui.tree_item(&mut doc, &tree, "Last", 9, None, |_, _, _| {});
+    // The rows' depths and names, in the page's order.
+    let rows = |doc: &Document| -> Vec<String> {
+        let page = doc.tree();
+        let style = doc.atoms().get("style").unwrap();
+        page.children(tree.node())
+            .filter_map(|n| {
+                let depth = page.element(n)?.attr(style)?.value.to_string();
+                let label = page.children(n).last()?;
+                let text = page.children(label).find_map(|n| page.node(n).text())?;
+                Some(format!("{depth} {text}"))
+            })
+            .collect()
+    };
+    ui.update(&mut doc);
+    assert_eq!(rows(&doc), ["--d: 0 World", "--d: 1 Sun", "--d: 0 Last"]);
+    kids.update(|k| k.push((2, "Moon")));
+    ui.update(&mut doc);
+    lit.set(true);
+    ui.update(&mut doc);
+    let want = [
+        "--d: 0 World",
+        "--d: 1 Sun",
+        "--d: 2 Light",
+        "--d: 1 Moon",
+        "--d: 2 Light",
+        "--d: 0 Last",
+    ];
+    assert_eq!(rows(&doc), want);
+    // Closed and opened again, it's the same.
+    open.set(false);
+    ui.update(&mut doc);
+    assert_eq!(rows(&doc), ["--d: 0 World", "--d: 0 Last"]);
+    open.set(true);
+    ui.update(&mut doc);
+    assert_eq!(rows(&doc), want);
 }

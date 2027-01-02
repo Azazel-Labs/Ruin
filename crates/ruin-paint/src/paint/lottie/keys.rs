@@ -1,6 +1,7 @@
 //! Animated properties: keyframes, their easing, and bezier shapes along a path.
 
 use super::*;
+use ruin_css::sort::Sort as _;
 
 /// What parsing found it can't draw, each warning once; the frame rate expressions that read the time use; and
 /// the file's slots (Helpers § Slots), which properties naming them by `sid` take their values from.
@@ -214,7 +215,7 @@ impl Prop {
                 })
             })
             .collect();
-        keys.sort_by(|a, b| a.t.total_cmp(&b.t));
+        keys.order_by(|a, b| a.t.total_cmp(&b.t));
         match keys.len() {
             0 => None,
             1 => Some(Prop::Static(std::mem::take(&mut keys[0].s))),

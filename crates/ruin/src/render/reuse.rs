@@ -2,23 +2,28 @@
 //! ([`RenderCore::passes_changed`]), so it keeps the textures of layers whose passes didn't change.
 //!
 //! Whatever changes what the GPU reads is a write ([`RenderCore::write`]), a build or an atlas upload. Writes note
-//! the records they cover. When a backend looks, the records each layer pass reads are gathered: its instances,
-//! their colors, cold records and stops, the clips and fades around them and their programs, the transforms all of
-//! those are in, and its uniforms. A pass none of whose records were written didn't change; one with a record
-//! written is compared word for word with what it read at the last look, since a write may cover records as
-//! they were (a buffer that grew is written whole). A pass whose items, rectangle, or hidden or trimmed instances
-//! changed (see `occlusion.rs`) changed, and so did one that composites a layer that changed, one that reads the
-//! atlas after an upload, and every pass after a build. One that follows the clock in the shader (an instance or a fade
-//! a transition sets) or draws what isn't in the records (a texture or canvas of the host's, a 3D view, an effect, a
-//! backdrop) changes every time. What the core works out from the clock itself (transforms, rounded clips'
-//! corners, animated filters) it writes, so a layer that holds none of that is kept while the page around it
-//! moves. A backdrop's own passes (its copy, and its filter's) are kept as a layer's are, from the records read
-//! by what's drawn under it in its pass and by its passes ([`RenderCore::backdrops_kept`]).
+//! the records they cover. When a backend looks, the records each layer pass reads are gathered, unless none of its
+//! instances was written and nothing but instances was: its instances, their colors, cold records and stops, the
+//! clips and fades around them and their programs, the transforms all of those are in, and its uniforms. A pass none
+//! of whose records were written didn't change; one with a record written is compared word for word with what it read
+//! at the last look, since a write may cover records as they were (a buffer that grew is written whole). A pass whose
+//! items, rectangle, or hidden or trimmed instances changed (see `occlusion.rs`) changed, and so did one that
+//! composites a layer that changed, one that reads the atlas after an upload, and every pass after a build. One that
+//! follows the clock in the shader (an instance or a fade a transition sets) or draws what isn't in the records (a
+//! texture or canvas of the host's, a 3D view, an effect, a backdrop) changes every time. What the core works out
+//! from the clock itself (transforms, rounded clips' corners, animated filters) it writes, so a layer that holds none
+//! of that is kept while the page around it moves. A backdrop's own passes (its copy, and its filter's) are kept as a
+//! layer's are, from the records read by what's drawn under it in its pass and by its passes
+//! ([`RenderCore::backdrops_kept`]).
 
 use super::*;
+use crate::Change;
 
 mod damage;
-
+#[cfg(any(feature = "wgpu", feature = "wgpu-30"))]
+pub(crate) use damage::BUSY;
+#[cfg(test)]
+pub(crate) use damage::PROBE;
 pub(crate) use damage::RootDamage;
 
 /// The most changes noted between looks; past that, every pass counts as changed.
@@ -160,6 +165,12 @@ impl Reuse {
         self.changes.push((slot, range));
     }
 
+    /// How many times what a pass or backdrop reads was gathered.
+    #[cfg(test)]
+    pub(crate) fn gathered(&self) -> u32 {
+        self.stamp
+    }
+
     /// Notes that everything changed.
     pub(crate) fn everything(&mut self) {
         self.all = true;
@@ -171,6 +182,22 @@ impl Reuse {
         let list = &self.by[slot];
         let i = list.partition_point(|c| c.end <= range.start);
         list.get(i).is_some_and(|c| c.start < range.end)
+    }
+
+    /// Whether what draws `items`, the same as at the last look, may read a record written since. An instance's own
+    /// record names the others it reads, so while only instances and their colors were written, what draws none of
+    /// those reads what it did, and its records needn't be gathered to know.
+    fn may_read(&self, items: &[PassItem]) -> bool {
+        let others = [COLDS, CLIPS, XFORMS, STOPS, GLOBALS];
+        others.iter().any(|&slot| !self.by[slot].is_empty())
+            || items.iter().any(|item| {
+                let k = match *item {
+                    PassItem::Instances(ref range) | PassItem::Textured(_, ref range) => range.clone(),
+                    PassItem::Layer(_, k) | PassItem::Masked(_, _, k) | PassItem::Trimmed(k, _) => k..k + 1,
+                    PassItem::Host(_) | PassItem::Effect(_) | PassItem::Backdrop(_) => return true,
+                };
+                self.hit(HOT, k.clone()) || self.hit(COLORS, k)
+            })
     }
 
     /// Whether a record of [`Reuse::reads`] or the uniforms of its passes changed.
@@ -220,12 +247,7 @@ impl RenderCore {
             r.by[slot].push(range);
         }
         for b in &mut r.by {
-            b.sort_unstable_by_key(|c| c.start);
-            b.dedup_by(|next, kept| {
-                let joins = next.start <= kept.end;
-                kept.end = kept.end.max(next.end);
-                joins
-            });
+            merge_ranges(b, 0);
         }
         for i in 1..n {
             let pass = &self.passes[i];
@@ -248,10 +270,10 @@ impl RenderCore {
                     words: None,
                 });
             }
-            // What it reads is gathered again only when something was written or it's new; compared, only when
-            // one of its records was written.
+            // What it reads is gathered again only when some of it may have been written or it's new; compared, only
+            // when one of its records was written.
             let mut changed = !same;
-            if written || !same {
+            if !same || (written && r.may_read(&pass.items)) {
                 let live = self.reads(&[(i, usize::MAX)], &mut r);
                 let compare = !live && (!same || r.read_hit());
                 if compare {
@@ -332,8 +354,8 @@ impl RenderCore {
     /// pass is kept ([`RenderCore::backdrops_kept`]) only over a target cleared to the same color as at the last
     /// look, or under an opaque canvas color, since one drawn over what the target held (an engine's frame) reads
     /// what the core doesn't know.
-    pub fn set_root_clear(&mut self, color: Option<[f64; 4]>) {
-        self.reuse.clear = color;
+    pub fn set_root_clear(&mut self, color: Option<[f64; 4]>) -> Change {
+        Change::set(&mut self.reuse.clear, color)
     }
 
     /// By backdrop ([`PassItem::Backdrop`]), whether its passes would draw what they drew at the last call to
@@ -361,7 +383,7 @@ impl RenderCore {
         for (p, pass) in self.passes.iter().enumerate() {
             for (at, item) in pass.items.iter().enumerate() {
                 let PassItem::Backdrop(b) = *item else { continue };
-                let Some(&BackdropPasses { copy, end }) = self.backdrops.get(b) else {
+                let Some(&BackdropPasses { copy, end, .. }) = self.backdrops.get(b) else {
                     continue;
                 };
                 // Looked at whatever the target starts as, so the next look knows how it was.
@@ -382,8 +404,9 @@ impl RenderCore {
         spans.clear();
         spans.push((p, at));
         spans.extend(own.clone().map(|i| (i, usize::MAX)));
-        // What it reads is as a layer's is (but what opaque draws hide: none, in passes with a backdrop), with the
-        // layers composited before it unchanged, a backdrop's kept; its own passes read each other.
+        // What it reads is as a layer's is, with the layers composited before it unchanged, a backdrop's kept; its own
+        // passes read each other. What opaque draws hide isn't looked at: those under it are hidden only by others
+        // under it, so the same records leave the same pixels there.
         let changed = |c: usize| !own.contains(&c) && r.changed.get(c).is_none_or(|&c| c);
         let mut moves = false;
         let (mut shape, mut list) = (std::mem::take(&mut r.shape), std::mem::take(&mut r.items));
@@ -392,7 +415,6 @@ impl RenderCore {
         for &(i, n) in &spans {
             let pass = &self.passes[i];
             let items = &pass.items[..n.min(pass.items.len())];
-            moves |= !self.hidden_in(i).is_empty() || !self.trims_in(i).is_empty();
             moves |= items.iter().any(|item| match *item {
                 PassItem::Layer(c, _) => changed(c),
                 PassItem::Masked(c, m, _) => changed(c) || m.is_some_and(changed),
@@ -416,7 +438,7 @@ impl RenderCore {
             },
         };
         let mut changed = !same;
-        if written || !same {
+        if !same || (written && r.may_read(&r.items)) {
             let live = self.reads(&spans, r);
             let compare = !live && (!same || r.read_hit());
             if compare {
@@ -523,13 +545,7 @@ impl RenderCore {
             }
         }
         // Stops in order and merged, each gathered once.
-        let stops = &mut r.reads.stops;
-        stops.sort_unstable_by_key(|s| s.start);
-        stops.dedup_by(|next, kept| {
-            let joins = next.start <= kept.end;
-            kept.end = kept.end.max(next.end);
-            joins
-        });
+        merge_ranges(&mut r.reads.stops, 0);
         false
     }
 

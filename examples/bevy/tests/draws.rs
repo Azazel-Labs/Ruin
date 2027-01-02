@@ -18,7 +18,7 @@ use bevy::render::renderer::RenderDevice;
 use bevy::render::sync_world::RenderEntity;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use bevy_ruin::{Blend, PageImage, RuinPage, RuinPlugin};
+use bevy_ruin::{Blend, HOLD_SHADERS, PageImage, RuinPage, RuinPlugin};
 
 /// A side of the picture: its rows are 256 bytes, which a readback doesn't pad.
 const SIZE: u32 = 64;
@@ -319,6 +319,94 @@ fn a_change_to_one_page_leaves_the_others() {
     top.set_class("solid", "other", false);
     scene.expect(&[((14, 14), [255, 128, 0]), ((46, 14), SCENE), ((46, 46), SCENE)]);
     assert!(scene.wrote_with_a_page(camera));
+}
+
+const CURVED: &str = "<style>.curved { clip-path: path('M 0 0 H 20 V 20 Q 0 20 0 0') } .gone { display: none }</style>
+    <div id=\"solid\"></div>";
+
+impl Scene {
+    fn page(&mut self, page: Entity) -> Mut<'_, RuinPage> {
+        self.app.world_mut().get_mut::<RuinPage>(page).expect("the page")
+    }
+
+    /// The camera clears to a gray from here on, and each of `points` is its color within a few frames of that: well
+    /// before a shader that's held up is there.
+    fn goes_on(&mut self, gray: u8, points: &[((u32, u32), [u8; 3])]) {
+        let mut camera = self.app.world_mut().get_mut::<Camera>(self.camera).expect("the camera");
+        camera.clear_color = Color::srgb_u8(gray, gray, gray).into();
+        let close = |a: [u8; 3], b: [u8; 3]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 2);
+        for _ in 0..100 {
+            self.app.update();
+            if points.iter().all(|((x, y), color)| close(self.at(*x, *y), *color)) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let seen: Vec<[u8; 3]> = points.iter().map(|((x, y), _)| self.at(*x, *y)).collect();
+        panic!("expected {points:?}, and the picture still has {seen:?}");
+    }
+}
+
+/// A page shows before all of Ruin's shaders have compiled. One that comes to need another, as a curved clip path does,
+/// stays as it was until that's done, while the scene and the camera's other pages go on.
+#[test]
+fn a_page_stays_while_another_shader_compiles() {
+    let hold = HOLD_SHADERS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut scene = scene(CURVED);
+    let beside = RuinPage::from_html("beside", &html("<div id=\"half\"></div>")).on_camera(scene.camera);
+    let beside = scene.app.world_mut().spawn(beside).id();
+    let (solid, corner) = (((18, 10), [255, 128, 0]), ((5, 22), [255, 128, 0]));
+    scene.expect(&[solid, corner, ((46, 14), [153, 179, 230]), ((46, 46), SCENE)]);
+    let page = scene.page;
+    scene.page(page).set_class("solid", "curved", true);
+    scene.goes_on(0, &[solid, corner, ((46, 14), [128; 3]), ((46, 46), [0; 3])]);
+    // One beside it can hide, or go.
+    scene.page(beside).visible = false;
+    scene.goes_on(100, &[solid, corner, ((46, 14), [100; 3]), ((46, 46), [100; 3])]);
+    scene.page(beside).visible = true;
+    scene.goes_on(0, &[solid, corner, ((46, 14), [128; 3])]);
+    scene.app.world_mut().despawn(beside);
+    scene.goes_on(100, &[solid, corner, ((46, 14), [100; 3])]);
+    drop(hold);
+    scene.expect(&[solid, (corner.0, [100; 3]), ((46, 46), [100; 3])]);
+}
+
+/// The scene goes on behind a page that loses its glass as it comes to need a shader that's still compiling. The scene is
+/// in the texture that glass is drawn in, which mustn't stay on the picture.
+#[test]
+fn the_scene_goes_on_when_glass_goes_while_a_shader_compiles() {
+    let hold = HOLD_SHADERS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut scene = scene(&format!("{CURVED}<div id=\"glass\"></div>"));
+    let solid = ((18, 10), [255, 128, 0]);
+    scene.expect(&[solid, ((14, 46), [204, 153, 51]), ((46, 46), SCENE)]);
+    let page = scene.page;
+    let mut changed = scene.page(page);
+    changed.set_class("glass", "gone", true);
+    changed.set_class("solid", "curved", true);
+    // The page is as it was, glass and all.
+    scene.goes_on(0, &[solid, ((14, 46), [255; 3]), ((46, 46), [0; 3])]);
+    scene.goes_on(100, &[solid, ((14, 46), [155; 3]), ((46, 46), [100; 3])]);
+    drop(hold);
+    scene.expect(&[solid, ((5, 22), [100; 3]), ((14, 46), [100; 3]), ((46, 46), [100; 3])]);
+}
+
+/// The same with the glass on a page of its own, a dialog that closes over a page that waits for the shader.
+#[test]
+fn the_scene_goes_on_when_a_glass_dialog_closes_while_a_shader_compiles() {
+    let hold = HOLD_SHADERS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut scene = scene(CURVED);
+    let dialog = RuinPage::from_html("dialog", &html("<div id=\"glass\"></div>"));
+    let dialog = dialog.on_camera(scene.camera).with_order(1);
+    let dialog = scene.app.world_mut().spawn(dialog).id();
+    let solid = ((18, 10), [255, 128, 0]);
+    scene.expect(&[solid, ((14, 46), [204, 153, 51]), ((46, 46), SCENE)]);
+    let page = scene.page;
+    scene.page(page).set_class("solid", "curved", true);
+    scene.goes_on(0, &[solid, ((14, 46), [255; 3]), ((46, 46), [0; 3])]);
+    scene.app.world_mut().despawn(dialog);
+    scene.goes_on(100, &[solid, ((14, 46), [100; 3]), ((46, 46), [100; 3])]);
+    drop(hold);
+    scene.expect(&[solid, ((5, 22), [100; 3]), ((14, 46), [100; 3])]);
 }
 
 /// Glass sees the pages under it and the scene, and a page over it is as it would be alone.

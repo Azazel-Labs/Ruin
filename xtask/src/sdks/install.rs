@@ -4,8 +4,9 @@ use std::io::{IsTerminal as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use super::find::{Places, beside, exe, inside};
+use super::find::{Places, exe, inside};
 use super::list::{File, FoundBy, How, RustPart, Tool, Way, tool};
+use super::openharmony;
 use super::{Row, State, size};
 use crate::{get, ran};
 
@@ -138,7 +139,6 @@ fn goes_to(places: &Places, row: &Row) -> Result<PathBuf, String> {
     };
     Ok(match (row.tool.name, &row.way) {
         ("android-tools", _) => android()?.join("cmdline-tools").join(&row.wanted),
-        ("ferreal", _) => beside(&places.main, "Ferreal"),
         (_, Way::Android(..)) => android()?,
         (_, Way::Rust(_)) => super::find::env("RUSTUP_HOME")
             .or_else(|| Some(super::find::home()?.join(".rustup")))
@@ -223,9 +223,11 @@ fn vendor(tool: &'static Tool) -> &'static str {
 
 fn own_vendor(name: &str) -> &'static str {
     match name {
-        "ferreal" => "github.com/Azazel-Labs",
         "mgba" => "github.com/mgba-emu, then built here",
+        "melonds" => "github.com/melonDS-emu, then built here",
         "pebble-tool" => "pypi.org, by uv",
+        "openharmony-sdk" => "github.com/openharmony-rs",
+        "openharmony-ability" => "github.com/harmony-contrib",
         _ => "repebble.com, by Pebble's tool",
     }
 }
@@ -300,7 +302,7 @@ fn archive(tool: &'static Tool, file: &File, version: &str, to: &Path) -> Result
         false => file.sum.to_owned(),
     };
     get::verify(&there, &sum)?;
-    if name.ends_with(".zip") || name.ends_with(".gz") {
+    if [".zip", ".gz", ".xz"].iter().any(|e| name.ends_with(e)) {
         get::unpack(&there, to)?;
         std::fs::remove_file(&there).map_err(failed)?;
     } else {
@@ -384,15 +386,15 @@ fn android_parts(places: &Places, jobs: &[&Job]) -> Result<(), String> {
 fn own(places: &Places, name: &str, version: &str, to: &Path, options: &Options) -> Result<(), String> {
     let mut cmd;
     match name {
-        "ferreal" => {
-            cmd = Command::new("git");
-            cmd.args(["clone", "https://github.com/Azazel-Labs/Ferreal.git"])
-                .arg(to);
-        }
         "mgba" => {
             cmd = Command::new("bash");
             cmd.arg(places.root.join("examples").join("gba").join("mgba.sh"))
                 .env("MGBA", to);
+        }
+        "melonds" => {
+            cmd = Command::new("bash");
+            cmd.arg(places.root.join("examples").join("nds").join("melonds.sh"))
+                .env("MELONDS", to);
         }
         "pebble-tool" => {
             cmd = Command::new("uv");
@@ -404,6 +406,8 @@ fn own(places: &Places, name: &str, version: &str, to: &Path, options: &Options)
             cmd = Command::new(pebble.ok_or("Pebble's SDK needs its tool")?.at);
             cmd.args(["sdk", "install", version]);
         }
+        "openharmony-sdk" => return openharmony::install_sdk(version, to),
+        "openharmony-ability" => return openharmony::install_ability(version, to),
         _ => return Err(format!("nothing here installs {name}")),
     }
     if options.yes {

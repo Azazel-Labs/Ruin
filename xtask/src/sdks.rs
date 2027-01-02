@@ -4,13 +4,16 @@
 mod find;
 mod install;
 mod list;
+mod openharmony;
+mod platforms;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-pub(crate) use find::Places;
 use find::{Found, env, home};
-use list::{File, Newest, PLATFORMS, Platform, TOOLS, Tool, Version, Way, tool};
+pub(crate) use find::{Places, exe};
+use list::{File, Newest, TOOLS, Tool, Version, Way, tool};
+use platforms::{PLATFORMS, Platform};
 
 use crate::{get, newer};
 
@@ -158,10 +161,21 @@ pub(crate) fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
     }
 }
 
+/// Where the tool `name` is on this machine.
+pub(crate) fn at(name: &str) -> Option<PathBuf> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent()?;
+    Some(Places::new(root, folder()).find(tool(name)?, "")?.at)
+}
+
 /// The folder of the Java that Android's tools run with.
 pub(crate) fn java() -> Option<PathBuf> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent()?;
-    Some(Places::new(root, folder()).find(tool("java")?, "")?.at)
+    at("java")
+}
+
+/// The version of the tool `name` to have.
+#[cfg(test)]
+pub(crate) fn wanted(name: &str, root: &Path) -> Result<String, String> {
+    tool(name).ok_or("no such tool")?.wanted(root)
 }
 
 /// A path that means the same from any folder.

@@ -1,114 +1,43 @@
 //! The traits a caller implements over its own nodes to lay them out
 //!
-//! ## Overview
-//!
-//! ### Trait dependency tree
-//!
-//! The tree below illustrates which traits depend on which other traits.
+//! Which traits depend on which, and what each is for:
 //!
 //! ```text
-//! TraversePartialTree     - Access a node's children
-//! ├──  LayoutPartialTree  - Run layout algorithms on a node and it's direct children
-//! └──  TraverseTree       - Recursively access a node's descendants
-//!     └──  RoundTree      - Round a float-valued layout to integer pixels
+//! TraversePartialTree              - Access a node's children
+//! ├──  LayoutPartialTree           - Lay out a node and its direct children
+//! │    ├──  LayoutContainingBlock  - Place the absolute and fixed boxes a node contains
+//! │    ├──  LayoutFlexboxContainer - Flexbox styles
+//! │    ├──  LayoutGridContainer    - CSS Grid styles
+//! │    └──  LayoutBlockContainer   - Block styles
+//! └──  TraverseTree                - Recursively access a node's descendants
+//!      └──  RoundTree              - Round a float-valued layout to integer pixels
+//! CacheTree                        - Keep each node's results from one layout to the next
 //! ```
 //!
-//! ### A table of traits
-//!
-//! | Trait                 | Requires                | Enables                                                                                                                                                                                                                                                                                                                                                                                                                   |
-//! | ---                   | ---                     | ---                                                                                                                                                                                                                                                                                                                                                                                                                       |
-//! | [`LayoutPartialTree`] | [`TraversePartialTree`] | [`compute_flexbox_layout`](crate::flow::compute_flexbox_layout)<br />[`compute_grid_layout`](crate::flow::compute_grid_layout)<br />[`compute_block_layout`](crate::flow::compute_block_layout)<br />[`compute_root_layout`](crate::flow::compute_root_layout)<br />[`compute_leaf_layout`](crate::flow::compute_leaf_layout)<br />[`compute_hidden_layout`](crate::flow::compute_hidden_layout)<br />[`compute_cached_layout`](crate::flow::compute_cached_layout) |
-//! | [`RoundTree`]         | [`TraverseTree`]        | [`round_layout`](crate::flow::round_layout)                                                                                                                                                                                                                                                                                                                                                                                     |
-//!
-//! ## All of the traits on one page
-//!
-//! ### TraversePartialTree and TraverseTree
-//! These traits are the abstraction for downward tree traversal:
-//!  - [`TraversePartialTree`] allows access to a single container node, and it's immediate children. This is the only "traverse" trait that is required
-//!    for use of the core layout algorithms (flexbox, grid, etc).
-//!  - [`TraverseTree`] is a marker trait which uses the same API signature as `TraversePartialTree`, but extends it with a guarantee that the child/children methods can be used to recurse
-//!    infinitely down the tree. It is required by the `RoundTree` trait.
-//! ```rust
-//! # use ruin_layout::flow::*;
-//! pub trait TraversePartialTree {
-//!     /// Type representing an iterator of the children of a node
-//!     type ChildIter<'a>: Iterator<Item = NodeId>
-//!     where
-//!         Self: 'a;
-//!
-//!     /// Get the list of children IDs for the given node
-//!     fn child_ids(&self, parent_node_id: NodeId) -> Self::ChildIter<'_>;
-//!
-//!     /// Get the number of children for the given node
-//!     fn child_count(&self, parent_node_id: NodeId) -> usize;
-//!
-//!     /// Get a specific child of a node, where the index represents the nth child
-//!     fn get_child_id(&self, parent_node_id: NodeId, child_index: usize) -> NodeId;
-//! }
-//!
-//! pub trait TraverseTree: TraversePartialTree {}
-//! ```
-//!
-//! You must implement [`TraversePartialTree`] to access any of Taffy's low-level API. If your tree implementation allows you to implement [`TraverseTree`] with
-//! the correct semantics (full recursive traversal is available) then you should.
-//!
-//! ### LayoutPartialTree
-//!
-//! **Requires:** `TraversePartialTree`<br />
-//! **Enables:** Flexbox, Grid, Block and Leaf layout algorithms from the [`crate::flow::compute`] module
-//!
-//! Any type that implements [`LayoutPartialTree`] can be laid out using [Taffy's algorithms](crate::flow::compute)
-//!
-//! Note that this trait extends [`TraversePartialTree`] (not [`TraverseTree`]). Taffy's algorithm implementations have been designed such that they can be used for a laying out a single
-//! node that only has access to it's immediate children.
-//!
-//! ```rust
-//! # use ruin_layout::flow::*;
-//! pub trait LayoutPartialTree: TraversePartialTree {
-//!     /// Get a reference to the [`Style`] for this node.
-//!     fn get_style(&self, node_id: NodeId) -> &Style;
-//!
-//!     /// Set the node's unrounded layout
-//!     fn set_unrounded_layout(&mut self, node_id: NodeId, layout: &Layout);
-//!
-//!     /// Get a mutable reference to the [`Cache`] for this node.
-//!     fn get_cache_mut(&mut self, node_id: NodeId) -> &mut Cache;
-//!
-//!     /// Compute the specified node's size or full layout given the specified constraints
-//!     fn compute_child_layout(&mut self, node_id: NodeId, inputs: LayoutInput) -> LayoutOutput;
-//! }
-//! ```
-//!
-//! ### RoundTree
-//!
-//! **Requires:** `TraverseTree`
-//!
-//! Trait used by the `round_layout` method which takes a tree of unrounded float-valued layouts and performs
-//! rounding to snap the values to the pixel grid.
-//!
-//! As indicated by it's dependence on `TraverseTree`, it required full recursive access to the tree.
-//!
-//! ```rust
-//! # use ruin_layout::flow::*;
-//! pub trait RoundTree: TraverseTree {
-//!     /// Get the node's unrounded layout
-//!     fn get_unrounded_layout(&self, node_id: NodeId) -> Layout;
-//!     /// Get a reference to the node's final layout
-//!     fn set_final_layout(&mut self, node_id: NodeId, layout: &Layout);
-//! }
-//! ```
-//!
+//! | Function | Requires |
+//! | --- | --- |
+//! | [`compute_flexbox_layout`](crate::flow::compute_flexbox_layout) | [`LayoutFlexboxContainer`] |
+//! | [`compute_grid_layout`](crate::flow::compute_grid_layout) | [`LayoutGridContainer`] |
+//! | [`compute_block_layout`](crate::flow::compute_block_layout) | [`LayoutBlockContainer`] |
+//! | [`compute_oof_layout`](crate::flow::compute_oof_layout) | [`LayoutContainingBlock`] |
+//! | [`compute_root_layout`](crate::flow::compute_root_layout) | [`LayoutContainingBlock`] and [`CacheTree`] |
+//! | [`compute_hidden_layout`](crate::flow::compute_hidden_layout) | [`LayoutPartialTree`] and [`CacheTree`] |
+//! | [`compute_cached_layout`](crate::flow::compute_cached_layout) | [`CacheTree`] |
+//! | [`round_layout`](crate::flow::round_layout) | [`RoundTree`] |
 use super::{DetailedLayoutInfo, Layout, LayoutInput, LayoutOutput, NodeId, RequestedAxis, RunMode, SizingMode};
 use crate::flow::CheapCloneStr;
+use crate::flow::compute::SharedArea;
 use crate::flow::debug::debug_log;
-use crate::flow::geometry::{AbsoluteAxis, Line, Point, Size};
+use crate::flow::geometry::{AbsoluteAxis, Line, Point, Rect, Size};
 use crate::flow::style::CalcHandle;
 use crate::flow::style::{AvailableSpace, CoreStyle, OofItemStyle};
 use crate::flow::style::{FlexboxContainerStyle, FlexboxItemStyle};
 use crate::flow::style::{GridContainerStyle, GridItemStyle};
 use crate::flow::{BlockContainerStyle, BlockContext, BlockItemStyle};
 
-use crate::flow::compute::grid::DetailedGridInfo;
+use crate::flow::compute::flexbox::FlexLines;
+use crate::flow::compute::grid::{DetailedGridInfo, InheritedTracks, SubgridTurn};
+use crate::flow::util::sys::Shared;
 
 /// the abstraction for downward tree traversal.
 ///
@@ -132,12 +61,12 @@ pub trait TraversePartialTree {
 /// A marker trait which extends `TraversePartialTree`
 ///
 /// Implementing this trait implies the additional guarantee that the child/children methods can be used to recurse
-/// infinitely down the tree. Is required by the `RoundTree` and the `PrintTree` traits.
+/// infinitely down the tree. Is required by the `RoundTree` trait.
 pub trait TraverseTree: TraversePartialTree {}
 
-/// Any type that implements [`LayoutPartialTree`] can be laid out using [Taffy's algorithms](crate::flow::compute)
+/// Any type that implements [`LayoutPartialTree`] can be laid out using [the layout algorithms](crate::flow::compute)
 ///
-/// Note that this trait extends [`TraversePartialTree`] (not [`TraverseTree`]). Taffy's algorithm implementations have been designed such that they can be used for a laying out a single
+/// Note that this trait extends [`TraversePartialTree`] (not [`TraverseTree`]). The algorithms are designed such that they can be used for laying out a single
 /// node that only has access to it's immediate children.
 pub trait LayoutPartialTree: TraversePartialTree {
     /// The style type representing the core container styles that all containers should have
@@ -149,6 +78,22 @@ pub trait LayoutPartialTree: TraversePartialTree {
     /// String type for representing "custom identifiers" (for example, named grid lines or areas)
     /// If you are unsure what to use here then consider `Arc<str>`.
     type CustomIdent: CheapCloneStr;
+
+    // What its boxes can have. Where they never have one of these, a program without the code for it is smaller, which
+    // small devices need.
+
+    /// Proportions ([`CoreStyle::aspect_ratio`]).
+    const HAS_PROPORTIONS: bool = true;
+    /// Minimum and maximum sizes ([`CoreStyle::min_size`]).
+    const HAS_LIMITS: bool = true;
+    /// Sizes that are words, such as `max-content`.
+    const HAS_SIZE_KEYWORDS: bool = true;
+    /// A position out of flow ([`CoreStyle::position`]).
+    const HAS_OUT_OF_FLOW: bool = true;
+    /// Several lines in a flexbox ([`FlexboxContainerStyle::flex_wrap`]).
+    const CAN_WRAP: bool = true;
+    /// Text from right to left, or a flexbox that starts at its end.
+    const GOES_BACKWARDS: bool = true;
 
     /// Get core style
     ///
@@ -328,6 +273,16 @@ pub trait LayoutFlexboxContainer: LayoutPartialTree {
     ///
     /// Interpreted in the container's axes (see [`LayoutPartialTree::get_core_container_style`]).
     fn get_flexbox_child_style(&self, child_node_id: NodeId) -> Self::FlexboxItemStyle<'_>;
+
+    /// Whether where the node's lines and items went is to be told to [`LayoutFlexboxContainer::set_flex_lines`]
+    fn notes_flex_lines(&self, _node_id: NodeId) -> bool {
+        false
+    }
+
+    /// Set where the node's lines and items went
+    ///
+    /// Called when a flex container that asks for it is laid out.
+    fn set_flex_lines(&mut self, _node_id: NodeId, _lines: FlexLines) {}
 }
 
 /// Extends [`LayoutPartialTree`] with getters for the styles required for CSS Grid layout
@@ -349,6 +304,36 @@ pub trait LayoutGridContainer: LayoutPartialTree {
     ///
     /// Interpreted in the container's axes (see [`LayoutPartialTree::get_core_container_style`]).
     fn get_grid_child_style(&self, child_node_id: NodeId) -> Self::GridItemStyle<'_>;
+
+    /// How the axes of the child lie to the grid's, if it's a grid that can have the grid's tracks for its own when it asks
+    /// for them (`subgrid`)
+    fn subgrid_turn(&self, _child_node_id: NodeId) -> Option<SubgridTurn> {
+        Some(SubgridTurn::default())
+    }
+
+    /// Called before the grid looks at what's in the subgrid, whose own axes the subgrid's style has to be in until
+    /// [`LayoutGridContainer::leave_subgrid`]
+    fn enter_subgrid(&mut self, _child_node_id: NodeId) {}
+
+    /// Called once the grid has looked at what's in the subgrid
+    fn leave_subgrid(&mut self, _child_node_id: NodeId) {}
+
+    /// Set what a grid has from the one it's an item of: where the tracks it shares with it are, and what their lines are
+    /// called
+    ///
+    /// Called for each item that's a subgrid, whenever that's known better. The node's cache has to be cleared when it's
+    /// other than what [`LayoutGridContainer::inherited_tracks`] had. A grid that's told nothing lays out as one that
+    /// shares no tracks.
+    fn set_inherited_tracks(&mut self, _node_id: NodeId, _tracks: InheritedTracks<Self::CustomIdent>) {}
+
+    /// Take back what the grid was given by [`LayoutGridContainer::set_inherited_tracks`], if anything, and clear its cache
+    /// then: the one it's an item of has no tracks for it any more
+    fn take_inherited_tracks(&mut self, _node_id: NodeId) {}
+
+    /// What the grid was last given by [`LayoutGridContainer::set_inherited_tracks`], if the node it's in is still a grid
+    fn inherited_tracks(&self, _node_id: NodeId) -> Option<Shared<InheritedTracks<Self::CustomIdent>>> {
+        None
+    }
 
     /// Set the node's detailed grid information
     ///
@@ -394,6 +379,35 @@ pub trait LayoutBlockContainer: LayoutPartialTree {
     /// there are none.
     fn may_have_floats(&self) -> bool {
         true
+    }
+
+    /// Whether `node_id` is an inline element, or stands for the blocks in one: what's in it takes its percentage heights
+    /// of the block it's in, not of it.
+    fn passes_height(&self, node_id: NodeId) -> bool {
+        let _ = node_id;
+        false
+    }
+
+    /// Leaves `node_id` out, with all that's in it, as it comes after where its container's content is clamped (see
+    /// [`BlockContainerStyle::clamp`](crate::flow::BlockContainerStyle::clamp)): it isn't laid out. Or has it back.
+    fn suppress(&mut self, node_id: NodeId, suppressed: bool) {
+        let _ = (node_id, suppressed);
+    }
+
+    /// What lines keep clear of beside floated child `node_id`, when it isn't all of the child's margin box
+    /// (`margin_box` big, `margin`, `border` and `padding` in from its edges): CSS's `shape-outside`.
+    /// `container_width` is what percentages of the containing block's width are of.
+    fn float_area(
+        &mut self,
+        node_id: NodeId,
+        margin_box: Size<f32>,
+        margin: Rect<f32>,
+        border: Rect<f32>,
+        padding: Rect<f32>,
+        container_width: f32,
+    ) -> Option<SharedArea> {
+        let _ = (node_id, margin_box, margin, border, padding, container_width);
+        None
     }
 
     /// Whether children `a` and `b` have the same styles, so that block layout reads what it needs of a run of

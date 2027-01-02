@@ -2,6 +2,8 @@
 //! device can write them between passes, of its copies and canvases), resolved into a buffer that's mapped when
 //! its frame is done, and read a frame or a few later, without waiting for the GPU.
 
+use crate::{Change, SetError};
+use ruin_css::sort::Sort as _;
 use std::cell::RefCell;
 use std::fmt;
 use std::sync::Arc;
@@ -254,7 +256,7 @@ impl GpuTimer {
     pub(crate) fn collect(&mut self) {
         // Oldest first: a profiler takes times in order.
         let mut order: [usize; SLOTS] = std::array::from_fn(|i| i);
-        order.sort_unstable_by_key(|&i| self.slots.get(i).map_or(u64::MAX, |s| s.frame));
+        order.order_by_key(|&i| self.slots.get(i).map_or(u64::MAX, |s| s.frame));
         for i in order {
             let Some(slot) = self.slots.get_mut(i) else { continue };
             match slot.state.load(Ordering::Acquire) {
@@ -375,14 +377,16 @@ impl Renderer {
     ///
     /// Built with feature `tracy`, a frame's spans are GPU zones in Tracy too, named as they are here, so turn this
     /// on to see them. Turning it on then waits for the GPU a few times, to line its clock up with the CPU's.
-    pub fn set_gpu_timing(&mut self, queue: &wgpu::Queue, on: bool) -> bool {
-        let on = on && self.device.features().contains(wgpu::Features::TIMESTAMP_QUERY);
-        match (on, &self.timer) {
-            (true, None) => self.timer = Some(GpuTimer::new(&self.device, queue)),
-            (false, _) => self.timer = None,
-            (true, Some(_)) => {}
+    pub fn set_gpu_timing(&mut self, queue: &wgpu::Queue, on: bool) -> Change {
+        if on && !self.device.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
+            self.timer = None;
+            return Change::Failed(SetError::NotTaken);
         }
-        on
+        let change = Change::when(self.timer.is_some() != on);
+        if change.changed() {
+            self.timer = on.then(|| GpuTimer::new(&self.device, queue));
+        }
+        change
     }
 
     /// What the GPU took to draw the newest frame read back so far, in milliseconds, with
@@ -409,27 +413,4 @@ impl Renderer {
 }
 
 #[cfg(test)]
-mod tests {
-    #[test]
-    fn a_frame_spans_its_first_start_to_its_last_end() {
-        let bytes: Vec<u8> = [100u64, 150, 160, 400, 120, 300]
-            .iter()
-            .flat_map(|t| t.to_le_bytes())
-            .collect();
-        let pairs = super::stamps(&bytes);
-        assert_eq!(pairs, [(100, 150), (160, 400), (120, 300)]);
-        assert_eq!(super::span(pairs), 300);
-        assert_eq!(super::span([]), 0);
-    }
-
-    #[test]
-    fn a_timestamp_the_driver_left_out_counts_for_nothing() {
-        let bytes: Vec<u8> = [0u64, 150, 160, 400, 120, 0]
-            .iter()
-            .flat_map(|t| t.to_le_bytes())
-            .collect();
-        let pairs = super::stamps(&bytes);
-        assert_eq!(pairs, [(0, 0), (160, 400), (0, 0)]);
-        assert_eq!(super::span(pairs), 240);
-    }
-}
+mod tests;

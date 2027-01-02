@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use ruin::image::{Format, Image, Texels};
+use ruin::image::{Alpha, Format, Image, Texels};
 
 use super::*;
 
@@ -55,7 +55,7 @@ fn blocks(format: Format) -> Option<Image> {
             block[0] = block[0] & 0x80 | 0x40;
         }
     }
-    Image::from_blocks(SIDE, SIDE, format, vec![bytes], false).ok()
+    Image::from_blocks(SIDE, SIDE, format, vec![bytes], Alpha::Straight).ok()
 }
 
 /// RGBA texels, opaque and the same in fours, so that a half and a quarter of the size are exact.
@@ -79,6 +79,11 @@ fn page(image: &Arc<Image>) -> Document {
     doc
 }
 
+/// The share of pixels that may be off and the most a pixel may be off on average in a picture of BC1 to BC5 blocks: a
+/// graphics card blends a block's colors with a little more precision than eight bits, or a little less. They're the limits
+/// of Ruin's own test of these pictures, in `crates/ruin/tests/gpu/picture_formats.rs`. BC7 says what every bit comes to.
+const BLENDED: (f64, f64) = (0.02, 1.0);
+
 pub fn run(base: &impl ViewBase, slot: i32) -> Vec<Outcome> {
     let mut out = Vec::new();
     let formats = [
@@ -99,9 +104,12 @@ pub fn run(base: &impl ViewBase, slot: i32) -> Vec<Outcome> {
         };
         let mut doc = page(&Arc::new(image));
         let mut surface = Surface::new();
-        surface.core.set_blocks(base.reads_blocks());
+        surface.core.set_reads_blocks(base.reads_blocks());
+        let blended = matches!(name, "bc1" | "bc2" | "bc3" | "bc4" | "bc5");
         let name = format!("pictures {name}");
-        out.push(frame(base, slot, &name, &mut doc, &mut surface, VIEW, 1.0));
+        let mut outcome = frame(base, slot, &name, &mut doc, &mut surface, VIEW, 1.0);
+        outcome.within = blended.then_some(BLENDED);
+        out.push(outcome);
         base.release_slot(slot);
     }
 

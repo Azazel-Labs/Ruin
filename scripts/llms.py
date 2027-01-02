@@ -8,7 +8,9 @@
 CI runs the first (test_llms.py) and Pages the second. scripts/publish.py puts a copy in the `ruin` crate, with its links
 pointed at the release (`pinned`).
 """
-import argparse, os, re, sys, urllib.request
+import argparse, os, re, sys
+
+from fetch import fetch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = "https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/"
@@ -99,8 +101,7 @@ def main():
     if args.online:
         for url in dict.fromkeys(link.partition("#")[0] for link in links(text)):
             try:
-                req = urllib.request.Request(url, headers={"User-Agent": "ruin-llms-check"})
-                urllib.request.urlopen(req, timeout=30).close()
+                fetch(url, "ruin-llms-check")
             except OSError as e:
                 out.append(f"{url}: {e}")
     if out:

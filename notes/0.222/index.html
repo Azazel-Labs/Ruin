@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ruin 0.222 release notes</title>
+<meta name="description" content="Ruin 0.222 in pictures: a first page in every engine, an element in a variable, subgrid and masonry, handles for whole shapes, Apple TV and a real ESP32.">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Ruin 0.222 release notes">
+<meta property="og:description" content="Ruin 0.222 in pictures: a first page in every engine, an element in a variable, subgrid and masonry, handles for whole shapes, Apple TV and a real ESP32.">
+<meta property="og:url" content="https://azazel-labs.github.io/Ruin/notes/0.222/">
+<meta property="og:image" content="https://azazel-labs.github.io/Ruin/notes/0.222/media/zone.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../../press/icon/favicon.ico">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* A poster on top, then one feature after another, each led by a moving picture of it: the picture says what, the words
+   say how to turn it on. Same cream, ink and tomato as Ruin's press kit. */
+:root {
+  color-scheme: light;
+  --ground: #f3ede2; --sheet: #fffaf2; --ink: #141414; --quiet: #5f584d; --tomato: #ff4f2b; --deep: #c4310f; --line: #d9cfbc;
+  --face: Inter, system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 500 17px/1.55 var(--face); }
+h1, h2, h3, p, ul, figure, pre { margin: 0; }
+a { color: inherit; text-decoration-color: var(--tomato); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+a:hover { background: #ffc531; }
+:focus-visible { outline: 3px solid #2348ff; outline-offset: 3px; }
+code { font: 500 .88em/1.5 var(--mono); }
+p code, li code { background: #e6ddcc; padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+
+.poster { background: #0c0f12; color: #f3ede2; }
+.poster .clip { border-radius: 0; max-width: 1600px; margin: 0 auto; }
+.poster video { max-height: 72vh; object-fit: cover; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+.top { padding-top: 34px; padding-bottom: 8px; display: grid; gap: 18px; }
+.top .when { color: var(--quiet); font-weight: 600; }
+h1 { font-size: clamp(52px, 13vw, 128px); line-height: .92; font-weight: 900; letter-spacing: -.055em; }
+h1 i { font-style: normal; color: var(--tomato); }
+.lede { font-size: clamp(19px, 2.4vw, 23px); line-height: 1.45; max-width: 36em; }
+.in { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.in a { display: block; padding: 9px 14px; border: 2px solid var(--ink); border-radius: 12px; text-decoration: none; font-weight: 700; font-size: 15px; background: var(--sheet); }
+
+.feature { padding-top: 72px; display: grid; gap: 20px; }
+.feature > * { min-width: 0; }
+h2 { font-size: clamp(30px, 5.4vw, 48px); line-height: 1.06; font-weight: 900; letter-spacing: -.035em; text-wrap: balance; max-width: 20em; }
+h2 b { color: var(--deep); font-weight: inherit; }
+h3 { font-size: 19px; line-height: 1.3; font-weight: 800; letter-spacing: -.01em; }
+.feature > p, .say p { max-width: 62ch; }
+.say { display: grid; gap: 16px; align-content: start; }
+.not { color: var(--quiet); font-size: 15.5px; }
+.go { display: flex; flex-wrap: wrap; gap: 6px 22px; font-weight: 700; }
+
+.clip { position: relative; border-radius: 16px; overflow: hidden; background: #0c0f12; }
+.clip video, .clip img { display: block; width: 100%; height: auto; }
+.clip button { position: absolute; right: 8px; bottom: 8px; width: 40px; height: 40px; border: 0; border-radius: 50%; padding: 0;
+  background: #0009; color: #fff; display: grid; place-items: center; cursor: pointer; }
+.clip button svg { width: 16px; height: 16px; fill: currentColor; }
+.clip button .play, .clip.still button .pause { display: none; }
+.clip.still button .play { display: block; }
+figcaption { font-size: 15.5px; color: var(--quiet); padding-top: 10px; }
+figcaption a { color: var(--ink); font-weight: 700; }
+
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 20px; }
+.beside { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px; align-items: center; }
+.shelf { display: grid; grid-template-columns: 454fr 270fr 880fr; gap: 20px; align-items: end; }
+.shelf .round .clip { border-radius: 50%; }
+.shelf .round button { right: 50%; margin-right: -20px; }
+
+pre { background: #141414; color: #f3ede2; padding: 18px 20px; border-radius: 16px; overflow-x: auto; font: 500 14.5px/1.6 var(--mono); }
+pre em { font-style: normal; color: #ff8a6d; }
+pre s { text-decoration: none; color: #a29a8c; }
+
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 14px 14px 14px 0; border-top: 1px solid var(--line); vertical-align: top; }
+thead th { border-top: 0; color: var(--quiet); font-size: 14px; font-weight: 600; padding-bottom: 8px; }
+tbody th { font-weight: 600; width: 46%; }
+td:last-child { font-weight: 800; padding-right: 0; }
+
+.short { padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 36px; }
+.short p { font-size: 16px; }
+.care { margin-top: 80px; background: var(--ink); color: var(--ground); padding: 56px 0 64px; }
+.care h2 { margin-bottom: 14px; }
+.care .short { margin-top: 32px; }
+.care code { background: #333; padding: 1px 5px; border-radius: 5px; }
+.care a:hover { color: var(--ink); }
+.care h3 { color: #ff8a6d; margin-bottom: 4px; }
+footer { padding: 40px 0 64px; }
+footer .wrap { display: grid; gap: 16px; }
+footer p { font-size: 15px; color: var(--quiet); max-width: 70ch; }
+
+@media (max-width: 760px) {
+  .feature { padding-top: 60px; gap: 16px; }
+  .two, .short { grid-template-columns: minmax(0, 1fr); }
+  .beside { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .shelf { grid-template-columns: 454fr 270fr; align-items: center; }
+  .shelf .wide { grid-column: 1 / -1; }
+  pre { font-size: 13px; padding: 16px; }
+  th, td { padding-right: 10px; font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+.state { font-size: 15.5px; padding-left: 14px; border-left: 4px solid var(--line); color: var(--quiet); }
+.state b { color: var(--deep); }
+.state.ok b { color: #2f6b2a; }
+.tape video { display: block; width: 100%; height: auto; border-radius: 16px; background: #1b1b1b; }
+.care.first { margin-top: 56px; }
+.care pre { background: #000; }
+.wall { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 16px; }
+.wall .clip { aspect-ratio: 4 / 3; background: #0c0f12; }
+.wall .clip video { height: 100%; object-fit: contain; }
+.wall .clip button { width: 34px; height: 34px; }
+.wall figcaption { padding-top: 8px; line-height: 1.35; }
+.wall figcaption b { color: var(--ink); display: block; }
+.tall { grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); }
+@media (max-width: 760px) { .tall { grid-template-columns: minmax(0, 1fr); } .tall figure { max-width: 330px; } .wall { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; } }
+.code h3 { margin-bottom: 10px; }
+.clip.up button { top: 8px; bottom: auto; }
+pre, code { font-variant-ligatures: none; }
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.three .clip { margin-bottom: 12px; }
+@media (max-width: 760px) { .three { grid-template-columns: minmax(0, 1fr); gap: 28px; } }
+.three img { display: block; width: 100%; height: auto; border-radius: 18px; margin-bottom: 12px; }
+.sub { margin: 48px 0 16px; font-size: 26px; font-weight: 800; letter-spacing: -0.03em; }
+.diff { margin: 26px 0; white-space: pre-wrap; overflow-wrap: anywhere; } .diff s { text-decoration: none; opacity: .85; }
+.speed { margin: 24px 0 14px; }
+.speed th, .speed td { padding: 10px 10px 10px 0; }
+.speed td { text-align: right; } .speed td:last-child { padding-right: 0; }
+.speed th { width: 38%; }
+.speed thead td { border-top: 0; color: var(--quiet); font-size: 14px; font-weight: 600; }
+.speed .slow td:last-child { color: var(--deep); }
+.under { font-size: 15.5px; color: var(--quiet); }
+#fast details { margin: 22px 0; } #fast summary { cursor: pointer; font-weight: 700; }
+@media (max-width: 760px) { .speed th, .speed td { font-size: 14px; padding-right: 6px; } .speed th { width: 34%; } .speed thead th, .speed thead td { font-size: 12px; } }
+.film { margin-top: 28px; }
+.code .under { margin-top: 12px; }
+/* On a phone a section's heading comes before its film, or the film reads as the last section's. */
+@media (max-width: 760px) { #places .say { display: contents; } #places h2 { order: -1; } #places .state { order: 3; } }
+@media (max-width: 420px) { main pre { font-size: 12px; padding: 14px; } }
+.watch { margin-top: 26px; font-size: 22px; }
+.film-card { position: relative; display: block; border-radius: 16px; overflow: hidden; background: #0c0f12; }
+.film-card img, video.film-card { display: block; width: 100%; height: auto; }
+.film-card .press { position: absolute; inset: 0; margin: auto; width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; background: #ff5230; }
+.film-card .press svg { width: 32px; height: 32px; fill: #fff; }
+.film-card:hover .press { background: #e23c1b; }
+.film-card:focus-visible { outline: 3px solid #ff5230; outline-offset: 3px; }
+.also-film { margin: 8px 0 26px; }
+.names { margin-top: 36px; padding-top: 28px; border-top: 1px solid #444; display: grid; gap: 14px; }
+.names h3 { font-size: 22px; }
+.names p { max-width: 62ch; }
+.under { max-width: 62ch; margin-top: 12px; }
+.names h3 code { white-space: nowrap; } .names pre { margin: 0; }
+.aside { background: var(--sheet); border-radius: 16px; padding: 20px 22px; margin: 6px 0 14px; }
+.aside p, .aside li { max-width: 66ch; font-size: 16px; }
+.aside ul { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 8px; }
+.aside h3 { margin-bottom: 6px; }
+.aside code { white-space: nowrap; }
+.langs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 22px 0; }
+.langs h3 { margin-bottom: 8px; } .langs pre { margin: 0; font-size: 13px; }
+@media (max-width: 900px) { .langs { grid-template-columns: minmax(0, 1fr); } }
+.esp { margin-top: 32px; }
+.feature figure > img { display: block; width: 100%; height: auto; border-radius: 18px; }
+@media (max-width: 760px) { #first .say { display: contents; } #first h2 { order: -1; } }
+.care .wrap > h3 { margin-top: 28px; }
+</style>
+</head>
+<body>
+
+<div class="poster">
+  <div class="clip"><video src="media/zone.mp4" poster="media/zone.jpg" width="1480" height="802" muted loop playsinline preload="metadata" aria-label="A level editor. The see-through blue zone around a camp is reshaped: a corner is dragged along the ground, a wall is pushed out, the top is pulled up, and a new corner is dragged out of an edge"></video></div>
+</div>
+
+<header class="wrap top">
+  <p class="when">Released December 31, 2026</p>
+  <h1>Ruin 0.222<i>.</i></h1>
+  <p class="lede">Your first page is there when the setup is done, in all six engines, and a click on a menu no longer fires the gun behind it. There's a lot of new CSS, a level
+    editor's zones have handles, and Ruin runs on a real ESP32.</p>
+  <ul class="in" aria-label="On this page">
+    <li><a href="#change">What to change first</a></li>
+    <li><a href="#first">Your first page, and your clicks</a></li>
+    <li><a href="#css">Cards that line up</a></li>
+    <li><a href="#masonry">Masonry</a></li>
+    <li><a href="#element">An element in a variable</a></li>
+    <li><a href="#shapes">Handles for whole shapes</a></li>
+    <li><a href="#devices">Apple TV and a real ESP32</a></li>
+    <li><a href="#cost">What it costs</a></li>
+    <li><a href="#also">Also new</a></li>
+  </ul>
+</header>
+
+<section class="care first" id="change">
+  <div class="wrap">
+    <h2>First, what to change in your game</h2>
+    <p>One of these can change how your HUD behaves without any error, so it's first.</p>
+    <h3>A background on <code>body</code> keeps every click</h3>
+    <p>If a page's <code>html</code> or <code>body</code> has a background, even a see-through one, every click on that page now stays there. That's right for a menu: until now, a click
+      on its empty part also fired the game's gun. For a HUD, put the background on the panel instead:</p>
+    <pre class="diff"><s>- body  { background: #0006 }</s>
+<em>+ .panel { background: #0006 }</em></pre>
+    <p>Want to keep it on <code>body</code>? Then give <code>body</code> <code>pointer-events: none</code>, and your panels <code>pointer-events: auto</code>.</p>
+    <ul class="short">
+      <li><h3>Godot: <code>_gui_input</code></h3><p>A script on a page no longer hears the mouse there where the page shows nothing. Use <code>_unhandled_input</code>, or set <code>takes_input</code> to <code>TAKES_EVERYWHERE</code>.</p></li>
+      <li><h3>Python: your own object</h3><p>A handler gets the very <code>Book</code> in your list, not a <code>dict</code> made of it. Write <code>book.title</code> where you wrote <code>book["title"]</code>. What you change on it shows on the page.</p></li>
+      <li><h3>Lua and C#: elements</h3><p><code>page:element("menu")</code> and <code>doc.Element("menu")</code> give an element where they gave a number. C# still turns it into one by itself. In Lua, write <code>.node</code> for the number.</p></li>
+      <li><h3>Tables don't scroll</h3><p><code>overflow: auto</code> does nothing on a table, as CSS has it. Put the table in a box that scrolls.</p></li>
+      <li><h3>SVG pictures with no size</h3><p>An <code>&lt;img&gt;</code> of an SVG with no <code>width</code> fills the room it's in. Give it a width.</p></li>
+      <li><h3>Rust and C: build again</h3><p>Some types grew for the new CSS, so a <code>match</code> on <code>Display</code> or <code>Decl</code> needs a <code>_</code>. Your compiler finds each one. In C, build with the new <code>ruin.h</code>.</p></li>
+    </ul>
+  </div>
+</section>
+
+<main class="wrap">
+
+<section class="feature beside" id="first">
+  <figure><img src="media/first-godot.jpg" width="928" height="696" alt="A small dark panel over an empty gray Godot window: 16 gold, a yellow button that says Buy a lamp for 12, and two lamps under it">
+    <figcaption>The page that a new Godot project starts with, after two lamps.</figcaption></figure>
+  <div class="say">
+    <h2><b>New:</b> your first page is already there</h2>
+    <p>Run the setup in Godot, Unity, Unreal, Bevy, macroquad or Lumina, and it adds a small page for you to start from, with the code beside it. Open it, change the
+      HTML while the game runs, and save.</p>
+  </div>
+</section>
+
+<section class="feature" id="clicks">
+  <h2><b>New:</b> you say whose click it is</h2>
+  <p>A page keeps the clicks on what it shows and lets the rest through to your game, now in every engine. For the pages where that isn't right, there's one
+    setting with three choices:</p>
+  <ul class="short">
+    <li><h3>Shown</h3><p>Keeps clicks where the page shows something. Right for a HUD, and what you get if you say nothing.</p></li>
+    <li><h3>Everywhere</h3><p>Keeps them all, like a window: a pause menu with the game showing around it.</p></li>
+    <li><h3>Nothing</h3><p>Sees every click and keeps none, for a tutorial's hint that goes away on any key.</p></li>
+  </ul>
+  <p>You can lay several pages over each other, too, and the one in front gets the click. A button can have a key and a gamepad button of its own, wherever the focus is:</p>
+<pre>&lt;button <em>accesskey="m pad:select"</em>&gt;Map&lt;/button&gt;</pre>
+</section>
+
+<section class="feature" id="css">
+  <h2><b>New:</b> cards that line up</h2>
+  <figure><div class="clip"><video src="media/shop.mp4" poster="media/shop.jpg" width="1280" height="864" muted loop playsinline preload="none" aria-label="Three cards in a potion shop. With Line up on, their titles, texts and prices move to the same heights. With Three lines on, the long text is cut to three lines and the cards get shorter"></video></div>
+    <figcaption>The first button turns <code>subgrid</code> on and off, the second <code>line-clamp</code>.</figcaption></figure>
+  <p>One title takes two lines, and suddenly none of your prices line up. With <code>subgrid</code> each card uses the rows of the grid it's in, so they do:</p>
+<pre>.card {
+  display: grid;
+  grid-row: span 4;
+  <em>grid-template-rows: subgrid;</em>
+}</pre>
+  <p>Four more new things are in that shop:</p>
+  <ul class="short">
+    <li><h3>Icons in any color</h3><p><code>mask: url(icon.svg)</code> cuts the picture out of whatever is behind it. One white icon does for every color.</p></li>
+    <li><h3>Borders with a gradient</h3><p>Two masks together leave only the edge of a box.</p></li>
+    <li><h3>Coins in the text</h3><p><code>content: url(coin.svg) " "</code> puts a picture in front of the price.</p></li>
+    <li><h3>Text that stops</h3><p><code>line-clamp: 3</code> now counts the lines of every paragraph in the box. <code>line-clamp: auto</code> keeps what fits.</p></li>
+  </ul>
+</section>
+
+<section class="feature" id="masonry">
+  <h2><b>New:</b> masonry</h2>
+  <figure><div class="clip"><video src="media/lanes.mp4" poster="media/lanes.jpg" width="1280" height="960" muted loop playsinline preload="none" aria-label="A wall of colored notes about plants, with gaps under the short ones. Masonry is switched on and the notes move up to fill the gaps"></video></div>
+    <figcaption>The same ten notes in a grid, then in <code>grid-lanes</code>.</figcaption></figure>
+  <p>Cards of any height, without a gap under every short one. Each goes into the column with the most room, and a card can be two columns wide.</p>
+<pre>.wall {
+  <em>display: grid-lanes;</em>
+  grid-template-columns:
+    repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}</pre>
+  <p>Browser makers share a big set of tests for CSS. Of the 21,317 that need no JavaScript, Ruin passes 15,735. In 0.221 it was 12,944.</p>
+</section>
+
+<section class="feature" id="element">
+  <h2><b>New:</b> keep the Play button in a variable</h2>
+  <p>Get an element once, and use it for as long as you like. It still works after the page is loaded again, which is each time you save its HTML. It's spelled the way your language spells
+    things:</p>
+  <div class="langs">
+    <div><h3>Python</h3><pre>play = page.<em>element("play")</em>
+play.text = "Resume"</pre></div>
+    <div><h3>Godot</h3><pre>var play = $Hud.<em>get_element("play")</em>
+play.text = "Resume"</pre></div>
+    <div><h3>Unreal</h3><pre>auto Play = View-&gt;<em>Element(TEXT("play"))</em>;
+Play.SetText(TEXT("Resume"));</pre></div>
+  </div>
+  <p>C#, C++, Swift, Lua and Rust have the same methods on an element. There, keep its name in an <code>ElementRef</code> (<code>ruin.ref</code> in Lua) if it has to outlive a reload. No more calls that take a document,
+    a number and a string.</p>
+  <p>Rows of a list can be found the same way, by a key you pick. And a row now stays with its item: sort the shop, and the Potion's row moves with the Potion, with its focus and
+    whatever was typed in it.</p>
+<pre>&lt;ul id="shop"&gt;
+  &lt;li data-for="item in shop"
+      <em>data-key="item.name"</em>&gt;
+    {{item.name}}
+  &lt;/li&gt;
+&lt;/ul&gt;</pre>
+</section>
+
+<section class="feature" id="shapes">
+  <h2><b>New:</b> handles for whole shapes</h2>
+  <p>The film at the top is this one. If you're making a level editor, one call gives a zone everything you'd want to pull on: drag its corners along the ground, its walls in and
+    out and its top up and down. Drag from an edge for a new corner, and drag a corner onto the next to take it out.</p>
+<pre>gizmos.<em>prism</em>(
+  ZONE, &amp;at, &amp;mut zone,
+  &amp;PrismGizmo::default(),
+);</pre>
+  <p>Boxes have handles on their corners now too, and there are handles for cylinders, capsules and cones. Hold Alt to grow a shape from its middle, or lock the sides that shouldn't move.
+    It's in Rust, C and C#.</p>
+</section>
+
+<section class="feature" id="devices">
+  <h2><b>New:</b> Apple TV, and a real ESP32</h2>
+  <figure><img src="media/apple-tv.jpg" width="1280" height="720" loading="lazy" alt="A TV app called Lamplight. Paper Boats is picked in a row of shows, with a sunset and three paper boats behind it">
+    <figcaption>The TV sample in Apple's simulator.</figcaption></figure>
+  <p>The TV sample is an Apple TV app now. A swipe on the remote goes along the rows, and a flick keeps going. While a show is paused, a finger round the edge winds it like a
+    knob. Swipes work for a gamepad's touchpad as well. It hasn't run on a real Apple TV yet.</p>
+  <div class="two esp">
+    <figure><img src="media/esp32-real.jpg" width="1280" height="960" loading="lazy" alt="A small yellow circuit board held in a hand. Its screen shows the thermostat at 22.0 degrees, light blue with dark letters">
+      <figcaption>A real one, an ESP32-2432S028R. Its display shows every color as its opposite here, which the board's BOOT button puts right.</figcaption></figure>
+    <figure><div class="clip"><video src="media/thermostat.mp4" poster="media/thermostat.jpg" width="640" height="480" muted loop playsinline preload="none" aria-label="A thermostat on a small screen. Plus is pressed until it says 25.5 degrees, then Away, Night and Home"></video></div>
+      <figcaption>The same thermostat in a simulator, on an ESP32-C3.</figcaption></figure>
+  </div>
+  <p>The thermostat does run on a real ESP32, the "cheap yellow display" with a 2.8-inch touchscreen. It can draw the whole screen anew 61 times a second. There's
+        no operating system, and the page is still HTML and CSS.</p>
+      <p class="go"><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.222.0/examples/esp32/README.md#an-esp32-with-a-screen-of-its-own">Put it on yours</a></p>
+</section>
+
+<section class="feature" id="cost">
+  <h2>What it costs</h2>
+  <p>All that new CSS takes room, so 0.222 is bigger than 0.221. Winning some of that back is on the list for 0.223.</p>
+  <div class="speed"><table>
+    <thead><tr><th>Size</th><td>0.221</td><td>0.222</td><td>Change</td></tr></thead>
+    <tbody>
+      <tr class="slow"><th>Web version</th><td>14.0 MB</td><td><b>14.6 MB</b></td><td>+4.5%</td></tr>
+      <tr class="slow"><th>C library, on Linux</th><td>20.1 MB</td><td><b>20.9 MB</b></td><td>+4.4%</td></tr>
+      <tr class="slow"><th>The <code>ruin</code> command</th><td>51.2 MB</td><td><b>52.2 MB</b></td><td>+1.9%</td></tr>
+    </tbody>
+  </table></div>
+  <p class="under">The web version is measured before it's compressed. All three are from <a href="https://github.com/Azazel-Labs/Ruin/actions/runs/52897166703">the release's own checks</a>.</p>
+  <p>It isn't faster than 0.221 either. In the ten tests timed next to it, hovering took up to 5% longer, and the rest were within 3%.
+    Most pages hold 14 to 21 KB more memory, which is 1% or less.</p>
+</section>
+
+<section class="feature" id="also">
+  <h2>Also new</h2>
+  <ul class="short">
+    <li><h3>Docs to start from</h3><p><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.222.0/docs/start.md">Getting started</a> goes from an empty folder to a window with working UI.</p></li>
+    <li><h3>Files inside the page</h3><p><code>data:</code> addresses work for pictures, fonts, style sheets and Lottie, in every engine.</p></li>
+    <li><h3>Wrappers with no box</h3><p><code>display: contents</code> lets a component hold several cells of one grid.</p></li>
+    <li><h3>Edges on whole pixels</h3><p><code>-ruin-box-rendering: crisp-edges</code> draws every box edge sharp. No standard has a switch for this, so the name is ours alone.</p></li>
+    <li><h3>Hidden lines are dashed</h3><p>In a 3D view, a line behind something solid is dashed, so you can tell it from one inside.</p></li>
+    <li><h3>Text both ways</h3><p>A name in Arabic or Hebrew no longer moves the number beside it, with <code>bdi</code>, <code>dir</code> or <code>unicode-bidi</code>.</p></li>
+    <li><h3>Websites' own scrollbars</h3><p>The Browser component draws the scrollbars a site was designed with.</p></li>
+    <li><h3>Godot: sharp in a stretched window</h3><p>A page is drawn with the window's own pixels, where its text was blurred.</p></li>
+  </ul>
+  <p class="go"><a href="https://github.com/Azazel-Labs/Ruin/blob/v0.222.0/CHANGELOG.md">Everything that changed</a></p>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p class="go" style="font-size:17px;color:var(--ink)"><a href="https://github.com/Azazel-Labs/Ruin/releases/tag/v0.222.0">Full changelog</a>
+      <a href="https://azazel-labs.github.io/Ruin/playground/">Try Ruin in your browser</a>
+      <a href="https://github.com/Azazel-Labs/Ruin">Ruin on GitHub</a>
+      <a href="../0.221/">Ruin 0.221's notes</a>
+      <a href="../0.220/">Ruin 0.220's notes</a>
+      <a href="../0.219/">Ruin 0.219's notes</a></p>
+    <p>Every film and picture here is Ruin's own output. The TV is Apple's simulator, and the thermostat's film is from Wokwi's.</p>
+  </div>
+</footer>
+
+<script>
+// Clips play while they're on the screen, and each has a button to stop it. With reduced motion they wait for the button.
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const seen = new IntersectionObserver(list => {
+  for (const { target: v, isIntersecting } of list) {
+    v.near = isIntersecting;
+    if (isIntersecting && !v.held) v.play().catch(() => {}); else v.pause();
+  }
+}, { rootMargin: '80px' });
+for (const v of document.querySelectorAll('.clip video')) {
+  const clip = v.parentElement, b = document.createElement('button');
+  b.type = 'button';
+  b.innerHTML = '<svg class="pause" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h4v12H3zM9 2h4v12H9z"/></svg><svg class="play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2l10 6-10 6z"/></svg>';
+  const show = () => { clip.classList.toggle('still', v.paused); b.setAttribute('aria-label', v.paused ? 'Play the clip' : 'Pause the clip'); };
+  const turn = () => { v.held = !v.paused; v.paused ? v.play().catch(() => {}) : v.pause(); };
+  b.onclick = turn; v.onclick = turn;
+  v.onplay = v.onpause = show;
+  v.held = calm;
+  clip.append(b); show(); seen.observe(v);
+}
+</script>
+</body>
+</html>

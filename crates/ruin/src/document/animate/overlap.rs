@@ -1,5 +1,6 @@
 //! Several animations of one property on an element: the last named of those with an effect is drawn, so which it is
 //! changes as they start and end. A property has one track, the drawn one's, and [`Overlap`] says how long that holds.
+//! So it does for an animation that ended and has no track since: until the clock is set back to before its end.
 
 use crate::dom::NodeId;
 use crate::style::transition::{Animatable, Track};
@@ -38,6 +39,21 @@ impl Overlap {
 /// Where `node`'s is in `overlaps`, or would go.
 pub(super) fn find(overlaps: &[Overlap], node: NodeId) -> Result<usize, usize> {
     overlaps.binary_search_by(|o| o.node.cmp(&node))
+}
+
+/// Notes that a track of `node`'s went as its animation ended, `at` this time.
+pub(super) fn ended(overlaps: &mut Vec<Overlap>, node: NodeId, at: f64) {
+    match find(overlaps, node) {
+        Ok(k) => overlaps[k].from = overlaps[k].from.max(at),
+        Err(k) => overlaps.insert(
+            k,
+            Overlap {
+                node,
+                from: at,
+                until: f64::INFINITY,
+            },
+        ),
+    }
 }
 
 /// The tracks an element's style asks for, one a property, as its animations are gone through in order.
@@ -91,6 +107,12 @@ impl Wanted {
                 self.spans.push(span);
             }
         }
+    }
+
+    /// Leaves out an animation that ended `at` this time and has no effect since.
+    pub fn ended(&mut self, at: f64) {
+        self.overlaps = true;
+        self.overlap.from = self.overlap.from.max(at);
     }
 
     /// The tracks, and how long they hold where animations overlapped.

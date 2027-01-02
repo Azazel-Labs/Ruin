@@ -1,6 +1,11 @@
 //! The native style: one style sheet a page links to as `ruin:native`, which has the look of the system the page is
 //! on. The page's markup is the same everywhere; the sheet under it is the system's.
+use crate::dom::SourceText;
+use std::sync::OnceLock;
+
 use super::*;
+use crate::Change;
+use crate::packed::{Packed, joined};
 use crate::style::values::Color;
 
 /// What a page links to for the native style: `<link rel="stylesheet" href="ruin:native">`.
@@ -110,20 +115,36 @@ impl Platform {
 /// The native style's sheet on `platform`: where things go, then the system's look, or a neutral one
 /// where Ruin can't tell the system.
 fn sheet(platform: Option<Platform>) -> &'static str {
-    match platform {
-        Some(Platform::Ios) => concat!(include_str!("native/base.css"), include_str!("native/ios.css")),
-        Some(Platform::Android) => concat!(include_str!("native/base.css"), include_str!("native/material.css")),
-        Some(Platform::Windows) => concat!(include_str!("native/base.css"), include_str!("native/windows.css")),
-        Some(Platform::MacOs) => concat!(include_str!("native/base.css"), include_str!("native/macos.css")),
-        Some(Platform::Linux) => concat!(include_str!("native/base.css"), include_str!("native/adwaita.css")),
-        Some(Platform::Kde) => concat!(include_str!("native/base.css"), include_str!("native/breeze.css")),
-        None => concat!(include_str!("native/base.css"), include_str!("native/plain.css")),
-    }
+    static TEXTS: [OnceLock<String>; 7] = [const { OnceLock::new() }; 7];
+    const BASE: Packed = crate::__packed!("native/base.css");
+    let (at, look) = match platform {
+        Some(Platform::Ios) => (0, crate::__packed!("native/ios.css")),
+        Some(Platform::Android) => (1, crate::__packed!("native/material.css")),
+        Some(Platform::Windows) => (2, crate::__packed!("native/windows.css")),
+        Some(Platform::MacOs) => (3, crate::__packed!("native/macos.css")),
+        Some(Platform::Linux) => (4, crate::__packed!("native/adwaita.css")),
+        Some(Platform::Kde) => (5, crate::__packed!("native/breeze.css")),
+        None => (6, crate::__packed!("native/plain.css")),
+    };
+    TEXTS[at].get_or_init(|| joined(&[BASE, look]))
 }
 
 /// Whether a `link`'s `href` names a sheet of Ruin's own.
 pub(super) fn is_builtin(href: &str) -> bool {
     href.starts_with(BUILTIN)
+}
+
+/// What to do about a name that isn't one of Ruin's own sheets'.
+pub(super) const BUILTIN_HELP: &str =
+    "`ruin:native` is the native style and `ruin:touch` the touch controls' look; name a file without the `ruin:`";
+
+/// The text of the sheet of Ruin's own that `href` names, on `platform`.
+pub(super) fn builtin(platform: Option<Platform>, href: &str) -> Option<&'static str> {
+    match href {
+        NATIVE_STYLE => Some(sheet(platform)),
+        TOUCH_STYLE => Some(input::TOUCH_SHEET),
+        _ => None,
+    }
 }
 
 impl Document {
@@ -136,15 +157,16 @@ impl Document {
     /// Gives the native style another system's look: for a preview while an app is made, or on the web, where the
     /// host knows the system and the program doesn't. `None` is the neutral look. An app has no need to call this:
     /// the look is already its system's.
-    pub fn set_platform(&mut self, platform: Option<Platform>) {
+    pub fn set_platform(&mut self, platform: Option<Platform>) -> Change {
         if self.platform == platform {
-            return;
+            return Change::Unchanged;
         }
         let same = std::ptr::eq(sheet(self.platform), sheet(platform));
         self.platform = platform;
         if !same && self.has_native_style() {
-            self.set_stylesheet(NATIVE_STYLE, sheet(platform));
+            self.set_built_in_stylesheet(NATIVE_STYLE, sheet(platform));
         }
+        Change::Changed
     }
 
     /// Whether the page uses the native style: it links to [`NATIVE_STYLE`], or [`Document::use_native_style`] was
@@ -153,15 +175,15 @@ impl Document {
         self.has_stylesheet(NATIVE_STYLE)
     }
 
-    /// Gives a page made without a `link` (built from Rust, or [`Document::from_html`]'s) the native style.
+    /// Gives a page made without a `link` (built from Rust, say) the native style.
     pub fn use_native_style(&mut self) {
-        self.set_stylesheet(NATIVE_STYLE, sheet(self.platform));
+        self.set_built_in_stylesheet(NATIVE_STYLE, sheet(self.platform));
     }
 
     /// Adds the sheet of Ruin's own that `link` names, or reports that there's none by that name.
     pub(super) fn link_builtin(&mut self, link: &StyleLink) {
-        if link.href == NATIVE_STYLE {
-            self.put_stylesheet(NATIVE_STYLE, sheet(self.platform), Some(link.node), Origin::Author);
+        if let Some(css) = builtin(self.platform, &link.href) {
+            self.put_stylesheet(&link.href, SourceText::BuiltIn(css), Some(link), Origin::Author);
         } else {
             self.parse_diagnostics.push(
                 Diagnostic::error(
@@ -170,7 +192,7 @@ impl Document {
                     link.span,
                     format!("Ruin has no style sheet `{}`", link.href),
                 )
-                .with_help("`ruin:native` is the native style; name a file without the `ruin:`"),
+                .with_help(BUILTIN_HELP),
             );
         }
     }

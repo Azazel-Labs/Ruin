@@ -47,14 +47,13 @@ brackets. Browser defaults can differ: CSS allows user agents to select language
 when exact typography matters. Automatic quotes do not translate text or choose the app's language.
 
 Data provenance and regeneration are in [the snapshot notes](../scripts/data/QUOTES.md).
-The implementation adds no runtime library dependency.
 
 ## Current limits
 
-List markers, image content, and discrete animation of `content` or `quotes` are not implemented.
+Images in `content`, and animating `content` or `quotes`, are not implemented.
 Supported paint properties still animate on generated boxes. The draft `quotes:match-parent` value emits an
-unsupported-value diagnostic; use explicit inherited pairs to freeze a quotation system. Native generated
-text is not a substitute for meaningful accessibility text; platform screen-reader integration remains open.
+unsupported-value diagnostic; use explicit inherited pairs to freeze a quotation system. Screen
+readers don't get generated text, so don't put meaning in the marks alone.
 
 See [the example](../examples/quotes.html) for language, custom-pair and containment cases.
 

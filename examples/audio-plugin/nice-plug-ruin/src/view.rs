@@ -324,13 +324,12 @@ fn button_of(button: MouseButton) -> Option<Button> {
 
 fn modifiers(mods: keyboard_types::Modifiers) -> Modifiers {
     use keyboard_types::Modifiers as M;
-    Modifiers::new(
-        mods.contains(M::SHIFT),
-        mods.contains(M::CONTROL),
-        mods.contains(M::ALT),
-        mods.contains(M::META),
-    )
-    .with_alt_graph(mods.contains(M::ALT_GRAPH))
+    Modifiers::NONE
+        .with_shift(mods.contains(M::SHIFT))
+        .with_ctrl(mods.contains(M::CONTROL))
+        .with_alt(mods.contains(M::ALT))
+        .with_meta(mods.contains(M::META))
+        .with_alt_graph(mods.contains(M::ALT_GRAPH))
 }
 
 /// The system's cursor for a CSS one.

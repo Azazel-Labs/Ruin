@@ -1,6 +1,7 @@
 //! Passes: where each draws, the layers and masks that open them, and their order.
 
 use super::*;
+use ruin_css::sort::Sort as _;
 
 /// One drawing pass: the root target (pass 0), or a texture of its own for an opacity layer, a mask, what a mask
 /// masks, or a rounded canvas. A pass's texture is the size of its bounds and starts transparent; the root target
@@ -127,6 +128,8 @@ pub struct BackdropCopy {
 pub(crate) struct BackdropPasses {
     pub(crate) copy: usize,
     pub(crate) end: usize,
+    /// The transform its composite is drawn through into a 3D scene ([`sheet::Sheet`]), 0 for one that's in a page.
+    pub(crate) through: u32,
 }
 
 /// A `canvas` element's slot, where the host draws, or an effect's.
@@ -177,11 +180,26 @@ pub(crate) struct Pending {
     pub(crate) at: usize,
 }
 
+/// How big a pass may be, each way and in all, where the page isn't bigger: a side every computer's GPU has, and 256 MB.
+const MOST_PASS: (i32, u64) = (8192, 1 << 25);
+
 impl Build {
+    /// `b`, or what of it is near the page where a pass of it all would be too big: what a filter moves may be anywhere, and
+    /// what's in it any size.
+    pub(crate) fn fit(&self, b: [i32; 4]) -> [i32; 4] {
+        let (side, all) = MOST_PASS;
+        if empty_px(b) || (b[2].saturating_sub(b[0]) <= side && b[3].saturating_sub(b[1]) <= side && texels(b) <= all) {
+            return b;
+        }
+        let page = self.passes[0].bounds;
+        let [w, h] = [page[2] - page[0], page[3] - page[1]].map(|v| v.max(0) as usize);
+        intersect_px(b, grow(page, crate::paint::filter_room(w, h) as i32))
+    }
+
     /// The current clip's bounds in whole pixels inside the current pass, or `None` when they're empty.
     pub(crate) fn clip_pass_bounds(&self) -> Option<[i32; 4]> {
         let c = self.clip_bounds();
-        let parent = self.passes[self.open.last().expect("the root pass is open").0].bounds;
+        let parent = self.pass_bounds();
         let b = [
             (c[0].floor().max(i32::MIN as f32) as i32).max(parent[0]),
             (c[1].floor().max(i32::MIN as f32) as i32).max(parent[1]),
@@ -297,9 +315,9 @@ impl Build {
         if is_empty(drawn) {
             return;
         }
-        let parent_bounds = self.passes[self.open.last().expect("the root pass is open").0].bounds;
+        let parent_bounds = self.pass_bounds();
         // Inside a transform that moves, what it draws can be anywhere in its clips.
-        let b = if self.in_motion() {
+        let b = self.fit(if self.in_motion() {
             match self.clip_pass_bounds() {
                 Some(b) => b,
                 None => return,
@@ -311,7 +329,7 @@ impl Build {
                 (drawn[2].ceil() as i32).min(parent_bounds[2]),
                 (drawn[3].ceil() as i32).min(parent_bounds[3]),
             ]
-        };
+        });
         if b[2] <= b[0] || b[3] <= b[1] {
             return;
         }
@@ -368,7 +386,12 @@ impl Build {
         self.layer_texels += texels(b);
         let backdrop = self.backdrops.len();
         self.passes[parent].items.push(PassItem::Backdrop(backdrop));
-        self.backdrops.push(BackdropPasses { copy, end: copy + 1 });
+        let through = self.sheet_here().map_or(0, |s| s.composite);
+        self.backdrops.push(BackdropPasses {
+            copy,
+            end: copy + 1,
+            through,
+        });
         let saved = self.clip;
         self.clip = 0;
         let instance = self.hot.len() as u32;
@@ -448,7 +471,7 @@ pub(crate) fn place_passes(
     }
     order.clear();
     order.extend((1..passes.len()).filter(|&i| passes[i].composited));
-    order.sort_unstable_by_key(|&i| (depths[i], std::cmp::Reverse(passes[i].size().1), i));
+    order.order_by_key(|&i| (depths[i], std::cmp::Reverse(passes[i].size().1), i));
     let own = |p: &Pass| p.late || p.items.iter().any(|item| matches!(item, PassItem::Host(_)));
     let mut at = 0;
     while at < order.len() {
@@ -752,9 +775,6 @@ impl RenderCore {
         clips: &mut [ClipRecord],
         written: &mut Vec<usize>,
     ) -> bool {
-        if self.backdrops_through.is_empty() {
-            return false;
-        }
         let at = match list.cmds[i] {
             Cmd::PushClip(_) => i + 1,
             Cmd::Backdrop { .. } => i,
@@ -842,33 +862,10 @@ impl RenderCore {
                 return Err(cmd);
             }
             let d = [view[0] - was[0], view[1] - was[1]];
-            let BackdropPasses { copy, end } = self.backdrops[backdrop as usize];
-            // How many page pixels each of its passes' pixels covers along each side: a blur that shrinks
-            // ([`BLUR_SHRINK`]) by its param, across and then down too; one that grows back, one; another, as its
-            // source does.
+            let BackdropPasses { copy, end, .. } = self.backdrops[backdrop as usize];
+            // How many page pixels each of its passes' pixels covers along each side.
             units.clear();
-            units.resize(end - copy, [1; 2]);
-            for pass in copy + 1..end {
-                for item in &self.passes[pass].items {
-                    let PassItem::Layer(src, i) = *item else { continue };
-                    let hot = &self.cpu_hot[i as usize];
-                    if hot.kind & KIND != BLUR {
-                        continue;
-                    }
-                    let cold = &self.cpu_colds[hot.more as usize];
-                    let f = cold.param as i32;
-                    units[pass - copy] = if cold.flags & BLUR_SHRINK != 0 {
-                        [f, if cold.flags & BLUR_DOWN != 0 { f } else { 1 }]
-                    } else if cold.flags & BLUR_GROW != 0 {
-                        [1; 2]
-                    } else {
-                        src.checked_sub(copy)
-                            .and_then(|s| units.get(s))
-                            .copied()
-                            .unwrap_or([1; 2])
-                    };
-                }
-            }
+            units.extend((copy..end).map(|pass| self.pass_unit(pass)));
             let by = |u: [i32; 2]| [d[0] / u[0].max(1), d[1] / u[1].max(1)];
             let unit_of = |p: usize| {
                 p.checked_sub(copy)
@@ -928,7 +925,7 @@ impl RenderCore {
 
 /// How many pixels whole bounds cover.
 pub(crate) fn texels(b: [i32; 4]) -> u64 {
-    u64::from((b[2] - b[0]).max(0) as u32) * u64::from((b[3] - b[1]).max(0) as u32)
+    u64::from(b[2].saturating_sub(b[0]).max(0) as u32) * u64::from(b[3].saturating_sub(b[1]).max(0) as u32)
 }
 
 pub(crate) fn intersect_px(a: [i32; 4], b: [i32; 4]) -> [i32; 4] {

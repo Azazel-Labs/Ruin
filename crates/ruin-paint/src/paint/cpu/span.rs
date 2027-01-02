@@ -140,7 +140,8 @@ fn whole_pixel(v: f64, up: bool) -> Option<usize> {
     if p < 0.0 {
         return if up { Some(0) } else { None };
     }
-    Some(p.min(f64::from(u32::MAX)) as usize)
+    // One less than what 32 bits hold, as the caller asks for the pixel after it.
+    Some(p.min(f64::from(u32::MAX - 1)) as usize)
 }
 
 /// A row of coverage, kept for the rows covered as it is ([`flat::middle`]), and its run of pixels covered whole
@@ -407,3 +408,6 @@ impl Raster {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

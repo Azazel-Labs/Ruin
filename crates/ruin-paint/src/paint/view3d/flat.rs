@@ -10,6 +10,8 @@
 //! and `V`. A line's vertex carries its segment's other end and the point beyond its own end, so the vertex
 //! stage can widen it on screen, join it to the next and fit its dashes; it's drawn as a quad.
 
+use ruin_css::sort::Sort as _;
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use super::piece::{CUBE_FACES, add, capsule_mesh, cross, dot, length, pack, scale, sub, unit};
@@ -84,7 +86,8 @@ const TURN_POINTS: f32 = 192.0;
 /// How many grid lines each way at most.
 const MAX_GRID_LINES: u16 = 1024;
 
-/// A shape's vertices and triangles, in the order drawn: its fill's, then its stroke's.
+/// A shape's vertices and triangles, in the order drawn: its fill's, then its stroke's; text's the other way round, so an
+/// outline leaves its letters whole.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Chunk {
     pub verts: Vec<FlatVertex>,
@@ -148,26 +151,46 @@ impl Chunk {
     /// Fills triangles of `frame` at coefficients `points` (three a triangle).
     fn fill(&mut self, frame: &Frame, points: &[Vec3], color: Color) {
         let base = self.verts.len() as u32;
+        self.verts.reserve(points.len());
+        self.index.reserve(points.len());
         for &c in points {
             self.verts.push(Chunk::vertex(frame, c, FILL, color, |_| {}));
         }
         self.index.extend((0..points.len() as u32).map(|i| base + i));
     }
 
+    /// Fills `cells` of `frame`, four coefficients each round its edge.
+    fn cells(&mut self, frame: &Frame, cells: &[Cell], place: impl Fn([f32; 2]) -> Vec3, color: Color) {
+        self.verts.reserve(cells.len() * 4);
+        self.index.reserve(cells.len() * 6);
+        for cell in cells {
+            let base = self.verts.len() as u32;
+            for &p in cell {
+                self.verts.push(Chunk::vertex(frame, place(p), FILL, color, |_| {}));
+            }
+            self.index.extend(CELL.map(|i| base + i));
+        }
+    }
+
     /// Strokes the line of `frame` through coefficients `points`, closed back to the first when `closed`: a quad
     /// a segment, each corner knowing its segment's ends and the points beyond them.
     fn line(&mut self, frame: &Frame, points: &[Vec3], closed: bool, pen: &Pen, mode: u32) {
-        let points: Vec<Vec3> = {
+        // Most lines have no point to leave out.
+        let finite = |q: &Vec3| q.iter().all(|v| v.is_finite());
+        let points: Cow<'_, [Vec3]> = if points.iter().all(finite) && points.windows(2).all(|w| w[0] != w[1]) {
+            points.into()
+        } else {
             let mut p: Vec<Vec3> = Vec::with_capacity(points.len());
-            for &q in points {
-                if p.last() != Some(&q) && q.iter().all(|v| v.is_finite()) {
-                    p.push(q);
+            for q in points {
+                if p.last() != Some(q) && finite(q) {
+                    p.push(*q);
                 }
             }
-            if closed && p.len() > 1 && p.first() == p.last() {
-                p.pop();
-            }
-            p
+            p.into()
+        };
+        let points = match &*points {
+            [first, rest @ .., last] if closed && first == last => &points[..=rest.len()],
+            all => all,
         };
         let n = points.len();
         if n < 2 {
@@ -175,15 +198,15 @@ impl Chunk {
         }
         let segments = if closed && n > 2 { n } else { n - 1 };
         let closed = closed && n > 2;
-        let mut along = Vec::with_capacity(n + 1);
-        let mut d = 0.0;
-        along.push(0.0);
-        for i in 0..segments {
-            let (a, b) = (points[i], points[(i + 1) % n]);
-            d += dot(sub(b, a), sub(b, a)).sqrt();
-            along.push(d);
-        }
-        let total = d;
+        let length_of = |i: usize| {
+            let way = sub(points[(i + 1) % n], points[i]);
+            dot(way, way).sqrt()
+        };
+        let total = (0..segments).fold(0.0, |d, i| d + length_of(i));
+        self.verts.reserve(segments * 4);
+        self.index.reserve(segments * 6);
+        // How far along the line the segment ends.
+        let mut to = 0.0;
         let (width, width_unit) = length(pen.width);
         let mut flags = mode | (pen.cap as u32) << CAP_SHIFT;
         if pen.join == LineJoin::Bevel {
@@ -203,6 +226,8 @@ impl Chunk {
             flags |= CLOSED;
         }
         for i in 0..segments {
+            let from = to;
+            to += length_of(i);
             let (ia, ib) = (i, (i + 1) % n);
             // The point before the segment's first end, and after its second.
             let before = if i > 0 || closed {
@@ -218,8 +243,8 @@ impl Chunk {
             let base = self.verts.len() as u32;
             let joins = if before.is_some() { JOIN_FIRST } else { 0 } | if after.is_some() { JOIN_SECOND } else { 0 };
             for (end, this, other, beyond, at) in [
-                (0, points[ia], points[ib], before, along[i]),
-                (1, points[ib], points[ia], after, along[i + 1]),
+                (0, points[ia], points[ib], before, from),
+                (1, points[ib], points[ia], after, to),
             ] {
                 for side in [-1.0f32, 1.0] {
                     let mut f = flags | joins | if end == 1 { SECOND } else { 0 };
@@ -250,7 +275,7 @@ impl Chunk {
     }
 }
 
-/// `shape`'s chunk: its fill, then its stroke. Empty for an opaque solid's fill (a piece of its own) and what
+/// `shape`'s chunk: its fill and its stroke. Empty for an opaque solid's fill (a piece of its own) and what
 /// draws nothing.
 pub fn chunk(shape: &Shape3d) -> Chunk {
     let mut out = Chunk::default();
@@ -272,7 +297,7 @@ pub fn chunk(shape: &Shape3d) -> Chunk {
         }
         Geometry::Polyline { points, closed } => {
             if let (Some(c), true) = (fill, *closed) {
-                out.fill(&SCENE, &polygon(points), c);
+                polygon(&mut out, points, c);
             }
             if let Some(p) = pen {
                 out.line(&SCENE, points, *closed, &hidden(p), LINE);
@@ -296,7 +321,7 @@ pub fn chunk(shape: &Shape3d) -> Chunk {
                     out.fill(&frame, &tris, c);
                 }
                 if let Some(p) = pen {
-                    let mut line = pts.clone();
+                    let mut line = pts;
                     if !whole {
                         line.insert(0, [0.0; 3]);
                     }
@@ -307,6 +332,9 @@ pub fn chunk(shape: &Shape3d) -> Chunk {
         Geometry::Grid { origin, u, v, cells } => {
             if let Some(p) = pen {
                 let [cu, cv] = [cells[0].min(MAX_GRID_LINES), cells[1].min(MAX_GRID_LINES)];
+                let lines = usize::from(cu) + usize::from(cv) + 2;
+                out.verts.reserve(lines * 4);
+                out.index.reserve(lines * 6);
                 let (across, down) = (scale(*u, f32::from(cu)), scale(*v, f32::from(cv)));
                 for i in 0..=cu {
                     let a = add(*origin, scale(*u, f32::from(i)));
@@ -383,20 +411,22 @@ pub fn chunk(shape: &Shape3d) -> Chunk {
                 flags,
             };
             let mut lines = Polylines::default();
-            // Fine enough for text drawn a few hundred pixels an em.
-            vector::flatten(path, &[64.0, 0.0, 0.0, 64.0, 0.0, 0.0], &vector::IDENTITY, &mut lines);
+            // Fine enough for text drawn a few hundred pixels an em, and no finer than small text shows on a screen with
+            // two pixels to one of the page's: each point is four vertices of an outline.
+            let em = match *size {
+                Length::Px(px) => (px * 2.0).clamp(8.0, 64.0),
+                Length::World(_) | Length::View(_) => 64.0,
+            };
+            vector::flatten(path, &[em, 0.0, 0.0, em, 0.0, 0.0], &vector::IDENTITY, &mut lines);
             let loops: Vec<Vec<[f32; 2]>> = lines.iter().map(|(p, _)| p.to_vec()).collect();
-            if let Some(c) = fill {
-                let mut tris = Vec::new();
-                nonzero(&loops, &mut tris);
-                let pts: Vec<Vec3> = tris.iter().map(|p| [p[0], p[1], 0.0]).collect();
-                out.fill(&frame, &pts, c);
-            }
             if let Some(p) = pen {
                 for l in &loops {
                     let pts: Vec<Vec3> = l.iter().map(|p| [p[0], p[1], 0.0]).collect();
                     out.line(&frame, &pts, true, &Pen { hidden: 0.0, ..p }, LINE);
                 }
+            }
+            if let Some(c) = fill {
+                out.cells(&frame, &cells(&loops), |p| [p[0], p[1], 0.0], c);
             }
         }
         Geometry::Mesh { mesh, light } => {
@@ -708,12 +738,11 @@ impl Chunk {
     }
 }
 
-/// A closed polygon through scene points `points`, filled by the nonzero rule: triangles (three points each) in
-/// the plane that best fits it.
-fn polygon(points: &Arc<[Vec3]>) -> Vec<Vec3> {
+/// Fills the closed polygon through scene points `points` by the nonzero rule, in the plane that best fits it.
+fn polygon(out: &mut Chunk, points: &Arc<[Vec3]>, color: Color) {
     let n = points.len();
     if n < 3 {
-        return Vec::new();
+        return;
     }
     // Newell's normal, and the middle.
     let mut normal = [0.0; 3];
@@ -727,7 +756,7 @@ fn polygon(points: &Arc<[Vec3]>) -> Vec<Vec3> {
     }
     let mid = scale(mid, 1.0 / n as f32);
     let Some(normal) = unit(normal) else {
-        return Vec::new();
+        return;
     };
     let e1 = unit(cross(normal, [0.0, 1.0, 0.0]))
         .or_else(|| unit(cross(normal, [1.0, 0.0, 0.0])))
@@ -740,14 +769,11 @@ fn polygon(points: &Arc<[Vec3]>) -> Vec<Vec3> {
             [dot(d, e1), dot(d, e2)]
         })
         .collect();
-    let mut tris = Vec::new();
-    nonzero(&[flat], &mut tris);
-    tris.iter()
-        .map(|p| add(mid, add(scale(e1, p[0]), scale(e2, p[1]))))
-        .collect()
+    let place = |p: [f32; 2]| add(mid, add(scale(e1, p[0]), scale(e2, p[1])));
+    out.cells(&SCENE, &cells(&[flat]), place, color);
 }
 
-/// An edge of a polygon for [`nonzero`]: from its lower end to its upper, and which way it went (+1 up).
+/// An edge of a polygon for [`cells`]: from its lower end to its upper, and which way it went (+1 up).
 #[derive(Clone, Copy)]
 struct Edge {
     x0: f32,
@@ -766,9 +792,21 @@ impl Edge {
     }
 }
 
+/// A trapezoid of a filled region: its corners in order round it, the two at the bottom first.
+type Cell = [[f32; 2]; 4];
+
+/// The corners of a [`Cell`]'s two triangles.
+const CELL: [u32; 6] = [0, 1, 2, 0, 2, 3];
+
 /// The region closed `loops` enclose by the nonzero rule, as triangles (three points each) after what `out`
-/// holds: cut into trapezoids between each two heights where an edge ends or two cross.
+/// holds: cut into trapezoids where an edge ends or two cross.
 pub fn nonzero(loops: &[Vec<[f32; 2]>], out: &mut Vec<[f32; 2]>) {
+    out.extend(cells(loops).iter().flat_map(|c| CELL.map(|i| c[i as usize])));
+}
+
+/// The region closed `loops` enclose by the nonzero rule. Each trapezoid goes up as far as the two edges beside it do, or
+/// to where one crosses another, so there are about as many as edges however many heights those end at.
+fn cells(loops: &[Vec<[f32; 2]>]) -> Vec<Cell> {
     let mut edges = Vec::new();
     for l in loops {
         let n = l.len();
@@ -796,70 +834,114 @@ pub fn nonzero(loops: &[Vec<[f32; 2]>], out: &mut Vec<[f32; 2]>) {
             });
         }
     }
-    if edges.is_empty() {
-        return;
-    }
-    edges.sort_by(|a, b| a.y0.total_cmp(&b.y0));
+    edges.order_by(|a, b| a.y0.total_cmp(&b.y0));
     let mut ys: Vec<f32> = edges.iter().flat_map(|e| [e.y0, e.y1]).collect();
-    ys.sort_by(f32::total_cmp);
+    ys.order_by(f32::total_cmp);
     ys.dedup();
-    let mut active: Vec<Edge> = Vec::new();
+    let mut sweep = Sweep {
+        edges: &edges,
+        active: Vec::new(),
+        order: Vec::new(),
+        open: Vec::new(),
+        done: Vec::with_capacity(edges.len()),
+    };
     let mut next = 0;
     for w in ys.windows(2) {
         let (ya, yb) = (w[0], w[1]);
-        active.retain(|e| e.y1 > ya);
+        sweep.active.retain(|&e| edges[e].y1 > ya);
         while next < edges.len() && edges[next].y0 <= ya {
-            active.push(edges[next]);
+            sweep.active.push(next);
             next += 1;
         }
-        slab(&active, ya, yb, out, 0);
+        sweep.slab(ya, yb, 0);
     }
+    sweep.done.extend(sweep.open.iter().map(|(_, c)| *c));
+    sweep.done
 }
 
-/// The trapezoids of the slab between heights `ya` and `yb`, every edge of `active` spanning it: cut again where
-/// two cross inside it.
-fn slab(active: &[Edge], ya: f32, yb: f32, out: &mut Vec<[f32; 2]>, depth: u32) {
-    let ym = (ya + yb) / 2.0;
-    let mut order: Vec<(f32, f32, f32, i32)> = active
-        .iter()
-        .filter(|e| e.y0 <= ym && e.y1 >= ym)
-        .map(|e| (e.x(ym), e.x(ya), e.x(yb), e.dir))
-        .collect();
-    order.sort_by(|a, b| a.0.total_cmp(&b.0));
-    if depth < 16 {
-        for w in order.windows(2) {
-            let (a, b) = (w[0], w[1]);
-            if a.1 > b.1 + 1e-6 || a.2 > b.2 + 1e-6 {
-                // They cross: where, between the heights at which their order flips.
-                let (da, db) = (a.1 - b.1, a.2 - b.2);
-                let (t0, t1, d0, d1) = if a.1 > b.1 + 1e-6 {
-                    (ya, ym, da, a.0 - b.0)
-                } else {
-                    (ym, yb, a.0 - b.0, db)
-                };
-                let t = if d0 != d1 { d0 / (d0 - d1) } else { 0.5 };
-                let y = t0 + (t1 - t0) * t.clamp(0.0, 1.0);
-                if y > ya && y < yb {
-                    slab(active, ya, y, out, depth + 1);
-                    slab(active, y, yb, out, depth + 1);
-                    return;
+/// An edge across a slab, by its place in the list: where it is at the slab's middle, bottom and top.
+struct Across {
+    edge: usize,
+    middle: f32,
+    ends: [f32; 2],
+}
+
+/// Going up over the edges, slab by slab: between each two heights where one ends or two cross.
+struct Sweep<'a> {
+    edges: &'a [Edge],
+    active: Vec<usize>,
+    /// The slab's edges from left to right, kept to be used again.
+    order: Vec<Across>,
+    /// The trapezoids that reach the top of the slab before, by the edges on their left and right.
+    open: Vec<([usize; 2], Cell)>,
+    done: Vec<Cell>,
+}
+
+impl Sweep<'_> {
+    /// Fills between heights `ya` and `yb`, every active edge spanning them: cut again where two cross inside.
+    fn slab(&mut self, ya: f32, yb: f32, depth: u32) {
+        let ym = (ya + yb) / 2.0;
+        self.order.clear();
+        self.order.extend(self.active.iter().filter_map(|&edge| {
+            let e = &self.edges[edge];
+            (e.y0 <= ym && e.y1 >= ym).then(|| Across {
+                edge,
+                middle: e.x(ym),
+                ends: [e.x(ya), e.x(yb)],
+            })
+        }));
+        self.order.order_by(|a, b| a.middle.total_cmp(&b.middle));
+        if depth < 16
+            && let Some(y) = self.order.windows(2).find_map(|w| crossing(&w[0], &w[1], [ya, ym, yb]))
+        {
+            self.slab(ya, y, depth + 1);
+            self.slab(y, yb, depth + 1);
+            return;
+        }
+        let mut winding = 0;
+        let mut start = None;
+        for e in &self.order {
+            let was = winding;
+            winding += self.edges[e.edge].dir;
+            if was == 0 && winding != 0 {
+                start = Some(e);
+            } else if was != 0
+                && winding == 0
+                && let Some(s) = start.take()
+            {
+                let beside = [s.edge, e.edge];
+                let [c, d] = [[e.ends[1], yb], [s.ends[1], yb]];
+                match self.open.iter_mut().find(|(b, cell)| *b == beside && cell[2][1] == ya) {
+                    Some((_, cell)) => (cell[2], cell[3]) = (c, d),
+                    None => self.open.push((beside, [[s.ends[0], ya], [e.ends[0], ya], c, d])),
                 }
             }
         }
+        // What this slab didn't carry on ends below it.
+        let done = &mut self.done;
+        self.open.retain(|(_, cell)| {
+            let on = cell[2][1] == yb;
+            if !on {
+                done.push(*cell);
+            }
+            on
+        });
     }
-    let mut winding = 0;
-    let mut start = None;
-    for e in &order {
-        let was = winding;
-        winding += e.3;
-        if was == 0 && winding != 0 {
-            start = Some(*e);
-        } else if was != 0
-            && winding == 0
-            && let Some(s) = start.take()
-        {
-            let (a, b, c, d) = ([s.1, ya], [e.1, ya], [e.2, yb], [s.2, yb]);
-            out.extend_from_slice(&[a, b, c, a, c, d]);
-        }
+}
+
+/// The height at which `a`, on the left at the middle of a slab, crosses `b`, if they do inside it.
+fn crossing(a: &Across, b: &Across, [ya, ym, yb]: [f32; 3]) -> Option<f32> {
+    let [bottom, top] = [a.ends[0] - b.ends[0], a.ends[1] - b.ends[1]];
+    if bottom <= 1e-6 && top <= 1e-6 {
+        return None;
     }
+    let middle = a.middle - b.middle;
+    let (t0, t1, d0, d1) = if bottom > 1e-6 {
+        (ya, ym, bottom, middle)
+    } else {
+        (ym, yb, middle, top)
+    };
+    let t = if d0 != d1 { d0 / (d0 - d1) } else { 0.5 };
+    let y = t0 + (t1 - t0) * t.clamp(0.0, 1.0);
+    (y > ya && y < yb).then_some(y)
 }

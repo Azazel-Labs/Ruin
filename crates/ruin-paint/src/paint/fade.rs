@@ -29,7 +29,8 @@ impl Builder<'_> {
         t.content
             .spans
             .iter()
-            .any(|s| !s.range.is_empty() && self.inline_fades(s.node))
+            .enumerate()
+            .any(|(k, s)| !s.range.is_empty() && self.inline_fades(s.node) && !between(t, k))
     }
 
     /// The fades text `t` opens and closes, when any of its inline elements fades.
@@ -72,7 +73,7 @@ impl Builder<'_> {
     fn fade_chain(&self, t: &TextLayout, node: NodeId, out: &mut Vec<NodeId>) {
         let spans = &t.content.spans;
         let mut at = Some(node);
-        // Spans are listed after the ones they hold, so those around a span come after it.
+        // Spans are listed before the ones they hold, so those around a span come before it.
         let k = loop {
             let Some(n) = at.filter(|&n| n != t.owner) else {
                 return;
@@ -88,13 +89,19 @@ impl Builder<'_> {
         };
         let r = &spans[k].range;
         out.extend(
-            spans[k..]
+            spans[..=k]
                 .iter()
-                .rev()
-                .filter(|s| s.range.start <= r.start && r.end <= s.range.end && self.inline_fades(s.node))
-                .map(|s| s.node),
+                .enumerate()
+                .filter(|(_, s)| s.range.start <= r.start && r.end <= s.range.end && self.inline_fades(s.node))
+                .filter(|&(k, _)| !between(t, k))
+                .map(|(_, s)| s.node),
         );
     }
+}
+
+/// Whether text `t` is between blocks in the inline element of its span `k`: in their box, which fades it with them.
+fn between(t: &TextLayout, k: usize) -> bool {
+    t.content.cut(k) == [true; 2]
 }
 
 impl Builder<'_> {
@@ -130,6 +137,13 @@ impl Builder<'_> {
         (opacity, fades, boxed)
     }
 
+    /// Whether box `node`'s element has a parent with a box of its own, or no parent: what
+    /// [`BoxCmds::BOXED_PARENT`] says of it as it was drawn.
+    pub(crate) fn parent_boxed(&self, node: NodeId) -> bool {
+        let parent = self.tree.get(node).and_then(|n| n.parent());
+        parent.is_none_or(|p| self.layout.box_index(p).is_some())
+    }
+
     /// [`Builder::box_fade`] for a box drawn as `bc`, with `fades` its own [`Builder::fades`]: its own opacity
     /// when its parent had a box as it was drawn, without walking up. Debug builds walk up anyway, to check that
     /// whatever gives a parent a box or takes it away draws the box again.
@@ -147,6 +161,30 @@ impl Builder<'_> {
     }
 }
 
+/// How many elements inside each other are drawn into layers of their own, each as big as what's drawn in it.
+const MOST_LAYERS: usize = 32;
+
+impl Builder<'_> {
+    /// Whether what `node` draws can be a layer: not when [`MOST_LAYERS`] of those it's in are, or may be. It's drawn with
+    /// no filter, mask, blend or isolation then.
+    pub(crate) fn may_layer(&self, node: NodeId) -> bool {
+        // So it's no more than this for nearly every page.
+        if usize::from(self.styles.deepest) <= MOST_LAYERS {
+            return true;
+        }
+        let parent = |&n: &NodeId| self.tree.get(n).and_then(|n| n.parent());
+        let mut around = std::iter::successors(parent(&node), parent).filter(|&n| {
+            self.styles.get(n).is_some_and(|s| {
+                !s.filter.is_empty()
+                    || s.mask_image.is_some()
+                    || s.mix_blend_mode != BlendMode::Normal
+                    || s.isolation == Isolation::Isolate
+            })
+        });
+        around.nth(MOST_LAYERS - 1).is_none()
+    }
+}
+
 /// Whether a box with `style` keeps its fade drawn at any opacity, 0 and 1 included, as while its opacity
 /// animates: it transitions its opacity and opens what a renderer can't splice into a list it drew (a backdrop,
 /// a filter, a mask, a blend or an isolated layer). A fade of it that starts at 0 or ends at 1 then patches its
@@ -154,7 +192,7 @@ impl Builder<'_> {
 pub(crate) fn keeps_fade(style: &ComputedStyle) -> bool {
     let opens = !style.backdrop_filter.is_empty()
         || !style.filter.is_empty()
-        || !matches!(style.mask, MaskValue::None)
+        || style.mask_image.is_some()
         || style.mix_blend_mode != BlendMode::Normal
         || style.isolation == Isolation::Isolate;
     opens

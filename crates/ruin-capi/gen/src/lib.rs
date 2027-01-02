@@ -1,5 +1,5 @@
 //! Writes ruin-capi's C header from its Rust sources, so the two can't drift: `include/ruin.h` is what
-//! [`header`] makes of `src/lib.rs` and the modules it declares, in order.
+//! `header` makes of `src/lib.rs` and the modules it declares, in order.
 //!
 //! What it takes from each file, in source order:
 //!
@@ -14,22 +14,29 @@
 //! - the `///` docs of each, as comments, with rustdoc's links turned into plain code spans.
 //!
 //! A module declared under `#[cfg(feature = "name")]` is declared only when `RUIN_FEATURE_NAME` is defined, as
-//! its functions are only in a library built with that feature.
+//! its functions are only in a library built with that feature. One whose feature is on by default is declared as any
+//! other is: [`app`] writes a header with only what a library with some other features has.
 //!
 //! Anything else (private items, impls, statics, other assertions) is Rust's alone. A type it doesn't know how to
 //! write in C is an error, not a guess.
 //!
 //! [`abi`] reads the same items into a description of the API for generators, `include/ruin.abi.json`, and `csharp`
-//! and `lua` write their bindings from that: `bindings/csharp/Ruin.g.cs` and `bindings/lua/ruin_native.lua`.
+//! and `lua` write their bindings from that: `bindings/csharp/Ruin.g.cs` and `Element.g.cs`, and `bindings/lua/ruin_native.lua`.
 
 pub mod abi;
+pub mod app;
+mod cpp;
 mod csharp;
+mod element;
+pub mod features;
 mod json;
 mod lua;
 mod notes;
 pub mod shaders;
+mod swift;
+mod toml;
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -49,6 +56,15 @@ Slang. It reads records only through the ruin_* functions it declares, which the
 ruin_paint_bindings.hlsl binds them as the wgpu renderer does, and an engine that binds its own way writes its
 own. Enter it through ruin_vertex and ruin_fragment. ruin.h's \"The paint pipeline\" says what the records hold.";
 
+/// What the paint shader's math has more to draw a page as a panel in a 3D scene, as HLSL.
+const WORLD: &str = "A page as a panel in a 3D scene, drawn straight into the scene's frame: written by ruin-capi-gen from
+crates/ruin/src/render/world.wgsl with naga. Don't edit it: change the WGSL and run `cargo run -p ruin-capi-gen`.
+
+It's an add-on: compile it after ruin_paint.hlsl, with RUIN_LINEAR_BLEND defined as 1 before that, as a scene is in linear
+light. It defines ruin_xform and ruin_clip itself, through the panel's place in the view, so the bindings define
+ruin_xform_record and ruin_clip_record in their place, and ruin_world and ruin_world_depths. Enter it through
+ruin_world_vertex and ruin_world_fragment, or a smaller one for each kind of run. docs/world.md says how.";
+
 /// The effect shader's math, as HLSL.
 const FX: &str = "Ruin's effect shader, its math: written by ruin-capi-gen from crates/ruin-layout/src/fx/fx.wgsl with
 naga. Don't edit it: change the WGSL and run `cargo run -p ruin-capi-gen`.
@@ -56,6 +72,16 @@ naga. Don't edit it: change the WGSL and run `cargo run -p ruin-capi-gen`.
 It's the math the wgpu renderer runs, so the two can't drift. It compiles as HLSL 2018 and 2021 (dxc) and as
 Slang. It reads its uniform through ruin_fx_globals, which the binding defines (ruin_fx_bindings.hlsl binds it
 as the wgpu renderer does). Enter it through ruin_fx_vertex and ruin_fx_fragment.";
+
+/// 3D views' shader, as HLSL.
+const VIEW3D: &str =
+    "Ruin's shader for 3D views, whole: written by ruin-capi-gen from crates/ruin/src/render/view3d.wgsl with
+naga. Don't edit it: change the WGSL and run `cargo run -p ruin-capi-gen`.
+
+ruin.h's \"3D views on the backend's GPU\" says how each pipeline draws with it. Its uniforms are at register b0, and
+its vertices' attributes have the semantics LOC0 to LOC9. Positions have +y up, as Direct3D, Metal and wgpu want. Its one
+texture, that fs_hidden reads, is at register t0. With RUIN_OWN_UNIFORMS defined the uniforms are a variable, `cam`, that
+every entry point of yours sets before it calls one here, and the texture, `far_sides`, has no register of its own.";
 
 /// What ruin-capi-gen writes for the crate at `crate_dir` (crates/ruin-capi): each file's path and contents,
 /// the header first.
@@ -66,11 +92,17 @@ pub fn outputs(crate_dir: &Path) -> Result<Vec<(PathBuf, String)>, String> {
             .map(|s| s.replace("\r\n", "\n"))
             .map_err(|e| format!("can't read {}: {e}", path.display()))
     };
-    let header = header(&crate_dir.join("src"))?;
+    let modules = whole(
+        modules(&crate_dir.join("src"))?,
+        &features::Features::of(crate_dir)?.default()?,
+    );
+    let header = header(&modules, None)?;
     let blend = read("ruin/src/render/blend_srgb.wgsl")?;
+    let core = read("ruin/src/render/paint.wgsl")? + &read("ruin/src/render/paths.wgsl")?;
+    let picture = read("ruin/src/render/picture_one.wgsl")?;
     let paint = shaders::core_hlsl(
-        &(read("ruin/src/render/paint.wgsl")? + &read("ruin/src/render/paths.wgsl")?),
-        &(read("ruin/src/render/paint_wgpu.wgsl")? + &read("ruin/src/render/picture_one.wgsl")? + &blend),
+        &core,
+        &(read("ruin/src/render/paint_wgpu.wgsl")? + &picture + &blend),
         PAINT,
         "RUIN_PAINT_HLSL",
     )?;
@@ -79,23 +111,39 @@ pub fn outputs(crate_dir: &Path) -> Result<Vec<(PathBuf, String)>, String> {
             "the paint shader's HLSL reads no color past white: does naga write unpack4x8unorm another way?".into(),
         );
     }
+    let world = shaders::add_on_hlsl(
+        &paint,
+        &(core + &read("ruin/src/render/world.wgsl")?),
+        &(read("ruin/src/render/world_wgpu.wgsl")? + &picture + &read("ruin/src/render/blend_linear.wgsl")?),
+        WORLD,
+        "RUIN_WORLD_HLSL",
+    )?;
     let fx = shaders::core_hlsl(
         &read("ruin-layout/src/fx/fx.wgsl")?,
         &(read("ruin-layout/src/fx/fx_wgpu.wgsl")? + &blend),
         FX,
         "RUIN_FX_HLSL",
     )?;
-    let abi = abi::description(&crate_dir.join("src"))?;
-    let csharp = csharp::bindings(&abi)?;
-    let lua = lua::bindings(&abi)?;
+    let view3d = shaders::whole_hlsl(&read("ruin/src/render/view3d.wgsl")?, VIEW3D)?;
+    let abi = abi::description(&modules, None)?;
+    let csharp = csharp::bindings(&abi, None)?;
+    let element = csharp::element(&abi, None)?;
+    let lua = lua::bindings(&abi, None)?;
+    let cpp = cpp::element(&abi, None)?;
+    let swift = swift::element(&abi, None)?;
     let shaders = crate_dir.join("shaders");
     Ok(vec![
         (crate_dir.join("include").join("ruin.h"), header),
         (crate_dir.join("include").join("ruin.abi.json"), abi.file()),
+        (crate_dir.join("include").join("ruin_element.hpp"), cpp),
         (shaders.join("ruin_paint.hlsl"), paint),
+        (shaders.join("ruin_world.hlsl"), world),
         (shaders.join("ruin_fx.hlsl"), fx),
+        (shaders.join("ruin_view3d.hlsl"), view3d),
         (crate_dir.join("bindings").join("csharp").join("Ruin.g.cs"), csharp),
+        (crate_dir.join("bindings").join("csharp").join("Element.g.cs"), element),
         (crate_dir.join("bindings").join("lua").join("ruin_native.lua"), lua),
+        (crate_dir.join("bindings").join("swift").join(swift::FILE), swift),
     ])
 }
 
@@ -107,8 +155,10 @@ struct Module {
     docs: Vec<String>,
     /// Its `#![...]` attributes.
     attrs: Vec<Attribute>,
-    /// The feature it's declared under, if any.
+    /// The feature it's declared under, if any, where it may be missing from the library that this is written for.
     feature: Option<String>,
+    /// The same, where it's on by default.
+    default_feature: Option<String>,
     items: Vec<Item>,
 }
 
@@ -137,6 +187,7 @@ fn modules(src: &Path) -> Result<Vec<Module>, String> {
                 docs: docs(&file.attrs),
                 attrs: file.attrs,
                 feature: feature(&m.attrs)?,
+                default_feature: None,
                 items: file.items,
             });
         }
@@ -148,20 +199,39 @@ fn modules(src: &Path) -> Result<Vec<Module>, String> {
             docs: docs(&lib.attrs),
             attrs: lib.attrs,
             feature: None,
+            default_feature: None,
             items: lib.items,
         },
     );
     Ok(modules)
 }
 
-/// The header for the crate whose sources are in `src`: its `lib.rs` and the modules it declares in files beside
-/// it.
-pub fn header(src: &Path) -> Result<String, String> {
-    let modules = modules(src)?;
+/// The modules for whoever builds the library with the `default` features, or adds to them: what those have is there.
+fn whole(mut modules: Vec<Module>, default: &BTreeSet<String>) -> Vec<Module> {
+    for m in &mut modules {
+        if m.feature.as_ref().is_some_and(|f| default.contains(f)) {
+            m.default_feature = m.feature.take();
+        }
+    }
+    modules
+}
+
+/// The modules in a library built with the features `on`, and no others.
+fn built(mut modules: Vec<Module>, on: &BTreeSet<String>) -> Vec<Module> {
+    modules.retain(|m| m.feature.as_ref().is_none_or(|f| on.contains(f)));
+    for m in &mut modules {
+        m.feature = None;
+    }
+    modules
+}
+
+/// The header for the crate's `lib.rs` and the modules it declares. `made` says where it's from, when it isn't the one
+/// beside the crate.
+fn header(modules: &[Module], made: Option<&str>) -> Result<String, String> {
     let mut h = Header::default();
     for (i, m) in modules.iter().enumerate() {
         if i == 0 {
-            h.preamble(&m.docs);
+            h.preamble(&m.docs, made);
         } else {
             h.section(&m.name, &m.docs);
         }
@@ -214,14 +284,31 @@ struct Header {
     integers: Vec<(String, String)>,
     /// The constants written so far.
     consts: HashSet<String>,
+    /// Whether it has `ruin_ui_site`, for `RUIN_UI_SITE`.
+    ui_site: bool,
 }
 
 const TOP: &str = "\
 // ruin.h: Ruin's C API.
 //
+";
+
+const MADE: &str = "\
 // Generated by ruin-capi-gen from crates/ruin-capi/src. Don't edit it by hand: change the Rust sources and run
 // `cargo run -p ruin-capi-gen` (CI fails when this file isn't what that writes).
-//";
+";
+
+/// Where a generated file is from: `made` as a comment whose lines start with `start`, or what `ours` says of the one
+/// beside the crate.
+fn provenance(start: &str, made: Option<&str>, ours: &str) -> String {
+    match made {
+        None => ours.to_owned(),
+        Some(made) => app::lines(made, 110)
+            .iter()
+            .map(|line| format!("{start} {line}\n"))
+            .collect(),
+    }
+}
 
 const OPEN: &str = "
 #ifndef RUIN_H
@@ -263,14 +350,26 @@ const SITE_MACROS: &str = "
 #else
 #define RUIN_HERE ((RuinSite){__FILE__, (uint32_t)__LINE__, 0u, __func__})
 #endif
+";
 
+/// Immediate mode's use of it, written once the header has `ruin_ui_site`.
+const UI_SITE_MACRO: &str = "
 // Says the next widget of `ui` is built here: `RUIN_UI_SITE(ui); ruin_ui_button(ui, ...);`.
 #define RUIN_UI_SITE(ui) ruin_ui_site((ui), RUIN_HERE)
 ";
 
-/// A string and a model's values from what C has, written once the header has `RuinModelValue`.
-const VALUE_HELPERS: &str = "
-// A view of a C string.
+/// What makes a `RuinStr` from what C and C++ have, written right after it. A function's parameter is a [`TEXT`], which
+/// in C++ converts by itself. That's for parameters alone: 32-bit and ARM64 Windows return a C++ type with a constructor
+/// another way than C's struct, so what's returned stays a `RuinStr`.
+const STR_HELPERS: &str = "
+// A literal as a `RuinStr`, its length known when it's compiled: `RUIN_STR(\"score\")`.
+#ifdef __cplusplus
+#define RUIN_STR(literal) (RuinStr{\"\" literal, sizeof(literal) - 1})
+#else
+#define RUIN_STR(literal) ((RuinStr){\"\" literal, sizeof(literal) - 1})
+#endif
+
+// A C string as a `RuinStr`, up to its first NUL byte. `ruin_str(NULL)` is no string at all.
 static inline RuinStr ruin_str(const char *text) {
     RuinStr s;
     s.ptr = text;
@@ -287,7 +386,32 @@ static inline bool ruin_str_is(RuinStr s, const char *text) {
     return text[i] == 0;
 }
 
-// Values for a model: `ruin_model_set(model, ruin_str(\"score\"), ruin_value_number(3));`. A text's bytes are borrowed
+// A function's text parameter. In C it's a `RuinStr`. In C++ it's also made from a literal or another C string, a
+// `std::string`, a `std::string_view`, or anything else with `data()` and `size()` of `char`:
+// `ruin_document_element(doc, \"score\")`. It borrows their bytes for the call.
+#ifdef __cplusplus
+}
+struct RuinText : RuinStr {
+    RuinText(const RuinStr &text) : RuinStr(text) {}
+    RuinText(const char *text) : RuinStr(ruin_str(text)) {}
+    RuinText(const char *text, size_t bytes) : RuinStr{text, bytes} {}
+    template <class S>
+    RuinText(const S &text, decltype(static_cast<const char *>(text.data())) = nullptr,
+             decltype(static_cast<size_t>(text.size())) = 0)
+        : RuinStr{text.data(), text.size()} {}
+};
+extern \"C\" {
+#else
+typedef RuinStr RuinText;
+#endif
+";
+
+/// A function's text parameter in the header: [`STR_HELPERS`].
+const TEXT: &str = "RuinText";
+
+/// A model's values from what C has, written once the header has `RuinModelValue`.
+const VALUE_HELPERS: &str = "
+// Values for a model: `ruin_model_set(model, RUIN_STR(\"score\"), ruin_value_number(3));`. A text's bytes are borrowed
 // until the call it's given to returns, which copies them.
 static inline RuinModelValue ruin_value_bool(bool on) {
     RuinModelValue v;
@@ -305,10 +429,10 @@ static inline RuinModelValue ruin_value_number(double number) {
     return v;
 }
 
-static inline RuinModelValue ruin_value_text(const char *text) {
+static inline RuinModelValue ruin_value_text(RuinText text) {
     RuinModelValue v = ruin_value_bool(false);
-    v.kind = RUIN_VALUE_STRING;
-    v.text = ruin_str(text);
+    v.kind = RUIN_VALUE_TEXT;
+    v.text = text;
     return v;
 }
 ";
@@ -330,9 +454,10 @@ inline RuinSite ruin_site(std::source_location at = std::source_location::curren
 ";
 
 impl Header {
-    fn preamble(&mut self, docs: &[String]) {
+    fn preamble(&mut self, docs: &[String], made: Option<&str>) {
         self.out.push_str(TOP);
-        self.out.push('\n');
+        self.out.push_str(&provenance("//", made, MADE));
+        self.out.push_str("//\n");
         comment(&mut self.out, "", docs);
         self.out.push_str(OPEN);
     }
@@ -350,6 +475,9 @@ impl Header {
         let sites = self.types.contains("RuinSite");
         if sites {
             self.out.push_str(SITE_MACROS);
+            if self.ui_site {
+                self.out.push_str(UI_SITE_MACRO);
+            }
         }
         if self.types.contains("RuinModelValue") {
             self.out.push_str(VALUE_HELPERS);
@@ -402,7 +530,7 @@ impl Header {
                 }
                 self.gap();
                 comment(&mut self.out, "", &docs(&t.attrs));
-                let _ = writeln!(self.out, "typedef {};", declare(&c, &name));
+                let _ = writeln!(self.out, "typedef {};", declare(&c, &name)?);
                 self.types.insert(name);
                 Ok(())
             }
@@ -426,9 +554,16 @@ impl Header {
                     }
                     let c = self.c_type(&f.ty).map_err(|e| format!("{name}::{field}: {e}"))?;
                     comment(&mut body, "    ", &docs(&f.attrs));
-                    let _ = writeln!(body, "    {};", declare(&c, &field));
+                    let _ = writeln!(
+                        body,
+                        "    {};",
+                        declare(&c, &field).map_err(|e| format!("{name}: {e}"))?
+                    );
                 }
                 let _ = write!(self.out, "typedef struct {name} {{\n{body}}} {name};\n");
+                if name == "RuinStr" {
+                    self.out.push_str(STR_HELPERS);
+                }
                 self.types.insert(name);
                 Ok(())
             }
@@ -459,9 +594,13 @@ impl Header {
                     let Pat::Ident(p) = &*arg.pat else {
                         return Err(format!("{name} has a parameter that isn't a plain name"));
                     };
-                    let c = self.c_type(&arg.ty).map_err(|e| format!("{name}({}): {e}", p.ident))?;
-                    params.push(declare(&c, &p.ident.to_string()));
+                    let mut c = self.c_type(&arg.ty).map_err(|e| format!("{name}({}): {e}", p.ident))?;
+                    if c.base == "RuinStr" {
+                        c.base = TEXT.to_string();
+                    }
+                    params.push(declare(&c, &p.ident.to_string()).map_err(|e| format!("{name}: {e}"))?);
                 }
+                self.ui_site |= name == "ruin_ui_site";
                 self.gap();
                 comment(&mut self.out, "", &docs(&f.attrs));
                 let head = if ret.ends_with('*') {
@@ -627,7 +766,7 @@ impl Header {
                 .name
                 .as_ref()
                 .map_or_else(|| format!("arg{i}"), |(n, _)| n.to_string());
-            params.push(declare(&self.c_type(&arg.ty)?, &arg_name));
+            params.push(declare(&self.c_type(&arg.ty)?, &arg_name)?);
         }
         Ok(Some(format!(
             "{ret} (*{name})({})",
@@ -767,15 +906,46 @@ struct CType {
     array: Option<String>,
 }
 
-/// `name` declared with type `c`.
-fn declare(c: &CType, name: &str) -> String {
+/// `name` declared with type `c`. An error for a word that a system's headers define: a program that includes one of them before
+/// `ruin.h` has no such name, and a struct without that field.
+fn declare(c: &CType, name: &str) -> Result<String, String> {
+    if DEFINED.contains(&name) {
+        return Err(format!(
+            "`{name}` is a macro in a system's headers: call it something else"
+        ));
+    }
     let array = c.array.as_deref().unwrap_or("");
-    if c.base.ends_with('*') {
+    Ok(if c.base.ends_with('*') {
         format!("{}{name}{array}", c.base)
     } else {
         format!("{} {name}{array}", c.base)
-    }
+    })
 }
+
+/// Words that mean something else after `windows.h` and those with it, a Unix system's headers, or Qt's.
+const DEFINED: [&str; 21] = [
+    "near",
+    "far",
+    "pascal",
+    "cdecl",
+    "interface",
+    "small",
+    "hyper",
+    "environ",
+    "errno",
+    "stdin",
+    "stdout",
+    "stderr",
+    "unix",
+    "linux",
+    "complex",
+    "signals",
+    "slots",
+    "emit",
+    "foreach",
+    "forever",
+    "assert",
+];
 
 fn tokens(t: &impl ToTokens) -> String {
     let stream: TokenStream = t.to_token_stream();
@@ -993,6 +1163,23 @@ mod tests {
         };
         let mut h = Header::default();
         assert!(h.items("test", &file.items).is_err());
+    }
+
+    #[test]
+    fn names_that_windows_h_defines_are_errors() {
+        let field: syn::File = syn::parse_quote! {
+            #[repr(C)]
+            pub struct Camera { pub eye: [f32; 3], pub near: f32 }
+        };
+        let why = Header::default().items("test", &field.items).unwrap_err();
+        assert!(why.contains("Camera") && why.contains("`near`"), "{why}");
+        let parameter: syn::File = syn::parse_quote! {
+            #[unsafe(no_mangle)]
+            pub extern "C" fn ruin_see(far: f32) {}
+        };
+        assert!(Header::default().items("test", &parameter.items).is_err());
+        let callback: syn::File = syn::parse_quote! { pub type See = Option<unsafe extern "C" fn(far: f32)>; };
+        assert!(Header::default().items("test", &callback.items).is_err());
     }
 
     #[test]

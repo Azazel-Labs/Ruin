@@ -20,6 +20,8 @@ pub(super) enum Scene {
     Idle,
     Redraw,
     Hover,
+    Counter,
+    Column,
     Numbers,
     Scroll,
     Resize,
@@ -34,10 +36,12 @@ pub(super) enum Scene {
 }
 
 impl Scene {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 12] = [
         Self::Idle,
         Self::Redraw,
         Self::Hover,
+        Self::Counter,
+        Self::Column,
         Self::Numbers,
         Self::Scroll,
         Self::Resize,
@@ -51,6 +55,8 @@ impl Scene {
             Self::Idle => "idle",
             Self::Redraw => "redraw",
             Self::Hover => "hover",
+            Self::Counter => "counter",
+            Self::Column => "column",
             Self::Numbers => "numbers",
             Self::Scroll => "scroll",
             Self::Resize => "resize",
@@ -65,7 +71,9 @@ impl Scene {
             Self::Idle => "Idle",
             Self::Redraw => "Redraw",
             Self::Hover => "Hover",
-            Self::Numbers => "Numbers",
+            Self::Counter => "One number",
+            Self::Column => "One column of 16 numbers",
+            Self::Numbers => "All 128 numbers",
             Self::Scroll => "Scroll",
             Self::Resize => "Resize",
             Self::Spinners => "Spinners",
@@ -145,12 +153,43 @@ pub(super) fn spinner_at(frame: usize) -> (f32, f32, f32) {
 pub(super) fn labels() -> Vec<String> {
     (0..COUNT).map(|i| format!("Item {i:03}")).collect()
 }
-pub(super) fn numbers(labels: &mut [String], frame: usize) {
-    for (i, text) in labels.iter_mut().enumerate() {
+/// The same 128 buttons in all three scenes. Only the labels that change get formatted.
+pub(super) fn numbers(scene: Scene, labels: &mut [String], frame: usize, mut change: impl FnMut(usize, &mut String)) {
+    let (end, step) = match scene {
+        Scene::Counter => (1, 1),
+        Scene::Column => (COUNT, COLS),
+        Scene::Numbers => (COUNT, 1),
+        _ => return,
+    };
+    for i in (0..end).step_by(step) {
+        let text = &mut labels[i];
         text.clear();
         write!(text, "{:06}", (i * 7919 + frame * 104729) % 1_000_000).unwrap();
+        change(i, text);
     }
 }
+
+#[test]
+fn only_the_expected_button_labels_change() {
+    for (scene, count) in [(Scene::Counter, 1), (Scene::Column, 16), (Scene::Numbers, 128)] {
+        let mut grid = labels();
+        for frame in 0..3 {
+            let before = grid.clone();
+            let mut updates = 0;
+            numbers(scene, &mut grid, frame, |_, _| updates += 1);
+            assert_eq!(updates, count);
+            for (i, text) in grid.iter().enumerate() {
+                let changed = count == 128 || i == 0 || (count == 16 && i % 8 == 0);
+                assert_eq!(text != &before[i], changed);
+                if changed {
+                    assert_eq!(text.len(), 6);
+                    assert!(text.bytes().all(|b| b.is_ascii_digit()));
+                }
+            }
+        }
+    }
+}
+
 fn viewport(width: f32) -> Viewport {
     Viewport {
         width,
@@ -234,8 +273,7 @@ button:hover{background:#dce6fa}
 fn open(scene: Scene, scale: f32) -> Result<Document, String> {
     let mut doc = Document::from_html("rendered-bench.html", &page(scene, scale));
     if scene == Scene::Spinners {
-        doc.set_animation("spinner.json", SPINNER_JSON)
-            .map_err(|e| format!("the spinner doesn't parse: {e}"))?;
+        compat::set_animation(&mut doc, "spinner.json", SPINNER_JSON)?;
     }
     #[cfg(ruin_pictures)]
     if let Some(pictures) = scene.pictures(scale) {
@@ -310,12 +348,9 @@ impl RuinApp {
         if self.scene == Scene::Spinners {
             self.doc.set_time(seconds(frame));
         }
-        if self.scene == Scene::Numbers {
-            numbers(&mut self.labels, frame);
-            for (&button, text) in self.buttons.iter().zip(&self.labels) {
-                self.doc.set_text(button, text);
-            }
-        }
+        numbers(self.scene, &mut self.labels, frame, |i, text| {
+            self.doc.set_text(self.buttons[i], text);
+        });
         if self.scene == Scene::Hover {
             let id = self.buttons[frame % COUNT];
             let rect = compat::element_rect(&self.doc, id).expect("button geometry");
@@ -522,9 +557,7 @@ impl EguiApp {
             return false;
         }
         self.width = self.scene.width(frame);
-        if self.scene == Scene::Numbers {
-            numbers(&mut self.labels, frame);
-        }
+        numbers(self.scene, &mut self.labels, frame, |_, _| {});
         let events = if self.scene == Scene::Hover && frame > 0 {
             vec![egui::Event::PointerMoved(self.centers[frame % COUNT])]
         } else {

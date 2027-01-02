@@ -1,3 +1,70 @@
-# Rust files longer than scripts/long-files.py's limit (1500 lines) when it came in, with their length then.
-# Each may only shrink; split one into modules and run `python3 scripts/long-files.py --update`.
+# Rust files and functions longer than scripts/long-files.py's limits (1500 and 200 lines) when those came in, with their length then.
+# Each may only shrink; split one and run `python3 scripts/long-files.py --update`.
 generated crates/ruin-css/src/dom/entities.rs
+# A `table` has a line or two for each property, command, option or sample, and grows with them.
+table crates/ruin-capi/src/parity/basic.rs rows
+table crates/ruin-capi/src/parity/frames.rs panes
+table crates/ruin-capi/src/parity/props.rs richer
+table crates/ruin-capi/src/parity/tools.rs numbers
+table crates/ruin-css/src/style/props/apply.rs apply
+table crates/ruin-css/src/style/props/identity.rs longhand_name
+table crates/ruin-css/src/style/props/parse.rs parse_into
+table crates/ruin-css/src/style/props/wide.rs apply
+table crates/ruin-css/src/style/props/wide.rs expand
+table crates/ruin-css/src/style/recolor.rs only_colors_differ
+table crates/ruin-layout/src/layout/convert.rs style_to_flow
+table crates/ruin-paint/src/paint/capture/list.rs read_cmd
+table crates/ruin-paint/src/paint/capture/list.rs write_cmd
+table crates/ruin/src/bin/ruin/main.rs parse_args
+table crates/ruin/src/bin/ruin/samples.rs sources
+  806 crates/ruin-layout/src/flow/compute/block/children.rs perform_final_layout_on_in_flow_children
+  569 crates/ruin-css/src/style/sheet.rs parse_any_sheet
+  568 crates/ruin-css/src/style/cascade/cascader.rs made
+  561 crates/ruin-paint/src/paint/repaint.rs patch_with
+  564 crates/ruin/src/render/cmd.rs cmd
+  522 crates/ruin-layout/src/flow/compute/grid/mod.rs compute_grid_layout
+  506 crates/ruin-layout/src/flow/compute/grid/alignment.rs align_and_position_item
+  498 crates/ruin-css/src/style/selector.rs parse_any
+  465 crates/ruin/src/gpu/mod.rs draw_frame
+  461 crates/ruin-layout/src/flow/compute/grid/track_sizing/intrinsic.rs resolve_intrinsic_track_sizes
+  426 crates/ruin-paint/src/paint/cpu.rs render
+  398 crates/ruin-paint/src/paint/media.rs attach_tracks
+  394 crates/ruin-layout/src/flow/compute/block.rs compute_inner
+  370 crates/ruin-layout/src/flow/compute/oof.rs place_oof_box
+  346 crates/ruin-layout/src/flow/compute/grid/lanes.rs compute_grid_lanes_layout
+  332 crates/ruin-layout/src/flow/compute/flexbox/items.rs determine_flex_base_size
+  324 crates/ruin/src/render/render_core.rs build
+  315 crates/ruin-css/src/style/cascade/resolve.rs cascade
+  315 crates/ruin-paint/src/paint/splice.rs diff
+  293 crates/ruin-layout/src/layout/boxes/view.rs uniform_grid_in
+  289 crates/ruin-layout/src/layout/walk.rs collect_any
+  286 crates/ruin/src/reflector/mod.rs mount
+  270 crates/ruin-paint/src/paint/draw.rs wholly_boxed
+  263 crates/ruin/src/document/hit.rs hit
+  262 crates/ruin/src/document/transition.rs transition
+  262 crates/ruin/src/document/update/whole.rs run
+  261 crates/ruin-layout/src/layout/built.rs update
+  256 crates/ruin-layout/src/flow/compute/float.rs place_floated_box_inner
+  256 crates/ruin-layout/src/layout/boxes/multicol.rs multicol_layout
+  251 crates/ruin-css/src/style/property/rule.rs rule
+  249 crates/ruin-layout/src/flow/compute/flexbox.rs compute_preliminary
+  249 crates/ruin-layout/src/flow/compute/flexbox/main_axis.rs intrinsic_main_size
+  240 crates/ruin-layout/src/layout/boxes/inline.rs inline_layout
+  229 crates/ruin-paint/src/paint/view3d/raster/flats.rs place_vertex
+  226 crates/ruin-macros/src/lib.rs item
+  220 crates/ruin/src/document/animate.rs sync_node
+  215 crates/ruin-layout/src/layout/builder.rs element
+  214 crates/ruin-layout/src/flow/compute/flexbox/column.rs compute_plain_column
+  214 crates/ruin-layout/src/layout/boxes/table.rs table_layout
+  214 crates/ruin-paint/src/paint/builder.rs rebuild_here
+  217 crates/ruin/src/document/open.rs read
+  214 crates/ruin/src/im/dock_side.rs dock_sides
+  211 crates/ruin-paint/src/paint/list.rs scaled
+  210 crates/ruin-css/src/style/values/parse.rs gradient
+  210 crates/ruin-layout/src/flow/compute/grid/explicit_grid.rs explicit_grid_size
+  210 crates/ruin-paint/src/paint/cpu/raster.rs cmd
+  209 crates/ruin-layout/src/flow/compute/flexbox/row.rs compute_plain_row
+  206 crates/ruin-layout/src/flow/compute/flexbox/main_axis.rs resolve_flexible_lengths
+  204 crates/ruin-css/src/style/props/text_spacing.rs parse
+  203 crates/ruin-layout/src/flow/compute/grid/mod.rs place_items
+  203 crates/ruin-layout/src/layout/built.rs splice

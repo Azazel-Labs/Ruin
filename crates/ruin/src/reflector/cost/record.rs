@@ -3,6 +3,7 @@
 //! and forth through them shows each in the section, as it was. Save keeps the recording in a `.ruincap` file
 //! that the inspector opens again ([`crate::reflector::Reflector::show_recording`]).
 
+use crate::{Change, Toward};
 use std::collections::VecDeque;
 
 use crate::document::{Document, NodeId, RenderNote};
@@ -31,12 +32,21 @@ struct Bar {
 
 /// What a button of the recorder's asks.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Ask {
+pub(crate) enum Ask {
     Record,
     Save,
     Step(isize),
     Rebuilt(bool),
     Live,
+}
+
+/// The recorder's controls, for the Draw section to have too.
+#[derive(Clone)]
+pub(crate) struct Reel {
+    pub ask: Var<Option<Ask>>,
+    pub recording: Var<bool>,
+    /// The recorded frame shown, by the page's update it was; `None` for the live frame.
+    pub pinned: Var<Option<u64>>,
 }
 
 /// What the section is to show after the recorder's controls were taken in.
@@ -59,10 +69,14 @@ pub(crate) struct RecordView {
     any: Var<bool>,
     status: Var<String>,
     bars: Var<Vec<Bar>>,
+    /// How many times the status and the strip were brought up to date.
+    reads: u64,
     /// Frames recorded since the status was last brought up to date.
     since: usize,
     /// Whether the frames are from a file: their element ids name another page's.
     opened: bool,
+    /// Whether Save was pressed: it waits for the page, which says how what was drawn is styled.
+    saving: bool,
     pub(crate) saves: Saves,
 }
 
@@ -115,8 +129,10 @@ impl RecordView {
             any,
             status,
             bars,
+            reads: 0,
             since: 0,
             opened: false,
+            saving: false,
             saves: Saves::default(),
         }
     }
@@ -125,18 +141,54 @@ impl RecordView {
         &self.recorder
     }
 
+    pub(crate) fn reel(&self) -> Reel {
+        Reel {
+            ask: self.ask.clone(),
+            recording: self.recording.clone(),
+            pinned: self.pinned.clone(),
+        }
+    }
+
+    /// A number that changes when the recorder has something new to show.
+    pub(crate) fn reads(&self) -> u64 {
+        self.reads
+    }
+
     /// Whether `page`'s last update is one to record.
     pub(crate) fn wants(&self, page: &Document) -> bool {
         self.recorder.wants(page)
     }
 
-    /// Keeps `report`, of the page's last update.
-    pub(crate) fn push(&mut self, report: FrameReport) {
-        self.recorder.push(report);
+    /// Keeps `page`'s last update, if it's one to record, with what it drew: its costs wait until it's looked at.
+    pub(crate) fn record(&mut self, page: &Document) {
+        if self.wants(page) {
+            self.push(Some(page), FrameReport::uncounted(page));
+        }
+    }
+
+    /// Gives the frame of `report` its costs, if it was recorded without them.
+    pub(crate) fn count(&mut self, report: &FrameReport) {
+        if let Some(r) = self.recorder.frame_mut(report.frame).filter(|r| !r.counted()) {
+            r.take_costs(report.clone());
+        }
+    }
+
+    /// Keeps `report`, of the page's last update, with what it drew when the `page` is here.
+    pub(crate) fn push(&mut self, page: Option<&Document>, report: FrameReport) {
+        match page {
+            Some(page) => self.recorder.push_drawn(page, report),
+            None => self.recorder.push(report),
+        }
         self.since += 1;
         if self.since >= EVERY {
             self.read();
         }
+    }
+
+    /// The page whose frames were recorded is another now: their element ids name nothing.
+    #[cfg(feature = "remote")]
+    pub(crate) fn page_gone(&mut self) {
+        self.opened = !self.recorder.frames().is_empty();
     }
 
     /// Adds what the renderer did with the page's update `frame`, when it's one recorded.
@@ -165,7 +217,8 @@ impl RecordView {
         self.opened
     }
 
-    pub(crate) fn set_recording(&mut self, on: bool) {
+    pub(crate) fn set_recording(&mut self, on: bool) -> Change {
+        let was = self.recorder.is_recording();
         if on {
             self.recorder.start();
             self.opened = false;
@@ -174,11 +227,13 @@ impl RecordView {
             self.recorder.stop();
         }
         self.read();
+        Change::when(on != was)
     }
 
-    pub(crate) fn set_capacity(&mut self, frames: usize) {
-        self.recorder.set_capacity(frames);
+    pub(crate) fn set_capacity(&mut self, frames: usize) -> Change {
+        let change = self.recorder.set_capacity(frames);
         self.read();
+        change
     }
 
     /// Holds `recording`'s frames, from a file, and shows its first rebuilt frame (or its first).
@@ -210,13 +265,16 @@ impl RecordView {
                     let on = !self.recorder.is_recording();
                     self.set_recording(on);
                 }
-                Ask::Save => self.save(),
+                Ask::Save => self.saving = true,
                 Ask::Step(by) => {
                     let f = to(self.recorder.step(at, by));
                     self.pinned.set(f);
                 }
                 Ask::Rebuilt(forward) => {
-                    if let Some(f) = to(self.recorder.step_rebuilt(at, forward)) {
+                    if let Some(f) = to(self
+                        .recorder
+                        .step_rebuilt(at, if forward { Toward::Next } else { Toward::Previous }))
+                    {
                         self.pinned.set(Some(f));
                     }
                 }
@@ -238,6 +296,7 @@ impl RecordView {
     /// Brings the status and the strip up to date with the frames recorded.
     fn read(&mut self) {
         self.since = 0;
+        self.reads += 1;
         let frames = self.recorder.frames();
         let on = self.recorder.is_recording();
         if self.recording.peek() != on {
@@ -275,13 +334,26 @@ impl RecordView {
         self.bars.set(bars);
     }
 
-    fn save(&mut self) {
+    /// Saves the frames if Save was pressed, and says so. Given their page, what they drew has the declarations that style it.
+    pub(crate) fn save(&mut self, page: Option<&Document>) -> bool {
+        let saving = std::mem::take(&mut self.saving);
+        if saving {
+            self.save_now(page);
+        }
+        saving
+    }
+
+    fn save_now(&mut self, page: Option<&Document>) {
         let frames = self.recorder.frames();
         let (Some(first), Some(last)) = (frames.front(), frames.back()) else {
             return;
         };
         let name = format!("ruin-recording-{}-{}.ruincap", first.frame, last.frame);
-        let said = match self.saves.save(name, self.recorder.recording().save()) {
+        let recording = match page {
+            Some(page) => self.recorder.recording_of(page),
+            None => self.recorder.recording(),
+        };
+        let said = match self.saves.save(name, recording.save()) {
             Ok(path) => format!(
                 "Saved {} frames to {} (drop it on the page's window with the inspector open to step through it again)",
                 frames.len(),

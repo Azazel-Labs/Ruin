@@ -5,27 +5,40 @@
 //! the declarations that read them with `var()` follow, and so do the descendants that inherit them. Nothing is
 //! restyled while nothing animates, and a fresh frame computes its styles with the same samples.
 
+mod shown;
+
 use super::*;
+use crate::document::input::TouchControls;
 use crate::style::StyleChange;
 use crate::style::property::{Item, Registry, Sample, Samples, Track as PropertyTrack, Value};
+use crate::style::told;
 
 /// The values at the clock's time of the running transitions of registered properties (`media.properties`) and
 /// of the keyframe animations of custom properties, by element (or generated box). An animation of a property
-/// is drawn over a transition of it.
-pub(crate) fn samples(media: &Media, animating: &animate::Animating) -> Samples {
+/// is drawn over a transition of it. `touch` has those its controls show where fingers are with.
+pub(crate) fn samples(media: &Media, animating: &animate::Animating, touch: &TouchControls) -> Samples {
     let (tracks, custom) = (&media.properties, animating.custom());
-    if tracks.is_empty() && custom.is_empty() {
+    if tracks.is_empty() && custom.is_empty() && touch.at_rest() {
         return Samples::default();
     }
     let time = media.time;
-    let mut by_node: FastMap<NodeId, Vec<Sample>> = FastMap::default();
+    let mut by_node: SlimMap<NodeId, Vec<Sample>> = SlimMap::default();
     // One that ended has the element's own value: it's taken away at this update.
     for t in tracks.iter().filter(|t| time < t.end()) {
+        let value = match shown::is(&t.name) {
+            true => shown::at(t, time),
+            false => Some(t.at(time)),
+        };
+        let Some(value) = value else { continue };
         by_node.entry(t.node).or_default().push(Sample {
             name: t.name.clone(),
-            value: Arc::from(t.at(time).to_css()),
+            value: said(t.told.as_deref(), value),
             transition: true,
         });
+    }
+    // What a touch control is doing, which the page's own animations may still move.
+    for (node, list) in touch.samples() {
+        by_node.entry(node).or_default().extend(list.iter().cloned());
     }
     // In the order they're named: of several animations of a property, the last with a value now stays.
     for t in custom {
@@ -34,7 +47,7 @@ pub(crate) fn samples(media: &Media, animating: &animate::Animating) -> Samples 
         list.retain(|s| s.name != t.name);
         list.push(Sample {
             name: t.name.clone(),
-            value: Arc::from(value.to_css()),
+            value: said(t.told.as_deref(), value),
             transition: false,
         });
     }
@@ -48,6 +61,15 @@ pub(crate) fn samples(media: &Media, animating: &animate::Animating) -> Samples 
             .map(|(node, list)| (node, Arc::from(list)))
             .collect(),
     )
+}
+
+/// `value` as a custom property's text, saying which attribute told it, if one did.
+fn said(told: Option<&str>, value: Value) -> Arc<str> {
+    let text = value.to_css();
+    Arc::from(match told {
+        Some(by) => told::mark(by, &text),
+        None => text,
+    })
 }
 
 /// Where to restyle from for samples that changed from `old` to `new`: each element whose samples changed, or
@@ -64,7 +86,8 @@ pub(crate) fn changed(old: &Samples, new: &Samples, tree: &Tree) -> Vec<RestyleR
         .chain(old.keys().filter(|n| !new.contains_key(n)).copied())
         .filter(|&n| tree.get(n).is_some())
         .map(|n| animate::event_target(tree, n).0)
-        .filter(|&n| tree.element(n).is_some())
+        // What's on its way out has the style it was given, which no rule makes again.
+        .filter(|&n| tree.element(n).is_some() && !tree.is_leaving(n))
         .collect();
     nodes.sort_unstable();
     nodes.dedup();
@@ -121,7 +144,11 @@ impl Restyle<'_> {
             diagnostics,
             changes,
         );
-        if !styles.generated.is_empty() || self.tree.has_generated() || !self.context.owners().is_empty() {
+        if !styles.generated.is_empty()
+            || self.tree.has_generated()
+            || self.tree.has_beside()
+            || !self.context.is_idle()
+        {
             let restyled: Vec<NodeId> = changes[before..].iter().map(|c| c.node).collect();
             let (changed, structural) = match update {
                 Some((splices, texts, spliced)) => (
@@ -145,8 +172,15 @@ impl Restyle<'_> {
                 self.media,
             );
         }
+        size_content(styles, self.media);
         styles.transition_from.truncate(from);
     }
+}
+
+/// Whether what `node` is in is drawn, whether or not it is.
+fn placed(tree: &Tree, styles: &Styles, node: NodeId) -> bool {
+    let parent = tree.get(node).and_then(|n| n.parent());
+    parent.is_none_or(|p| rendered(tree, styles, p))
 }
 
 /// The value of registered property `name` in custom properties `custom`, computed by its syntax.
@@ -176,16 +210,21 @@ pub(crate) fn transition(
     let time = media.time;
     for (node, was) in from {
         let node = *node;
-        let Some(style) = styles.get(node).filter(|_| rendered(tree, styles, node)) else {
+        let Some(style) = styles.get(node).filter(|_| placed(tree, styles, node)) else {
             continue;
         };
+        shown::start(media, node, was, style);
+        if style.display == crate::style::computed::Display::None {
+            continue;
+        }
         font_size(media, node, was, style);
         if !registry.is_empty() {
             let before = was.custom_base.as_ref().unwrap_or(&was.custom);
             let after = style.custom_base.as_ref().unwrap_or(&style.custom);
-            // (`font-size`'s track is kept or stopped by [`font_size`].)
-            let covered =
-                |name: &str| name == FONT_SIZE || style.transitions.as_ref().is_some_and(|t| t.covers_custom(name));
+            // (The tracks of properties that aren't custom are kept or stopped where they're started.)
+            let covered = |name: &str| {
+                !name.starts_with("--") || style.transitions.as_ref().is_some_and(|t| t.covers_custom(name))
+            };
             // A running track whose property no longer transitions stops.
             let lo = media.properties.partition_point(|t| t.node < node);
             let hi = lo + media.properties[lo..].partition_point(|t| t.node == node);
@@ -210,6 +249,16 @@ pub(crate) fn transition(
                 let to = value_in(r, after, &ctx);
                 // From where it is: a running transition's value now, or the value the element had (drawn).
                 let start = running.map(|t| t.at(time)).or_else(|| value_in(r, &was.custom, &ctx));
+                // What it passes through is of all three.
+                let drawn = was.custom.iter().rev().find(|(n, _)| *n == r.name).map(|(_, v)| v);
+                let told = running.and_then(|t| t.told.clone()).or_else(|| {
+                    drawn
+                        .into_iter()
+                        .chain(old)
+                        .chain(new)
+                        .find_map(|v| told::by(v))
+                        .map(Arc::from)
+                });
                 let timing = style.transitions.as_ref().and_then(|t| t.of_custom(&r.name));
                 let track = match (timing, start, to) {
                     (Some(tm), Some(start), Some(to)) if start != to => {
@@ -230,6 +279,7 @@ pub(crate) fn transition(
                                 start: time + f64::from(delay),
                                 duration: tm.duration * factor,
                                 easing: tm.easing,
+                                told,
                             }
                         })
                     }
@@ -248,10 +298,14 @@ pub(crate) fn transition(
     }
     media.properties.retain(|t| {
         time < t.end()
-            && (&*t.name == FONT_SIZE || registry.get(&t.name).is_some())
+            && (!t.name.starts_with("--") || registry.get(&t.name).is_some())
             && tree.get(t.node).is_some()
             && styles.get(t.node).is_some()
-            && rendered(tree, styles, t.node)
+            && match shown::is(&t.name) {
+                // One that leaves was styled as gone, where every element was styled afresh: it's yet to have a sample.
+                true => placed(tree, styles, t.node),
+                false => rendered(tree, styles, t.node),
+            }
     });
 }
 
@@ -273,7 +327,7 @@ fn font_size(media: &mut Media, node: NodeId, was: &AnimatedValues, style: &Comp
         return;
     }
     let before = was.font_size_base.unwrap_or(was.font_size);
-    let after = style.font_size_base.unwrap_or(style.font_size);
+    let after = style.font_size_base().unwrap_or(style.font_size);
     if before == after {
         return;
     }
@@ -300,6 +354,7 @@ fn font_size(media: &mut Media, node: NodeId, was: &AnimatedValues, style: &Comp
                 start: time + f64::from(delay),
                 duration: tm.duration * factor,
                 easing: tm.easing,
+                told: None,
             }
         });
     match (at, track) {
@@ -311,6 +366,15 @@ fn font_size(media: &mut Media, node: NodeId, was: &AnimatedValues, style: &Comp
         (Err(_), None) => {}
     }
 }
+
+/// Whether an element takes a custom property's value from its parent, where nothing sets it: `@property`'s `inherits`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Inherits {
+    No,
+    Yes,
+}
+
+ruin_css::when!(Inherits: Yes else No);
 
 /// Why [`Document::register_property`] didn't register a custom property.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -333,10 +397,10 @@ impl Document {
     /// anew.
     ///
     /// ```
-    /// # use ruin::document::{Document, Viewport};
+    /// # use ruin::document::{Document, Inherits, Viewport};
     /// let mut doc = Document::from_html("page", r#"<div id="box" style="width: var(--size)"></div>"#);
-    /// doc.register_property("--size", "<length>", false, Some("40px")).unwrap();
-    /// assert!(doc.register_property("--size", "<length>", false, Some("2em")).is_err());
+    /// doc.register_property("--size", "<length>", Inherits::No, Some("40px")).unwrap();
+    /// assert!(doc.register_property("--size", "<length>", Inherits::No, Some("2em")).is_err());
     /// let frame = doc.frame(Viewport { width: 100.0, height: 100.0, auto_height: false });
     /// let div = doc.element_by_id("box").unwrap();
     /// assert_eq!(frame.styles.get(div).unwrap().custom_property("--size"), Some("40px"));
@@ -350,9 +414,10 @@ impl Document {
         &mut self,
         name: &str,
         syntax: &str,
-        inherits: bool,
+        inherits: Inherits,
         initial_value: Option<&str>,
     ) -> Result<(), PropertyError> {
+        let inherits = inherits == Inherits::Yes;
         let registration =
             crate::style::property::Registration::new(name, syntax, inherits, initial_value).map_err(PropertyError)?;
         let mut registered: Vec<_> = self

@@ -8,14 +8,14 @@
   <!-- enableOnBackInvokedCallback: an app for Android 16 hears of the swipe back through Java alone, unless it says no
        here. Then it's a key, as before. -->
   <application android:label="World clock" android:theme="@style/App" android:hasCode="false"
-      android:enableOnBackInvokedCallback="false">
+      android:enableOnBackInvokedCallback="false" android:extractNativeLibs="false">
     <!-- It needs no phone. -->
     <meta-data android:name="com.google.android.wearable.standalone" android:value="true"/>
     <!-- configChanges names every change, so Android tells the app of it. It would close and open the activity for
          one that isn't here, which the window can't follow. singleTask keeps to one activity however the app is
          opened, for the same reason. -->
     <activity android:name="android.app.NativeActivity" android:exported="true"
-        android:configChanges="colorMode|density|fontScale|fontWeightAdjustment|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
+        android:configChanges="assetsPaths|colorMode|density|fontScale|fontWeightAdjustment|grammaticalGender|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
         android:launchMode="singleTask">
       <meta-data android:name="android.app.lib_name" android:value="ruin_wear"/>
       <intent-filter>

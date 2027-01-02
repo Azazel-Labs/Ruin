@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Opens the exported playground in headless Chrome and fails when Ruin draws nothing there: a canvas left
 // see-through, however well the frames behind it seem to go (the status line counts those), a page that never gets
-// to its first frame, one that isn't drawn with WebGPU, one whose images don't load, or an error. CI runs it on Linux
-// with SwiftShader, and Pages before it publishes the site. What's drawn being right is web-parity.mjs's to check, by
-// hand.
+// to its first frame, one that isn't drawn with WebGPU, one whose images don't load, a packed download (web-pack.mjs)
+// that doesn't work, or an error. CI runs it on Linux with SwiftShader, and Pages opens one sample on the finished site. What's
+// drawn being right is web-parity.mjs's to check, by hand.
 //
 //   node scripts/web-draws.mjs                         builds the site, then checks a few samples
 //   node scripts/web-draws.mjs --site site hud.rs      checks a site already exported, on this sample
@@ -13,7 +13,8 @@
 // whose GPU process ended shows nothing more, however well Ruin draws into it, so --crash also fails when the page
 // still has the canvas it had. Run it on a machine with a GPU, without --software, after changing how Ruin restarts.
 //
-// Options: --site DIR, --software (WebGPU on SwiftShader, for a machine with no GPU), --crash (then ends the
+// Options: --site DIR, --webgl (checks what a browser without WebGPU gets: WebGL 2, from ruin_webgl.js),
+// --software (WebGPU, or WebGL 2, on SwiftShader, for a machine with no GPU), --crash (then ends the
 // browser's GPU process under the first sample, which must draw again by itself), --out target/web-draws (where the
 // screenshots go), --secs 180 (how long a sample may take to draw: software compiles shaders slowly), --query hdr=screen
 // (what the address asks of the playground: a float canvas, say, read as if clipped at white). Needs Chrome (CHROME names it, if
@@ -37,6 +38,7 @@ const secs = Number(option("--secs", "180"));
 const exported = option("--site", null);
 const site = path.resolve(exported ?? path.join(out, "site"));
 const software = args.includes("--software");
+const webgl = args.includes("--webgl");
 const crash = args.includes("--crash");
 const named = args.filter((a) => !a.startsWith("--"));
 // An immediate-mode page, a page of markup, one with a canvas of the host's own, and one with an animation to fetch.
@@ -56,9 +58,19 @@ fs.mkdirSync(out, { recursive: true });
 if (!exported) {
   run("cargo", ["build", "--release", "--locked", "-p", "ruin-web", "--target", "wasm32-unknown-unknown"]);
   run("cargo", ["run", "--locked", "-p", "ruin", "--features", "cli,inspector", "--", "playground", "--export", site]);
-  run("wasm-bindgen", ["--target", "web", "--no-typescript", "--out-dir", site,
+  const wrap = (name) => run("wasm-bindgen", ["--target", "web", "--no-typescript", "--out-name", name, "--out-dir", site,
     path.join(root, "target", "wasm32-unknown-unknown", "release", "ruin_web.wasm")]);
+  wrap("ruin_web");
+  if (webgl) {
+    run("cargo", ["build", "--release", "--locked", "-p", "ruin-web", "--features", "webgl",
+      "--target", "wasm32-unknown-unknown"]);
+    wrap("ruin_webgl");
+  }
+  run(process.execPath, [path.join(root, "scripts", "web-pack.mjs"), site]);
 }
+// Whether the site has the WebAssembly packed, and what of it the browser asked for.
+const packed = fs.existsSync(path.join(site, "ruin_web_bg.wasm.gz"));
+const downloaded = new Set();
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".css": "text/css",
   ".json": "application/json", ".ttf": "font/ttf", ".png": "image/png", ".webp": "image/webp", ".woff2": "font/woff2" };
@@ -69,6 +81,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(404).end();
     return;
   }
+  if (name.includes(".wasm")) downloaded.add(name);
   res.writeHead(200, { "content-type": types[path.extname(file)] ?? "application/octet-stream" });
   fs.createReadStream(file).pipe(res);
 });
@@ -307,8 +320,8 @@ async function drawn(page, name, renderers, after = "") {
       continue;
     }
     // Ruin draws only what changes: this frame is drawn once more, to be read.
-    if (software) setTimeout(() => page.evaluate(`ruin.send({ type: "redraw" }); void 0`).catch(() => {}), 200);
-    const data = software
+    if (software && !webgl) setTimeout(() => page.evaluate(`ruin.send({ type: "redraw" }); void 0`).catch(() => {}), 200);
+    const data = software && !webgl
       ? page.workers.length && await page.evaluate(`(${readCanvas})(${JSON.stringify(BEHIND)})`, page.workers.at(-1))
         .catch((e) => (e.message.includes("the worker ended") ? null : Promise.reject(e)))
       : (await page.call("Page.captureScreenshot", { format: "png", clip: now.clip })).data;
@@ -344,18 +357,21 @@ try {
     const page = await devtools(`ws://127.0.0.1:${port}/devtools/page/${targetId}`);
     await page.call("Runtime.enable");
     await page.call("Page.enable");
-    if (software) {
+    if (software && !webgl) {
       await page.call("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
     }
-    await page.call("Page.navigate", { url: `${origin}/${query && "?" + query}#${name}` });
-    let why = await drawn(page, name, ["WebGPU"]).catch((e) => e.message);
+    // Asked for, as a browser this new has WebGPU, and where it draws with WebGL in software Ruin's CPU would.
+    const asks = [webgl && "renderer=webgl2", query].filter(Boolean).join("&");
+    await page.call("Page.navigate", { url: `${origin}/${asks && "?" + asks}#${name}` });
+    const wanted = webgl ? "WebGL 2" : "WebGPU";
+    let why = await drawn(page, name, [wanted]).catch((e) => e.message);
     if (!why && page.errors.length) why = `it logged errors:\n    ${page.errors.join("\n    ")}`;
     if (why) failures.push(`${name}: ${why}`);
     if (!why && crash && i === 0) {
       await whole.call("Browser.crashGpuProcess").catch(() => {});
       await sleep(3000);
       // On a new device, or on the CPU where the browser gives no other.
-      const lost = await drawn(page, name, ["WebGPU", "WebAssembly"], "-after-a-crash").catch((e) => e.message);
+      const lost = await drawn(page, name, [wanted, "WebAssembly"], "-after-a-crash").catch((e) => e.message);
       if (lost) failures.push(`${name}, once the browser's GPU process ended: ${lost}`);
     }
     await whole.call("Target.closeTarget", { targetId }).catch(() => {});
@@ -363,12 +379,20 @@ try {
 } catch (e) {
   failures.push(e.message);
 }
+// The page draws all the same: where the packed file doesn't work it takes the plain one.
+const plain = [...downloaded].filter((name) => name.endsWith(".wasm"));
+if (packed && plain.length) failures.push(`it downloaded ${plain.join(" and ")}, though the site has it packed`);
 // Asked to close first: the process started here may only have started the browser (Edge's does), and killing it would
 // leave the browser running.
 await Promise.race([whole?.call("Browser.close").catch(() => {}), sleep(5000)]);
 browser.kill();
 server.close();
-fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+// What a browser still writes while it ends says nothing of the drawing.
+try {
+  fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+} catch (e) {
+  console.warn(`left behind: ${e.message}`);
+}
 console.log(failures.length
   ? `the web build doesn't draw:\n  ${failures.join("\n  ")}`
   : "the web build draws every sample checked");

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A lamp in the dark, 320 by 180 as Google asks of a banner, and drawn as a vector so that it's sharp on every TV. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="160dp" android:height="90dp"
+    android:viewportWidth="320" android:viewportHeight="180">
+  <path android:fillColor="#0c0b10" android:pathData="M0 0H320V180H0Z"/>
+  <path android:fillColor="#33ffb03a" android:pathData="M160 20A70 70 0 1 1 159.9 20Z"/>
+  <path android:fillColor="#66ffb03a" android:pathData="M160 46A44 44 0 1 1 159.9 46Z"/>
+  <path android:fillColor="#ffcf7a" android:pathData="M160 68A22 22 0 1 1 159.9 68Z"/>
+</vector>

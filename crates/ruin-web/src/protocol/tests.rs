@@ -136,13 +136,30 @@ fn every_message() -> Vec<Message> {
         Message::OnScreenKeyboard(true),
         Message::Inspector(true),
         Message::Inspector(false),
+        Message::Record(true),
         Message::PerfOverlay(true),
         Message::PerfOverlay(false),
-        Message::Scroll { x: 0.0, y: 412.5 },
+        Message::Access(true),
+        Message::AccessAction {
+            user: 1,
+            node: u64::MAX,
+            action: "set".into(),
+            value: "a\u{1f}b".into(),
+        },
+        Message::Scroll {
+            x: 0.0,
+            y: 412.5,
+            shifted: -20.0,
+        },
         Message::Stopped { x: 0.0, y: -7.5 },
         Message::Density {
             css_px_per_inch: 150.0,
             source: "guessed".into(),
+        },
+        Message::Prefers {
+            reduced_motion: true,
+            contrast: Contrast::NoPreference,
+            color_scheme: ColorScheme::Dark,
         },
         Message::Edit {
             seq: 0,

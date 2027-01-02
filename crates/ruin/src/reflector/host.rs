@@ -4,11 +4,12 @@
 //! whole of it over one page, as [`crate::render::PerfOverlay`] is the perf overlay: the host gives it the page's
 //! input first and the page's frame after, and draws its document over the page as it draws the page.
 
+use crate::Change;
 use crate::document::{Document, Input, KeyEvent, Modifiers, NodeId, RenderNote, User};
 use crate::paint::DisplayList;
-use crate::reflector::{InspectorInput, InspectorOverlay, InspectorPanel, InspectorRoute};
+use crate::reflector::{InspectorInput, InspectorOverlay, InspectorPanel, InspectorRoute, PageUpdate};
 use crate::render::capture::FrameCapture;
-use crate::render::{FrameCosts, RenderCore};
+use crate::render::{CostCounter, RenderCore};
 
 /// A page's frame, as the host drew it or is about to: what the inspector is told after each update of the page.
 #[derive(Clone, Copy)]
@@ -26,40 +27,49 @@ pub struct PageFrame<'a> {
 }
 
 impl PageFrame<'_> {
-    /// A frame at `scale` device pixels per CSS pixel, of a page that does its own scrolling, with no core at hand.
-    pub fn new(changed: bool, scale: f32) -> Self {
+    /// A frame at `scale` device pixels per CSS pixel, that an update changed, of a page that does its own scrolling,
+    /// with no core at hand.
+    pub fn new(scale: f32) -> Self {
         PageFrame {
-            changed,
+            changed: true,
             scale,
             scroll: 0.0,
             drawn: None,
         }
+    }
+
+    /// Whether the update changed anything: `damage != Damage::None`.
+    pub fn with_changed(self, changed: bool) -> Self {
+        PageFrame { changed, ..self }
     }
 }
 
 impl InspectorPanel {
     /// Brings the panel up to date with `page` after its update, before `overlay`'s own: [`InspectorPanel::sync`],
     /// and what the Cost and Draw sections ask for, so they work wherever this is called. The costs are counted while
-    /// they're shown, a few times a second, or each frame while they're recorded; for Capture frame, the page's next
+    /// they're shown, a few times a second, and a recorded frame's when it's gone to; for Capture frame, the page's next
     /// update records what it touched, and the frame it makes is captured.
     ///
     /// A core that has the frame says what it did with it first ([`Document::note_render`]); one on another thread
     /// says so later, with [`InspectorPanel::note_render`]. The host then asks for what only it can do:
     /// [`InspectorPanel::take_close_request`] and [`InspectorPanel::take_open_request`].
     pub fn follow(&mut self, overlay: &mut Document, page: &mut Document, frame: PageFrame<'_>) {
+        self.reflector.record_frame(page);
         if self.costs_wanted(page) {
             let costs = match frame.drawn {
                 Some((core, list)) => Some(core.costs(list)),
-                None => page
-                    .current()
-                    .map(|f| f.display_list.scaled(frame.scale))
-                    .map(|list| FrameCosts::of_list(&list, page.engine_mut())),
+                None => self.counter.count(page, frame.scale),
             };
             if let Some(costs) = costs {
                 self.show_costs(page, &costs, frame.drawn.is_some());
             }
+        } else if !self.reflector.may_want_costs() {
+            self.counter = CostCounter::default();
         }
-        self.sync(overlay, page, frame.changed, frame.scroll);
+        self.sync(overlay, page, PageUpdate::when(frame.changed), frame.scroll);
+        if self.reflector.follow_draw(page, frame.scale) {
+            self.reflector.update(overlay);
+        }
         if std::mem::take(&mut self.capturing) {
             if let Some(capture) = FrameCapture::current(page, frame.scale) {
                 self.show_capture(capture);
@@ -79,16 +89,17 @@ impl InspectorPanel {
             .is_some_and(|note| self.reflector.note_render(page, frame, note))
     }
 
-    /// Watches `page`, which took the place of `old`: what was picked is picked again where `page` has an element of
-    /// the same kind in the same place.
+    /// Watches `page`, which took the place of `old`: what was picked is picked again, and the outline's closed rows stay
+    /// closed, where `page` has an element of the same kind in the same place.
     pub fn replace_page(&mut self, old: Option<&Document>, page: &mut Document) {
-        let place = old.and_then(|old| place(old, self.selected()?));
-        // Ids of the old page's elements may be other elements' in the new one.
+        // The old page's ids name nothing in the new one.
+        let to = |node| find(page, &place(old?, node)?);
+        self.revealed = self.revealed.and_then(to);
+        self.reflector.carry_over(to);
+        let picked = self.selected();
         self.observe(page);
+        self.select(picked);
         self.capturing = false;
-        if let Some(node) = place.and_then(|p| find(page, &p)) {
-            self.select(Some(node));
-        }
     }
 }
 
@@ -105,14 +116,14 @@ impl InspectorPanel {
 /// let viewport = Viewport { width: 800.0, height: 600.0, auto_height: false };
 ///
 /// // Input goes to it first: Ctrl+Shift+W opens it.
-/// let key = KeyEvent::down("W", "KeyW").with_mods(Modifiers::new(true, true, false, false));
+/// let key = KeyEvent::down("W", "KeyW").with_mods(Modifiers::SHIFT | Modifiers::CTRL);
 /// if !inspector.input(&mut page, Input::Key(key)) {
 ///     page.input(User::FIRST, Input::Key(key));
 /// }
 ///
 /// // Each frame, after the page's update.
 /// let damage = page.update(viewport);
-/// inspector.follow(&mut page, PageFrame::new(damage != Damage::None, 1.0));
+/// inspector.follow(&mut page, PageFrame::new(1.0).with_changed(damage != Damage::None));
 /// page.give_back_damage(damage);
 /// if let Some(overlay) = inspector.document_mut() {
 ///     let damage = overlay.update(viewport); // Draw its frame over the page's.
@@ -143,12 +154,14 @@ impl PageInspector {
 
     /// Opens it over `page`, or closes it, as Ctrl+Shift+W does: for a game's own debug menu, or where there's no
     /// keyboard.
-    pub fn set_open(&mut self, page: &mut Document, open: bool) {
-        if open != self.is_open() {
+    pub fn set_open(&mut self, page: &mut Document, open: bool) -> Change {
+        let change = Change::when(open != self.is_open());
+        if change.changed() {
             // What the page had of the keyboard and the pointer is let go.
             page.input(User::FIRST, Input::Blur);
             self.toggle(page);
         }
+        change
     }
 
     fn toggle(&mut self, page: &mut Document) {
@@ -169,7 +182,7 @@ impl PageInspector {
     pub fn input(&mut self, page: &mut Document, input: Input<'_>) -> bool {
         let input = match input {
             Input::Key(e) if cfg!(target_family = "wasm") && web_shortcut(&e) => {
-                Input::Key(e.with_mods(Modifiers::new(true, true, false, false)))
+                Input::Key(e.with_mods(Modifiers::SHIFT | Modifiers::CTRL))
             }
             other => other,
         };

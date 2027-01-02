@@ -1,6 +1,6 @@
-//! Pictures brighter than white: PNGs whose cICP chunk says their colors are BT.2100's PQ or HLG, and the half and
-//! full floats of DDS and KTX2 files, which are linear light. BC6H's blocks
-//! are too, and stay blocks on a GPU that reads them.
+//! Pictures brighter than white: those that say their colors are BT.2100's PQ or HLG, as a PNG's cICP chunk does, and
+//! the half and full floats of DDS and KTX2 files, which are linear light. BC6H's blocks are too, and stay blocks on a
+//! GPU that reads them.
 //!
 //! Such an image keeps its pixels as half floats, premultiplied and sRGB-encoded like any other's, going on past 1 along
 //! sRGB's curve: up to white they're what its 8-bit pixels are. A renderer that keeps light uploads those
@@ -9,7 +9,9 @@
 use std::borrow::Cow;
 use std::sync::OnceLock;
 
-use super::{Bytes, Error, Format, Image, Source, bc6, check, orient};
+use pixelsmelt::{Alpha, Block, Channels, Info, Primaries, Sample, Transfer};
+
+use super::{Error, Format, Image, Source, check};
 use crate::style::values::{Space, convert, hlg_scene, hlg_shown, pq_to_linear};
 
 /// The bytes of a pixel: four half floats.
@@ -72,7 +74,7 @@ pub(super) fn image(width: u32, height: u32, pixels: impl Iterator<Item = [f32; 
         }
     }
     if out.len() != n * PIXEL {
-        return Err(Error::Malformed("the pixels aren't width * height"));
+        return Err(Error::Malformed("the pixels aren't width * height".into()));
     }
     if light {
         Ok(Image::new(width, height, Source::Light(out.into_boxed_slice())))
@@ -96,30 +98,31 @@ pub(super) fn clipped(pixels: &[u8]) -> Box<[u8]> {
     out.into_boxed_slice()
 }
 
-/// A texel of BC6H, linear half floats, as RGBA8.
-pub(super) fn texel(c: [u16; 3]) -> [u8; 4] {
-    let [r, g, b] = c.map(|c| (encode(from_half(c)).min(1.0) * 255.0 + 0.5) as u8);
+/// A texel of BC6H, three linear half floats, sRGB-encoded.
+fn encoded(p: &[u8; 6]) -> [f32; 3] {
+    std::array::from_fn(|c| encode(from_half(u16::from_ne_bytes([p[c * 2], p[c * 2 + 1]]))))
+}
+
+/// A texel of BC6H, three linear half floats, as RGBA8.
+pub(super) fn texel(p: &[u8; 6]) -> [u8; 4] {
+    let [r, g, b] = encoded(p).map(|c| (c.min(1.0) * 255.0 + 0.5) as u8);
     [r, g, b, 255]
 }
 
 /// A `width` by `height` level of BC6H blocks as this module's pixels.
 fn unblock(blocks: &[u8], width: u32, height: u32) -> Vec<u8> {
-    let (w, h) = (width as usize, height as usize);
-    let mut out = vec![0; w * h * PIXEL];
-    let pixels = out.as_chunks_mut::<PIXEL>().0;
-    for (i, block) in blocks.as_chunks::<16>().0.iter().enumerate() {
-        let (bx, by) = (i % w.div_ceil(4) * 4, i / w.div_ceil(4) * 4);
-        for (k, [r, g, b]) in bc6::block(block).into_iter().enumerate() {
-            let (x, y) = (bx + k % 4, by + k / 4);
-            if x < w && y < h {
-                let c = [encode(from_half(r)), encode(from_half(g)), encode(from_half(b)), 1.0];
-                for (to, c) in pixels[y * w + x].as_chunks_mut::<2>().0.iter_mut().zip(c) {
-                    *to = half(c).to_ne_bytes();
-                }
-            }
-        }
-    }
-    out
+    let mut halves = vec![0; width as usize * height as usize * 6];
+    Block::Bc6h
+        .decompress(width, height, blocks, &mut halves)
+        .expect("as many bytes as the size takes");
+    let texels = halves.as_chunks::<6>().0.iter();
+    texels
+        .flat_map(|p| {
+            let [r, g, b] = encoded(p);
+            [r, g, b, 1.0]
+        })
+        .flat_map(|c| half(c).to_ne_bytes())
+        .collect()
 }
 
 /// A level half the size, as [`super::halve`] makes one.
@@ -151,7 +154,7 @@ impl Image {
     /// white is an ordinary image.
     pub fn from_light(width: u32, height: u32, pixels: &[[f32; 4]]) -> Result<Image, Error> {
         if pixels.len() != width as usize * height as usize {
-            return Err(Error::Malformed("the pixels aren't width * height"));
+            return Err(Error::Malformed("the pixels aren't width * height".into()));
         }
         image(width, height, pixels.iter().copied())
     }
@@ -185,124 +188,94 @@ impl Image {
     }
 }
 
-/// How a PNG's signal becomes light.
+/// How a file's values become light.
 #[derive(Clone, Copy)]
-enum Curve {
+pub(super) enum Signal {
+    /// They are, as floats.
+    Linear,
     Pq,
     Hlg,
 }
 
-/// The curve and primaries of a PNG whose cICP says it may be brighter than white.
-fn signal(info: &png::Info<'_>) -> Option<(Curve, Space)> {
-    let c = info.coding_independent_code_points?;
-    let curve = match c.transfer_function {
-        16 => Curve::Pq,
-        18 => Curve::Hlg,
-        _ => return None,
-    };
-    let primaries = match c.color_primaries {
-        1 => Space::SrgbLinear,
-        9 => Space::Rec2100Linear,
-        12 => Space::DisplayP3,
-        _ => return None,
-    };
-    // PNG's colors are always RGB, and nothing writes ones of a narrow range.
-    (c.matrix_coefficients == 0 && c.is_video_full_range_image).then_some((curve, primaries))
+/// What a file's values are, when they may be brighter than white.
+pub(super) fn signal(info: &Info) -> Option<Signal> {
+    match info.color.transfer {
+        Transfer::Linear if info.format.is_hdr() => Some(Signal::Linear),
+        // Of colors Ruin doesn't know, they're as good as any others'.
+        Transfer::Pq if primaries(info).is_some() => Some(Signal::Pq),
+        Transfer::Hlg if primaries(info).is_some() => Some(Signal::Hlg),
+        _ => None,
+    }
 }
 
-/// The image of a PNG that says its colors are PQ or HLG ([`signal`]); `None` for any other.
-pub(super) fn decode_png(bytes: &[u8], info: &png::Info<'_>) -> Option<Result<Image, Error>> {
-    let (curve, primaries) = signal(info)?;
-    Some(decode_signal(bytes, curve, primaries))
+/// The color space of a file's primaries, for which a channel alone is the same in it encoded or not.
+fn primaries(info: &Info) -> Option<Space> {
+    match info.color.primaries {
+        Primaries::Bt709 => Some(Space::SrgbLinear),
+        Primaries::Bt2020 => Some(Space::Rec2100Linear),
+        Primaries::DisplayP3 => Some(Space::DisplayP3),
+        _ => None,
+    }
 }
 
-fn decode_signal(bytes: &[u8], curve: Curve, primaries: Space) -> Result<Image, Error> {
-    let bad = |_| Error::Malformed("PNG");
-    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
-    // All 16 bits, where it has them.
-    decoder.set_transformations(png::Transformations::EXPAND);
-    let mut reader = decoder.read_info().map_err(bad)?;
-    let size = (reader.info().width, reader.info().height);
-    let mut buf = vec![0; reader.output_buffer_size().ok_or(Error::Size(size.0, size.1))?];
-    let frame = reader.next_frame(&mut buf).map_err(bad)?;
-    let channels = frame.color_type.samples();
-    let deep = frame.bit_depth == png::BitDepth::Sixteen;
-    let most = if deep { 65535.0 } else { 255.0 };
-
-    // What each value of a channel is on its own: light, for PQ, and for HLG the scene's, which the display's
-    // brightness changes all three of together.
-    let table: Vec<f32> = (0..=most as u32)
-        .map(|v| {
-            let v = f64::from(v) / most;
-            (match curve {
-                Curve::Pq => pq_to_linear(v),
-                Curve::Hlg => hlg_scene(v),
-            }) as f32
-        })
-        .collect();
+/// The image of the first picture of `image`, whose values are `signal`.
+pub(super) fn pixels(image: pixelsmelt::Image, signal: Signal) -> Result<Image, Error> {
+    let info = image.info();
+    let (width, height) = (info.shape.width, info.shape.height);
+    let space = primaries(info).unwrap_or(Space::SrgbLinear);
+    let has_alpha = info.has_alpha();
+    let premultiplied = info.alpha == Alpha::Premultiplied;
     // The primaries as sRGB has them. A color outside its gamut loses what's below 0.
     let to_srgb: [[f32; 3]; 3] = std::array::from_fn(|k| {
         let one = std::array::from_fn(|c| f64::from(u8::from(c == k)));
-        convert(primaries, Space::SrgbLinear, one).map(|v| v as f32)
+        convert(space, Space::SrgbLinear, one).map(|v| v as f32)
     });
-    let pixel = |p: &[u8]| {
-        let sample = |c: usize| match deep {
-            true => usize::from(u16::from_be_bytes([p[c * 2], p[c * 2 + 1]])),
-            false => usize::from(p[c]),
-        };
-        let (rgb, alpha) = match channels {
-            1 | 2 => ([0; 3], (channels == 2).then_some(1)),
-            _ => ([0, 1, 2], (channels == 4).then_some(3)),
-        };
-        let mut v = rgb.map(|c| table[sample(c)]);
-        if let Curve::Hlg = curve {
-            v = hlg_shown(v.map(f64::from)).map(|v| v as f32);
+    let mixed = |v: [f32; 3]| -> [f32; 3] {
+        if space == Space::SrgbLinear {
+            return v;
         }
-        let mixed = |c: usize| to_srgb[0][c] * v[0] + to_srgb[1][c] * v[1] + to_srgb[2][c] * v[2];
-        let a = alpha.map_or(1.0, |c| sample(c) as f32 / most as f32);
-        [mixed(0), mixed(1), mixed(2), a]
+        std::array::from_fn(|c| to_srgb[0][c] * v[0] + to_srgb[1][c] * v[1] + to_srgb[2][c] * v[2])
     };
-    let rows = buf[..frame.buffer_size()].chunks(frame.line_size);
-    let bytes = channels * if deep { 2 } else { 1 };
-    let pixels = rows
-        .flat_map(|row| row.chunks_exact(bytes).take(size.0 as usize))
-        .map(pixel);
-    let image = image(size.0, size.1, pixels)?;
+    let plain = |sample| {
+        let image = image.convert(pixelsmelt::Format::Plain(Channels::Rgba, sample));
+        image.map_err(super::decode::error).map(|image| image.into_parts().1)
+    };
+    let alpha = |a: f32| if has_alpha { a } else { 1.0 };
 
-    let info = reader.info();
-    let animated = info.animation_control.is_some_and(|a| a.num_frames > 1);
-    let o = (info.exif_metadata.as_deref())
-        .and_then(orient::orientation)
-        .unwrap_or(1);
-    Ok(image.turned(o)?.with_animated(animated).with_orientation(o))
-}
-
-/// An image of the floats at `at` in a DDS or KTX2: linear light, red, green, blue and alpha, of 2 or 4 bytes each.
-pub(super) fn floats(
-    r: &Bytes<'_>,
-    at: usize,
-    (width, height): (u32, u32),
-    bytes: usize,
-    premultiplied: bool,
-) -> Result<Image, Error> {
-    let src = r.slice(at, width as usize * height as usize * bytes * 4)?;
-    let pixel = |p: &[u8]| {
-        let v: [f32; 4] = std::array::from_fn(|c| {
-            let b = &p[c * bytes..];
-            match bytes {
-                2 => from_half(u16::from_le_bytes([b[0], b[1]])),
-                _ => f32::from_le_bytes([b[0], b[1], b[2], b[3]]),
-            }
+    if let Signal::Linear = signal {
+        // No finer than the table that encodes them.
+        let data = plain(Sample::F16)?;
+        let pixels = data.as_chunks::<PIXEL>().0.iter().map(|p| {
+            let [r, g, b, a] = read(p);
+            let a = alpha(a);
+            // Multiplied in linear light, where Ruin does as it blends: encoded.
+            let k = if premultiplied && a > 0.0 { a.min(1.0) } else { 1.0 };
+            let [r, g, b] = mixed([r / k, g / k, b / k]);
+            [r, g, b, a]
         });
-        // Multiplied in linear light, where Ruin does as it blends: encoded.
-        let k = if premultiplied && v[3] > 0.0 {
-            v[3].min(1.0)
-        } else {
-            1.0
-        };
-        [v[0] / k, v[1] / k, v[2] / k, v[3]]
-    };
-    image(width, height, src.chunks_exact(bytes * 4).map(pixel))
+        return self::image(width, height, pixels);
+    }
+
+    // What each value of a channel is on its own: light, for PQ, and for HLG the scene's, which the display's
+    // brightness changes all three of together.
+    let most = f64::from(u16::MAX);
+    let table: Vec<f32> = (0..=u16::MAX)
+        .map(|v| match signal {
+            Signal::Hlg => hlg_scene(f64::from(v) / most) as f32,
+            _ => pq_to_linear(f64::from(v) / most) as f32,
+        })
+        .collect();
+    let data = plain(Sample::U16)?;
+    let pixels = data.as_chunks::<8>().0.iter().map(|p| {
+        let v: [u16; 4] = std::array::from_fn(|c| u16::from_ne_bytes([p[c * 2], p[c * 2 + 1]]));
+        let mut rgb = [v[0], v[1], v[2]].map(|c| table[usize::from(c)]);
+        if let Signal::Hlg = signal {
+            rgb = hlg_shown(rgb.map(f64::from)).map(|v| v as f32);
+        }
+        let [r, g, b] = mixed(rgb);
+        [r, g, b, alpha(f32::from(v[3]) / f32::from(u16::MAX))]
+    });
+    self::image(width, height, pixels)
 }
 
 #[cfg(test)]
@@ -537,5 +510,28 @@ mod tests {
         assert_eq!(image.rgba(0)[28..32], [byte(400), byte(400), byte(400), 255]);
         let texels = image.texels();
         assert!(texels.linear && texels.opaque && !texels.straight);
+    }
+
+    /// Six blocks of random bits in each mode and in a code that's no mode, as bcdec decodes them: the blocks, then their
+    /// halves, 16 texels of 3 for each.
+    #[test]
+    fn every_mode_of_bc6h_decodes_to_the_bit() {
+        const FIXTURE: &[u8] = include_bytes!("../../tests/image/fixtures/bc6h.bin");
+        const BLOCKS: usize = 15 * 6;
+        let (blocks, halves) = FIXTURE.split_at(BLOCKS * 16);
+        assert_eq!(halves.len(), BLOCKS * 96);
+        for (block, want) in blocks.as_chunks::<16>().0.iter().zip(halves.as_chunks::<96>().0) {
+            let mut got = [0; 96];
+            Block::Bc6h.decompress(4, 4, block, &mut got).unwrap();
+            let words = |b: &[u8; 96], read: fn([u8; 2]) -> u16| -> Vec<u16> {
+                b.as_chunks::<2>().0.iter().map(|v| read(*v)).collect()
+            };
+            assert_eq!(
+                words(&got, u16::from_ne_bytes),
+                words(want, u16::from_le_bytes),
+                "the mode of code {}",
+                block[0] & 31
+            );
+        }
     }
 }

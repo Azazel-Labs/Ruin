@@ -1,0 +1,19 @@
+[build]
+target = "xtensa-esp32-none-elf"
+
+[target.xtensa-esp32-none-elf]
+# The flash that the program runs from can go twice as fast as espflash has it go, and drawing and laying out with it.
+runner = "espflash flash --monitor --chip esp32 --flash-freq 80mhz"
+rustflags = ["-Clink-arg=-nostartfiles", "-Clink-arg=-Tlinkall.x"]
+
+[unstable]
+# Rust has no library ready made for this chip.
+build-std = ["alloc", "core"]
+
+[env]
+# Any ESP32: many of these boards have one from before version 3 of the chip, which esp-hal would turn away.
+ESP_HAL_CONFIG_MIN_CHIP_REVISION = "0"
+
+[profile.release]
+# There's room to be quicker here than the ESP32-C3's program, which is made small.
+opt-level = 2

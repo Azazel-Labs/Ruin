@@ -22,7 +22,7 @@
 //! The theme is dark, with rounded corners and quick hover transitions. Its colors are custom properties on the
 //! element with [`ROOT_CLASS`] (`--ru-accent`, `--ru-panel` and the rest), so a page recolors every component
 //! inside by setting them there. States are classes the builder turns on: `on` for a checked checkbox or radio,
-//! `open` for an open section.
+//! `open` for an open section. [`set_flavor`] puts another [`Flavor`] over it, some of them light.
 
 use crate::document::{Document, EditError, NodeId, Template};
 
@@ -30,25 +30,33 @@ mod behavior;
 #[cfg(feature = "browser")]
 pub mod browser;
 mod color;
+// The menus need some of it without a front end.
+#[cfg_attr(not(any(feature = "im", feature = "widgets")), allow(dead_code))]
+pub(crate) mod combo;
 mod controls;
 pub mod dock;
 mod flavor;
 pub mod icons;
 mod lists;
 pub mod menu;
+#[cfg(any(feature = "im", feature = "widgets"))]
+mod modal;
 mod place;
 mod props;
 mod resize;
+#[cfg_attr(not(any(feature = "im", feature = "widgets")), allow(dead_code))]
+pub(crate) mod slider;
 mod spin;
 #[cfg(test)]
 mod spin_tests;
+mod toasts;
 
 pub use behavior::{
     DRAG_THRESHOLD, DragSpec, FLYOUT_HOVER_FRAMES, FLYOUT_LEAVE_FRAMES, FLYOUT_SLIDE_FRAMES, Level, MIN_PANE,
     SEARCH_FROM, TOOLTIP_FRAMES, TreeMove, TreeRow, contains_folded, split_fraction, split_percent, tree_key,
 };
 pub use color::{
-    hsv_kept, hsv_of, parse_hex, rgb_of, write_alpha_fill, write_chip, write_css, write_hex, write_square_style,
+    Hex, hsv_kept, hsv_of, parse_hex, rgb_of, write_alpha_fill, write_chip, write_css, write_hex, write_square_style,
     write_square_thumb, write_strip_thumb,
 };
 pub use controls::*;
@@ -56,11 +64,21 @@ pub use flavor::{FLAVOR_NAME, Flavor, set_flavor};
 pub use lists::{
     Column, MIN_COLUMN, Sort, column_width, list_key, select_click, write_cell_style, write_column_widths,
 };
+#[cfg(any(feature = "im", feature = "widgets"))]
+pub(crate) use modal::{name_modal, show_modal};
 pub use place::{PopupSide, place_popup, set_icon};
+#[cfg(feature = "im")]
+pub(crate) use props::NO_MATCH;
+#[cfg(any(feature = "im", feature = "widgets"))]
 pub(crate) use props::disable_controls;
+#[cfg(feature = "widgets")]
+pub(crate) use props::props_gutter;
 pub use props::{PropsView, filter_props, props_split, stripe_props, write_props_style};
 pub use resize::{Edge, resize_rect};
 pub use spin::{SpinControl, SpinSpec};
+pub use toasts::{TOAST_SECONDS, Toast, ToastId, Toasts};
+#[cfg(any(feature = "im", feature = "widgets"))]
+pub(crate) use toasts::{ToastClock, write_toast};
 
 /// The default theme: dark, with rounded corners and quick hover transitions. [`Kit::new`] adds it to the page as
 /// the style sheet named [`THEME_NAME`]; replace it with [`Document::set_stylesheet`] under that name.
@@ -116,7 +134,7 @@ pub struct Parts {
 }
 
 const SELF: &[u8] = &[];
-const NONE: Parts = Parts {
+pub(crate) const NONE: Parts = Parts {
     label: None,
     body: None,
     value: None,
@@ -167,11 +185,12 @@ pub const RADIO: Component = Component {
 };
 
 /// A slider: a track with a fill and a knob on a rail, each moved with a `transform: translateX(..%)`, and the
-/// value's text on the track.
+/// value's text on the track. The track takes the focus, and has `navkeys="app"`: the arrow keys, Page Up and Down,
+/// Home and End come to its builder, which sets its `aria-valuenow`, `aria-valuemin` and `aria-valuemax`.
 pub const SLIDER: Component = Component {
     name: "slider",
     markup: concat!(
-        r#"<div class="ru-slider"><div class="ru-track"><div class="ru-fill"></div>"#,
+        r#"<div class="ru-slider"><div class="ru-track" role="slider" tabindex="0" navkeys="app"><div class="ru-fill"></div>"#,
         r#"<div class="ru-rail"><div class="ru-knob"></div></div><span class="ru-value">_</span></div>"#,
         r#"<span class="ru-label">_</span></div>"#
     ),
@@ -275,6 +294,23 @@ pub const WINDOW: Component = Component {
     },
 };
 
+/// A modal window: a title, a body and a button that closes it, over a page that waits for it
+/// ([`Document::show_modal`]). The button comes last, so that what's in the body gets the focus first.
+pub const MODAL: Component = Component {
+    name: "modal",
+    markup: concat!(
+        r#"<dialog class="ru-modal"><div class="ru-title">_</div><div class="ru-body"></div>"#,
+        r#"<button type="button" class="ru-close" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true">"#,
+        r#"<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button></dialog>"#
+    ),
+    parts: Parts {
+        label: Some(&[0, 0]),
+        body: Some(&[1]),
+        handle: Some(&[2]),
+        ..NONE
+    },
+};
+
 /// A collapsing section: a header that opens it, and its content, shown with the class `open`.
 pub const COLLAPSE: Component = Component {
     name: "collapse",
@@ -329,7 +365,7 @@ pub const HTML: Component = Component {
 /// Every component, in the order [`Kit`] keeps their templates.
 pub const CATALOG: &[Component] = &[
     TEXT, BUTTON, CHECKBOX, RADIO, SLIDER, PROGRESS, FIELD, SEPARATOR, SPACE, ROW, GRID, GROUP, WINDOW, COLLAPSE, TREE,
-    PLOT, HTML, TEXTAREA,
+    PLOT, HTML, TEXTAREA, MODAL,
 ];
 
 /// The node at `path` from `node`: child indices, one per level down.
@@ -386,7 +422,7 @@ impl Kit {
             return Err(EditError::Stale);
         }
         doc.set_class(root, ROOT_CLASS, true);
-        doc.set_stylesheet(THEME_NAME, THEME);
+        doc.set_built_in_stylesheet(THEME_NAME, THEME);
         let catalog = CATALOG
             .iter()
             .map(|c| doc.template(c.markup))

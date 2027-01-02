@@ -94,6 +94,44 @@ fn keyframes_animate_rotate_and_scale() {
     assert_drawn(&mut doc, &[(35, 35), (85, 85)], &[(25, 60), (95, 60)]);
 }
 
+/// A keyframe that leaves `translate` out doesn't move the box back: it's drawn, and hit, where the others put it.
+#[test]
+fn a_keyframe_of_one_leaves_the_others_where_they_are() {
+    let mut doc = Document::from_html(
+        "kept.html",
+        &page(
+            "#box { animation: shrink 1s linear forwards }
+             @keyframes shrink { 0% { translate: 300px 0; scale: 1 } 50% { scale: .5 } 100% { translate: 300px 0; scale: 1 } }",
+        ),
+    );
+    doc.update(viewport());
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    assert_drawn(&mut doc, &[(302, 2), (318, 18)], &[(5, 10)]);
+    step(&mut doc, |d| d.set_time(0.5));
+    assert_drawn(&mut doc, &[(306, 10), (313, 10)], &[(5, 10), (302, 10), (317, 10)]);
+    step(&mut doc, |d| d.set_time(1.5));
+    assert_drawn(&mut doc, &[(302, 2), (318, 18)], &[(5, 10)]);
+}
+
+/// Every keyframe counts, however many there are.
+#[test]
+fn an_animation_plays_more_than_sixteen_keyframes() {
+    let keyframes: String = (0..=20)
+        .map(|k| format!("{}% {{ translate: {}px 0 }} ", k * 5, if k < 16 { 0 } else { 200 }))
+        .collect();
+    let mut doc = Document::from_html(
+        "many.html",
+        &page(&format!(
+            "#box {{ animation: late 1s linear forwards }} @keyframes late {{ {keyframes} }}"
+        )),
+    );
+    doc.update(viewport());
+    step(&mut doc, |d| d.set_time(0.74));
+    assert_drawn(&mut doc, &[(2, 10), (18, 10)], &[(30, 10), (210, 10)]);
+    step(&mut doc, |d| d.set_time(0.81));
+    assert_drawn(&mut doc, &[(202, 10), (218, 10)], &[(10, 10), (190, 10)]);
+}
+
 #[test]
 fn setting_and_clearing_them_lays_out_and_draws_as_fresh_frames() {
     let mut doc = Document::from_html(

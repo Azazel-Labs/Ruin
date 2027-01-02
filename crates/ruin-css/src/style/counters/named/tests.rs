@@ -37,7 +37,7 @@ fn descriptors_validate_individually_and_invalid_rules_do_not_replace_valid_rule
 @counter-style signs {system:numeric;symbols:zero one;negative:'(' ')';range:infinite infinite}
 @counter-style fixed {system:fixed -1;symbols:A B C}
 @counter-style sums {system:additive;additive-symbols:A 3,2 B;additive-symbols:2 B,3 A}
-@counter-style unsupported {symbols:X;pad:3 '0';speak-as:words;future:yes}
+@counter-style unsupported {symbols:X;pad:-3 '0';speak-as:words;future:yes}
 "#,
     );
     assert_eq!(diags.len(), 10, "{diags:?}");
@@ -161,8 +161,13 @@ fn disjoint_ranges_normalize_once_and_unresolved_content_keeps_its_shared_storag
 #[test]
 fn predefined_definitions_cover_the_standard_names_and_reuse_handles() {
     let names: Vec<_> = predefined::names().collect();
-    assert_eq!(names.len(), 55);
-    assert!(names.windows(2).all(|pair| pair[0] < pair[1]));
+    assert_eq!(names.len(), 55 + 134);
+    for set in [&names[..55], &names[55..]] {
+        assert!(set.windows(2).all(|pair| pair[0] < pair[1]));
+    }
+    for (i, name) in names.iter().enumerate() {
+        assert_eq!(predefined::place(name), Some(i));
+    }
     for name in names {
         assert_eq!(super::name(&name.to_ascii_uppercase()).as_deref(), Some(name));
         assert_eq!(Style::parse(name).unwrap().name(), Some(name));
@@ -175,6 +180,47 @@ fn predefined_definitions_cover_the_standard_names_and_reuse_handles() {
         assert!(a.format(i32::MIN).chars().count() <= 256);
         assert!(a.format(i32::MAX).chars().count() <= 256);
     }
+}
+
+#[test]
+fn ready_made_styles_keep_clusters_ranges_and_marker_punctuation() {
+    let examples = [
+        ("adlam", -12, "-\u{1e951}\u{1e952}"),
+        ("lower-oromo-qubee", 2, "aa"),
+        ("circled-decimal", 0, "\u{24ea}"),
+        ("circled-decimal", 51, "51"),
+        ("simple-lower-roman", 9, "viiii"),
+        ("simple-lower-roman", 5000, "5000"),
+        ("upper-alpha-symbolic", 27, "AA"),
+    ];
+    for (name, n, expected) in examples {
+        let got = builtin(name).unwrap().format(n);
+        assert_eq!(got, expected, "{name}");
+    }
+    assert_eq!(builtin("urdu").unwrap().suffix(), "\u{06d4} ");
+    let shan = builtin("shan").unwrap();
+    assert_eq!((shan.prefix(), shan.suffix()), ("(", ") "));
+    assert_eq!(shan.format(1), "\u{1091}");
+}
+
+#[test]
+fn page_rules_can_inherit_replace_and_fall_back_to_ready_made_styles() {
+    let (r, diags) = registry(
+        r#"
+@counter-style inherited { system: extends circled-decimal; suffix: '!' }
+@counter-style short { system: fixed; symbols: 'a'; fallback: circled-decimal }
+@counter-style adlam { system: cyclic; symbols: 'b' }
+@counter-style local { system: extends adlam }
+"#,
+    );
+    assert!(diags.is_empty(), "{diags:?}");
+    assert_eq!(style(&r, "inherited").format(0), "\u{24ea}");
+    assert_eq!(style(&r, "inherited").suffix(), "!");
+    assert_eq!(style(&r, "short").format(2), "\u{2461}");
+    assert_eq!(style(&r, "local").format(3), "b");
+    assert_eq!(style(&r, "adlam").format(3), "b");
+    assert_eq!(style(&r, "simple-lower-roman").format(9), "viiii");
+    assert_eq!(builtin("adlam").unwrap().format(3), "\u{1e953}");
 }
 
 #[test]
@@ -228,5 +274,41 @@ fn predefined_boundaries_fallback_dependencies_and_direction_follow_the_standard
         ("japanese-informal", -1001, "マイナス千一"),
     ] {
         assert_eq!(builtin_format(name, value), want, "{name}/{value}");
+    }
+}
+
+#[test]
+fn padding_counts_characters_and_signs() {
+    let (r, d) = registry(
+        r#"
+@counter-style three{system:extends decimal;pad:3 '0'}
+@counter-style other-way{system:extends decimal;pad:'-' 4;negative:'(' ')'}
+@counter-style emoji{system:cyclic;symbols:'\1F44D\1F3FD';pad:3 '\2B50\FE0F'}
+@counter-style child{system:extends three;suffix:')'}
+@counter-style wider{system:extends decimal-leading-zero;pad:4 '0'}
+@counter-style none{system:extends decimal-leading-zero;pad:0 '0'}
+@counter-style nothing{system:extends decimal;pad:3 ''}
+@counter-style huge{system:extends decimal;pad:2000000000 'ab';fallback:lower-alpha}
+"#,
+    );
+    // `none` isn't a name.
+    assert_eq!(d.len(), 1, "{d:?}");
+    for (name, value, want) in [
+        ("three", 7, "007"),
+        ("three", 1234, "1234"),
+        ("three", -7, "-07"),
+        ("three", -77, "-77"),
+        ("other-way", 5, "---5"),
+        ("other-way", -5, "(-5)"),
+        ("emoji", 1, "\u{2b50}\u{fe0f}\u{2b50}\u{fe0f}\u{1f44d}\u{1f3fd}"),
+        ("child", 7, "007"),
+        ("wider", 7, "0007"),
+        ("nothing", 7, "7"),
+        ("huge", 2, "b"),
+        ("decimal-leading-zero", 7, "07"),
+        ("decimal-leading-zero", -7, "-7"),
+        ("decimal-leading-zero", 0, "00"),
+    ] {
+        assert_eq!(style(&r, name).format(value), want, "{name} {value}");
     }
 }

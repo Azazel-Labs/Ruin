@@ -1,5 +1,6 @@
 //! Canonical OpenType settings, shared by cloned runs and included in shaping cache keys.
 
+use ruin_css::sort::Sort as _;
 use std::sync::Arc;
 
 type Settings = Arc<[([u8; 4], u32)]>;
@@ -12,7 +13,7 @@ impl FontFeatures {
     /// Empty settings allocate nothing.
     pub fn new(settings: impl IntoIterator<Item = ([u8; 4], u32)>) -> Self {
         let mut settings: Vec<_> = settings.into_iter().collect();
-        settings.sort_by_key(|setting| setting.0);
+        settings.order_by_key(|setting| setting.0);
         // Vec::dedup_by keeps the first element; copy the later value into it before dropping the duplicate.
         settings.dedup_by(|later, earlier| {
             if later.0 == earlier.0 {

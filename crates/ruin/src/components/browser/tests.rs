@@ -5,6 +5,9 @@ use crate::document::{Button, Input, Pointer, Severity, User, Viewport};
 
 use super::*;
 
+mod old_names;
+mod web_bars;
+
 const VIEW: Viewport = Viewport {
     width: 400.0,
     height: 300.0,
@@ -106,6 +109,38 @@ fn loads_what_a_page_links_to() {
     });
     let color = frame.styles.get(p.unwrap()).unwrap().color;
     assert!(color.r > 0.99 && color.g < 0.01 && color.b < 0.01, "{color:?}");
+}
+
+#[test]
+fn loads_what_a_sheet_imports() {
+    let site = Site::with(&[
+        ("https://x.org/a.html", "<link rel=stylesheet href=css/a.css><p>Hi</p>"),
+        (
+            "https://x.org/css/a.css",
+            "@import 'b.css'; @import url(//cdn.x.org/c.css); @import 'data:text/css,p%7Bcolor:red%7D';",
+        ),
+        (
+            "https://x.org/css/b.css",
+            "@import '//cdn.x.org/c.css' print; @import '/d.css';",
+        ),
+        ("https://cdn.x.org/c.css", ""),
+        ("https://x.org/d.css", "p { background: url(dot.qoi) }"),
+    ]);
+    site.put("https://x.org/dot.qoi", &qoi());
+    let mut b = site.browser();
+    b.navigate("https://x.org/a.html").unwrap();
+    assert_eq!(
+        site.fetched(),
+        [
+            "https://x.org/a.html",
+            "https://x.org/css/a.css",
+            "https://x.org/css/b.css",
+            "https://cdn.x.org/c.css",
+            "https://x.org/d.css",
+            "https://x.org/dot.qoi",
+        ]
+    );
+    assert!(!b.diagnostics().iter().any(|d| d.code == "missing-stylesheet"));
 }
 
 #[test]
@@ -269,6 +304,61 @@ fn a_fragment_scrolls_the_page_once_its_laid_out() {
     let part = b.document().element_by_id("part").unwrap();
     let r = b.document().drawn_rect(part).unwrap();
     assert!(r.y >= 0.0 && r.y < VIEW.height, "{r:?}");
+}
+
+#[test]
+fn a_table_has_columns_as_wide_as_what_they_hold() {
+    let site = Site::with(&[(
+        "https://x.org/table",
+        "<body style=\"margin: 0\"><table cellpadding=0><tr><td id=a><div style=\"width: 20px; height: 10px\"></div>\
+         <td id=b><div style=\"width: 120px; height: 10px\"></div></tr>\
+         <tr><td id=c><div style=\"width: 50px; height: 10px\"></div><td id=d>x</tr>\
+         <tr><td id=e colspan=2>both</tr></table></body>",
+    )]);
+    let mut b = site.browser();
+    b.navigate("https://x.org/table").unwrap();
+    b.document_mut().update(VIEW);
+    let rect = |id: &str| {
+        let doc = b.document();
+        doc.element_rect(doc.element_by_id(id).unwrap()).unwrap()
+    };
+    // A column is as wide as its widest cell, in every row, with 2px around each.
+    for (id, x, width) in [
+        ("a", 2., 50.),
+        ("b", 54., 120.),
+        ("c", 2., 50.),
+        ("d", 54., 120.),
+        ("e", 2., 172.),
+    ] {
+        let r = rect(id);
+        assert_eq!((r.x, r.w), (x, width), "{id}: {r:?}");
+    }
+}
+
+/// A link may quote the text it leads to; and one that leads nowhere goes to the top once, leaving the page to scroll.
+#[test]
+fn a_fragment_quotes_text_or_goes_to_the_top_once() {
+    let page = "<style>html { height: 100%; overflow: auto }</style><body style=\"margin: 0\">\
+                <div style=\"height: 2000px\"></div><p id=p>Some words here</p><div style=\"height: 900px\"></div></body>";
+    let site = Site::with(&[("https://x.org/long", page)]);
+    let mut b = site.browser();
+    b.navigate("https://x.org/long#:~:text=words%20here").unwrap();
+    for _ in 0..2 {
+        b.poll();
+        b.document_mut().update(VIEW);
+    }
+    let p = b.document().element_by_id("p").unwrap();
+    assert_eq!(b.document().target(), Some(p));
+    let html = b.document().tree().ancestors(p).nth(1).unwrap();
+    let offset = |b: &Browser| b.document().scroll_offset(html).1;
+    assert!(offset(&b) > 1000.0);
+    b.follow("#nowhere");
+    b.poll();
+    b.document_mut().update(VIEW);
+    assert_eq!((offset(&b), b.document().target()), (0.0, None));
+    b.document_mut().scroll_to(html, (0.0, 300.0));
+    b.poll();
+    assert_eq!(offset(&b), 300.0);
 }
 
 /// An engine that keeps what it's given.

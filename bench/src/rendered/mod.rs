@@ -322,7 +322,7 @@ pub(super) fn record_video() {
         let (frames, fps) = match scene {
             Scene::Idle | Scene::Redraw | Scene::Photo | Scene::Thumbnails | Scene::Covers => (1, 1),
             Scene::Resize => (4, 2),
-            Scene::Numbers => (6, 3),
+            Scene::Counter | Scene::Column | Scene::Numbers => (6, 3),
             Scene::Hover | Scene::Scroll | Scene::Spinners => (60, 30),
         };
         if RuinApp::unavailable(scene, 1.0).is_some() {

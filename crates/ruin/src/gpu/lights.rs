@@ -76,7 +76,7 @@ impl Renderer {
             matches!(format, Rgba16Float | Rgba32Float),
             "colors brighter than white take a float target format, not {format:?}"
         );
-        Renderer::with_pipelines(device, format, Arc::new(Pipelines::new(device, format, blend, true)))
+        Renderer::with_pipelines(device, format, Arc::new(Pipelines::hdr(device, format, blend)))
     }
 
     /// Whether it draws colors brighter than white as they are ([`Renderer::hdr`]).

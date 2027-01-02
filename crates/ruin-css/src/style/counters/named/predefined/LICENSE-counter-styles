@@ -5,6 +5,11 @@ Copyright © 2021 W3C® (MIT, ERCIM, Keio, Beihang).
 Copyright © 2026 World Wide Web Consortium.
 Adaptations: static Rust data records, explicit complex algorithms and corrected CJK fallback descriptors.
 
+The additional data in ready.rs is derived from Ready-made Counter Styles:
+https://w3c.github.io/predefined-counter-styles/
+Copyright © 2014–2026 World Wide Web Consortium.
+Adaptations: static Rust records with decoded symbols, ranges and punctuation.
+
 W3C Software and Document License (2015-05-13)
 https://www.w3.org/copyright/software-license-2015/
 

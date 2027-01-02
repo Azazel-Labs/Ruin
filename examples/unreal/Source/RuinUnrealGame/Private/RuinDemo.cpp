@@ -1,8 +1,11 @@
 #include "RuinDemo.h"
+#include "RuinBindingSelftest.h"
 #include "RuinDemoCanvas.h"
 #include "RuinCanvasSelftest.h"
 #include "RuinControlSelftest.h"
+#include "RuinPagesSelftest.h"
 #include "RuinPanelSelftest.h"
+#include "RuinReaderSelftest.h"
 
 #include "Engine/GameViewportClient.h"
 #include "Engine/StaticMesh.h"
@@ -24,6 +27,12 @@ DEFINE_LOG_CATEGORY_STATIC(LogRuinDemo, Log, All);
 static constexpr int32 ShotAfter = 30;
 /** Frames drawn before the selftest runs, after the screenshot's. */
 static constexpr int32 SelftestAfter = 40;
+
+bool URuinDemo::ShouldCreateSubsystem(UObject* Outer) const
+{
+	// That's RuinShop.h's.
+	return Super::ShouldCreateSubsystem(Outer) && !FParse::Param(FCommandLine::Get(), TEXT("RuinShop"));
+}
 
 bool URuinDemo::DoesSupportWorldType(const EWorldType::Type WorldType) const
 {
@@ -79,9 +88,30 @@ void URuinDemo::OnWorldBeginPlay(UWorld& InWorld)
 	}
 }
 
+/** Leaves with 0 when all passed, and 1 when not. */
+static void ExitAfterChecks(bool bPassed)
+{
+	GLog->Flush();
+	// A failure leaves at once, as the engine's own way out forgets the number. A pass takes that way: a crash there still shows.
+	FPlatformMisc::RequestExitWithStatus(!bPassed, bPassed ? 0 : 1);
+}
+
 void URuinDemo::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	if (FParse::Param(FCommandLine::Get(), TEXT("RuinPanels")))
+	{
+		// What needs no picture, so it runs with -nullrhi too.
+		static FString Pages, Reload;
+		static bool bPages = false;
+		bPages = bPages || CheckRuinPages(GetWorld(), Pages);
+		if (!bPages || !CheckRuinReload(GetWorld(), Reload)) { return; }
+		const FString Wrong = Pages + Reload + CheckRuinBinding(GetWorld()) + CheckRuinControls(GetWorld()) + CheckRuinPanels(GetWorld())
+			+ CheckRuinReader(GetWorld());
+		UE_LOG(LogRuinDemo, Display, TEXT("RUIN PANELS: %s"), Wrong.IsEmpty() ? TEXT("PASS") : *(TEXT("FAIL: ") + Wrong));
+		ExitAfterChecks(Wrong.IsEmpty());
+		return;
+	}
 	Spin += DeltaTime * 45.0;
 	if (Cube)
 	{
@@ -102,9 +132,9 @@ void URuinDemo::Tick(float DeltaTime)
 		// Exercise the generated C++ -> Rust input bridge and the real visible overlay slot.
 		if (Frames == 20 || Frames == 24)
 		{
-			bInspectorShortcutPassed &= View->KeyInput(TEXT("W"), TEXT(""), true, false, 3);
-			bInspectorShortcutPassed &= View->KeyInput(TEXT("W"), TEXT(""), true, true, 3);
-			bInspectorShortcutPassed &= View->KeyInput(TEXT("W"), TEXT(""), false, false, 0);
+			bInspectorShortcutPassed &= View->KeyOrPadInput(EKeys::W, FString(), ERuinPress::Down, 3);
+			bInspectorShortcutPassed &= View->KeyOrPadInput(EKeys::W, FString(), ERuinPress::Held, 3);
+			bInspectorShortcutPassed &= View->KeyOrPadInput(EKeys::W, FString(), ERuinPress::Up, 0);
 		}
 		if (Frames == 21 || Frames == 25)
 		{
@@ -116,8 +146,8 @@ void URuinDemo::Tick(float DeltaTime)
 			// It opens picking: the first Escape stops that, the second closes it.
 			for (int32 Press = 0; Press < 2; ++Press)
 			{
-				bInspectorShortcutPassed &= View->KeyInput(TEXT("Escape"), TEXT(""), true, false, 0);
-				bInspectorShortcutPassed &= View->KeyInput(TEXT("Escape"), TEXT(""), false, false, 0);
+				bInspectorShortcutPassed &= View->KeyOrPadInput(EKeys::Escape, FString(), ERuinPress::Down, 0);
+				bInspectorShortcutPassed &= View->KeyOrPadInput(EKeys::Escape, FString(), ERuinPress::Up, 0);
 			}
 			bInspectorShortcutPassed &= View->GetTarget(1) == nullptr;
 		}
@@ -151,6 +181,10 @@ void URuinDemo::Tick(float DeltaTime)
 	{
 		Report = TEXT("FAIL: native canvas node lookup/lifetime; ") + Report;
 	}
+	if (const FString Binding = CheckRuinBinding(GetWorld()); !Binding.IsEmpty())
+	{
+		Report = TEXT("FAIL: ") + Binding + Report;
+	}
 	if (const FString Controls = CheckRuinControls(GetWorld()); !Controls.IsEmpty())
 	{
 		Report = TEXT("FAIL: ") + Controls + Report;
@@ -158,6 +192,10 @@ void URuinDemo::Tick(float DeltaTime)
 	if (const FString Panels = CheckRuinPanels(GetWorld()); !Panels.IsEmpty())
 	{
 		Report = TEXT("FAIL: ") + Panels + Report;
+	}
+	if (const FString Reader = CheckRuinReader(GetWorld()); !Reader.IsEmpty())
+	{
+		Report = TEXT("FAIL: ") + Reader + Report;
 	}
 #if RUIN_INSPECTOR
 	if (!bInspectorShortcutPassed)
@@ -169,7 +207,7 @@ void URuinDemo::Tick(float DeltaTime)
 	UE_LOG(LogRuinDemo, Display, TEXT("RUIN SELFTEST: %s"), *Report);
 	// Also on stdout as one line, for a script reading the output without Unreal's log prefixes.
 	FPlatformMisc::LocalPrint(*FString::Printf(TEXT("RUIN SELFTEST: %s\n"), bPassed ? TEXT("PASS") : TEXT("FAIL")));
-	FPlatformMisc::RequestExitWithStatus(false, bPassed ? 0 : 1);
+	ExitAfterChecks(bPassed);
 }
 
 TStatId URuinDemo::GetStatId() const

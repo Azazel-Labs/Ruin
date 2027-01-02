@@ -128,10 +128,10 @@ pub(crate) fn offset_path(i: &mut Input<'_, '_>) -> Result<Option<(OffsetPath, C
                     .args()
                     .is_some_and(|mut a| a.any(|t| matches!(t, Tok::Ident(s) if s.eq_ignore_ascii_case("at"))));
                 let mut shape = i.clone();
-                if let Some(ClipPathValue::Shape(s)) = clip_path(&mut shape) {
-                    path = Some(match &*s {
-                        BasicShape::Path { d, .. } => OffsetPath::Path(d.clone()),
-                        _ => OffsetPath::Shape { shape: s, at },
+                if let Some(s) = basic_shape(&mut shape) {
+                    path = Some(match s {
+                        BasicShape::Path { d, .. } => OffsetPath::Path(d),
+                        s => OffsetPath::Shape { shape: Arc::new(s), at },
                     });
                     *i = shape;
                     continue;

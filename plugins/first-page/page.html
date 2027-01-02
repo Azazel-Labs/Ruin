@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>First page</title>
+<style>
+  /* No background here: it would hide your game, and even a see-through one keeps every click on the screen from it.
+     The panel has one instead, and the clicks beside it are the game's. */
+  body { margin: 0; font: 18px/1.4 sans-serif; color: #f4ecd8; }
+  main { position: absolute; left: 32px; bottom: 32px; width: 320px; padding: 20px 24px; border-radius: 14px;
+         background: #20262e; box-shadow: 0 12px 32px #0006; }
+  h1 { margin: 0; font-size: 28px; }
+  p { margin: 4px 0 16px; color: #b9b3a4; }
+  button { padding: 10px 16px; border: 0; border-radius: 8px; font: inherit; font-weight: 600; color: #20262e;
+           background: #f0b544; transition: background 0.15s, translate 0.15s; }
+  button:hover, button:focus-visible { background: #ffd071; translate: 0 -2px; }
+  button:disabled { color: #8f897b; background: #333b45; translate: 0 0; }
+  ul { margin: 16px 0 0; padding: 0; list-style: none; }
+  li { padding: 6px 0; border-top: 1px solid #3a434e; }
+</style>
+</head>
+<body>
+  <main>
+    <!-- What's in braces is your code's: it shows as it is, and again whenever it changes. -->
+    <h1>{gold} gold</h1>
+    <p>Change this file while the game runs, and save it.</p>
+    <!-- A click, B on the keyboard and a gamepad's top button all call your `buy`. -->
+    <button accesskey="b pad:north" on:activated="{buy()}" disabled="{gold &lt; 12}">Buy a lamp for 12</button>
+    {if bag}<ul>{for item in bag}<li>{item}</li>{/for}</ul>{/if}
+  </main>
+</body>
+</html>

@@ -275,3 +275,5 @@ pub(crate) fn tried_styles<'r>(
         .collect();
     Some(styles)
 }
+
+crate::cook::wire::wire! { struct PositionVisibility(a) }

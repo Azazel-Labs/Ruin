@@ -11,11 +11,15 @@
 //! The perf overlay ([`PerfOverlay`]) shows in the same canvas, under the inspector's panel: the page's last
 //! frames, the costliest elements and why the page was last built again, as a game shows it in its own window.
 
-use ruin::reflector::{InspectorInput, InspectorOverlay, InspectorPanel, InspectorRoute, PageFrame};
-use ruin::render::{FrameCosts, PerfOverlay, RenderCore};
+use ruin::reflector::{InspectorInput, InspectorOverlay, InspectorPanel, InspectorRoute, PageFrame, PageUpdate};
+use ruin::render::{CostSource, PerfOverlay, RenderCore};
+use ruin::{Change, Modifiers};
 use ruin::{CodeSite, Damage, DisplayList, Document, Input, KeyEvent, ScaledList, User, Viewport};
 
 use crate::Pane;
+
+/// Why a message that asks for it opens nothing: it's here (`no_inspector.rs` is the build without it).
+pub(crate) const MISSING: Option<&str> = None;
 
 /// The inspector of the page a session shows: closed, or open over it.
 #[derive(Default)]
@@ -76,16 +80,43 @@ impl Inspector {
     }
 
     /// Where the pane is scrolled to.
-    pub fn set_scroll(&mut self, x: f32, y: f32) {
-        self.scroll = (x, y);
+    pub fn set_scroll(&mut self, x: f32, y: f32) -> Change {
         self.input.set_page_offset(x, y);
+        Change::set(&mut self.scroll, (x, y))
     }
 
     /// Opens it over `page` (`true`) or closes it, as the toolbar's button does.
-    pub fn set_open(&mut self, page: &mut Document, open: bool) {
-        if open != self.open.is_some() {
+    pub fn set_open(&mut self, page: &mut Document, open: bool) -> Change {
+        let change = Change::when(open != self.open.is_some());
+        if change.changed() {
             self.toggle(page);
         }
+        change
+    }
+
+    /// Records `page`'s frames to say what to change in them, opening it for that, or stops, as the toolbar's button
+    /// does.
+    pub(crate) fn record(&mut self, page: &mut Document, on: bool) {
+        if on {
+            self.set_open(page, true);
+        }
+        if let Some(open) = &mut self.open {
+            match on {
+                true => open.panel.record_to_fix(),
+                false => open.panel.stop_recording_to_fix(),
+            }
+        }
+    }
+
+    /// Whether the panel records the page's frames.
+    pub fn is_recording(&self) -> bool {
+        self.open.as_ref().is_some_and(|o| o.panel.recorder().is_recording())
+    }
+
+    /// Whether the panel needs another frame, though the page may be at rest.
+    pub fn is_animating(&self) -> bool {
+        let moves = |o: &Open| o.doc.is_animating() || o.panel.wants_frame();
+        self.open.as_ref().is_some_and(moves)
     }
 
     fn toggle(&mut self, page: &mut Document) {
@@ -139,9 +170,7 @@ impl Inspector {
         }
         let input = match input {
             // Alt+Shift+W is the web's own key for it: the routing knows Ctrl+Shift+W.
-            Input::Key(e) if web_shortcut(&e) => {
-                Input::Key(e.with_mods(ruin::Modifiers::new(true, true, false, false)))
-            }
+            Input::Key(e) if web_shortcut(&e) => Input::Key(e.with_mods(Modifiers::SHIFT | Modifiers::CTRL)),
             other => other,
         };
         let overlay = self.open.as_mut().map(|o| InspectorOverlay {
@@ -159,18 +188,20 @@ impl Inspector {
     }
 
     /// Shows the perf overlay (`true`) or hides it, as the toolbar's button does.
-    pub fn set_perf(&mut self, on: bool) {
-        if on != self.perf.is_shown() {
+    pub fn set_perf(&mut self, on: bool) -> Change {
+        let change = Change::when(on != self.perf.is_shown());
+        if change.changed() {
             self.perf.set_saves_to_host(true);
-            self.perf.show(on);
+            self.perf.set_shown(on);
         }
+        change
     }
 
     /// A page was loaded afresh: a shown perf overlay starts over on it.
     fn restart_perf(&mut self) {
         if self.perf.is_shown() {
-            self.perf.show(false);
-            self.perf.show(true);
+            self.perf.set_shown(false);
+            self.perf.set_shown(true);
         }
     }
 
@@ -187,14 +218,11 @@ impl Inspector {
             self.perf_drawn = None;
             return None;
         }
-        let costs = self.perf.wants_costs(page).then(|| match drawn {
-            Some((core, list)) => Some(core.costs(list)),
-            None => page
-                .current()
-                .map(|f| f.display_list.scaled(pane.scale))
-                .map(|list| FrameCosts::of_list(&list, page.engine_mut())),
-        });
-        self.perf.sync(page, costs.flatten().as_ref(), drawn.is_some());
+        let costs = match drawn {
+            Some((core, list)) => self.perf.wants_costs(page).then(|| core.costs(list)),
+            None => self.perf.count_costs(page, pane.scale),
+        };
+        self.perf.sync(page, costs.as_ref(), CostSource::when(drawn.is_some()));
         let generation = self.perf.generation();
         let fresh = self.perf_drawn != Some(generation);
         self.perf_drawn = Some(generation);
@@ -246,22 +274,21 @@ impl Inspector {
         open.panel.replace_page(old, page);
     }
 
-    /// Brings the open inspector up to date with `page`, after the page's update (`changed`: it changed
-    /// anything), laid out over the pane, and returns what changed in its display list; `None` when it's closed
-    /// (or the panel's Close button just closed it). `drawn` is the GPU renderer's core and the list it drew the
-    /// page's frame from, for the Cost section; without one (on the CPU) the costs are counted as the GPU would
-    /// draw the frame afresh.
+    /// Brings the open inspector up to date with `page`, after the page's `update`, laid out over the pane, and
+    /// returns what changed in its display list; `None` when it's closed (or the panel's Close button just closed it).
+    /// `drawn` is the GPU renderer's core and the list it drew the page's frame from, for the Cost section; without
+    /// one (on the CPU) the costs are counted as the GPU would draw the frame afresh.
     pub fn update(
         &mut self,
         page: &mut Document,
-        changed: bool,
+        update: PageUpdate,
         pane: Pane,
         drawn: Option<(&RenderCore, &DisplayList)>,
     ) -> Option<Damage> {
         let open = self.open.as_mut()?;
         open.doc.set_time(page.time());
         let frame = PageFrame {
-            changed,
+            changed: update == PageUpdate::Changed,
             scale: pane.scale,
             scroll: self.scroll.1,
             drawn,

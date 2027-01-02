@@ -1,6 +1,7 @@
 //! A build: turning display list commands into instances, clips and passes.
 
 use super::*;
+use ruin_css::sort::{Sort as _, Starts as _};
 
 /// How many texels of path masks a full build draws before it covers the rest of its paths from their edges, the
 /// same whatever the atlas, so a frame is drawn the same way on any: over a third of a 4096 atlas, more than any
@@ -38,7 +39,7 @@ pub(crate) struct Build {
     pub(crate) open: Vec<(usize, f32, Bounds, usize)>,
     /// The masks open, innermost last.
     pub(crate) masks: Vec<MaskOpen>,
-    /// The paths' programs, kept from one full build to the next.
+    /// The paths' programs, kept from one update to the next.
     pub(crate) programs: Programs,
     /// Its colors past white, when it keeps them.
     pub(crate) lights: Lights,
@@ -72,6 +73,7 @@ pub(crate) struct Build {
     pub(crate) moving: bool,
     /// How little and how much that transition scales it ([`XfInfo::motion`]).
     pub(crate) motion_scales: [f32; 2],
+    pub(crate) motion_reshapes: bool,
     /// The current canvas has animated corner radii and must retain a masked pass even at radius zero.
     pub(crate) rounding: bool,
     pub(crate) any_moving: bool,
@@ -113,137 +115,9 @@ pub(crate) struct Build {
     /// The backdrops drawn inside a transform that's flat, in order: a patch that moves the transform moves their
     /// passes ([`RenderCore::move_backdrops`]).
     pub(crate) backdrops_through: Vec<BackdropPlace>,
-}
-
-/// The instances and records last uploaded, and the atlas epoch their glyphs are from, if all are: a full build
-/// moves a glyph run's instances from there when the run only moved by whole pixels.
-#[derive(Default)]
-pub(crate) struct Prev {
-    pub(crate) hot: Vec<Hot>,
-    pub(crate) records: Vec<CmdRecord>,
-    pub(crate) epoch: Option<u32>,
-    /// By transform, in the order they're opened, how a patch changed it ([`MOVED`], [`ZOOMED`];
-    /// `RenderCore::xf_moved`), and by the commands that opened them, which a list of another length goes by.
-    pub(crate) moved: Vec<u8>,
-    pub(crate) moved_by: Option<MarksByCmd>,
-    /// By transform, likewise, the scale its programs were cut for, or are to be ([`XfInfo::cut`];
-    /// `RenderCore::xf_cut`).
-    pub(crate) cuts: Vec<f32>,
-    /// The transforms a patch had changed the scale of, by the commands that opened them, in order: their
-    /// [`XfInfo::trail`] and the scale they were at; and how many more commands the last list had.
-    pub(crate) trails: Vec<(u32, [f32; 3])>,
-    pub(crate) shift: isize,
-}
-
-impl Prev {
-    /// How a patch changed the transform command `cmd` opens, the `k`th this build opens, before it was built.
-    pub(crate) fn moved(&self, cmd: usize, k: usize) -> u8 {
-        match &self.moved_by {
-            Some(by) if by.shift != 0 => by.get(cmd as u32),
-            _ => self.moved.get(k).copied().unwrap_or(0),
-        }
-    }
-
-    /// The scale the transform command `cmd` opens, the `k`th this build opens, was cut for, or is to be (0 for
-    /// none): a build keeps it while it holds.
-    pub(crate) fn cut(&self, cmd: usize, k: usize) -> f32 {
-        match &self.moved_by {
-            Some(by) if by.shift != 0 => by.cut(cmd as u32),
-            _ => self.cuts.get(k).copied().unwrap_or(0.0),
-        }
-    }
-
-    /// The [`XfInfo::trail`] of the transform command `cmd` opens at `scale`: the one it had last (that of the same
-    /// command's, or failing one, of the command as far from the list's end), moved on by the scale it had then where
-    /// it scales otherwise now.
-    pub(crate) fn trail(&self, cmd: usize, scale: f32) -> [f32; 2] {
-        if self.trails.is_empty() {
-            return [0.0; 2];
-        }
-        let find = |c: isize| {
-            u32::try_from(c)
-                .ok()
-                .and_then(|c| self.trails.binary_search_by_key(&c, |t| t.0).ok())
-        };
-        let Some(i) = find(cmd as isize).or_else(|| find(cmd as isize + self.shift)) else {
-            return [0.0; 2];
-        };
-        let [was, then, at] = self.trails[i].1;
-        if (scale - at).abs() > at * 1e-5 {
-            [then, at]
-        } else {
-            [was, then]
-        }
-    }
-}
-
-/// Marks by transform (`RenderCore::xf_moved`, `xf_seen`) for a list of another length than the one they were made
-/// for: each transform's are those of the last list's opened by the same command, or by the command as far from
-/// the list's end (what a list changed in one place keeps). One that's either (what changed was just before it)
-/// has the marks of both.
-#[derive(Debug)]
-pub(crate) struct MarksByCmd {
-    /// The commands of the last list that opened a marked transform, in order, its marks, and its cut
-    /// ([`Prev::cut`]).
-    at: Vec<(u32, u8, f32)>,
-    /// How many more commands the last list had.
-    pub(crate) shift: isize,
-}
-
-impl MarksByCmd {
-    pub(crate) fn new(xf_info: &[XfInfo], marks: &[u8], cuts: &[f32], shift: isize) -> MarksByCmd {
-        let mut at: Vec<(u32, u8, f32)> = xf_info
-            .iter()
-            .zip(marks)
-            .enumerate()
-            .filter(|(_, (x, m))| **m != 0 && x.cmd != NO_PUSH)
-            .map(|(k, (x, &m))| (x.cmd, m, cuts.get(k).copied().unwrap_or(0.0)))
-            .collect();
-        at.sort_unstable_by_key(|&(cmd, ..)| cmd);
-        MarksByCmd { at, shift }
-    }
-
-    /// The marks and the cut of the transform command `c` opened in the last list (none for one that didn't).
-    fn find(&self, c: isize) -> Option<(u8, f32)> {
-        u32::try_from(c)
-            .ok()
-            .and_then(|c| self.at.binary_search_by_key(&c, |&(cmd, ..)| cmd).ok())
-            .map(|i| (self.at[i].1, self.at[i].2))
-    }
-
-    /// The marks of the transform command `cmd` opens.
-    pub(crate) fn get(&self, cmd: u32) -> u8 {
-        if cmd == NO_PUSH {
-            return 0;
-        }
-        let marks = |c: isize| self.find(c).map_or(0, |(m, _)| m);
-        marks(cmd as isize) | marks(cmd as isize + self.shift)
-    }
-
-    /// The cut of the transform command `cmd` opens ([`Prev::cut`]): that of the same command's, or failing one, of
-    /// the command as far from the list's end.
-    pub(crate) fn cut(&self, cmd: u32) -> f32 {
-        if cmd == NO_PUSH {
-            return 0.0;
-        }
-        let cut = |c: isize| self.find(c).map_or(0.0, |(_, cut)| cut);
-        let same = cut(cmd as isize);
-        if same > 0.0 {
-            same
-        } else {
-            cut(cmd as isize + self.shift)
-        }
-    }
-}
-
-/// Empties `v` with room for `want` items. When it has to grow, it grows by an eighth more than that, which
-/// [`fit`] keeps: a list that grows a little each frame (a feed's) grows its room now and then, not every frame
-/// (by doubling it, which `fit` would give back).
-pub(crate) fn room<T>(v: &mut Vec<T>, want: usize) {
-    v.clear();
-    if v.capacity() < want {
-        v.reserve_exact(want + want / 8);
-    }
+    /// Whether the page is drawn into a 3D scene, by a full build, and the sheet open then ([`Build::open_sheet`]).
+    pub(crate) in_world: bool,
+    pub(crate) sheet: Option<sheet::Sheet>,
 }
 
 /// A build's vectors, emptied, for the next build to fill without growing them again, and what it can reuse.
@@ -277,13 +151,14 @@ pub(crate) struct Scratch {
     pub(crate) items: Vec<Vec<PassItem>>,
     /// Whether each open `PushLayer` was built as a fade, innermost last.
     pub(crate) faded: Vec<bool>,
-    /// The paths' programs the last full build drew.
+    /// The paths' programs the last updates drew.
     pub(crate) programs: Programs,
 }
 
 /// The instances a patched command is drawn into, in place: `at` up to `end`, which it doesn't `fit` when it
 /// draws more, or (in a pass with a texture of its own) outside `within`, that texture's bounds. Whether one of
-/// them `changed` from what it was, and whether one's color did (`recolored`): each is written only if it did.
+/// them `changed` from what it was, and whether one's color did (`recolored`): each is written only if it did. And
+/// whether one's color was opaque and isn't now, or the other way (`opacity`).
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Patch {
     pub(crate) at: usize,
@@ -292,6 +167,7 @@ pub(crate) struct Patch {
     pub(crate) fits: bool,
     pub(crate) changed: bool,
     pub(crate) recolored: bool,
+    pub(crate) opacity: bool,
     /// A glyph run's origin, rounded (see [`run_at`]).
     pub(crate) run_at: [f32; 2],
 }
@@ -305,12 +181,22 @@ pub(crate) fn same_words<const N: usize>(a: &[u32; N], b: &[u32; N]) -> bool {
     diff == 0
 }
 
+/// Whether an instance recolored from `was` to `now` was opaque and isn't, or the other way.
+pub(crate) fn opacity_changes(was: u32, now: u32) -> bool {
+    (was >> 24 == 255) != (now >> 24 == 255)
+}
+
 /// How many unchanged colors a patch writes rather than start another copy.
 pub(crate) const COLOR_GAP: u32 = 64;
 /// As [`COLOR_GAP`], for instances: 2 KiB.
 pub(crate) const HOT_GAP: u32 = 64;
 /// As [`COLOR_GAP`], for cold records: 2 KiB.
 pub(crate) const COLD_GAP: u32 = 32;
+/// As [`COLOR_GAP`], for transforms: 256 bytes.
+pub(crate) const XFORM_GAP: u32 = 4;
+/// The most runs of changed records that a patch notes one by one for what's drawn again, and the most copies that it
+/// writes transforms in: past it, the transforms are one copy.
+pub(crate) const FEW_RUNS: usize = 64;
 
 /// Takes instances `cut` out of the ranges `items` draws.
 pub(crate) fn carve(items: &mut Vec<PassItem>, cut: Range<u32>) {
@@ -348,7 +234,10 @@ pub(crate) fn carve(items: &mut Vec<PassItem>, cut: Range<u32>) {
 
 /// Sorts ranges and merges those that overlap or are at most `gap` apart, in place.
 pub(crate) fn merge_ranges(ranges: &mut Vec<Range<u32>>, gap: u32) {
-    ranges.sort_unstable_by_key(|r| r.start);
+    // A patch writes in order: most come sorted.
+    if !ranges.is_sorted_by_key(|r| r.start) {
+        ranges.order_by_start();
+    }
     let mut n = 0;
     for k in 0..ranges.len() {
         let w = ranges[k].clone();
@@ -363,6 +252,68 @@ pub(crate) fn merge_ranges(ranges: &mut Vec<Range<u32>>, gap: u32) {
 }
 
 impl Build {
+    /// A build with nothing in it, for a full build, a patch or a splice to start from: each says what it has beside.
+    #[inline]
+    pub(crate) fn idle() -> Build {
+        Build {
+            hot: Vec::new(),
+            colors: Vec::new(),
+            colds: Vec::new(),
+            colds_written: Vec::new(),
+            clips: Vec::new(),
+            stops: Vec::new(),
+            stops_written: Vec::new(),
+            restopped: Vec::new(),
+            xforms: Vec::new(),
+            xf_info: Vec::new(),
+            passes: Vec::new(),
+            hosts: Vec::new(),
+            open: Vec::new(),
+            masks: Vec::new(),
+            programs: Programs::default(),
+            lights: Lights::default(),
+            item_pool: Vec::new(),
+            clip: 0,
+            xform: 0,
+            full: false,
+            images_full: false,
+            textured: Vec::new(),
+            records: Vec::new(),
+            patch: None,
+            roomy: false,
+            prev: Prev::default(),
+            prev_shift: 0,
+            index: 0,
+            run_key: 0,
+            run_whole: NOT_WHOLE,
+            moving: false,
+            motion_scales: [1.0; 2],
+            motion_reshapes: false,
+            rounding: false,
+            any_moving: false,
+            layer_budget: 0,
+            layer_texels: 0,
+            path_texels: 0.0,
+            path_budget: f32::INFINITY,
+            squeeze: 0,
+            edges_from: usize::MAX,
+            faded: Vec::new(),
+            blends: Vec::new(),
+            filters: Vec::new(),
+            projections: Vec::new(),
+            projection_plan: Vec::new(),
+            projection_next: 0,
+            animated_filters: Vec::new(),
+            filter_logs: Vec::new(),
+            backdrops: Vec::new(),
+            clips_through: Vec::new(),
+            masks_through: Vec::new(),
+            backdrops_through: Vec::new(),
+            in_world: false,
+            sheet: None,
+        }
+    }
+
     /// What a display list draws; `full` says some glyphs were left out because the atlas filled up.
     /// `changing` tells the commands that have changed before, and `spare` lends its vectors' room.
     pub(crate) fn run(
@@ -418,13 +369,13 @@ impl Build {
         // build leaves unused given back after (see [`fit`]). Cold records likewise; spaced tiles carry one extra gap record.
         let instances = match prev.hot.len() {
             0 => 2 * list.cmds.len() + list.glyphs.len() + list.glyphs.len().div_ceil(4),
-            drawn => drawn + drawn / 8,
+            drawn => with_spare::<Hot>(drawn),
         };
         room(&mut hot, instances);
         room(&mut colors, instances);
         let cold = match colds.len() {
             0 => list.cmds.len() + 1,
-            made => (made + made / 8).min(list.cmds.len() + 1),
+            made => with_spare::<Cold>(made).min(list.cmds.len() + 1),
         };
         room(&mut colds, cold);
         colds.push(Cold::default());
@@ -442,9 +393,15 @@ impl Build {
         xforms.clear();
         xforms.push(XformRecord::of(&Xf::IDENTITY));
         xf_info.clear();
+        // A page in a 3D scene is seen from anywhere, all of it in perspective: text is drawn from fields, paths from their
+        // edges, and nothing is thought to hide what's behind it.
+        let page_xf = match list.in_world {
+            true => Xf::projective(&vector::projective_of(&vector::IDENTITY)),
+            false => Xf::IDENTITY,
+        };
         xf_info.push(XfInfo {
             simple: false,
-            ..XfInfo::new(0, vector::IDENTITY, None, Xf::IDENTITY)
+            ..XfInfo::new(0, vector::IDENTITY, None, page_xf)
         });
         passes.push(Pass {
             bounds: page,
@@ -465,8 +422,6 @@ impl Build {
             colds_written,
             clips,
             stops,
-            stops_written: Vec::new(),
-            restopped: Vec::new(),
             xforms,
             xf_info,
             passes,
@@ -476,26 +431,9 @@ impl Build {
             item_pool,
             programs,
             lights,
-            clip: 0,
-            xform: 0,
-            full: false,
-            images_full: false,
-            textured: Vec::new(),
             records,
-            patch: None,
-            roomy: false,
             prev,
-            prev_shift: 0,
-            index: 0,
-            run_key: 0,
-            run_whole: NOT_WHOLE,
-            moving: false,
-            motion_scales: [1.0; 2],
-            rounding: false,
-            any_moving: false,
             layer_budget,
-            layer_texels: 0,
-            path_texels: 0.0,
             path_budget: match squeeze {
                 0 => PATH_TEXELS,
                 1 => PATH_TEXELS / 4.0,
@@ -505,28 +443,24 @@ impl Build {
             // With no room for masks, not even the first path's, which past a budget is the last to have one.
             edges_from: if squeeze > 1 { 0 } else { usize::MAX },
             faded,
-            blends: Vec::new(),
-            filters: Vec::new(),
-            projections: Vec::new(),
-            projection_plan: crate::paint::projection_layers(&list.cmds),
-            projection_next: 0,
-            animated_filters: Vec::new(),
-            filter_logs: Vec::new(),
-            backdrops: Vec::new(),
+            projection_plan: crate::paint::projection_layers(&list.cmds, DrawnIn::when(list.in_world)),
             clips_through,
-            masks_through: Vec::new(),
-            backdrops_through: Vec::new(),
+            in_world: list.in_world,
+            ..Build::idle()
         };
         if b.prev.epoch != Some(atlas.epoch) {
             b.prev.records.clear();
         }
         // A canvas color is the root pass's first instance, drawn over what the host drew under the page: a page
         // without one is see-through. It reaches far past any page, the same whatever the page's size, so a view
-        // scrolled past an edge shows it and a page that grows needn't move it.
+        // scrolled past an edge shows it and a page that grows needn't move it. In a 3D scene, it's the panel.
         if !list.canvas.is_transparent() {
             let (w, h) = (page[2] as f32, page[3] as f32);
             let hot = Hot {
-                rect: [-CANVAS_REACH, -CANVAS_REACH, 2.0 * CANVAS_REACH, 2.0 * CANVAS_REACH],
+                rect: match list.in_world {
+                    true => [0.0, 0.0, list.size.0, list.size.1],
+                    false => [-CANVAS_REACH, -CANVAS_REACH, 2.0 * CANVAS_REACH, 2.0 * CANVAS_REACH],
+                },
                 kind: FILL,
                 clip: 0,
                 transform: 0,
@@ -535,6 +469,8 @@ impl Build {
             let color = b.lights.pack(list.canvas);
             b.place(hot, None, None, color, [0.0, 0.0, w, h]);
         }
+        atlas.set_text_fields(list.text_fields);
+        atlas.letters.start();
         let pop_fade = Cmd::PopOpacity;
         for (i, cmd) in list.cmds.iter().enumerate() {
             // Past the budget, a layer is built as a fade: its contents draw in the pass it's in.
@@ -557,12 +493,18 @@ impl Build {
             b.roomy = changing.get(i).copied().unwrap_or(false);
             let record = b.step(list, i, cmd, atlas, engine);
             b.records.push(record);
+            if atlas.looks_ahead(i) && b.xform == 0 {
+                atlas.letters_after(engine, list, i + 1);
+            }
+            if b.programs.looks_ahead(b.xform) {
+                b.programs_after(&list.cmds[i + 1..], &atlas.letters.jobs);
+            }
         }
         while b.open.len() > 1 {
             b.pop_layer();
         }
         // Closed innermost first.
-        b.filter_logs.sort_unstable_by_key(|l| l.cmd);
+        b.filter_logs.order_by_key(|l| l.cmd);
         b
     }
 
@@ -590,8 +532,21 @@ impl Build {
         let motion = motion_of(list, i);
         self.moving = motion.is_some();
         self.motion_scales = motion.map_or([1.0; 2], |k| list.tracks[k].scales());
+        self.motion_reshapes = motion.is_some_and(|k| list.tracks[k].reshapes());
         self.rounding = matches!(cmd, Cmd::Host { .. }) && radius_of(list, i).is_some();
         self.any_moving |= self.moving;
+        // What's drawn in a texture first, of a page in a 3D scene, is on a flat page of its own.
+        if matches!(
+            cmd,
+            Cmd::PushLayer { .. }
+                | Cmd::PushFilter(_)
+                | Cmd::PushMask { .. }
+                | Cmd::Backdrop { .. }
+                | Cmd::Host { .. }
+                | Cmd::Effect { .. }
+        ) {
+            self.open_sheet();
+        }
         let filter = filter_of(list, i);
         match (motion, filter) {
             (_, Some(k)) => match cmd {
@@ -609,6 +564,7 @@ impl Build {
             (None, _) => self.cmd(cmd, &list.glyphs, atlas, engine),
         }
         self.moving = false;
+        self.close_sheet();
         let track = if filter.is_some() { 0 } else { track_of(list, owner) };
         if track != 0 {
             let end = self.hot.len();
@@ -768,11 +724,40 @@ impl Build {
         xf_at(&self.xf_info, self.xform as usize)
     }
 
+    /// The scale of [`Build::xf`], and whether it's seen in perspective, without composing one that only moves from its
+    /// parent's.
+    #[inline]
+    pub(crate) fn xf_scale(&self) -> (f32, bool) {
+        let i = &self.xf_info[self.xform as usize];
+        let xf = if i.relative {
+            &self.xf_info[i.parent as usize].xf
+        } else {
+            &i.xf
+        };
+        if i.relative && (xf.persp.is_some() || !vector::is_translation(&i.local)) {
+            let xf = self.xf();
+            return (xf.scale, xf.persp.is_some());
+        }
+        (xf.scale, xf.persp.is_some())
+    }
+
     /// Whether a transition moves an open transform, or one is [`XfInfo::loose`].
     pub(crate) fn in_motion(&self) -> bool {
         let mut x = self.xform as usize;
         while x != 0 {
             if (self.any_moving && self.xf_info[x].moving) || self.xf_info[x].loose {
+                return true;
+            }
+            x = self.xf_info[x].parent as usize;
+        }
+        false
+    }
+
+    /// Whether a transition moves an open transform.
+    pub(crate) fn moving_here(&self) -> bool {
+        let mut x = self.xform as usize;
+        while x != 0 && self.any_moving {
+            if self.xf_info[x].moving {
                 return true;
             }
             x = self.xf_info[x].parent as usize;
@@ -836,12 +821,8 @@ impl Build {
         if self.patch.is_some() || self.xform == 0 {
             return;
         }
-        let mut x = self.xform as usize;
-        while x != 0 {
-            if self.xf_info[x].moving {
-                return;
-            }
-            x = self.xf_info[x].parent as usize;
+        if self.moving_here() {
+            return;
         }
         let mut x = self.xform as usize;
         while x != 0 {
@@ -896,7 +877,7 @@ impl Build {
 
     /// How little and how much the open transforms scale what's inside them, whatever the time: each as it is, or
     /// one a transition moves over all of it, multiplied together (as far as they could go at once).
-    fn motion_range(&self) -> [f32; 2] {
+    pub(crate) fn motion_range(&self) -> [f32; 2] {
         let mut x = self.xform as usize;
         let [mut least, mut most] = [1.0f32; 2];
         while x != 0 {
@@ -911,7 +892,7 @@ impl Build {
         [least, most]
     }
 
-    /// Marks the open transforms transitions move as ones a path is drawn inside ([`XfInfo::motion_paths`]).
+    /// Marks the open transforms transitions move as ones a path or picture is drawn inside ([`XfInfo::motion_paths`]).
     pub(crate) fn mark_motion_paths(&mut self) {
         let mut x = self.xform as usize;
         while x != 0 {
@@ -1001,11 +982,18 @@ impl Build {
     /// transform's coordinates) are outside its clips. Layer and canvas composites are in page pixels. Under a
     /// transform, nothing is left out, so changing the transform alone can bring it into view.
     pub(crate) fn push(&mut self, inst: Instance, bounds: Bounds) {
-        let xform = if matches!(inst.kind, LAYER | HOST | MASKED | BLUR) {
-            0
-        } else {
-            self.xform
-        };
+        let composite = matches!(inst.kind, LAYER | HOST | MASKED | BLUR);
+        if composite && let Some(s) = self.sheet_here() {
+            // A sheet's: where it stands in the scene, in the clips and fades around it.
+            let own = std::mem::replace(&mut self.clip, s.clip);
+            let (hot, cold) = inst.split(s.clip, s.composite);
+            if let Some(visible) = self.visible(s.composite, bounds) {
+                self.place(hot, cold, None, inst.color, visible);
+            }
+            self.clip = own;
+            return;
+        }
+        let xform = if composite { 0 } else { self.xform };
         let Some(visible) = self.visible(xform, bounds) else {
             return;
         };
@@ -1093,6 +1081,7 @@ impl Build {
                 }
                 if self.colors[p.at] != color {
                     p.recolored = true;
+                    p.opacity |= opacity_changes(self.colors[p.at], color);
                 }
                 self.hot[p.at] = hot;
                 self.colors[p.at] = color;

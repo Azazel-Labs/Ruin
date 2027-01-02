@@ -17,7 +17,8 @@ fn text_recolors_from_what_it_drew() {
     let t = doc.element_by_id("t").unwrap();
     let b = doc.element_by_id("b").unwrap();
     let bold = doc.tree().children(b).next().unwrap();
-    let toggle = |doc: &mut Document, class: &str, on: bool| step(doc, |d| assert!(d.set_class(t, class, on)));
+    let toggle =
+        |doc: &mut Document, class: &str, on: bool| step(doc, |d| assert!(d.set_class(t, class, on).changed()));
     assert!(matches!(toggle(&mut doc, "dark", true), Damage::Paint(_)));
     // Laid out again in place, the text's runs are what it draws from next.
     let d = step(&mut doc, |d| _ = d.set_text(bold, "bolt"));
@@ -54,9 +55,9 @@ fn conic_gradients_draw() {
     let (red, blue, green, black) = ([255, 0, 0, 255], [0, 0, 255, 255], [0, 255, 0, 255], [0, 0, 0, 255]);
     // Top right, bottom right, bottom left, top left.
     assert_eq!(quadrants(&mut doc), [red, blue, green, black]);
-    step(&mut doc, |doc| assert!(doc.set_class(c, "turned", true)));
+    step(&mut doc, |doc| assert!(doc.set_class(c, "turned", true).changed()));
     assert_eq!(quadrants(&mut doc), [black, red, blue, green]);
-    step(&mut doc, |doc| assert!(doc.set_class(c, "turned", false)));
+    step(&mut doc, |doc| assert!(doc.set_class(c, "turned", false).changed()));
     assert_eq!(quadrants(&mut doc), [red, blue, green, black]);
 }
 
@@ -79,7 +80,7 @@ fn dotted_borders_draw() {
     };
     let (red, white) = ([255, 0, 0, 255], [255, 255, 255, 255]);
     assert_eq!(pixel(&mut doc, 5, 1), red);
-    step(&mut doc, |doc| assert!(doc.set_class(d, "dots", true)));
+    step(&mut doc, |doc| assert!(doc.set_class(d, "dots", true).changed()));
     // The top side is 48px: dots 4px across centered 2px in, six steps of 44 / 6px between.
     assert_eq!(pixel(&mut doc, 1, 1), red, "the corner's dot");
     assert_eq!(pixel(&mut doc, 5, 1), white, "between dots");
@@ -88,7 +89,7 @@ fn dotted_borders_draw() {
     // The left side is 28px: steps of 24 / 3px.
     assert_eq!(pixel(&mut doc, 1, 10), red);
     assert_eq!(pixel(&mut doc, 1, 6), white);
-    step(&mut doc, |doc| assert!(doc.set_class(d, "dots", false)));
+    step(&mut doc, |doc| assert!(doc.set_class(d, "dots", false).changed()));
     assert_eq!(pixel(&mut doc, 5, 1), red);
 }
 
@@ -116,7 +117,7 @@ fn background_tiles_draw() {
             assert_eq!(image.pixel(x, y), want, "{name} at {x}, {y}");
         }
     };
-    let class = |doc: &mut Document, c: &str, on| step(doc, |d| assert!(d.set_class(b, c, on)));
+    let class = |doc: &mut Document, c: &str, on| step(doc, |d| assert!(d.set_class(b, c, on).changed()));
     let tiled = [((2, 2), red), ((7, 2), blue), ((12, 32), red), ((17, 32), blue)];
     check(&mut doc, "repeat", &tiled);
 
@@ -199,7 +200,7 @@ fn decoration_styles_draw() {
         panic!("{:?}", solid(&doc))
     };
     let t = doc.element_by_id("t").unwrap();
-    let class = |doc: &mut Document, c: &str, on| step(doc, |d| assert!(d.set_class(t, c, on)));
+    let class = |doc: &mut Document, c: &str, on| step(doc, |d| assert!(d.set_class(t, c, on).changed()));
 
     class(&mut doc, "double", true);
     let lines = solid(&doc);
@@ -334,7 +335,7 @@ fn text_decorations_draw_and_update() {
     assert_eq!(image.pixel((r.x + 0.5 * r.w) as u32, r.y as u32), [255, 0, 0, 255]);
 
     // Coming, going and changing color, and over text laid out again, they repaint as a fresh frame draws.
-    let class = |doc: &mut Document, n, c: &str, on| step(doc, |d| assert!(d.set_class(n, c, on)));
+    let class = |doc: &mut Document, n, c: &str, on| step(doc, |d| assert!(d.set_class(n, c, on).changed()));
     assert!(matches!(class(&mut doc, a, "alt", true), Damage::Paint(_)));
     assert_eq!(fills(&doc, Color::from_hex(0x00ff00)).len(), 2);
     class(&mut doc, a, "alt", false);
@@ -449,7 +450,7 @@ fn outlines_draw_and_update() {
         assert!(outer.rect.h > 20.0 && outer.rect.h < 30.0, "{outer:?}");
     }
 
-    let class = |doc: &mut Document, n, c: &str, on| step(doc, |d| assert!(d.set_class(n, c, on)));
+    let class = |doc: &mut Document, n, c: &str, on| step(doc, |d| assert!(d.set_class(n, c, on).changed()));
     for c in ["dash", "blue", "far"] {
         assert!(matches!(class(&mut doc, a, c, true), Damage::Paint(_)), "{c}");
         class(&mut doc, a, c, false);
@@ -490,12 +491,12 @@ fn background_layers_stack() {
     let (red, green, blue) = ([255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255]);
     // Red on top at the left, the color between, the bottom layer's blue at the right.
     assert_eq!(row(&mut doc), [red, green, blue]);
-    step(&mut doc, |doc| assert!(doc.set_class(b, "two", true)));
+    step(&mut doc, |doc| assert!(doc.set_class(b, "two", true).changed()));
     assert_eq!(row(&mut doc), [red, green, green]);
-    step(&mut doc, |doc| assert!(doc.set_class(b, "none", true)));
+    step(&mut doc, |doc| assert!(doc.set_class(b, "none", true).changed()));
     assert_eq!(row(&mut doc), [green, green, green]);
-    step(&mut doc, |doc| assert!(doc.set_class(b, "two", false)));
-    step(&mut doc, |doc| assert!(doc.set_class(b, "none", false)));
+    step(&mut doc, |doc| assert!(doc.set_class(b, "two", false).changed()));
+    step(&mut doc, |doc| assert!(doc.set_class(b, "none", false).changed()));
     assert_eq!(row(&mut doc), [red, green, blue]);
 }
 
@@ -569,8 +570,8 @@ fn repeating_gradients_repeat() {
     );
 
     let n = doc.element_by_id("l").unwrap();
-    step(&mut doc, |doc| assert!(doc.set_class(n, "plain", true)));
-    step(&mut doc, |doc| assert!(doc.set_class(n, "plain", false)));
+    step(&mut doc, |doc| assert!(doc.set_class(n, "plain", true).changed()));
+    step(&mut doc, |doc| assert!(doc.set_class(n, "plain", false).changed()));
 }
 
 /// A radial gradient sized by an ellipse's two radii (a percentage of the box's width, a length) or a circle's
@@ -630,9 +631,9 @@ fn radial_gradients_take_explicit_sizes() {
         assert_eq!(at(&mut doc, "k", x, y), want, "repeating at {x}, {y}");
     }
     let e = doc.element_by_id("e").unwrap();
-    step(&mut doc, |doc| assert!(doc.set_class(e, "wide", true)));
+    step(&mut doc, |doc| assert!(doc.set_class(e, "wide", true).changed()));
     assert_eq!(at(&mut doc, "e", 75.0, 30.0), red, "wider");
-    step(&mut doc, |doc| assert!(doc.set_class(e, "wide", false)));
+    step(&mut doc, |doc| assert!(doc.set_class(e, "wide", false).changed()));
 }
 
 /// Double borders are two rings of a third of the width each; inset and outset shade their sides darker and
@@ -723,7 +724,7 @@ fn border_styles_draw() {
     let black = Color::from_hex(0);
     let d_now = |doc: &mut Document, on| {
         step(doc, |doc| {
-            assert!(doc.set_class(doc.element_by_id("d").unwrap(), "flip", on))
+            assert!(doc.set_class(doc.element_by_id("d").unwrap(), "flip", on).changed())
         })
     };
     d_now(&mut doc, true);
@@ -735,8 +736,8 @@ fn border_styles_draw() {
     for id in ["i", "g", "o"] {
         let n = doc.element_by_id(id).unwrap();
         for class in ["red", "flip"] {
-            step(&mut doc, |doc| assert!(doc.set_class(n, class, true)));
-            step(&mut doc, |doc| assert!(doc.set_class(n, class, false)));
+            step(&mut doc, |doc| assert!(doc.set_class(n, class, true).changed()));
+            step(&mut doc, |doc| assert!(doc.set_class(n, class, false).changed()));
         }
     }
 }
@@ -809,7 +810,7 @@ fn text_overflow_ends_lines_in_an_ellipsis() {
         .count();
     assert_eq!(lines, 0, "no underline past the ellipsis");
 
-    let class = |doc: &mut Document, n, name: &str, on| step(doc, |d| assert!(d.set_class(n, name, on)));
+    let class = |doc: &mut Document, n, name: &str, on| step(doc, |d| assert!(d.set_class(n, name, on).changed()));
     class(&mut doc, c, "clip", true);
     let clipped: usize = runs(&doc, black).iter().map(Vec::len).sum();
     assert!(clipped > kept.len() + 5 + 1, "clipped, it draws every glyph");
@@ -834,6 +835,68 @@ fn text_overflow_ends_lines_in_an_ellipsis() {
     step(&mut doc, |d| _ = d.set_text(first, "A much longer line of "));
     step(&mut doc, |d| d.set_hovered(User::FIRST, Some(u)));
     step(&mut doc, |d| _ = d.set_text(first, "A "));
+}
+
+/// A big letter's shadow, or a wide one, is a filter over the letter, drawn as the smaller ones' masks are: in the
+/// same place, however the text is turned, and live as afresh when it crosses from one to the other.
+#[test]
+fn shadows_of_big_letters_are_filters() {
+    let page = |css: &str| {
+        let html = format!(
+            "<html><head><style>body {{ margin: 0; background: #fff; color: transparent }} \
+             p {{ margin: 0; width: 300px; height: 300px; line-height: 300px; {css} }} \
+             </style></head><body><p id='p'>H</p></body></html>"
+        );
+        let mut doc = Document::from_html("big.html", &html);
+        doc.update(viewport());
+        doc
+    };
+    let filters = |doc: &Document| {
+        let cmds = &doc.current().unwrap().display_list.cmds;
+        cmds.iter().filter(|c| matches!(c, Cmd::PushFilter(_))).count()
+    };
+    let image = |doc: &mut Document, side: f32| {
+        let frame = doc.frame(Viewport {
+            width: side,
+            height: side,
+            auto_height: false,
+        });
+        doc.render(&frame, 1.0)
+    };
+    // On either side of the limit, 512 pixels of letter and blur: the two look alike.
+    for turn in ["none", "rotate(90deg)"] {
+        let css = |blur: f32| format!("font-size: 300px; transform: {turn}; text-shadow: 40px 10px {blur}px #f00");
+        let (mut mask, mut filter) = (page(&css(70.0)), page(&css(71.0)));
+        assert_eq!((filters(&mask), filters(&filter)), (0, 1));
+        let (a, b) = (image(&mut mask, 300.0), image(&mut filter, 300.0));
+        let worst = a.pixels.iter().zip(&b.pixels).map(|(a, b)| a.abs_diff(*b)).max();
+        assert!(worst.unwrap() <= 6, "{turn}: {worst:?}");
+    }
+    // Sizes whose masks would take gigabytes.
+    for css in [
+        "font-size: 40000px; text-shadow: 0 0 1px red",
+        "font-size: 40000px; text-shadow: 1px 1px red, 3px 0 9px blue",
+        "font-size: 60px; -webkit-text-stroke: 1e6px red",
+    ] {
+        let image = image(&mut page(css), 24.0);
+        assert_eq!((image.width, image.height), (24, 24), "{css}");
+    }
+    assert_eq!(filters(&page("font-size: 20px; text-shadow: 0 0 1e30px red")), 1);
+    let mut doc = page("font-size: 100px; text-shadow: 2px 2px 3px red");
+    let p = doc.element_by_id("p").unwrap();
+    for (style, n) in [
+        ("font-size: 600px", 1),
+        ("font-size: 600px; text-shadow: 2px 2px 3px blue", 1),
+        ("font-size: 600px; text-shadow: 2px 2px blue, 0 0 5px red", 2),
+        ("text-shadow: 0 0 200px red", 1),
+        ("text-shadow: none", 0),
+        ("", 0),
+    ] {
+        step(&mut doc, |d| _ = d.set_attr(p, "style", Some(style)));
+        assert_eq!(filters(&doc), n, "{style}");
+        step(&mut doc, |d| _ = d.set_text(p, "Hi"));
+        step(&mut doc, |d| _ = d.set_text(p, "H"));
+    }
 }
 
 /// Text shadows draw under all of the text, each run's last shadow first, offset and blurred, in pixels as the
@@ -911,7 +974,7 @@ fn text_shadows_draw_and_update() {
 
     let id = |d: &Document, s| d.element_by_id(s).unwrap();
     let (t, b) = (id(&doc, "t"), id(&doc, "b"));
-    let class = |doc: &mut Document, n, c: &str, on| step(doc, |d| assert!(d.set_class(n, c, on)));
+    let class = |doc: &mut Document, n, c: &str, on| step(doc, |d| assert!(d.set_class(n, c, on).changed()));
     class(&mut doc, t, "clear", true);
     let now = runs(&doc);
     assert_eq!(
@@ -962,14 +1025,14 @@ fn filters_restyled_draw_as_fresh_frames_do() {
         doc.render_on_white(&frame, 1.0).pixel(x, y)
     };
     assert_eq!(pixel(&mut doc, 10, 10), [255, 0, 0, 255]);
-    step(&mut doc, |doc| assert!(doc.set_class(f, "gray", true)));
+    step(&mut doc, |doc| assert!(doc.set_class(f, "gray", true).changed()));
     let g = pixel(&mut doc, 10, 10);
     assert!(g[0] == g[1] && g[0] < 64, "{g:?}");
-    step(&mut doc, |doc| assert!(doc.set_class(f, "blur", true)));
-    step(&mut doc, |doc| assert!(doc.set_class(f, "gray", false)));
+    step(&mut doc, |doc| assert!(doc.set_class(f, "blur", true).changed()));
+    step(&mut doc, |doc| assert!(doc.set_class(f, "gray", false).changed()));
     let edge = pixel(&mut doc, 20, 10);
     assert!(edge[1] > 64 && edge[1] < 200, "blurred across its edge: {edge:?}");
-    step(&mut doc, |doc| assert!(doc.set_class(f, "blur", false)));
+    step(&mut doc, |doc| assert!(doc.set_class(f, "blur", false).changed()));
     assert_eq!(pixel(&mut doc, 20, 10), [255, 255, 255, 255]);
 }
 
@@ -994,17 +1057,17 @@ fn backdrop_filters_restyled_draw_as_fresh_frames_do() {
         doc.render_on_white(&frame, 1.0).pixel(x, y)
     };
     assert_eq!(pixel(&mut doc, 15, 15), [255, 0, 0, 255]);
-    step(&mut doc, |doc| assert!(doc.set_class(g, "inv", true)));
+    step(&mut doc, |doc| assert!(doc.set_class(g, "inv", true).changed()));
     assert_eq!(pixel(&mut doc, 15, 15), [0, 255, 255, 255]);
     assert_eq!(pixel(&mut doc, 25, 15), [0, 0, 0, 255]);
     assert_eq!(pixel(&mut doc, 5, 15), [255, 0, 0, 255]);
-    step(&mut doc, |doc| assert!(doc.set_class(u, "blue", true)));
+    step(&mut doc, |doc| assert!(doc.set_class(u, "blue", true).changed()));
     assert_eq!(pixel(&mut doc, 15, 15), [255, 255, 0, 255]);
-    step(&mut doc, |doc| assert!(doc.set_class(g, "inv", false)));
-    step(&mut doc, |doc| assert!(doc.set_class(g, "blur", true)));
+    step(&mut doc, |doc| assert!(doc.set_class(g, "inv", false).changed()));
+    step(&mut doc, |doc| assert!(doc.set_class(g, "blur", true).changed()));
     let edge = pixel(&mut doc, 20, 15);
     assert!(edge[0] > 64 && edge[0] < 200, "blurred across the edge: {edge:?}");
-    step(&mut doc, |doc| assert!(doc.set_class(g, "blur", false)));
+    step(&mut doc, |doc| assert!(doc.set_class(g, "blur", false).changed()));
     assert_eq!(pixel(&mut doc, 20, 15), [255, 255, 255, 255]);
 }
 
@@ -1037,23 +1100,23 @@ fn fills_against_a_border_show_nothing_between_and_follow_changes() {
     };
     let p = seam(&mut doc);
     assert!(p[1] < 8 && p[2] > 64 && p[2] < 224, "{p:?}");
-    step(&mut doc, |doc| assert!(doc.set_class(f, "wide", true)));
-    step(&mut doc, |doc| assert!(doc.set_class(t, "red", true)));
+    step(&mut doc, |doc| assert!(doc.set_class(f, "wide", true).changed()));
+    step(&mut doc, |doc| assert!(doc.set_class(t, "red", true).changed()));
     let p = seam(&mut doc);
     assert!(p[1] < 8 && p[0] > 32, "{p:?}");
-    step(&mut doc, |doc| assert!(doc.set_class(f, "glass", true)));
-    step(&mut doc, |doc| assert!(doc.set_class(f, "glass", false)));
-    step(&mut doc, |doc| assert!(doc.set_class(f, "ramp", true)));
+    step(&mut doc, |doc| assert!(doc.set_class(f, "glass", true).changed()));
+    step(&mut doc, |doc| assert!(doc.set_class(f, "glass", false).changed()));
+    step(&mut doc, |doc| assert!(doc.set_class(f, "ramp", true).changed()));
     assert!(seam(&mut doc)[1] < 8);
-    step(&mut doc, |doc| assert!(doc.set_class(f, "in", true)));
-    step(&mut doc, |doc| assert!(doc.set_class(f, "in", false)));
-    step(&mut doc, |doc| assert!(doc.set_class(t, "thin", true)));
-    step(&mut doc, |doc| assert!(doc.set_class(t, "thin", false)));
-    step(&mut doc, |doc| assert!(doc.set_class(t, "clip", true)));
-    step(&mut doc, |doc| assert!(doc.set_class(f, "past", true)));
+    step(&mut doc, |doc| assert!(doc.set_class(f, "in", true).changed()));
+    step(&mut doc, |doc| assert!(doc.set_class(f, "in", false).changed()));
+    step(&mut doc, |doc| assert!(doc.set_class(t, "thin", true).changed()));
+    step(&mut doc, |doc| assert!(doc.set_class(t, "thin", false).changed()));
+    step(&mut doc, |doc| assert!(doc.set_class(t, "clip", true).changed()));
+    step(&mut doc, |doc| assert!(doc.set_class(f, "past", true).changed()));
     let p = seam(&mut doc);
     assert!(p[1] < 8, "cut by the overflow: {p:?}");
-    step(&mut doc, |doc| assert!(doc.set_class(t, "red", false)));
+    step(&mut doc, |doc| assert!(doc.set_class(t, "red", false).changed()));
 }
 
 /// A background layer that doesn't repeat ends antialiased where its tile does, not cut at a pixel's edge.
@@ -1073,4 +1136,27 @@ fn layers_that_dont_repeat_end_antialiased() {
         "half covered: {edge:?}"
     );
     assert_eq!(image.pixel(51, 5), [255, 255, 255, 255]);
+}
+
+/// The background of an inline element in another goes over the other's, as browsers have it.
+#[test]
+fn an_inner_inline_background_is_over_the_outer_ones() {
+    let html = "<html><head><style>b { background: #ff0000 } i { background: #0000ff }</style></head>\
+                <body><p><b>outer <i>inner</i> outer</b></p></body></html>";
+    let mut doc = Document::from_html("inline.html", html);
+    doc.update(viewport());
+    let list = &doc.current().unwrap().display_list;
+    let fills: Vec<_> = list
+        .cmds
+        .iter()
+        .filter_map(|c| match c {
+            Cmd::Fill {
+                paint: crate::paint::Paint::Solid(c),
+                ..
+            } => Some(*c),
+            _ => None,
+        })
+        .collect();
+    let color = crate::style::values::Color::from_hex;
+    assert_eq!(fills, [color(0xff_00_00), color(0x00_00_ff)]);
 }

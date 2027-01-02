@@ -1,0 +1,17 @@
+[package]
+name = "ruin-emoji"
+description = "Google's Noto Color Emoji for Ruin's pages, which the engine integrations build in"
+version.workspace = true
+edition.workspace = true
+# The code's: the font is under the SIL Open Font License (OFL.txt).
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+# Each engine's bundle carries it (scripts/plugins.py): crates.io has `ruin`, which has no emoji built in.
+publish = false
+
+[dependencies]
+ruin.workspace = true
+
+[lints]
+workspace = true

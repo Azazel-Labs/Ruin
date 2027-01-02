@@ -1,14 +1,13 @@
 #!/usr/bin/env node
 // Uses the exported playground as people do, in headless Chrome, and fails when a tap, a swipe, a click, the wheel or
 // typing doesn't do what it should: once on a phone's screen with a finger, once more with Ruin in the page instead of
-// a worker, and once in a window with a mouse and a keyboard. Then it puts the tab away, takes from Ruin what a phone's
+// a worker, and twice in a window with a mouse and a keyboard, the second time with nothing for screen readers. Then it puts the tab away, takes from Ruin what a phone's
 // browser may take meanwhile (the GPU, the network, the frames, the worker), and brings it back. Ruin's own tests can't see what goes wrong between the
 // browser's events and Ruin's: an iPhone's touches, numbered below zero, that never got through; a fling of a page at its
-// end that ate the next tap; a text box focused too late for an iPhone to show its keyboard. CI runs it, and Pages before
-// it publishes the site.
+// end that ate the next tap; a text box focused too late for an iPhone to show its keyboard. CI runs it.
 //
 //   node scripts/web-input.mjs --site site       checks a site already exported (web-draws.mjs exports one)
-//   node scripts/web-input.mjs --url https://azazel-labs.github.io/Ruin/      checks a published one
+//   node scripts/web-input.mjs --url https://azazel-labs.github.io/Ruin/playground/      checks a published one
 //
 // Ruin draws on the CPU here, as a runner has no GPU and input goes the same way whatever draws. --switch, on a machine
 // with a GPU, checks instead that a press and typing carry on as the GPU takes over from the CPU, which draws until the
@@ -165,7 +164,7 @@ const holdShaders = () => {
 
 const failures = [];
 // A tab with the page above in the playground, and what a person does there.
-async function open(whole, port, name, { phone, query = "" }) {
+async function open(whole, port, name, { phone, query = "", firefox = false }) {
   const { targetId } = await whole.call("Target.createTarget", { url: "about:blank" });
   const page = await devtools(`ws://127.0.0.1:${port}/devtools/page/${targetId}`);
   const { call, evaluate, errors } = page;
@@ -173,6 +172,9 @@ async function open(whole, port, name, { phone, query = "" }) {
   await call("Page.enable");
   await call("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
   await call("Emulation.setFocusEmulationEnabled", { enabled: true });
+  if (firefox) await call("Emulation.setUserAgentOverride", {
+    userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0",
+  });
   if (phone) {
     await call("Emulation.setDeviceMetricsOverride", { width: 390, height: 700, deviceScaleFactor: 1, mobile: true });
     await call("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
@@ -204,7 +206,9 @@ async function open(whole, port, name, { phone, query = "" }) {
   const touch = (type, ...points) => call("Input.dispatchTouchEvent", { type, touchPoints: points });
   const touchAt = (timestamp, type, ...points) =>
     call("Input.dispatchTouchEvent", { type, touchPoints: points, timestamp });
-  const mouse = (type, p, more = {}) => call("Input.dispatchMouseEvent", { type, ...p, ...more });
+  // A mouse's press has a pressure of a half. One with none is a screen reader's, to the page (ruin::AccessMirror).
+  const mouse = (type, p, more = {}) =>
+    call("Input.dispatchMouseEvent", { type, ...p, ...(type === "mousePressed" && { force: 0.5 }), ...more });
   return {
     ...page, until,
     // A tap (a click, with a mouse) at a place in the pane, doing `held` before it lets go. A finger's tap is 80 ms by
@@ -401,6 +405,42 @@ async function byFinger(p) {
   });
 }
 
+// Chrome can check which canvas the playground gives Firefox, and what stays on it after the click.
+// Only Firefox itself can reproduce the compositor flashing an old frame of a worker's canvas.
+async function choices(p) {
+  await p.check("the Firefox WebGPU path keeps the chosen size on screen between clicks", async () => {
+    if (await p.evaluate('ruin.mode !== "main thread"')) throw new Error("WebGPU drew into a worker's canvas");
+    if (across) {
+      await p.evaluate("letCompile()");
+      await p.until("the GPU didn't take over", secs * 1000, ON_GPU);
+    }
+    const html = `<style>body{margin:0;background:white}div{position:absolute;left:20px;top:80px;display:flex;gap:8px}
+      select{height:22px;font-size:14px}</style>
+      <div><select id="size"><option>Small</option><option>Medium</option><option selected>Large</option></select>
+      <select multiple><option>Cheese</option><option>Basil</option></select></div>`;
+    await p.evaluate(`markup = ${JSON.stringify(html)}; syncRuin(); void 0`);
+    const box = 'accessLayer.querySelector("[role=combobox]")';
+    await p.until("the size menu didn't load", 5000, `${box}?.textContent === "Large"`);
+    // Look for the blue highlight under the control in the browser's picture. Copying a WebGPU canvas
+    // after the frame was presented can give transparent pixels even when the menu is visible.
+    const [x, top] = await p.evaluate("(() => { const r = view.getBoundingClientRect(); return [r.x, r.y]; })()");
+    const clip = { x: x + 24, y: top + 110, width: 1, height: 44, scale: 1 };
+    const strip = async () => (await p.call("Page.captureScreenshot", { clip })).data;
+    const closed = await strip();
+    for (const [size, y] of [["Small", 114], ["Medium", 132], ["Small", 114], ["Medium", 132]]) {
+      await p.press([46, 90]);
+      await p.until("the menu didn't open", 5000, `${box}.getAttribute("aria-expanded") === "true"`);
+      if (await strip() === closed) throw new Error("the open menu isn't visible");
+      await p.press([46, y]);
+      await p.until("the choice didn't stick", 5000,
+        `${box}.getAttribute("aria-expanded") === "false" && ${box}.textContent === "${size}"`);
+      for (let i = 0; i < 6; i++) {
+        if (await strip() !== closed) throw new Error(`the menu is visible after picking ${size}, sample ${i}`);
+      }
+    }
+  });
+}
+
 async function byMouse(p) {
   await p.check("a click presses a button", async () => {
     await p.press(GO);
@@ -430,6 +470,81 @@ async function byMouse(p) {
     await sleep(500);
     await p.press(PIN);
     await p.did("activated button#pin", "the click did something else");
+  });
+  await p.check("Record to fix records the clicks on the page, then stops with the inspector open", async () => {
+    const says = (words, on) => p.until(`the button doesn't say "${words}"`, 5000,
+      `$("record").textContent === "${words}" && $("record").getAttribute("aria-pressed") === "${on}"`);
+    await p.evaluate(`$("record").click()`);
+    await says("Stop recording", true);
+    await p.press(PIN);
+    await p.did("activated button#pin", "the click didn't reach the page while it was recorded");
+    await p.evaluate(`$("record").click()`);
+    await says("Record to fix", false);
+    await p.until("the inspector isn't open", 5000, "inspectorOpen");
+    await p.evaluate(`$("inspect").click()`);
+    await p.until("the inspector didn't close", 5000, "!inspectorOpen");
+  });
+}
+
+// A long page whose rows are 150px tall, and guessed to be 100px until they're near the view.
+const LONG = `<style>
+  body { margin: 0; font-size: 16px }
+  section { content-visibility: auto; contain-intrinsic-size: 100px }
+  button { display: block; box-sizing: border-box; width: 250px; height: 150px; margin: 0 }
+</style>${Array.from({ length: 80 }, (_, i) => `<section><button id="far${i}">Row ${i}</button></section>`).join("")}`;
+
+async function farDown(p) {
+  await p.check("what's in view stays there as rows above it turn out taller than was guessed", async () => {
+    await p.evaluate(`markup = ${JSON.stringify(LONG)}; syncRuin()`);
+    await p.until("the long page didn't load", secs * 1000, "view.scrollHeight > 8000");
+    // As by the scrollbar.
+    await p.evaluate("view.scrollTop = 4000");
+    await sleep(500);
+    const middle = [100, 300];
+    await p.press(middle);
+    await p.until("no row is there", 5000, "/^activated button#far[0-9]+$/.test(inputStatus)");
+    const row = Number(await p.evaluate("inputStatus.match(/[0-9]+$/)[0]"));
+    for (let up = 1; up <= 8; up++) {
+      await p.wheel(middle, -150);
+      await sleep(400);
+      await p.press(middle);
+      await p.did(`activated button#far${row - up}`, `the page jumped, ${up} rows up from row ${row}`);
+    }
+  });
+}
+
+// A page that's taller for whoever wants less motion, or more contrast.
+const SETTINGS = `<style>
+  div { height: 2000px }
+  @media (prefers-reduced-motion: reduce) { div { height: 3000px } }
+  @media (prefers-contrast: more) { div { height: 4000px } }
+</style><div></div>`;
+
+async function userSettings(p) {
+  await p.check("a page hears what the user set in their system, as it opens and after", async () => {
+    const set = (name, value) => p.call("Emulation.setEmulatedMedia", { features: name ? [{ name, value }] : [] });
+    const tall = (height, why) => p.until(why, 10000, `Math.abs(view.scrollHeight - ${height}) < 100`);
+    await p.evaluate(`markup = ${JSON.stringify(SETTINGS)}; syncRuin()`);
+    await tall(2000, "the page didn't load");
+    await set("prefers-reduced-motion", "reduce");
+    await tall(3000, "the page didn't hear of less motion");
+    await p.evaluate(`markup = ${JSON.stringify(SETTINGS)} + "<p>"; syncRuin()`);
+    await sleep(500);
+    await tall(3000, "the next page didn't hear of less motion");
+    await set("prefers-contrast", "more");
+    await tall(4000, "the page didn't hear of more contrast");
+    await set();
+    await tall(2000, "the page didn't hear that it's as before");
+  });
+}
+
+// Two words each of Thai, Lao and Khmer, written without a space: a line apiece where lines break between them.
+const WORDS = `<style>p { width: 1px; margin: 0; line-height: 500px }</style><p>ภาษาไทย</p><p>ພາສາລາວ</p><p>សៀវភៅថ្មី</p>`;
+
+async function wordsWithoutSpaces(p) {
+  await p.check("lines of Thai, Lao and Khmer break between words", async () => {
+    await p.evaluate(`markup = ${JSON.stringify(WORDS)}; syncRuin()`);
+    await p.until("they don't", secs * 1000, "Math.abs(view.scrollHeight - 3000) < 100");
   });
 }
 
@@ -540,7 +655,9 @@ try {
   }
   const [port, browserPath] = fs.readFileSync(portFile, "utf8").trim().split("\n");
   whole = await devtools(`ws://127.0.0.1:${port}${browserPath}`);
+  const menu = ["a window with Firefox's user agent", { phone: false, firefox: true, query: "&renderer=webgpu" }, choices];
   for (const [name, how, what] of across ? [
+    menu,
     ["a phone", { phone: true, query: "&main-thread" }, heldAcross],
     ["a phone", { phone: true, query: "&main-thread" }, typedAcross],
     ["a window", { phone: false, query: "&main-thread" }, heldAcross],
@@ -548,9 +665,15 @@ try {
     ["a phone, on the GPU", { phone: true }, putAwayOnGpu],
     ["a phone, on the GPU, with Ruin in the page", { phone: true, query: "&main-thread" }, putAwayOnGpu],
   ] : [
+    menu,
     ["a phone", { phone: true }, byFinger],
     ["a phone, with Ruin in the page", { phone: true, query: "&main-thread" }, byFinger],
     ["a window", { phone: false }, byMouse],
+    ["a window, without what screen readers read", { phone: false, query: "&no-access" }, byMouse],
+    ["a window", { phone: false }, farDown],
+    ["a window", { phone: false }, userSettings],
+    ["a window", { phone: false }, wordsWithoutSpaces],
+    ["a window, with Ruin in the page", { phone: false, query: "&main-thread" }, farDown],
     ["a phone", { phone: true }, putAway],
     ["a phone, with Ruin in the page", { phone: true, query: "&main-thread" }, putAway],
   ]) {

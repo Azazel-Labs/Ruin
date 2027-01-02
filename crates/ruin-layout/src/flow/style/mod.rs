@@ -33,7 +33,7 @@ pub use self::grid::{
     ExpandedMaxTrackSizingFunction, ExpandedMinTrackSizingFunction, GenericGridPlacement, GenericGridTemplateComponent,
     GenericRepetition, GridAutoFlow, GridAutoTracks, GridContainerStyle, GridItemStyle, GridPlacement,
     GridTemplateComponent, GridTemplateRepetition, GridTemplateTracks, MaxTrackSizingFunction, MinTrackSizingFunction,
-    RepetitionCount, TrackSizingFunction,
+    RepetitionCount, SubgridLines, SubgridNames, TrackSizingFunction,
 };
 pub(crate) use self::grid::{GridAreaAxis, GridAreaEnd};
 pub use self::grid::{GridTemplateArea, GridTemplateAreas, NamedGridLine, TemplateLineNames};
@@ -70,6 +70,12 @@ pub enum LineBaseline {
     BelowMiddle(f32),
     /// Its bottom border edge: a checkbox's, radio button's or slider's, which have no text.
     BorderBottom,
+    /// Its bottom margin edge: a textarea's, whatever its display.
+    MarginBottom,
+    /// Its content's first baseline, whatever its display, though it clips.
+    First,
+    /// Its content's last baseline, whatever its display, though it clips.
+    Last,
 }
 
 /// The core set of styles that are shared between all CSS layout nodes
@@ -147,6 +153,33 @@ pub trait CoreStyle {
     fn scrollbar_width(&self) -> f32 {
         0.0
     }
+    /// How much space should be reserved for the horizontal scrollbar, where that's not as thick as the vertical one.
+    #[inline(always)]
+    fn scrollbar_height(&self) -> f32 {
+        self.scrollbar_width()
+    }
+    /// The room kept for scrollbars, inside the border: at the bottom for the bar of an `Overflow::Scroll` across,
+    /// and at the end of a line (the right, or the left where text goes right to left) for that of one down, or at
+    /// both ends with [`Contain::BOTH_GUTTERS`].
+    #[inline]
+    fn scrollbar_gutter(&self) -> Rect<f32> {
+        let (width, height) = (self.scrollbar_width(), self.scrollbar_height());
+        if width == 0.0 && height == 0.0 {
+            return Rect::zero();
+        }
+        let room = |o: Overflow, bar: f32| if o == Overflow::Scroll { bar } else { 0.0 };
+        let (down, both) = (
+            room(self.overflow().y, width),
+            self.contain().intersects(Contain::BOTH_GUTTERS),
+        );
+        let rtl = self.direction().is_rtl();
+        Rect {
+            left: if rtl || both { down } else { 0.0 },
+            right: if rtl && !both { 0.0 } else { down },
+            top: 0.0,
+            bottom: room(self.overflow().x, height),
+        }
+    }
 
     // Position properties
     /// What should the `position` value of this struct use as a base offset?
@@ -174,6 +207,7 @@ pub trait CoreStyle {
         ContainingBlockClaims {
             absolute: self.position().is_positioned(),
             fixed: false,
+            top_layer: false,
         }
     }
 
@@ -199,6 +233,20 @@ pub trait CoreStyle {
     fn aspect_ratio(&self) -> Option<f32> {
         Style::<Self::CustomIdent>::DEFAULT.aspect_ratio
     }
+    /// The sides that its content makes longer than [`CoreStyle::aspect_ratio`] would have them: those with no minimum of
+    /// their own, unless it's a picture or scrolls (<https://drafts.csswg.org/css-sizing-4/#aspect-ratio-minimum>).
+    #[inline]
+    fn grows_past_proportions(&self) -> Size<bool> {
+        let (overflow, min_size) = (self.overflow(), self.min_size());
+        let grows = self.aspect_ratio().is_some()
+            && !self.is_replaced()
+            && !overflow.x.is_scroll_container()
+            && !overflow.y.is_scroll_container();
+        Size {
+            width: grows && min_size.width.is_auto(),
+            height: grows && min_size.height.is_auto(),
+        }
+    }
 
     // Spacing Properties
     /// How large should the margin be on each side?
@@ -221,6 +269,12 @@ pub trait CoreStyle {
     #[inline(always)]
     fn contain(&self) -> Contain {
         Contain::NONE
+    }
+    /// The size size containment takes the box's content for, in the axes it's contained in (CSS
+    /// `contain-intrinsic-size`)
+    #[inline(always)]
+    fn contain_intrinsic(&self) -> Size<f32> {
+        Size::ZERO
     }
 }
 

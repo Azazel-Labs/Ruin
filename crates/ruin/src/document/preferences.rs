@@ -1,5 +1,6 @@
 //! Host preference inputs for media queries.
 use super::*;
+use crate::Change;
 
 impl Document {
     /// Preferences used by media queries. Defaults to light and no reduced-motion preference.
@@ -10,8 +11,8 @@ impl Document {
     /// Supply application/platform preferences. The next update reevaluates queries and restyles only
     /// when their effective results change, including normal transitions and named animation changes.
     /// This does not recolor controls or suppress animations unless the page's CSS requests it.
-    pub fn set_media_preferences(&mut self, preferences: MediaPreferences) {
-        self.media_preferences = preferences;
+    pub fn set_media_preferences(&mut self, preferences: MediaPreferences) -> Change {
+        Change::set(&mut self.media_preferences, preferences)
     }
 
     /// Primary and aggregate pointing capabilities supplied by the host, defaulting to no pointing devices.
@@ -20,19 +21,19 @@ impl Document {
     }
 
     /// Update pointing capabilities for the next update. Pointer events and :hover state remain independent.
-    pub fn set_media_input(&mut self, input: MediaInput) {
-        self.media_input = input;
+    pub fn set_media_input(&mut self, input: MediaInput) -> Change {
+        Change::set(&mut self.media_input, input)
     }
 
-    /// Output resolution used by media queries, defaulting to one output pixel per CSS pixel.
+    /// Output resolution used by media queries and `image-set()`, defaulting to one output pixel per CSS pixel.
     pub fn media_resolution(&self) -> MediaResolution {
         self.media_resolution
     }
 
-    /// Update output resolution for media queries, without changing layout units or render scale.
+    /// Update output resolution for media queries and `image-set()`, without changing layout units or render scale.
     /// Hosts should supply the same pixel ratio they render at (or INFINITE for vector output).
-    pub fn set_media_resolution(&mut self, resolution: MediaResolution) {
-        self.media_resolution = resolution;
+    pub fn set_media_resolution(&mut self, resolution: MediaResolution) -> Change {
+        Change::set(&mut self.media_resolution, resolution)
     }
 
     /// The screen media queries describe: how the app is displayed (`display-mode`, standalone unless set) and
@@ -45,14 +46,15 @@ impl Document {
     ///
     /// One that says it's a character grid, as a terminal is, has every page laid out in whole cells of 8 by 16 CSS
     /// pixels, its text in a font that's a cell a character.
-    pub fn set_media_screen(&mut self, screen: MediaScreen) {
+    pub fn set_media_screen(&mut self, screen: MediaScreen) -> Change {
         if screen.grid != self.media_screen.grid {
             if screen.grid {
                 self.engine.add_cells();
+                self.add_grid_styles();
             }
             self.current = None;
         }
-        self.media_screen = screen;
+        Change::set(&mut self.media_screen, screen)
     }
 
     /// The environment variables `env()` reads: safe area insets, the title bar area, the virtual keyboard's
@@ -62,8 +64,8 @@ impl Document {
     }
 
     /// Update `env()`'s variables. The next update restyles what reads `env()` when they changed.
-    pub fn set_env_variables(&mut self, variables: EnvVariables) {
-        self.env_variables = variables;
+    pub fn set_env_variables(&mut self, variables: EnvVariables) -> Change {
+        Change::set(&mut self.env_variables, variables)
     }
 
     /// The color CSS reads as `AccentColor`: what the host said, or else the usual one of the system the page is on
@@ -77,8 +79,8 @@ impl Document {
     /// Says which accent color the user picked in the system, for `AccentColor` and `AccentColorText`, which the
     /// native style's desktop looks draw their controls with. `None` for the system's usual one. The next update
     /// restyles what reads it. Ruin's window says it by itself, on Windows.
-    pub fn set_system_accent(&mut self, accent: Option<SystemAccent>) {
-        self.accent = accent;
+    pub fn set_system_accent(&mut self, accent: Option<SystemAccent>) -> Change {
+        Change::set(&mut self.accent, accent)
     }
 
     pub(crate) fn media_environment(&self, viewport: Viewport) -> MediaEnvironment {

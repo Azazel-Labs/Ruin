@@ -121,8 +121,8 @@ pub(crate) struct Cold {
 /// track-record index as u32 bits. Point records pack sixteen [input, output] f32 pairs each,
 /// zero-padded, and are addressed only through those references.
 ///
-/// A keyframe animation's has [`ANIMATION`] in `head[0]`; its `head[1]` holds its stop count, its direction
-/// (`<< 8`), fill (`<< 10`) and whether it's paused (`1 << 12`), and `ease` its iteration count, the seconds it's
+/// A keyframe animation's has [`ANIMATION`] in `head[0]`; its `head[1]` holds its stop count (the low 8
+/// bits, and what's over 255 `<< 13`), its direction (`<< 8`), fill (`<< 10`) and whether it's paused (`1 << 12`), and `ease` its iteration count, the seconds it's
 /// held at while paused, and its first stop's record (u32 bits); an iteration count of -1 is forever. `from` and `to` are both the element's own
 /// value. Its stops follow all the tracks' records, one to a record: the easing to the next in `head[0]` and
 /// `head[1]` as a transition's, the offset's f32 bits in `head[2]`, the curve in `ease`, and the value in `from`.
@@ -170,8 +170,17 @@ pub(crate) fn track_value(v: &AnimatedValue) -> [u32; 4] {
         AnimatedValue::SvgLength(_) => [0; 4],
         // Placed by paint along the box's path, which rewrites its transform each frame.
         AnimatedValue::OffsetDistance(_) | AnimatedValue::OffsetRotate(_) => [0; 4],
-        // Paint samples it and rewrites the clip.
-        AnimatedValue::ClipPath(_) => [0; 4],
+        // The app reads it, to bend what it draws the page on.
+        AnimatedValue::HostBend(_) => [0; 4],
+        // Paint samples it and rewrites the box's transform, and what it draws where its size runs.
+        AnimatedValue::Place(_) => [0; 4],
+        // Paint samples these and writes what they draw again.
+        AnimatedValue::ClipPath(_)
+        | AnimatedValue::Images(_)
+        | AnimatedValue::SoleImage(_)
+        | AnimatedValue::Positions(_)
+        | AnimatedValue::Sizes(_)
+        | AnimatedValue::CornerShape(_) => [0; 4],
         AnimatedValue::ShadowItem(s) => [s.value.x, s.value.y, s.value.blur, s.value.spread].map(f32::to_bits),
     }
 }
@@ -272,7 +281,9 @@ impl TrackRecord {
                 ..TrackRecord::default()
             };
         }
-        let flags = a.stops.len() as u32
+        let n = a.stops.len() as u32;
+        let flags = (n & 0xff)
+            | (n >> 8) << 13
             | (a.direction as u32) << 8
             | (a.fill as u32) << 10
             | u32::from(a.held.is_some()) << 12;
@@ -322,15 +333,7 @@ pub(crate) fn track_of(list: &DisplayList, cmd: usize) -> u32 {
 /// The transition that moves transform command `cmd` of `list` (a `PushTransform`), if one does: the renderer
 /// evaluates it each frame, rewriting the transform's record (see [`RenderCore::set_time`]).
 pub(crate) fn motion_of(list: &DisplayList, cmd: usize) -> Option<usize> {
-    if list.animated.is_empty() || !matches!(list.cmds.get(cmd), Some(Cmd::PushTransform(_))) {
-        return None;
-    }
-    let k = list.animated.binary_search_by_key(&(cmd as u32), |a| a.0).ok()?;
-    let t = list.animated[k].1 as usize;
-    list.tracks
-        .get(t)
-        .is_some_and(|t| matches!(t.to, AnimatedValue::Transform(_)))
-        .then_some(t)
+    crate::paint::cpu::motion_of(list, cmd)
 }
 
 /// Sets the transition instances follow (see [`track_of`]) in their kind's high bits, and returns whether that
@@ -441,11 +444,14 @@ impl XformRecord {
         // Seen in perspective, only its inverse, whole: `t.w` marks it (paint.wgsl `PROJECTIVE`), and the vertex
         // stage inverts it again.
         if let Some(p) = &xf.persp {
-            let i = p.inv;
+            let (f, i) = (p.fwd, p.inv);
+            // Both maps are scaled so their largest entry is 1, which loses how far away anything is: what they were
+            // scaled by, so that the page's own w at a pixel is this over the inverse's w there.
+            let depth = (i[6] * f[4] + i[7] * f[5] + i[8] * f[8]) * p.depth;
             return XformRecord {
                 m: [i[0], i[1], i[2], i[3]],
                 t: [i[4], i[5], xf.scale, PROJECTIVE],
-                im: [i[6], i[7], i[8], 0.0],
+                im: [i[6], i[7], i[8], depth],
                 it: [0.0; 4],
             };
         }
@@ -474,6 +480,8 @@ pub(crate) fn compose(outer: &Xf, local: &vector::Transform) -> Xf {
         inv: [ia, ib, ic, id, ie - x, iff - y],
         scale: outer.scale,
         persp: None,
+        motion: outer.motion,
+        keeps_pixels: outer.keeps_pixels && vector::keeps_pixels(local),
     }
 }
 
@@ -481,6 +489,7 @@ pub(crate) fn compose(outer: &Xf, local: &vector::Transform) -> Xf {
 pub(crate) fn compose_info(outer: &Xf, info: &XfInfo) -> Xf {
     match &info.h {
         Some(h) => outer.project(h),
+        None if info.moving => compose(outer, &info.local).moving(outer, info.text_motion()),
         None => compose(outer, &info.local),
     }
 }
@@ -547,7 +556,7 @@ pub(crate) struct XfInfo {
     /// How little and how much its transition scales it, at any time (`Track::scales`), when it's
     /// [`XfInfo::moving`]: what the paths inside it are made for (`Build::units`), so they hold as it runs.
     pub(crate) motion: [f32; 2],
-    /// Whether a path was drawn inside it, moving: another transition of it that scales it past
+    /// Whether a path or picture was drawn inside it, moving: another transition of it that scales it past
     /// [`XfInfo::motion`] builds it again.
     pub(crate) motion_paths: bool,
     /// Whether a patch had changed it before it was built (a map panned by setting its transform each frame): the
@@ -560,8 +569,13 @@ pub(crate) struct XfInfo {
     pub(crate) zoomed: bool,
     /// How much a patch may scale it from `built` with what's inside it drawn as a build would draw it, at least
     /// and at most: a path covered from its edges is made for some scales, one drawn from its mask for scales
-    /// that don't magnify it, text from bitmaps or from fields as its size on the screen says.
+    /// that don't magnify it, text from bitmaps or from fields as its size on the screen says, a picture from one of
+    /// its levels.
     pub(crate) scales: [f32; 2],
+    /// What the text inside allows of it.
+    pub(crate) text: TextLimits,
+    /// Whether the transition that moves it scales or turns it.
+    pub(crate) reshapes: bool,
     /// How much it scaled lengths at most and at least when it was built.
     pub(crate) built: [f32; 2],
     /// For a zoomed one that scales evenly, the scale its paths' programs are made for, in device pixels to its unit
@@ -577,6 +591,9 @@ pub(crate) struct XfInfo {
     /// earlier first, as patches and the builds between saw it: where a zoom is going, for the cut a patch that
     /// zoomed it past its cut picks (`edges::cut_toward`).
     pub(crate) trail: [f32; 2],
+    /// Whether it's a sheet's ([`sheet::Sheet`]), which isn't what's around it composed with a matrix of its own: a patch
+    /// leaves it as the build made it, and one that changes a transform around it builds again.
+    pub(crate) sheet: bool,
 }
 
 /// [`XfInfo::cmd`] of a transform opened by no `PushTransform`.
@@ -586,6 +603,9 @@ pub(crate) const NO_PUSH: u32 = u32::MAX;
 pub(crate) const MOVED: u8 = 1;
 /// In `RenderCore::xf_moved`: a patch scaled, turned or slanted it ([`XfInfo::zoomed`]).
 pub(crate) const ZOOMED: u8 = 2;
+/// In `RenderCore::xf_seen`: the last list didn't have the transform, so one that changes in the next is likely moved
+/// each frame.
+pub(crate) const NEW: u8 = 4;
 
 impl XfInfo {
     /// A transform's info as a build opens it, with no limit yet on how a patch may scale it.
@@ -607,11 +627,14 @@ impl XfInfo {
             motion_paths: false,
             loose: false,
             zoomed: false,
+            text: TextLimits::NONE,
+            reshapes: false,
             scales: [0.0, f32::INFINITY],
             cut: 0.0,
             cut_at: 0,
             cut_rel: vector::IDENTITY,
             trail: [0.0; 2],
+            sheet: false,
         }
     }
 
@@ -642,6 +665,8 @@ impl XfInfo {
         (0..2).all(|i| {
             let c = if self.built[i] > 0.0 {
                 now[i] / self.built[i]
+            } else if now[i] == self.built[i] {
+                1.0
             } else {
                 f32::NAN
             };

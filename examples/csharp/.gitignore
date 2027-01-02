@@ -1,0 +1,4 @@
+# What `cargo xtask wrappers` and dotnet make.
+/ruin
+/bin
+/obj

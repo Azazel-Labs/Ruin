@@ -1,5 +1,6 @@
 //! Independent, bounded development observers. No observer owns or drains the application's event log.
 
+use crate::Change;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
@@ -81,13 +82,20 @@ impl EventTrace {
         })
     }
 
+    /// How often the history or controls changed.
+    #[cfg(feature = "remote")]
+    pub(crate) fn revision(&self) -> u64 {
+        lock(&self.state).revision
+    }
+
     /// Freeze recording while keeping the existing history. Resuming does not replay missed events.
-    pub fn set_paused(&self, paused: bool) {
+    pub fn set_paused(&self, paused: bool) -> Change {
         let mut state = lock(&self.state);
-        if state.paused != paused {
-            state.paused = paused;
+        let change = Change::set(&mut state.paused, paused);
+        if change.changed() {
             state.revision = state.revision.wrapping_add(1);
         }
+        change
     }
 
     /// Clear this observer only. Sequence numbers remain monotonic across clears.

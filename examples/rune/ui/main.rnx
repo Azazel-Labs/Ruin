@@ -1,0 +1,161 @@
+//! Low Tide's UI: the state it keeps for itself, and the frame that every screen is in. Each screen has a file of its
+//! own, with its components and their CSS. Save any of them while the game runs, and the page follows.
+
+mod harbour;
+mod logbook;
+mod parts;
+mod settings;
+mod store;
+mod title;
+mod yard;
+
+use harbour::Harbour;
+use logbook::Logbook;
+use parts::crowns;
+use settings::Settings;
+use store::Store;
+use title::Title;
+use yard::Yard;
+
+/// What the UI remembers. The game's own state is Rust's: see `src/game.rs`.
+pub fn state() {
+    #{
+        screen: "title",
+        // What was typed for the player's name, and what's wrong with it.
+        name: "",
+        name_error: "",
+        // The boat that's being sent somewhere, by its id.
+        sending: None,
+        // The store's filters.
+        search: "",
+        kind: "All",
+        sort: "price",
+        // The kind of boat that's being bought, and what it'll be called.
+        buying: None,
+        boat_name: "",
+        // The boat that's getting a new name.
+        renaming: None,
+        // What was said last, and how many times something was.
+        said: "",
+        said_bad: false,
+        said_count: 0,
+    }
+}
+
+const SCREENS = [["harbour", "Harbour"], ["store", "Store"], ["yard", "Boatyard"], ["logbook", "Logbook"]];
+
+pub fn view(game, ui) {
+    if ui.screen == "title" {
+        return <Title game={game} ui={ui} />;
+    }
+    <div class="game">
+        <header>
+            <h1>Low Tide</h1>
+            <nav aria-label="Screens">
+                {for screen in SCREENS {
+                    let [id, name] = screen;
+                    <button
+                        key={id}
+                        class="tab"
+                        aria-current={if ui.screen == id { "page" }}
+                        onclick={|| ui.screen = id}
+                    >
+                        {name}
+                        {if id == "store" { <Count of={game.finds().len()} /> }}
+                    </button>
+                }}
+            </nav>
+            <p class="clock">{game.clock()}</p>
+            <p class="purse" aria-label="Money">{crowns(game.crowns)}</p>
+            <button class="quiet" onclick={|| game.speed = if game.speed > 0.0 { 0.0 } else { 1.0 }}>
+                {if game.speed > 0.0 { "Pause" } else { "Resume" }}
+            </button>
+            <button class="quiet" commandfor="settings" command="show-modal">Settings</button>
+        </header>
+        <main>
+            {match ui.screen {
+                "store" => <Store game={game} ui={ui} />,
+                "yard" => <Yard game={game} ui={ui} />,
+                "logbook" => <Logbook game={game} />,
+                _ => <Harbour game={game} ui={ui} />,
+            }}
+        </main>
+        <Settings game={game} ui={ui} />
+        <!-- A new key makes a new element, so its animation starts again. -->
+        {if ui.said != "" {
+            <p key={ui.said_count} role="status" class={["said", if ui.said_bad { "bad" }]}
+                onanimationend={|| ui.said = ""}>{ui.said}</p>
+        }}
+    </div>
+}
+
+fn Count(p) {
+    if p.of > 0 {
+        <span class="count">{p.of}</span>
+    }
+}
+
+<style>
+    :root {
+        --deep: #071a20;
+        --water: #0d2c35;
+        --panel: #12353f;
+        --line: #235461;
+        --foam: #e4f1ee;
+        --mist: #93b5b6;
+        --lamp: #ffb454;
+        --rust: #ff8166;
+        --moss: #7fd6a4;
+    }
+    * { box-sizing: border-box; }
+    body {
+        margin: 0; height: 100vh; color: var(--foam); font: 15px/1.45 inter, sans-serif;
+        background: linear-gradient(#0a2129, var(--deep));
+    }
+    #ui { height: 100%; }
+    h1, h2, h3, p, ul { margin: 0; padding: 0; }
+    ul { list-style: none; }
+
+    button, input, select {
+        font: inherit; color: inherit; border-radius: 8px; border: 1px solid var(--line); padding: 8px 14px;
+        background: var(--panel); transition: background 120ms, border-color 120ms, opacity 120ms;
+    }
+    input, select { background: var(--deep); }
+    button { cursor: pointer; }
+    button:hover { border-color: var(--lamp); }
+    button:disabled { opacity: 0.45; cursor: default; border-color: var(--line); }
+    :focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+    .main { background: var(--lamp); border-color: var(--lamp); color: #2b1a02; font-weight: 600; }
+    .main:hover { background: #ffc67c; }
+    .quiet { background: transparent; color: var(--mist); }
+    .wrong { color: var(--rust); font-size: 14px; }
+
+    .game { height: 100%; display: flex; flex-direction: column; }
+    header {
+        display: flex; align-items: center; gap: 12px; padding: 12px 24px;
+        border-bottom: 1px solid var(--line); background: rgb(4 16 20 / 60%);
+    }
+    h1 { font-size: 19px; color: var(--lamp); margin-right: 12px; }
+    nav { display: flex; gap: 4px; flex: 1; }
+    .tab { background: transparent; border-color: transparent; color: var(--mist); }
+    .tab[aria-current] { background: var(--panel); color: var(--foam); }
+    .count {
+        margin-left: 8px; padding: 1px 7px; border-radius: 9px; font-size: 12px; font-weight: 600;
+        background: var(--lamp); color: #2b1a02;
+    }
+    .clock { color: var(--mist); font-variant-numeric: tabular-nums; }
+    .purse { color: var(--lamp); font-weight: 600; min-width: 100px; text-align: right; }
+    main { flex: 1; min-height: 0; padding: 24px; overflow: auto; }
+
+    .said {
+        position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); padding: 10px 18px;
+        border-radius: 20px; background: var(--foam); color: var(--deep); font-weight: 500; pointer-events: none;
+        animation: said 4s both;
+    }
+    .said.bad { background: var(--rust); }
+    @keyframes said {
+        0% { opacity: 0; translate: 0 12px; }
+        6%, 85% { opacity: 1; translate: 0 0; }
+        100% { opacity: 0; }
+    }
+</style>

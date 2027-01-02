@@ -1,6 +1,17 @@
 //! Opening a document: from markup, with its style sheets, images, animations, fonts and effects.
 
 use super::*;
+use crate::Change;
+use crate::cook::{self, Cooked};
+use crate::dom::SourceText;
+use crate::style::computed::{MaskImage, ShapeOutside};
+use crate::style::image_files::{Named, may_name};
+use crate::style::{SheetText, read_sheet_in};
+
+/// The text of a file that has to be one.
+pub(crate) fn as_text(bytes: Vec<u8>) -> Result<String, String> {
+    String::from_utf8(bytes).map_err(|_| "it isn't UTF-8 text".to_owned())
+}
 
 impl Document {
     /// An empty page: an `<html>` with an empty `<body>` ([`Document::body`]), for an app that builds all its UI
@@ -11,13 +22,33 @@ impl Document {
 
     /// Parses a page. `name` is what diagnostics call it.
     pub fn from_html(name: &str, html: &str) -> Document {
+        Document::from_cooked(name, html, None)
+    }
+
+    /// [`Document::from_html`], reading what `cooked` has of the page and of the sheets it loads before its first frame
+    /// rather than parse them ([`ruin::cook`]). The page is the same either way: a text that isn't the one that was
+    /// cooked, to the byte, is parsed.
+    pub fn from_cooked(name: &str, html: &str, cooked: Option<&Arc<Cooked>>) -> Document {
+        Document::read(name, html, cooked, false)
+    }
+
+    /// [`Document::from_html`], for a page of the web's, which the browser component shows: its sheets may have rules
+    /// that no standard has but such pages count on ([`Place::on_web`]).
+    #[cfg(feature = "browser")]
+    pub(crate) fn from_web(name: &str, html: &str) -> Document {
+        Document::read(name, html, None, true)
+    }
+
+    fn read(name: &str, html: &str, cooked: Option<&Arc<Cooked>>, web: bool) -> Document {
         profiling::scope!("ruin read page");
         let mut sources = Sources::default();
         let mut atoms = Atoms::default();
-        let ua_source = sources.add("<user-agent>", USER_AGENT_CSS);
+        let ua_source = sources.add("<user-agent>", SourceText::BuiltIn(USER_AGENT_CSS));
         let mut ua_diags = Vec::new();
-        let (ua, ua_shared) = parse_sheet_shared(
-            USER_AGENT_CSS,
+        let (ua, ua_shared) = read_sheet_in(
+            cook::own(),
+            &Place::default(),
+            &SheetText::whole(&sources.get(ua_source).text),
             ua_source,
             0,
             Origin::UserAgent,
@@ -26,20 +57,22 @@ impl Document {
         );
         debug_assert!(ua_diags.is_empty(), "{ua_diags:?}");
 
+        let shape_images = Arc::<ShapeImages>::default();
         let page = sources.add(name, html);
-        let markup = crate::dom::parse(page, html, &mut atoms);
+        let (markup, mut imports) = imports::Imports::reading(page, html, &mut atoms, cooked, web);
         let mut sheets = vec![ua];
-        let mut sheet_info = vec![SheetInfo {
-            name: "<user-agent>".into(),
-            owner: None,
-            diagnostics: Vec::new(),
-            media_diagnostics: Vec::new(),
-            shared: ua_shared,
-        }];
+        let mut sheet_info = vec![SheetInfo::new(imports.id(), "<user-agent>", Vec::new(), ua_shared)];
+        let mut importers = Vec::new();
+        let place = Place::default().on_web(web);
         for (i, block) in markup.style_blocks.iter().enumerate() {
             let mut diagnostics = Vec::new();
-            let (mut sheet, shared) = parse_sheet_shared(
-                &block.text,
+            let (mut sheet, shared) = read_sheet_in(
+                imports.cooked(),
+                &place,
+                &SheetText::part(
+                    &sources.get(page).text,
+                    block.offset as usize..block.offset as usize + block.text.len(),
+                ),
                 page,
                 block.offset,
                 Origin::Author,
@@ -48,13 +81,18 @@ impl Document {
             );
             let (condition, media_diagnostics) = stylesheet::condition(&markup.tree, &atoms, block.node, page);
             sheet.condition = condition;
+            let id = imports.id();
+            if !sheet.imports.is_empty() {
+                importers.push(id);
+            }
+            sheet.owner = Some(block.node);
             sheets.push(sheet);
             sheet_info.push(SheetInfo {
-                name: format!("{name}#style{i}"),
+                #[cfg(feature = "cast")]
+                within: Some(block.offset as usize..block.offset as usize + block.text.len()),
                 owner: Some(block.node),
-                diagnostics,
                 media_diagnostics,
-                shared,
+                ..SheetInfo::new(id, &format!("{name}#style{i}"), diagnostics, shared)
             });
         }
         // Searched for only when the page has their tags.
@@ -65,6 +103,10 @@ impl Document {
         let read_fields = ["input", "select", "textarea"]
             .iter()
             .any(|name| atoms.get(name).is_some_and(|tag| markup.read_tag(tag)));
+        let has = |name: &str| atoms.get(name).is_some_and(|name| markup.read_attribute(name));
+        let read_drops = has("drop-action");
+        let read_keys = has(input::ACCESS_KEY);
+        let read_touch = input::TOUCH_CHECKED.iter().any(|name| has(name));
         let tree = markup.tree;
         let lotties = if read_lottie {
             find_lotties(&tree, &atoms)
@@ -81,37 +123,51 @@ impl Document {
         let mut doc = Document {
             #[cfg(feature = "inspect")]
             motion_captures: Default::default(),
+            #[cfg(feature = "cast")]
+            passwords: Default::default(),
             handle_scope: classes::new_scope(),
+            access_edits: 0,
             media_preferences: MediaPreferences::default(),
             media_input: MediaInput::default(),
             media_resolution: MediaResolution::default(),
             media_screen: MediaScreen::default(),
             env_variables: EnvVariables::default(),
             accent: None,
+            told: user_settings::Told::default(),
+            #[cfg(feature = "settings")]
+            follows: None,
             platform: Platform::here(),
             sources,
             atoms,
             tree,
             page,
             parse_diagnostics: markup.diagnostics,
+            #[cfg(feature = "bind")]
+            missing_fields: Default::default(),
+            code_made: Default::default(),
             sheets,
             sheet_info,
             index: None,
             engine: TextEngine::new(),
             fonts_sent: 0,
             pending_links: markup.style_links,
+            imports,
             linked: Vec::new(),
             current: None,
+            pictures: 0,
+            #[cfg(feature = "bind")]
+            bound: false,
             restyle: Vec::new(),
-            restyle_at: FastMap::default(),
+            restyle_at: SlimMap::default(),
             texts_changed: Vec::new(),
             svgs_changed: Vec::new(),
             scrolled: Vec::new(),
             translated: Vec::new(),
-            pins: FastMap::default(),
-            pin_ranks: FastMap::default(),
-            fits: FastMap::default(),
-            scenes: FastMap::default(),
+            pins: SlimMap::default(),
+            pin_ranks: SlimMap::default(),
+            fits: SlimMap::default(),
+            orbits: SlimMap::default(),
+            scenes: SlimMap::default(),
             repainted: Vec::new(),
             scroll_ranges: Vec::new(),
             movers: Default::default(),
@@ -120,8 +176,10 @@ impl Document {
             extents_stale: true,
             work: UpdateWork::default(),
             generated_context: generated::ContextState::default(),
+            carousels: carousel::Carousels::default(),
             features: Vec::new(),
             media: Media::default(),
+            films: Default::default(),
             web_fonts: Default::default(),
             lotties,
             imgs,
@@ -129,8 +187,10 @@ impl Document {
             restructured: false,
             splices: Default::default(),
             lottie_attrs,
-            layouter: Layouter::default(),
+            layouter: fresh::layouter(&shape_images),
+            shape_images,
             users: Default::default(),
+            deferred_focus: Default::default(),
             trails: Default::default(),
             navigation_focus: 0,
             domain: None,
@@ -138,6 +198,7 @@ impl Document {
             controls: Default::default(),
             definitions: Default::default(),
             selects: Default::default(),
+            overlays: Default::default(),
             target: None,
             input: Default::default(),
             events: Default::default(),
@@ -145,19 +206,46 @@ impl Document {
             drags: Default::default(),
             density: Default::default(),
             looks: Default::default(),
+            gliders: Default::default(),
+            view_transition: None,
+            leaving: Vec::new(),
+            wake: f64::INFINITY,
             animating: Default::default(),
             registered: Arc::from([]),
             selections: Default::default(),
+            text_marks: Default::default(),
             touch_tools: Default::default(),
             page_scroll: (0.0, 0.0),
+            skip: Default::default(),
+            anchoring: Default::default(),
             clipboard: None,
             timing: Default::default(),
             history: Default::default(),
         };
+        doc.set_event_log(true);
+        // Ruin's own sheets need no host to read them.
+        let links = std::mem::take(&mut doc.pending_links).into_iter();
+        let (own, files): (Vec<_>, Vec<_>) = links.partition(|l| native::is_builtin(&l.href));
+        doc.pending_links = files;
+        for link in own {
+            doc.link_builtin(&link);
+        }
+        for id in importers {
+            doc.follow_imports(id, &SlimMap::default());
+        }
         if read_fields {
             doc.find_fields(doc.tree.root(), true);
         }
-        doc.check_drop_actions(doc.tree.root());
+        if read_drops {
+            doc.check_drop_actions(doc.tree.root());
+        }
+        if read_touch {
+            doc.check_touch_controls(doc.tree.root());
+        }
+        if read_keys {
+            let found = doc.access_key_problems(doc.tree.root());
+            doc.parse_diagnostics.extend(found);
+        }
         let mut found = Vec::new();
         field::hint_problems(&doc.tree, &doc.atoms, doc.tree.root(), doc.page, &mut found);
         doc.parse_diagnostics.extend(found);
@@ -169,11 +257,16 @@ impl Document {
         doc
     }
 
-    /// Reads a page from disk, with the style sheets it links to (relative to the page).
+    /// Reads a page from disk, with the style sheets it links to (relative to the page), and what [`crate::cook::folder`] put
+    /// beside it, if it did.
     pub fn open(path: impl AsRef<Path>) -> std::io::Result<Document> {
         let path = path.as_ref();
-        let html = std::fs::read_to_string(path)?;
-        let mut doc = Document::from_html(&path.display().to_string(), &html);
+        let html = text_file(path)?;
+        let mut cooked = path.as_os_str().to_owned();
+        cooked.push(".cooked");
+        // One of another build of Ruin is as good as none.
+        let cooked = std::fs::read(cooked).ok().and_then(|bytes| Cooked::read(bytes).ok());
+        let mut doc = Document::from_cooked(&path.display().to_string(), &html, cooked.map(Arc::new).as_ref());
         let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
         doc.load_links(&dir);
         doc.load_animations(&dir);
@@ -200,8 +293,15 @@ impl Document {
     /// keeps its files somewhere other than a directory.
     pub fn load_animations_with(&mut self, mut read: impl FnMut(&str) -> Result<String, String>) {
         for (src, span) in self.animation_sites() {
-            match read(&src).and_then(|json| self.set_animation(&src, &json)) {
-                Ok(warnings) => self.unsupported(&src, span, &warnings),
+            let json = match data_address(&src) {
+                Some(bytes) => bytes.and_then(as_text),
+                None => read(&src),
+            };
+            match json.and_then(|json| self.set_animation(&src, &json).result()) {
+                Ok(_) => {
+                    let warnings = self.animation_warnings(&src).to_vec();
+                    self.unsupported(&src, span, &warnings);
+                }
                 Err(e) => self.missing_animation(&src, span, &e),
             }
         }
@@ -223,7 +323,7 @@ impl Document {
     }
 
     /// Each animation not loaded yet, with where it's first named.
-    fn animation_sites(&self) -> Vec<(String, Span)> {
+    pub(super) fn animation_sites(&self) -> Vec<(String, Span)> {
         let mut srcs: Vec<(String, Span)> = Vec::new();
         for n in self.lotties() {
             if let Some(src) = self.attr(n, "src")
@@ -241,7 +341,7 @@ impl Document {
             "missing-animation",
             self.page,
             span,
-            format!("can't load the animation `{src}`: {why}"),
+            format!("can't load the animation `{}`: {why}", short(src)),
         ));
     }
 
@@ -249,7 +349,8 @@ impl Document {
     /// [`Document::set_animation`] does, and makes what the file uses that isn't drawn diagnostics: for a host
     /// handing over files it read itself.
     pub fn load_animation(&mut self, src: &str, json: &str) -> Result<(), String> {
-        let warnings = self.set_animation(src, json)?;
+        self.set_animation(src, json).result()?;
+        let warnings = self.animation_warnings(src).to_vec();
         let span = self
             .lotties()
             .find(|&n| self.attr(n, "src") == Some(src))
@@ -270,14 +371,16 @@ impl Document {
         }));
     }
 
-    /// Loads (or replaces) the Lottie animation that `lottie` elements with `src` play, from its JSON. Returns
-    /// what the file uses that isn't drawn.
-    pub fn set_animation(&mut self, src: &str, json: &str) -> Result<Vec<String>, String> {
-        let mut anim = Animation::parse(json)?;
+    /// Loads (or replaces) the Lottie animation that `lottie` elements with `src` play, from its JSON. Fails
+    /// with what's wrong when it isn't one. [`Document::animation_warnings`] has what it uses that isn't drawn.
+    pub fn set_animation(&mut self, src: &str, json: &str) -> Change<String> {
+        let mut anim = match Animation::parse(json) {
+            Ok(anim) => anim,
+            Err(why) => return Change::Failed(why),
+        };
         if anim.uses_fonts() {
             anim.set_fonts(&mut self.engine);
         }
-        let warnings = anim.warnings.clone();
         // The image files it names that are loaded already; the others are loaded as images are.
         let files: Vec<String> = anim.image_files().into_iter().map(str::to_string).collect();
         for file in files {
@@ -289,7 +392,13 @@ impl Document {
         let nodes: Vec<NodeId> = self.lotties().filter(|&n| self.attr(n, "src") == Some(src)).collect();
         self.svgs_changed.extend(nodes);
         self.find_playing();
-        Ok(warnings)
+        Change::Changed
+    }
+
+    /// What the animation loaded for `src` uses that isn't drawn, in words; empty when that's nothing, or there's no
+    /// such animation.
+    pub fn animation_warnings(&self, src: &str) -> &[String] {
+        self.media.animations.get(src).map_or(&[], |a| &a.warnings)
     }
 
     /// Loads the images that `img` elements' `src` and `background-image`'s and `border-image`'s `url()` name and
@@ -309,12 +418,12 @@ impl Document {
 
     /// Loads the images of `img` elements whose `src` isn't loaded yet, as [`Document::load_images`] does, from
     /// `read`, which returns an image file's bytes from its `src` or why it can't: for a host that keeps its files
-    /// somewhere other than a directory.
+    /// somewhere other than a directory. It isn't asked for one written into the page, in a `data:` address.
     pub fn load_images_with(&mut self, mut read: impl FnMut(&str) -> Result<Vec<u8>, String>) {
         for (src, source, span) in self.image_sites() {
             let bytes = match pads::pictures::is_address(&src) {
                 true => Err("only an `img` shows a button's picture".to_string()),
-                false => read(&src),
+                false => data_address(&src).unwrap_or_else(|| read(&src)),
             };
             let result = bytes.and_then(|bytes| self.load_image(&src, &bytes).map_err(|e| e.to_string()));
             if let Err(e) = result {
@@ -332,34 +441,50 @@ impl Document {
     }
 
     fn missing_image(&mut self, src: &str, source: SourceId, span: Span, why: &str) {
-        self.parse_diagnostics.push(Diagnostic::error(
+        let d = Diagnostic::error(
             "missing-image",
             source,
             span,
-            format!("can't load the image `{src}`: {why}"),
-        ));
+            format!("can't load the image `{}`: {why}", short(src)),
+        );
+        let d = match self.moved_file_help(source, src) {
+            Some(help) => d.with_help(help),
+            None => d,
+        };
+        self.parse_diagnostics.push(d);
+    }
+
+    /// Help for a file that isn't at `address`, when the sheet that names it, whose text is `source`, may have written that
+    /// from the page.
+    pub(super) fn moved_file_help(&self, source: SourceId, address: &str) -> Option<String> {
+        let sheet = self.sheets.iter().find(|s| s.source == source)?;
+        crate::style::address::from_page_help(sheet.address.as_deref()?, address)
     }
 
     /// The images [`Document::load_images_with`] would read now: those `img` elements' `src` and the sheets'
     /// and inline styles' `url()` name that aren't loaded yet, each once, without the `#xywh=` fragments. For a
     /// host that reads them in its own time and hands each to [`Document::load_image`] as it comes, or says why it
-    /// can't with [`Document::image_failed`].
+    /// can't with [`Document::image_failed`]. It has to read `data:` addresses, with [`data_address`].
     pub fn wanted_images(&self) -> Vec<String> {
         self.image_sites().into_iter().map(|(src, ..)| src).collect()
     }
 
-    /// The `href`s of the `link` elements whose style sheets [`Document::load_links_with`] would read now: those
-    /// not loaded yet, in page order. Ruin's own ([`NATIVE_STYLE`]) isn't among them.
+    /// The style sheets [`Document::load_links_with`] would read now: those not loaded yet, which are the `href`s of the
+    /// `link` elements in page order, then what sheets `@import`, from where the page is. A sheet that's loaded may import
+    /// others, so ask again until there are none. For a host that reads them in its own time and hands each to
+    /// [`Document::load_stylesheet`] as it comes, or says why it can't with [`Document::stylesheet_failed`]. Ruin's own
+    /// ([`NATIVE_STYLE`], [`TOUCH_STYLE`]) aren't among them.
     pub fn wanted_stylesheets(&self) -> Vec<String> {
         self.pending_links
             .iter()
-            .filter(|l| self.tree.get(l.node).is_some() && !native::is_builtin(&l.href))
+            .filter(|l| self.tree.get(l.node).is_some())
             .map(|l| l.href.clone())
+            .chain(self.imports.wanted().map(str::to_string))
             .collect()
     }
 
     /// Each image not loaded yet, with where it's first named.
-    fn image_sites(&self) -> Vec<(String, SourceId, Span)> {
+    pub(super) fn image_sites(&self) -> Vec<(String, SourceId, Span)> {
         let mut srcs: Vec<(String, SourceId, Span)> = Vec::new();
         self.image_uses(&mut |src, source, span, _| {
             if !self.media.sources.contains_key(src)
@@ -393,53 +518,58 @@ impl Document {
                 want(src, self.page, self.tree.node(n).span, false);
             }
         }
-        // Background, border and list marker images, in the sheets (whether a rule matches yet or not) and in inline styles.
-        let urls = |decls: &[crate::style::sheet::Declaration], want: &mut dyn FnMut(&str, Span, bool)| {
-            for d in decls {
-                match &d.decl {
-                    Decl::BackgroundImage(Some(layers)) => {
-                        for layer in layers.iter() {
-                            if let BgImage::Url(src) = layer {
-                                want(src, d.span, false);
-                            }
-                        }
-                    }
-                    Decl::BorderImageSource(Some(BgImage::Url(src))) => want(src, d.span, true),
-                    Decl::ListStyleImage(Some(BgImage::Url(src))) => want(src, d.span, false),
-                    _ => {}
-                }
+        // Background, mask, border, list marker, content and shape images, in the sheets (whether a rule matches yet or not) and
+        // in inline styles, some of which name them through custom properties.
+        let styles: Vec<(Span, &str)> = match self.atoms.get("style") {
+            Some(style) => {
+                let all = self.tree.descendants(self.tree.root());
+                all.filter_map(|n| Some((n, &*self.tree.element(n)?.attr(style)?.value)))
+                    .filter(|(_, text)| may_name(text) || text.contains("--"))
+                    .map(|(n, text)| (self.tree.node(n).span, text))
+                    .collect()
             }
+            None => Vec::new(),
         };
+        // One that only sets or uses a custom property is read just where one may name a file.
+        let any = styles.iter().any(|(_, text)| may_name(text))
+            || !styles.is_empty() && Named::gather(&self.sheets, [].into_iter(), &self.registered).any();
+        let parse = |text| crate::style::read_inline(text, self.imports.web);
+        let inline: Vec<_> = styles
+            .iter()
+            .filter(|_| any)
+            .map(|&(span, text)| (span, parse(text)))
+            .collect();
+        let named = Named::gather(&self.sheets, inline.iter().map(|(_, d)| &d[..]), &self.registered);
+        let mut files = named.files();
         for sheet in &self.sheets {
-            for rule in &sheet.rules {
-                urls(&rule.declarations, &mut |src, span, border| {
-                    want(src, sheet.source, span, border)
+            for d in sheet.rules.iter().flat_map(|r| r.declarations.iter()) {
+                files.each(&d.decl, sheet.address.as_ref(), &mut |src, border| {
+                    want(src, sheet.source, d.span, border)
+                });
+            }
+            // The addresses in keyframes are the page's already.
+            for d in sheet
+                .keyframes
+                .iter()
+                .flat_map(|k| &k.frames)
+                .flat_map(|k| k.declarations.iter())
+            {
+                files.each(&d.decl, None, &mut |src, border| {
+                    want(src, sheet.source, d.span, border)
                 });
             }
         }
-        if let Some(style) = self.atoms.get("style") {
-            for n in self.tree.descendants(self.tree.root()) {
-                let Some(text) = self
-                    .tree
-                    .element(n)
-                    .and_then(|e| e.attr(style))
-                    .map(|a| a.value.as_str())
-                else {
-                    continue;
-                };
-                if text.contains("url(") {
-                    let decls = crate::style::parse_inline(text, self.page, 0, &mut Vec::new());
-                    let span = self.tree.node(n).span;
-                    urls(&decls, &mut |src, _, border| want(src, self.page, span, border));
-                }
+        for (span, decls) in &inline {
+            for d in decls {
+                files.each(&d.decl, None, &mut |src, border| want(src, self.page, *span, border));
             }
         }
     }
 
     /// Loads (or replaces) the image that `img` elements with `src`, and backgrounds with `url(src)`, show, from an
     /// image file's bytes, in any format [`ruin::image::Image::decode`] reads, or an SVG file, drawn as the shapes
-    /// it is at whatever size it's shown. What an SVG file has that Ruin doesn't draw, and an animation's frames
-    /// after its first, are warnings where it's named.
+    /// it is at whatever size it's shown. An animated GIF, WebP or PNG plays while it's in view. What an SVG file has
+    /// that Ruin doesn't draw, and a texture file's frames after its first, are warnings where it's named.
     pub fn load_image(&mut self, src: &str, bytes: &[u8]) -> Result<(), image::Error> {
         if svg_image::is_svg(bytes) {
             let text = String::from_utf8_lossy(bytes);
@@ -449,17 +579,23 @@ impl Document {
                     src,
                     false,
                     "svg-image",
-                    format!("the SVG image `{src}` has what Ruin doesn't draw: {w}"),
+                    format!("the SVG image `{}` has what Ruin doesn't draw: {w}", short(src)),
                 );
             }
-            let message = format!("a border image doesn't draw the SVG file `{src}` yet; use a PNG, or a gradient");
+            let message = format!(
+                "a border image doesn't draw the SVG file `{}` yet; use a PNG, or a gradient",
+                short(src)
+            );
             self.warn_where_named(src, true, "svg-image", message);
             self.set_picture(src, Arc::new(picture));
             return Ok(());
         }
         let image = image::Image::decode(bytes)?;
-        if image.is_animated() {
-            let message = format!("`{src}` is an animation; Ruin shows its first frame");
+        if image.is_animated() && image.animation().is_none() {
+            let message = format!(
+                "`{}` shows only its first frame: Ruin plays GIF, WebP and PNG files of up to 4096 by 2048 pixels",
+                short(src)
+            );
             self.warn_where_named(src, false, "animated-image", message);
         }
         self.set_image(src, Arc::new(image));
@@ -480,6 +616,10 @@ impl Document {
         }
         for (source, span) in sites {
             let d = Diagnostic::warning(code, source, span, message.clone());
+            let d = match data_address::help(src).filter(|_| message.ends_with("(unclosed-tag)")) {
+                Some(help) => d.with_help(help),
+                None => d,
+            };
             if !self.parse_diagnostics.contains(&d) {
                 self.parse_diagnostics.push(d);
             }
@@ -489,14 +629,20 @@ impl Document {
     /// Sets (or replaces) the image that `img` elements with `src`, and backgrounds, border images and list markers with
     /// `url(src)`, show: one decoded already, or made from pixels ([`ruin::image::Image::from_rgba8`]), or shared
     /// with other documents. Addresses that add a `#xywh=` fragment to `src` show regions of it.
-    pub fn set_image(&mut self, src: &str, image: Arc<image::Image>) {
+    pub fn set_image(&mut self, src: &str, image: Arc<image::Image>) -> Change {
         self.set_animation_images(src, &image);
         let picture = self.media.pictures.remove(src);
+        self.films.add(&image, self.media.time);
         let before = self.media.sources.insert(src.to_string(), image);
-        if picture.is_some() || before.is_none_or(|b| !Arc::ptr_eq(&b, &self.media.sources[src])) {
+        if before.as_ref().is_some_and(|b| b.is_animated()) {
+            self.films.keep(self.media.sources.values());
+        }
+        let changed = picture.is_some() || before.is_none_or(|b| !Arc::ptr_eq(&b, &self.media.sources[src]));
+        if changed {
             self.find_shown();
             self.repaint_backgrounds(src);
         }
+        Change::when(changed)
     }
 
     /// Forgets the image `img` elements with `src`, and backgrounds with `url(src)`, show: they're empty until
@@ -504,6 +650,7 @@ impl Document {
     pub fn remove_image(&mut self, src: &str) {
         let picture = self.media.pictures.remove(src);
         if self.media.sources.remove(src).is_some() || picture.is_some() {
+            self.films.keep(self.media.sources.values());
             self.find_shown();
             self.repaint_backgrounds(src);
         }
@@ -541,45 +688,101 @@ impl Document {
         self.find_playing();
     }
 
-    /// Repaints the boxes whose background or border image shows the image `src` names (or a region of it), at
-    /// the next update.
+    /// Repaints the boxes whose background, mask or border image shows the image `src` names (or a region of it), and lays
+    /// out again the lines beside those whose shape it is, at the next update.
     pub(crate) fn repaint_backgrounds(&mut self, src: &str) {
+        self.shape_images.follow(&self.media, src);
         let Some((frame, _)) = &self.current else {
             return;
         };
         let styles = &frame.styles;
         let names = |u: &str| u == src || u.split_once('#').is_some_and(|(file, _)| file == src);
+        let named = |i: &crate::style::values::BgImage| i.picture().is_some_and(|(u, _)| names(u));
+        let masks = |s: &ComputedStyle| {
+            let layers = s.mask_image.as_deref().unwrap_or(&[]);
+            layers.iter().any(|l| matches!(l, MaskImage::Image(i) if named(i)))
+        };
         let shows = |n: NodeId| {
             styles.get(n).is_some_and(|s| {
-                s.background_image
-                    .as_ref()
-                    .is_some_and(|l| l.iter().any(|l| matches!(l, BgImage::Url(u) if names(u))))
+                masks(s)
+                    || s.background_image.as_ref().is_some_and(|l| l.iter().any(named))
                     || s.border_image.as_ref().and_then(|b| b.url()).is_some_and(names)
             })
         };
-        let nodes = self.tree.descendants(self.tree.root()).filter(|&n| shows(n));
-        self.repainted.extend(nodes);
+        let shaped = |n: NodeId| {
+            styles.get(n).is_some_and(|s| {
+                let outside = s.shape.as_ref().map(|f| &f.outside);
+                matches!(outside, Some(ShapeOutside::Image(i)) if i.picture().is_some_and(|(src, _)| names(src)))
+            })
+        };
+        for n in self.tree.descendants(self.tree.root()) {
+            if shows(n) {
+                self.repainted.push(n);
+                // A masked element of an svg has no box: its svg draws it.
+                if frame.layout.box_index(n).is_none() {
+                    self.svgs_changed.extend(svg_root(&self.tree, &self.atoms, n));
+                }
+            }
+            if shaped(n) {
+                self.texts_changed.push(n);
+            }
+        }
+        // Those on their way from it or to it, or that a keyframe shows it in.
+        let tracks = self.media.tracks.iter().filter(|t| {
+            matches!(
+                t.property,
+                Animatable::BackgroundImage | Animatable::BorderImageSource | Animatable::MaskImage
+            ) && t.shows_image(names)
+        });
+        for t in tracks {
+            self.repainted.push(t.node);
+            if frame.layout.box_index(t.node).is_none() {
+                self.svgs_changed.extend(svg_root(&self.tree, &self.atoms, t.node));
+            }
+        }
         // Markers can change between text and image, or change natural size. Re-enter generated
         // content through the normal style/layout path, including images that were missing before.
-        let mut markers = Vec::new();
         let uses_marker = |n: NodeId| {
             styles.get(n).is_some_and(|s| {
-                s.display.is_list_item() && matches!(s.list_style_image.as_deref(), Some(BgImage::Url(u)) if names(u))
+                s.display.is_list_item()
+                    && s.list_style_image
+                        .as_ref()
+                        .and_then(|i| i.picture())
+                        .is_some_and(|(u, _)| names(u))
             })
         };
         for owner in self.tree.generated_owners() {
             for generated in self.tree.generated(owner).into_iter().flatten() {
-                if uses_marker(generated) {
-                    markers.push(self.tree.outside_generated(generated));
-                }
                 self.repainted
                     .extend(self.tree.descendants(generated).filter(|&n| shows(n)));
+                self.texts_changed
+                    .extend(self.tree.descendants(generated).filter(|&n| shaped(n)));
             }
         }
-        for n in self.tree.descendants(self.tree.root()) {
-            if uses_marker(n) {
-                markers.push(n);
+        // Images in `content`: one in the place of a box is laid out and drawn again, and one among other parts is made
+        // again with its box, which may have gone without it.
+        let (mut replaced, mut markers) = (Vec::new(), Vec::new());
+        let boxes = (self.tree.descendants(self.tree.root()))
+            .chain(self.tree.generated_boxes())
+            .chain(self.tree.scroll_parts());
+        for n in boxes {
+            let Some(content) = styles.get(n).map(|s| &s.content) else {
+                continue;
+            };
+            if content.replacement().is_some_and(|i| named(i)) {
+                replaced.push(n);
+            } else if uses_marker(n) || content.images().any(|i| named(i)) {
+                let owner = self.tree.scroll_part_of(n);
+                markers.push(owner.unwrap_or_else(|| self.tree.outside_generated(n)));
             }
+        }
+        if !replaced.is_empty()
+            && let Some((frame, _)) = &mut self.current
+        {
+            self.svgs_changed.extend(&replaced);
+            self.texts_changed.extend(&replaced);
+            frame.styles.replaced.extend(replaced);
+            size_content(&mut frame.styles, &self.media);
         }
         markers.sort_unstable();
         markers.dedup();
@@ -602,8 +805,7 @@ impl Document {
                 continue;
             };
             if let Some((frame, _)) = &mut self.current {
-                let size = natural_size(&frame.styles, n, &sprite);
-                frame.styles.natural_sizes.insert(n, size);
+                set_natural_size(&mut frame.styles, n, &sprite);
             }
             self.media.images.insert(n, sprite);
         }
@@ -638,12 +840,12 @@ impl Document {
         if let Some(styles) = styles {
             for &n in &changed {
                 match shown.get(&n) {
-                    Some(image) => {
-                        let size = natural_size(styles, n, image);
-                        styles.natural_sizes.insert(n, size)
+                    Some(image) => set_natural_size(styles, n, image),
+                    None if content_image(styles, n).is_some() => {}
+                    None => {
+                        styles.natural_sizes.remove(&n);
                     }
-                    None => styles.natural_sizes.remove(&n),
-                };
+                }
             }
         }
         for &n in &changed {
@@ -655,12 +857,12 @@ impl Document {
 }
 
 impl Document {
-    /// Loads `<link rel="stylesheet">` targets relative to `dir`, reporting the ones that can't be read.
+    /// Loads component files and style sheets linked relative to `dir`, including sheets named by `@import`.
     pub fn load_links(&mut self, dir: &Path) {
         let mut linked = Vec::new();
         self.load_links_with(|href| {
             let file: PathBuf = dir.join(href);
-            let css = std::fs::read_to_string(&file).map_err(|e| e.to_string());
+            let css = text_file(&file).map_err(|e| e.to_string());
             let name = file.display().to_string();
             linked.push(file);
             css.map(|css| (name, css))
@@ -668,45 +870,103 @@ impl Document {
         self.linked.extend(linked);
     }
 
-    /// Loads the style sheets that `link` elements name, as [`Document::load_links`] does, from `read`, which
-    /// returns a sheet's name (what its diagnostics call it) and text from its `href`, or why it can't: for a
-    /// host that keeps its files somewhere other than a directory. `ruin:native` ([`NATIVE_STYLE`]) is Ruin's own,
-    /// and isn't asked for.
+    /// Loads component files and style sheets that `link` elements name and sheets they `@import`, as [`Document::load_links`] does, from
+    /// `read`, which returns a file's name (what its diagnostics call it) and text from its address, or why it can't:
+    /// for a host that keeps its files somewhere other than a directory. An address is a `link`'s `href`, or as the page
+    /// would write it for one that another sheet names. Ruin's own sheets (`ruin:native`, `ruin:touch`) are
+    /// there from the start, and aren't asked for.
     pub fn load_links_with(&mut self, mut read: impl FnMut(&str) -> Result<(String, String), String>) {
-        // In the page's order among its `<style>` blocks (after the user agent's sheet), not after them all.
+        let mut read = |href: &str| match data_address(href) {
+            Some(bytes) => bytes.and_then(as_text).map(|css| (href.to_owned(), css)),
+            None => read(href),
+        };
+        for href in self.wanted_components() {
+            self.component_file(&href, read(&href));
+        }
+        while !self.pending_links.is_empty() || !self.imports.waiting.is_empty() {
+            self.load_wanted(&mut read);
+        }
+    }
+
+    /// Loads what [`Document::wanted_stylesheets`] names now, and not what those import in turn.
+    pub(crate) fn load_wanted(&mut self, mut read: impl FnMut(&str) -> Result<(String, String), String>) {
+        let imported: Vec<String> = self.imports.wanted().map(str::to_string).collect();
         for link in std::mem::take(&mut self.pending_links) {
             if self.tree.get(link.node).is_none() {
                 continue;
             }
-            if native::is_builtin(&link.href) {
-                self.link_builtin(&link);
-                continue;
+            let sheet = read(&link.href);
+            self.link_read(&link, sheet);
+        }
+        // Read once, however many import it.
+        for address in imported {
+            self.import_read(&address, &read(&address));
+        }
+    }
+
+    /// Loads the style sheet that `link` elements name as `href`, or that a sheet imports, and that isn't loaded yet, from
+    /// its text: for a host that reads them in its own time (see [`Document::wanted_stylesheets`]).
+    pub fn load_stylesheet(&mut self, href: &str, css: &str) {
+        self.sheet_came(href, &Ok((href.to_owned(), css.to_owned())));
+    }
+
+    fn sheet_came(&mut self, href: &str, sheet: &Result<(String, String), String>) {
+        for link in self.take_links(href) {
+            self.link_read(&link, sheet.clone());
+        }
+        self.import_read(href, sheet);
+    }
+
+    /// Notes that the style sheet `href` couldn't be had, for `why`: an error on each `link` or `@import` that names it,
+    /// for a host that reads them in its own time (see [`Document::wanted_stylesheets`], which no longer names it).
+    pub fn stylesheet_failed(&mut self, href: &str, why: &str) {
+        self.sheet_came(href, &Err(why.to_owned()));
+    }
+
+    /// Takes the links to `href` out of those waiting for their sheets.
+    fn take_links(&mut self, href: &str) -> Vec<StyleLink> {
+        let (taken, left) = std::mem::take(&mut self.pending_links)
+            .into_iter()
+            .partition(|l| l.href == href && self.tree.get(l.node).is_some());
+        self.pending_links = left;
+        taken
+    }
+
+    /// Installs the sheet `link` names, its name and text, or says why there's none.
+    fn link_read(&mut self, link: &StyleLink, sheet: Result<(String, String), String>) {
+        match sheet {
+            // In the page's order among its `<style>` blocks (after the user agent's sheet), not after them all.
+            Ok((name, css)) => {
+                self.put_stylesheet(&name, css.into(), Some(link), Origin::Author);
             }
-            match read(&link.href) {
-                Ok((name, css)) => {
-                    self.put_stylesheet(&name, &css, Some(link.node), Origin::Author);
-                }
-                Err(e) => self.parse_diagnostics.push(Diagnostic::error(
-                    "missing-stylesheet",
-                    self.page,
-                    link.span,
-                    format!("can't read the style sheet `{}`: {e}", link.href),
-                )),
-            }
+            Err(e) => self.parse_diagnostics.push(Diagnostic::error(
+                "missing-stylesheet",
+                self.page,
+                link.span,
+                format!("can't read the style sheet `{}`: {e}", short(&link.href)),
+            )),
         }
     }
 
     /// Adds an author style sheet, or replaces every occurrence already loaded under `name`.
     /// Linked occurrences retain their individual media conditions and document order.
-    pub fn set_stylesheet(&mut self, name: &str, css: &str) {
-        self.set_stylesheet_with_origin(name, css, Origin::Author);
+    /// Addresses in it are from the page, or from where the sheet it replaces was linked or imported.
+    /// It may `@import` others: load them as a page's own ([`Document::load_links_with`]).
+    pub fn set_stylesheet(&mut self, name: &str, css: &str) -> Change {
+        self.set_stylesheet_with_origin(name, css, Origin::Author)
     }
 
     /// Adds or replaces a named sheet with an explicit cascade origin. Normal author rules beat
     /// user rules, which beat user-agent rules; important declarations reverse that order.
     /// Replacing a sheet may change its origin. Linked and markup sheets remain author-origin.
-    pub fn set_stylesheet_with_origin(&mut self, name: &str, css: &str, origin: Origin) {
-        self.put_stylesheet(name, css, None, origin);
+    pub fn set_stylesheet_with_origin(&mut self, name: &str, css: &str, origin: Origin) -> Change {
+        self.put_stylesheet(name, css.into(), None, origin);
+        Change::Changed
+    }
+
+    /// [`set_stylesheet`](Document::set_stylesheet), for a sheet that's a constant in the program: its text isn't copied.
+    pub(crate) fn set_built_in_stylesheet(&mut self, name: &str, css: &'static str) {
+        self.put_stylesheet(name, SourceText::BuiltIn(css), None, Origin::Author);
     }
 
     /// Whether a style sheet was added under `name`, through a stylesheet setter or a `link`.
@@ -714,13 +974,13 @@ impl Document {
         self.sheet_info.iter().any(|s| s.name == name)
     }
 
-    /// The style sheet, animation and font files the page links to, whether or not they could be read: what a live
+    /// The component, style sheet, animation and font files the page links to, whether or not they could be read: what a live
     /// host watches, along with the page.
     pub fn linked_files(&self) -> &[PathBuf] {
         &self.linked
     }
 
-    /// Adds a font face for `font-family: <family>`, from a TrueType, OpenType or WOFF2 file's bytes. False if
+    /// Adds a font face for `font-family: <family>`, from a TrueType, OpenType, WOFF or WOFF2 file's bytes. False if
     /// they aren't a font.
     pub fn add_font(&mut self, family: &str, data: Vec<u8>, info: FaceInfo) -> bool {
         let data = match crate::text::font_file(&data) {
@@ -771,23 +1031,25 @@ impl Document {
     /// Whether font families are also looked for among the fonts installed on the machine, as a browser looks for
     /// them, with the platform's fallback fonts for characters the chosen font lacks. Off by default, so every
     /// machine draws a page the same way; see [`TextEngine::set_system_fonts`].
-    pub fn set_system_fonts(&mut self, on: bool) {
-        if self.engine.system_fonts() != on {
+    pub fn set_system_fonts(&mut self, on: bool) -> Change {
+        let change = self.engine.set_system_fonts(on);
+        if change.changed() {
             self.current = None;
-            self.engine.set_system_fonts(on);
             self.set_animation_fonts();
         }
+        change
     }
 
     /// Keeps room for classic scrollbars `width` pixels wide, as a browser does on Windows and Linux (about 15): a
     /// box with `overflow: scroll`, or `auto` once it overflows, lays its content out that much narrower or
     /// shorter, and its scrollbar is drawn in that room. The default, 0, is overlay scrollbars, drawn over the
     /// content as on macOS and phones.
-    pub fn set_scrollbar_width(&mut self, width: f32) {
-        if self.layouter.scrollbar_width() != width.max(0.0) {
+    pub fn set_scrollbar_width(&mut self, width: f32) -> Change {
+        let change = self.layouter.set_scrollbar_width(width);
+        if change.changed() {
             self.current = None;
-            self.layouter.set_scrollbar_width(width);
         }
+        change
     }
 
     pub fn scrollbar_width(&self) -> f32 {
@@ -809,6 +1071,12 @@ impl Document {
         }
     }
 
+    /// Which document this is, of all the program made, and which of the pictures its updates came to it shows: what a
+    /// renderer compares to know that it has the last one.
+    pub(crate) fn picture(&self) -> (u64, u64) {
+        (self.handle_scope, self.pictures)
+    }
+
     /// Takes back whatever `damage` handed out ([`Document::give_back`], [`Document::give_back_splice`]).
     pub fn give_back_damage(&mut self, damage: Damage) {
         match damage {
@@ -827,8 +1095,8 @@ impl Document {
     /// first layout): rayon's global pool by default (feature `threads`), or your engine's own job system, or
     /// [`Pool::serial`] to keep everything on the thread that updates the document. Small changes run on that
     /// thread whatever this is.
-    pub fn set_jobs(&mut self, jobs: Pool) {
-        self.layouter.set_jobs(jobs);
+    pub fn set_jobs(&mut self, jobs: Pool) -> Change {
+        self.layouter.set_jobs(jobs)
     }
 
     /// The fonts and shaper, for a GPU renderer to rasterize glyphs with.
@@ -836,13 +1104,18 @@ impl Document {
         &mut self.engine
     }
 
-    /// Problems in the markup and style sheets.
+    /// Problems in the markup, in the elements and attributes code made ([`Document::create_element`],
+    /// [`Document::set_attr`]), while they have them, in the style sheets and in the scene files.
     pub fn diagnostics(&self) -> Vec<Diagnostic> {
         let mut all = self.parse_diagnostics.clone();
+        #[cfg(feature = "bind")]
+        all.extend(self.field_warnings());
+        all.extend(self.code_problems());
         for s in &self.sheet_info {
             all.extend(s.diagnostics.iter().cloned());
             all.extend(s.media_diagnostics.iter().cloned());
         }
+        all.extend(self.scene_problems());
         all
     }
 
@@ -879,4 +1152,21 @@ fn animation_image(src: &str, file: &str) -> String {
         Some(k) => format!("{}{file}", &src[..=k]),
         None => file.to_string(),
     }
+}
+
+/// The text of a page's or a style sheet's file. It's UTF-8, or the UTF-16 that some of Windows' own programs write, whose
+/// first two bytes say so; what marks the start of either isn't part of the text.
+fn text_file(path: &Path) -> std::io::Result<String> {
+    let mut bytes = std::fs::read(path)?;
+    let wide = |of: fn([u8; 2]) -> u16, bytes: &[u8]| {
+        let units: Vec<u16> = bytes[2..].as_chunks().0.iter().map(|&two| of(two)).collect();
+        String::from_utf16(&units).map_err(std::io::Error::other)
+    };
+    match &bytes[..] {
+        [0xff, 0xfe, ..] => return wide(u16::from_le_bytes, &bytes),
+        [0xfe, 0xff, ..] => return wide(u16::from_be_bytes, &bytes),
+        [0xef, 0xbb, 0xbf, ..] => drop(bytes.drain(..3)),
+        _ => {}
+    }
+    String::from_utf8(bytes).map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "it isn't text in UTF-8"))
 }

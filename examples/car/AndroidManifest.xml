@@ -12,9 +12,9 @@
        the activity, which would say it's fit to use while driving: the car covers it when it sets off. The rest is
        as in examples/android. -->
   <application android:label="Rest Stop" android:theme="@style/App" android:hasCode="false"
-      android:appCategory="game" android:enableOnBackInvokedCallback="false">
+      android:appCategory="game" android:enableOnBackInvokedCallback="false" android:extractNativeLibs="false">
     <activity android:name="android.app.NativeActivity" android:exported="true"
-        android:configChanges="colorMode|density|fontScale|fontWeightAdjustment|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
+        android:configChanges="assetsPaths|colorMode|density|fontScale|fontWeightAdjustment|grammaticalGender|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
         android:launchMode="singleTask">
       <meta-data android:name="android.app.lib_name" android:value="ruin_car"/>
       <intent-filter>

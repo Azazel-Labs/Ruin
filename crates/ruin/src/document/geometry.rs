@@ -3,12 +3,12 @@
 //! for an out-of-flow box (a popup, `position: fixed`) aren't its parents in the tree.
 
 use crate::dom::NodeId;
-use crate::layout::{Item, LayoutResult, Rect};
-use crate::paint::Placement;
+use crate::layout::{Item, LayoutResult, Rect, TableMark};
+use crate::paint::{DrawnIn, Placement};
 use crate::style::computed::ComputedStyle;
 use crate::style::transform3d as t3;
 
-use crate::document::Document;
+use crate::document::{Document, TextRange};
 
 impl Document {
     /// Where element `node` is drawn in the live frame, in page pixels: its border box, or for an inline
@@ -39,12 +39,50 @@ impl Document {
     /// fill and its stroke are drawn, and a group of them is around all of theirs.
     pub fn drawn_rect(&self, node: NodeId) -> Option<Rect> {
         match self.laid_out_rect(node) {
-            Some(rect) => self.drawn_from(node, rect),
+            Some(rect) => {
+                let b = self.current()?.layout.box_of(node);
+                self.drawn_from(node, b.map_or(rect, |b| self.media.drawn_size(b)))
+            }
             None => {
                 let (svg, rect) = self.shapes_rect(node)?;
                 self.drawn_from(svg, rect)
             }
         }
+    }
+
+    /// Element `node`'s border box as big as it's drawn, before scrolling and transforms. `None` for an element with no
+    /// box of its own.
+    #[cfg(feature = "inspect")]
+    pub(crate) fn drawn_box(&self, node: NodeId) -> Option<Rect> {
+        Some(self.media.drawn_size(self.current()?.layout.box_of(node)?))
+    }
+
+    /// The margins element `node`'s box was laid out with: top, right, bottom, left.
+    #[cfg(feature = "inspect")]
+    pub(crate) fn used_margin(&self, node: NodeId) -> Option<[f32; 4]> {
+        self.layouter.used_margin(node)
+    }
+
+    /// [`Document::drawn_rect`], or for an element with no box (`display: contents`), the rectangle around what's in it.
+    pub(crate) fn around(&self, node: NodeId) -> Option<Rect> {
+        let styles = &self.current()?.styles;
+        if !styles.unboxed(node) {
+            return self.drawn_rect(node);
+        }
+        let mut all: Option<Rect> = None;
+        for child in self.tree.rendered(node) {
+            let rects = match self.tree.node(child).text() {
+                Some(t) => self.text_rects(&TextRange::new(child, 0..t.len())),
+                None => self.around(child).into_iter().collect(),
+            };
+            for r in rects {
+                all = Some(all.map_or(r, |a| {
+                    let (x, y) = (a.x.min(r.x), a.y.min(r.y));
+                    Rect::new(x, y, a.right().max(r.right()) - x, a.bottom().max(r.bottom()) - y)
+                }));
+            }
+        }
+        all
     }
 
     /// The svg that draws `node`, a shape or a group of them in it, and the box around what `node` draws, laid out
@@ -55,13 +93,24 @@ impl Document {
             .tree
             .ancestors(node)
             .find_map(|a| Some((a, frame.layout.box_index(a)?)))?;
-        let rect = index.svg_shapes_rect(&frame.display_list, i, svg, |n| self.tree.is_inside(n, node))?;
+        let rect = index.svg_shapes_rect(&frame.display_list, &frame.layout, i, svg, |n| {
+            self.tree.is_inside(n, node)
+        })?;
         Some((svg, rect))
     }
 
     /// Where `rect`, laid out with element `node`'s box (a part of it, say), is drawn: as [`Document::drawn_rect`]
     /// has the box itself.
     pub(crate) fn drawn_from(&self, node: NodeId, rect: Rect) -> Option<Rect> {
+        self.drawn_through(node, rect, true)
+    }
+
+    /// [`Document::drawn_from`], but for `node`'s own transforms.
+    pub(crate) fn drawn_around(&self, node: NodeId, rect: Rect) -> Option<Rect> {
+        self.drawn_through(node, rect, false)
+    }
+
+    fn drawn_through(&self, node: NodeId, rect: Rect, own: bool) -> Option<Rect> {
         let (frame, _) = self.current.as_ref()?;
         let mut corners = [
             [rect.x, rect.y],
@@ -79,7 +128,7 @@ impl Document {
                     c[1] -= sy;
                 }
             }
-            match placement {
+            match placement.filter(|_| own || a != node) {
                 Some(Placement::Flat(t)) => {
                     for c in &mut corners {
                         *c = crate::paint::vector::apply(&t, *c);
@@ -207,7 +256,9 @@ impl Document {
             for _ in 1..planes.len() {
                 holders.next();
             }
-            let placed = styles.get(a).map(|s| crate::paint::placement_of(s, &m));
+            let placed = styles
+                .get(a)
+                .map(|s| crate::paint::placement_of(s, &m, DrawnIn::when(self.media.in_world)));
             Some((a, placed))
         })
     }
@@ -234,36 +285,34 @@ impl Document {
     /// Element `node`'s box (or its text's) as laid out, before scrolling and transforms.
     fn laid_out_rect(&self, node: NodeId) -> Option<Rect> {
         let (frame, _) = self.current.as_ref()?;
-        let rect = match frame.layout.box_of(node) {
-            Some(b) => b.rect,
-            None => {
-                let (mut x0, mut y0) = (f32::INFINITY, f32::INFINITY);
-                let (mut x1, mut y1) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
-                for t in &frame.layout.texts {
-                    let p = &t.paragraph;
-                    for span in t.content.spans.iter().filter(|s| s.node == node) {
-                        for line in &p.lines {
-                            let shift = t.shift(line);
-                            for g in &p.glyphs[line.glyphs.clone()] {
-                                if span.range.contains(&(g.cluster as usize)) {
-                                    // Vertical text's glyphs are turned onto the page.
-                                    let r = Rect::new(g.x + shift, line.top, g.advance, line.height);
-                                    let r = t.rect_to_page(r);
-                                    x0 = x0.min(t.rect.x + r.x);
-                                    x1 = x1.max(t.rect.x + r.x + r.w);
-                                    y0 = y0.min(t.rect.y + r.y);
-                                    y1 = y1.max(t.rect.y + r.y + r.h);
-                                }
-                            }
+        let layout = &frame.layout;
+        let own = layout.box_index(node);
+        let boxed = own.map(|i| layout.boxes[i].rect);
+        // An inline element split around a block has that one's box, and its text.
+        if boxed.is_some() && !own.is_some_and(|i| matches!(layout.table_mark(i), Some(TableMark::Split { .. }))) {
+            return boxed;
+        }
+        let mut found = boxed;
+        for t in &layout.texts {
+            let p = &t.paragraph;
+            for span in t.content.spans.iter().filter(|s| s.node == node) {
+                for line in &p.lines {
+                    let shift = t.shift(line);
+                    for g in &p.glyphs[line.glyphs.clone()] {
+                        if span.range.contains(&(g.cluster as usize)) {
+                            // Vertical text's glyphs are turned onto the page.
+                            let y = line.top + t.moved(g.cluster as usize).1;
+                            let r = t.rect_to_page(Rect::new(g.x + shift, y, g.advance, line.height));
+                            let r = Rect::new(t.rect.x + r.x, t.rect.y + r.y, r.w, r.h);
+                            found = Some(found.map_or(r, |f| {
+                                let (x, y) = (f.x.min(r.x), f.y.min(r.y));
+                                Rect::new(x, y, (f.x + f.w).max(r.x + r.w) - x, (f.y + f.h).max(r.y + r.h) - y)
+                            }));
                         }
                     }
                 }
-                if x0 > x1 {
-                    return None;
-                }
-                Rect::new(x0, y0, x1 - x0, y1 - y0)
             }
-        };
-        Some(rect)
+        }
+        found
     }
 }

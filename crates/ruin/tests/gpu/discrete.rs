@@ -37,7 +37,7 @@ fn discrete_width_and_incompatible_pairs_match_cpu_after_delta_handoff() {
             doc.record_delta(&damage, scale, &mut delta);
             mirror.apply(&delta);
             match &damage {
-                Damage::None => gpu.renderer.set_time(time),
+                Damage::None => _ = gpu.renderer.set_time(time),
                 Damage::Paint(ranges) => {
                     if gpu
                         .renderer

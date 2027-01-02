@@ -2,6 +2,88 @@
 
 use std::fmt::Write;
 
+mod outline;
+mod polygon;
+
+/// A length in SVG user units. The markup checker and painter accept the same absolute units and percentages.
+#[doc(hidden)]
+pub fn svg_length(v: &str, basis: f32) -> Option<f32> {
+    let v = v.trim();
+    let n = v.trim_end_matches(|c: char| c.is_ascii_alphabetic());
+    let px = if let Some(p) = v.strip_suffix('%') {
+        p.parse::<f32>().ok()? / 100.0 * basis
+    } else if n.len() == v.len() {
+        v.parse::<f32>().ok()?
+    } else {
+        let super::values::Length::Px(px) = super::values::dimension(n.parse().ok()?, &v[n.len()..])? else {
+            return None;
+        };
+        px
+    };
+    px.is_finite().then_some(px)
+}
+
+/// SVG's `transform` attribute: `matrix`, `translate`, `scale`, `rotate`, `skewX` and `skewY`, applied left to
+/// right as written (the first is outermost).
+#[doc(hidden)]
+pub fn svg_transform(s: &str) -> Option<[f32; 6]> {
+    use super::transition::concat;
+    let mut t = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+    let mut rest = s.trim();
+    let mut args = [0.0f32; 6];
+    while !rest.is_empty() {
+        let open = rest.find('(')?;
+        let close = rest[open..].find(')')? + open;
+        let name = rest[..open].trim();
+        let mut r = Numbers::new(&rest[open + 1..close]);
+        let mut n = 0;
+        while !r.at_end() {
+            if n == 6 {
+                return None;
+            }
+            args[n] = r.number()?;
+            n += 1;
+        }
+        let a = &args[..n];
+        let m = match (name, a.len()) {
+            ("matrix", 6) => [a[0], a[1], a[2], a[3], a[4], a[5]],
+            ("translate", 1) => [1.0, 0.0, 0.0, 1.0, a[0], 0.0],
+            ("translate", 2) => [1.0, 0.0, 0.0, 1.0, a[0], a[1]],
+            ("scale", 1) => [a[0], 0.0, 0.0, a[0], 0.0, 0.0],
+            ("scale", 2) => [a[0], 0.0, 0.0, a[1], 0.0, 0.0],
+            ("rotate", 1 | 3) => {
+                // Exact quarter turns keep the same subpixel edges as the unturned shape.
+                let (s, c) = match a[0] % 360.0 {
+                    0.0 => (0.0, 1.0),
+                    90.0 | -270.0 => (1.0, 0.0),
+                    180.0 | -180.0 => (0.0, -1.0),
+                    270.0 | -90.0 => (-1.0, 0.0),
+                    _ => a[0].to_radians().sin_cos(),
+                };
+                let r = [c, s, -s, c, 0.0, 0.0];
+                if a.len() == 3 {
+                    let (cx, cy) = (a[1], a[2]);
+                    concat(
+                        &concat(&[1.0, 0.0, 0.0, 1.0, cx, cy], &r),
+                        &[1.0, 0.0, 0.0, 1.0, -cx, -cy],
+                    )
+                } else {
+                    r
+                }
+            }
+            ("skewX", 1) => [1.0, 0.0, a[0].to_radians().tan(), 1.0, 0.0, 0.0],
+            ("skewY", 1) => [1.0, a[0].to_radians().tan(), 0.0, 1.0, 0.0, 0.0],
+            _ => return None,
+        };
+        t = concat(&t, &m);
+        if !t.iter().all(|v| v.is_finite()) {
+            return None;
+        }
+        rest = rest[close + 1..].trim_start_matches(|c: char| c.is_ascii_whitespace() || c == ',');
+    }
+    Some(t)
+}
+
 /// Numbers in SVG's attribute syntax: separated by whitespace or commas, or by nothing where a sign or a second
 /// decimal point starts the next.
 pub struct Numbers<'a> {
@@ -103,7 +185,7 @@ pub struct PathNumbers {
 }
 
 /// How many numbers command `c` (uppercase) takes.
-fn takes(c: u8) -> usize {
+pub(crate) fn takes(c: u8) -> usize {
     match c {
         b'M' | b'L' | b'T' => 2,
         b'H' | b'V' => 1,
@@ -188,25 +270,4 @@ impl PathNumbers {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn relative_and_absolute_commands_come_to_the_same_numbers() {
-        let parse = |d| PathNumbers::parse(d).unwrap();
-        let p = parse("M10 20L30 40H5V6Z");
-        assert_eq!(p.commands, b"MLHVZ");
-        assert_eq!(p.numbers, [10.0, 20.0, 30.0, 40.0, 5.0, 6.0]);
-        assert_eq!(parse("m10 20l20 20h-25v-34z"), p);
-        // Repeats without a letter, one after a close from where the subpath started, and packed numbers.
-        let p = parse("m1,1 2,2zl.5.5-1-1");
-        assert_eq!(p.commands, b"MLZLL");
-        assert_eq!(p.numbers, [1.0, 1.0, 3.0, 3.0, 1.5, 1.5, 0.5, 0.5]);
-        let p = parse("M0 0a5 6 7 0110 20c1 2 3 4 5 6");
-        assert_eq!(p.numbers[2..9], [5.0, 6.0, 7.0, 0.0, 1.0, 10.0, 20.0]);
-        assert_eq!(p.numbers[9..], [11.0, 22.0, 13.0, 24.0, 15.0, 26.0]);
-        assert_eq!(parse(&PathNumbers::text(&p.commands, &p.numbers)), p);
-        assert_eq!(PathNumbers::parse("M0 0 L1"), None);
-        assert_eq!(PathNumbers::parse("0 0"), None);
-    }
-}
+mod tests;

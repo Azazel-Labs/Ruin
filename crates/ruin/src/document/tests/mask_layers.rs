@@ -1,4 +1,4 @@
-//! The mask layer's longhands: `mask-position`, `mask-size`, `mask-repeat`, `mask-origin`, `mask-clip`,
+//! A mask's longhands, on one layer: `mask-position`, `mask-size`, `mask-repeat`, `mask-origin`, `mask-clip`,
 //! `mask-mode` and `mask-composite`, and the `mask` shorthand that sets them.
 
 use super::*;
@@ -40,12 +40,11 @@ fn a_mask_is_sized_placed_and_repeated_as_a_background_is() {
     assert!(!blue(&mut doc, 10, 10));
     assert!(!blue(&mut doc, 80, 50));
     // It's hit where it shows, and what's under it elsewhere.
-    let body = doc.element_by_id("body");
     assert_eq!(doc.hit_test(50.0, 50.0), doc.element_by_id("d"));
-    assert_eq!(doc.hit_test(10.0, 10.0), body);
+    assert_eq!(doc.hit_test(10.0, 10.0), doc.element_by_id("body"));
     let mut doc = open("mask-image: linear-gradient(to right, black 50%, transparent 50%); mask-size: 20px 20px");
     assert!(blue(&mut doc, 5, 50) && !blue(&mut doc, 15, 50) && blue(&mut doc, 25, 50));
-    assert_eq!(doc.hit_test(15.0, 50.0), body);
+    assert_eq!(doc.hit_test(15.0, 50.0), doc.element_by_id("body"));
     let mut doc = open("mask: linear-gradient(black, black) 0 0 / 20px 20px repeat-x");
     assert!(blue(&mut doc, 90, 10) && !blue(&mut doc, 90, 30));
 }
@@ -60,6 +59,74 @@ fn mask_origin_and_clip_pick_the_box_its_placed_in_and_cut_to() {
         "padding:20px;width:60px;height:60px;mask:linear-gradient(black, black) 0 0 / 10px 10px no-repeat content-box border-box",
     );
     assert!(blue(&mut doc, 25, 25) && !blue(&mut doc, 35, 25) && !blue(&mut doc, 10, 10));
+}
+
+#[test]
+fn a_mask_is_cut_along_the_boxs_rounded_corners() {
+    let black = "linear-gradient(black, black)";
+    // A ring: the padding, all round, and nothing inside it.
+    let ring =
+        format!("box-sizing:border-box;padding:10px;border-radius:40px;mask:{black} content-box exclude,{black}");
+    // Beside the corner of the content box is still the ring, 10 pixels wide along the curve.
+    let mut doc = open(&ring);
+    assert!(blue(&mut doc, 50, 5) && blue(&mut doc, 16, 16) && blue(&mut doc, 83, 83));
+    assert!(!blue(&mut doc, 50, 50) && !blue(&mut doc, 24, 24) && !blue(&mut doc, 5, 5));
+    assert_eq!(doc.hit_test(16.0, 16.0), doc.element_by_id("d"));
+    assert_eq!(doc.hit_test(24.0, 24.0), doc.element_by_id("body"));
+    // Each corner by its own radii, and none where they're square or it isn't cut at all.
+    let shadow = "box-shadow:inset 0 0 0 99px blue";
+    let mut doc = open(&format!(
+        "{shadow};border-radius:0 40px 40px / 0 20px 20px;mask:{black} padding-box"
+    ));
+    assert!(blue(&mut doc, 1, 1) && !blue(&mut doc, 97, 2) && blue(&mut doc, 75, 4) && !blue(&mut doc, 2, 97));
+    // What the box holds is cut too, unless the mask has no end.
+    for (clip, corner) in [("border-box", false), ("no-clip", true)] {
+        let html = page(&format!("border-radius:40px;mask:{black} {clip}")).replace(
+            "></div></body>",
+            "><p style=\"margin:0;height:100px;background:blue\"></p></div></body>",
+        );
+        assert_eq!(blue(&mut Document::from_html("a.html", &html), 5, 5), corner, "{clip}");
+    }
+    // Corners cut straight are cut so in the mask: the ring is there halfway along the cut, and not outside it.
+    let mut doc = open(&format!("{ring};corner-shape:bevel"));
+    assert!(blue(&mut doc, 24, 24) && !blue(&mut doc, 16, 16) && !blue(&mut doc, 34, 34));
+}
+
+#[test]
+fn a_masks_corners_follow_the_radius_as_it_changes() {
+    let black = "linear-gradient(black, black)";
+    let ring = format!("box-sizing:border-box;padding:10px;mask:{black} content-box exclude,{black}");
+    let mut doc = open(&ring);
+    doc.update(VP);
+    let d = doc.element_by_id("d").unwrap();
+    for (corners, in_the_ring) in [
+        ("border-radius:40px", true),
+        ("border-radius:20px", false),
+        ("border-radius:40px;corner-shape:bevel", false),
+        ("border-radius:40px 10px", true),
+        ("", false),
+    ] {
+        let style = format!("width:100px;height:100px;background:blue;{ring};{corners}");
+        doc.set_attr(d, "style", Some(&style));
+        doc.update(VP);
+        let live = doc.current().unwrap().display_list.clone();
+        assert_eq!(live, doc.frame(VP).display_list, "{corners}");
+        assert_eq!(blue(&mut doc, 16, 16), in_the_ring, "{corners}");
+    }
+    // The same as it animates.
+    let html = page(&format!("{ring};animation:k 1s linear")).replace(
+        "<style>",
+        "<style>@keyframes k { from { border-radius: 0; background: red } to { border-radius: 40px; background: blue } }",
+    );
+    let mut doc = Document::from_html("a.html", &html);
+    // Where the ring's inner corner is, and once it's over.
+    for (time, in_the_ring) in [(0.0, false), (0.5, false), (0.98, true), (1.5, false)] {
+        doc.set_time(time);
+        doc.update(VP);
+        let live = doc.current().unwrap().display_list.clone();
+        assert_eq!(live, doc.frame(VP).display_list, "at {time}");
+        assert_eq!(blue(&mut doc, 16, 16), in_the_ring, "at {time}");
+    }
 }
 
 #[test]
@@ -102,11 +169,14 @@ fn changes_to_the_mask_layer_draw_as_fresh_frames() {
             (75, 50),
         ),
     ] {
-        assert!(doc.set_attr(
-            d,
-            "style",
-            Some(&format!("width:100px;height:100px;background:blue;{style}"))
-        ));
+        assert!(
+            doc.set_attr(
+                d,
+                "style",
+                Some(&format!("width:100px;height:100px;background:blue;{style}"))
+            )
+            .changed()
+        );
         doc.update(VP);
         let live = doc.current().unwrap().display_list.clone();
         assert_eq!(live, doc.frame(VP).display_list, "{style}");
@@ -116,7 +186,7 @@ fn changes_to_the_mask_layer_draw_as_fresh_frames() {
 }
 
 #[test]
-fn masks_have_one_layer_and_their_values_are_checked() {
+fn mask_values_are_checked() {
     for good in [
         "mask: linear-gradient(black, white) center / 10px repeat-x padding-box content-box subtract luminance",
         "mask: none",
@@ -125,13 +195,15 @@ fn masks_have_one_layer_and_their_values_are_checked() {
         "mask-clip: no-clip",
         "mask-origin: view-box",
         "mask-mode: match-source",
+        "mask-size: 10px, 20px",
+        "mask-image: none, none",
+        "mask: linear-gradient(black, white), linear-gradient(black, white)",
     ] {
         open(good);
     }
     for bad in [
-        "mask-size: 10px, 20px",
-        "mask: linear-gradient(black, white), linear-gradient(black, white)",
-        "mask: no-clip",
+        "mask-size: 10px,",
+        "mask: linear-gradient(black, white), red",
         "mask-origin: no-clip",
         "mask-mode: luminance alpha",
         "mask: url(#black) url(#black)",

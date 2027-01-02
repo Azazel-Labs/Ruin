@@ -1,5 +1,5 @@
 //! What the menu does: the D-pad moves the focus and changes settings, A picks, L and R go to the ends of the list, and
-//! Select shows how long a frame takes.
+//! Select shows how long the slowest frame took.
 use crate::page::*;
 use crate::paint::{Band, Layer, Palette};
 use crate::start::START;
@@ -19,6 +19,9 @@ pub const L: u32 = 512;
 
 const LEVELS: [&str; 3] = ["Easy", "Normal", "Hard"];
 
+/// How many frames nothing has moved for before Select's number is written.
+const STILL: u32 = 30;
+
 pub struct App {
     page: Page<Ui>,
     /// Where the list is scrolling to.
@@ -32,7 +35,12 @@ pub struct App {
     /// What the hint is to say, once there's time to lay it out.
     hint: &'static str,
     stats: bool,
-    took: u32,
+    /// The longest frame since a button was last pushed, in hundredths of a millisecond.
+    longest: u32,
+    /// Whether the frame being timed writes that down, which takes longer than what it's there to time.
+    writing: bool,
+    /// How many frames nothing has moved for.
+    still: u32,
     /// How many times the page has been laid out.
     pub layouts: u32,
 }
@@ -56,7 +64,9 @@ impl App {
             tiles: Tiles::new(),
             hint: "Continue",
             stats: false,
-            took: 0,
+            longest: 0,
+            writing: false,
+            still: 0,
             layouts: 0,
         };
         for row in [TIPS, SUBTITLES] {
@@ -84,6 +94,11 @@ impl App {
     /// Where the focused row is on the screen.
     pub fn focused(&self) -> Area {
         self.page.area(self.page.focus).down(-self.page.scroll)
+    }
+
+    /// What the corner that Select changes says.
+    pub fn corner(&self) -> &str {
+        self.page.text(NODES[RIGHT_SIDE].first as usize)
     }
 
     /// Where the list is on the screen.
@@ -188,6 +203,9 @@ impl App {
 
     /// One frame's input.
     pub fn input(&mut self, held: u32, pushed: u32) {
+        if pushed != 0 {
+            self.longest = 0;
+        }
         if pushed & SELECT != 0 {
             self.stats ^= true;
             if !self.stats {
@@ -226,9 +244,12 @@ impl App {
 
         // A quarter of the way each frame.
         let left = self.target - self.page.scroll;
+        self.still = if held == 0 && left == 0 { self.still + 1 } else { 0 };
         // Words wait for a frame with nothing pressed, so that none has too much to do.
         if press == 0 && pushed == 0 {
-            self.show_took();
+            if self.stats && self.still == STILL {
+                self.show_longest();
+            }
             // This may lay out more.
             if left.abs() < 48 {
                 self.set_text(HINT, self.hint);
@@ -243,16 +264,18 @@ impl App {
         }
     }
 
-    /// Says how long a frame took, in hundredths of a millisecond, for it to show once Select asks for it.
+    /// Says how long a frame took, in hundredths of a millisecond, for the longest to show once Select asks for it.
     pub fn took(&mut self, hundredths: u32) {
-        self.took = hundredths.min(9_999);
+        if !core::mem::take(&mut self.writing) {
+            self.longest = self.longest.max(hundredths.min(9_999));
+        }
     }
 
-    fn show_took(&mut self) {
-        if !self.stats {
-            return;
-        }
-        let mut n = self.took;
+    /// Writes down the longest frame. That's a whole layout, which may take longer than a frame has, so it waits until
+    /// nothing moves.
+    fn show_longest(&mut self) {
+        self.writing = true;
+        let mut n = self.longest;
         let mut text = *b"00.00 ms";
         for i in [4, 3, 1, 0] {
             text[i] = b'0' + (n % 10) as u8;

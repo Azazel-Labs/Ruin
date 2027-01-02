@@ -25,6 +25,9 @@ pub fn compose(under: &AnimatedValue, over: &AnimatedValue, composite: Composite
         (AnimatedValue::Layout(a), AnimatedValue::Layout(b)) => AnimatedValue::Layout(add_layout(a, b)),
         (AnimatedValue::SvgLength(a), AnimatedValue::SvgLength(b)) => AnimatedValue::SvgLength(add_layout(a, b)),
         (AnimatedValue::ClipPath(a), AnimatedValue::ClipPath(b)) => AnimatedValue::ClipPath(ClipValue::add(a, b)),
+        (AnimatedValue::Positions(a), AnimatedValue::Positions(b)) => {
+            AnimatedValue::Positions(super::tiles::add_positions(a, b))
+        }
         _ => over.clone(),
     }
 }

@@ -1,9 +1,10 @@
 //! An HDR page on a display ([`crate::render::hdr`]): the textures and pipelines its passes are drawn with.
 
+use crate::Change;
 use crate::gpu::capture::read_back;
 use crate::gpu::{Blend, HostDraw, Renderer, is_srgb, texture_desc};
 use crate::paint::cpu::Image;
-use crate::render::hdr::{self, Bloom, Display, Encoding, Pass, Stage, Surface};
+use crate::render::hdr::{self, Bloom, Display, Encoding, Light, Pass, Stage, Surface};
 
 /// The format of the page's texture and the bloom's.
 const LIGHT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -21,7 +22,7 @@ const LIGHT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// renderer.prepare(device, queue, list, engine);
 /// let mut encoder = device.create_command_encoder(&Default::default());
 /// renderer.render(&mut encoder, output.page(device, (800, 600)));
-/// output.render(device, queue, &mut encoder, target, renderer.has_light());
+/// output.render(device, queue, &mut encoder, target, Light::when(renderer.has_light()));
 /// queue.submit([encoder.finish()]);
 /// # }
 /// ```
@@ -44,7 +45,7 @@ pub struct HdrOutput {
     passes: Vec<Pass>,
     binds: Vec<wgpu::BindGroup>,
     /// What the last passes were made for.
-    made_for: Option<(bool, Display, Bloom)>,
+    made_for: Option<(Light, Display, Bloom)>,
     none: wgpu::TextureView,
 }
 
@@ -173,8 +174,8 @@ impl HdrOutput {
 
     /// Sets what the display shows and how it's told to: again each time the window moves to another, or its
     /// brightness changes.
-    pub fn set_display(&mut self, display: Display) {
-        self.display = display;
+    pub fn set_display(&mut self, display: Display) -> Change {
+        Change::set(&mut self.display, display)
     }
 
     pub fn display(&self) -> Display {
@@ -182,8 +183,8 @@ impl HdrOutput {
     }
 
     /// Sets the glow around what's brighter than white: [`Bloom::NONE`] when whoever shows the page blooms it.
-    pub fn set_bloom(&mut self, bloom: Bloom) {
-        self.bloom = bloom;
+    pub fn set_bloom(&mut self, bloom: Bloom) -> Change {
+        Change::set(&mut self.bloom, bloom)
     }
 
     pub fn bloom(&self) -> Bloom {
@@ -218,7 +219,7 @@ impl HdrOutput {
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::TextureView,
-        light: bool,
+        light: Light,
     ) {
         profiling::scope!("ruin hdr output");
         let Some(size) = self.page.as_ref().map(|p| p.1) else {
@@ -274,7 +275,7 @@ impl HdrOutput {
         queue: &wgpu::Queue,
         size: (u32, u32),
     ) -> Image {
-        let light = renderer.has_light();
+        let light = Light::when(renderer.has_light());
         self.image(device, queue, size, light, |encoder, page| {
             renderer.render(encoder, page)
         })
@@ -290,7 +291,7 @@ impl HdrOutput {
         size: (u32, u32),
         host: impl FnMut(&HostDraw<'_>, &mut wgpu::CommandEncoder),
     ) -> Image {
-        self.image(device, queue, size, true, |encoder, page| {
+        self.image(device, queue, size, Light::PastWhite, |encoder, page| {
             renderer.render_with(encoder, page, host);
         })
     }
@@ -301,7 +302,7 @@ impl HdrOutput {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         size: (u32, u32),
-        light: bool,
+        light: Light,
         draw: impl FnOnce(&mut wgpu::CommandEncoder, &wgpu::TextureView),
     ) -> Image {
         let size = (size.0.max(1), size.1.max(1));
@@ -321,7 +322,7 @@ impl HdrOutput {
     }
 
     /// Makes the passes for a page of `size`, their textures and what they're bound with.
-    fn make(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, size: (u32, u32), light: bool) {
+    fn make(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, size: (u32, u32), light: Light) {
         hdr::passes(&mut self.passes, size, self.display, self.bloom, light);
         self.made_for = Some((light, self.display, self.bloom));
         let levels = self.passes.iter().filter_map(|p| match p.to {

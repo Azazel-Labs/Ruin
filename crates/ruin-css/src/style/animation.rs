@@ -3,11 +3,17 @@
 //! without style, layout or paint running again.
 
 mod important;
+mod parts;
 mod timeline;
+mod trigger;
+use crate::sort::Sort as _;
 pub use important::Important;
 pub(crate) use timeline::cycled;
 pub use timeline::{
     AnimationTimeline, Composite, Inset, RangeEdge, RangeName, Scroller, TimelineAxis, TimelineScope, Timelines,
+};
+pub use trigger::{
+    AnimationTrigger, EventSource, EventTriggers, TimelineTrigger, TimelineTriggers, TriggerAction, TriggerEvent,
 };
 
 use std::borrow::Cow;
@@ -107,6 +113,8 @@ pub struct Animations {
     pub range_end: Arc<[RangeEdge]>,
     /// `animation-composition`.
     pub composition: Arc<[Composite]>,
+    /// `animation-trigger`: an empty entry is `none`.
+    pub trigger: Arc<[Arc<[AnimationTrigger]>]>,
 }
 
 /// How one animation plays.
@@ -128,6 +136,27 @@ pub struct Timing {
     pub range: (RangeEdge, RangeEdge),
     /// How its keyframes combine with the element's own value.
     pub composite: Composite,
+    /// What starts and stops it, rather than its being applied, if there's anything.
+    pub trigger: Arc<[AnimationTrigger]>,
+}
+
+impl Default for Timing {
+    /// Nothing at all, for no time.
+    fn default() -> Timing {
+        Timing {
+            duration: 0.0,
+            delay: 0.0,
+            easing: Easing::EASE,
+            iterations: 1.0,
+            direction: Direction::Normal,
+            fill: Fill::None,
+            paused: false,
+            timeline: AnimationTimeline::Auto,
+            range: (RangeEdge::Normal, RangeEdge::Normal),
+            composite: Composite::Replace,
+            trigger: Arc::from([]),
+        }
+    }
 }
 
 impl Animations {
@@ -146,6 +175,7 @@ impl Animations {
             range_start: Arc::from([RangeEdge::Normal]),
             range_end: Arc::from([RangeEdge::Normal]),
             composition: Arc::from([Composite::Replace]),
+            trigger: Arc::from([Arc::from([])]),
         }
     }
 
@@ -170,6 +200,7 @@ impl Animations {
                         cycled(&self.range_end, i, RangeEdge::Normal),
                     ),
                     composite: cycled(&self.composition, i, Composite::Replace),
+                    trigger: cycled(&self.trigger, i, Arc::from([])),
                 },
             ))
         })
@@ -329,8 +360,8 @@ impl PartialEq for Animation {
     }
 }
 
-/// The most stops one animated property has on the GPU; past it, the stops in between are dropped (reported).
-pub const MAX_STOPS: usize = 16;
+/// The most stops one animated property has: more than anyone writes. Past it, the ones before the last are dropped.
+pub const MAX_STOPS: usize = 1 << 16;
 
 impl Animation {
     /// How far through its keyframes it is (0 to 1, before easing), `elapsed` seconds after its start with
@@ -457,6 +488,7 @@ pub fn stops(
         let (own, stops) = frames(
             keyframes,
             property,
+            |_| true,
             easing,
             style,
             parent,
@@ -481,11 +513,25 @@ pub fn stops(
             relative,
         ));
     }
+    // `translate`, `rotate`, `scale` and `transform` each have keyframes of their own, and compose on their own.
+    if composite != Composite::Replace || parts::several(keyframes) {
+        return parts::stops(
+            keyframes,
+            easing,
+            composite,
+            style,
+            parent,
+            (root, viewport),
+            environment,
+            size,
+        );
+    }
     // A transform's are lined up with each other once they're all known, so each mixes with the next.
     let mut relative = false;
-    let (own, lists) = frames(
+    let (_, lists) = frames(
         keyframes,
         property,
+        |_| true,
         easing,
         style,
         parent,
@@ -493,23 +539,11 @@ pub fn stops(
         environment,
         |s| {
             let all = s.transforms();
-            relative |= all
-                .iter()
-                .any(|f| matches!(f, TransformFn::Translate(x, y) if x.has_percent() || y.has_percent()));
+            relative |= percentages(&all);
             Some(Ops::of(&all, size, &s.length_ctx(root, viewport)))
         },
     )?;
-    let composed = |ops: &Ops, set: bool| match composite {
-        Composite::Add if set => own.added(ops),
-        Composite::Accumulate if set => own.accumulated(ops),
-        _ => *ops,
-    };
-    let values = transform_stops(
-        &lists
-            .iter()
-            .map(|(_, ops, _, set)| composed(ops, *set))
-            .collect::<Vec<_>>(),
-    );
+    let values = transform_stops(&lists.iter().map(|(_, ops, ..)| *ops).collect::<Vec<_>>());
     let stops = lists
         .iter()
         .zip(values)
@@ -522,14 +556,30 @@ pub fn stops(
     Some((stops, relative))
 }
 
+/// Whether a transform has lengths that are percentages of its box.
+pub fn percentages(list: &[TransformFn]) -> bool {
+    list.iter()
+        .any(|f| matches!(f, TransformFn::Translate(x, y) if x.has_percent() || y.has_percent()))
+}
+
+/// `ops`, a stop's transform, on the element's `own` as `composite` says, if a keyframe `set` it.
+fn composed(own: &Ops, ops: &Ops, composite: Composite, set: bool) -> Ops {
+    match composite {
+        Composite::Add if set => own.added(ops),
+        Composite::Accumulate if set => own.accumulated(ops),
+        _ => *ops,
+    }
+}
+
 /// The element's own value, and each stop's offset, value, easing and whether a keyframe sets it.
 type Frames<V> = (V, Vec<(f32, V, Easing, bool)>);
 
-/// [`stops`]' work, with each style's value of the property from `value`.
+/// [`stops`]' work, with each style's value of the property from `value`, of the declarations `sets` takes.
 #[allow(clippy::too_many_arguments)]
 fn frames<V: Clone>(
     keyframes: &Keyframes,
     property: Animatable,
+    sets: impl Fn(&Decl) -> bool,
     easing: Easing,
     style: &ComputedStyle,
     parent: &ComputedStyle,
@@ -543,7 +593,7 @@ fn frames<V: Clone>(
         let set = frame
             .declarations
             .iter()
-            .filter(|d| !d.important && property.set_by(&d.decl));
+            .filter(|d| !d.important && property.set_by(&d.decl) && sets(&d.decl));
         let mut s = style.clone();
         let mut applied = false;
         for d in set {
@@ -556,13 +606,13 @@ fn frames<V: Clone>(
                         continue;
                     };
                     for d in &decls {
-                        if property.set_by(d) && !style.important.blocks(d) {
+                        if property.set_by(d) && !style.important.keeps(property, d) {
                             apply_frame_decl(&mut s, d, style, parent, root, viewport);
                             applied = true;
                         }
                     }
                 }
-                d if !style.important.blocks(d) => {
+                d if !style.important.keeps(property, d) => {
                     apply_frame_decl(&mut s, d, style, parent, root, viewport);
                     applied = true;
                 }
@@ -582,7 +632,7 @@ fn frames<V: Clone>(
         return None;
     }
     // In order, a later keyframe at the same offset winning.
-    stops.sort_by(|a, b| a.0.total_cmp(&b.0));
+    stops.order_by(|a, b| a.0.total_cmp(&b.0));
     stops.reverse();
     stops.dedup_by(|later, earlier| later.0 == earlier.0);
     stops.reverse();
@@ -592,7 +642,6 @@ fn frames<V: Clone>(
     if stops[stops.len() - 1].0 < 1.0 {
         stops.push((1.0, own.clone(), easing, false));
     }
-    // Past what the GPU holds, the ones in between go.
     if stops.len() > MAX_STOPS {
         let last = stops[stops.len() - 1].clone();
         stops.truncate(MAX_STOPS - 1);
@@ -611,7 +660,8 @@ fn apply_frame_decl(
     root: Root,
     viewport: (f32, f32),
 ) {
-    if let Decl::Wide(name, props::CssWide::RevertLayer) = d {
+    // A keyframe is its own rule, and nothing of the animation's is under it.
+    if let Decl::Wide(name, props::CssWide::RevertLayer | props::CssWide::RevertRule) = d {
         // The animation origin is a separate layer, even for keyframes declared in @layer.
         props::apply(s, &Decl::Wide(name, props::CssWide::Inherit), base, root, viewport);
     } else if let Decl::Wide(name, props::CssWide::Revert) = d {
@@ -648,198 +698,4 @@ pub fn find<'a>(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::dom::{Atoms, Diagnostic, SourceId};
-    use crate::style::sheet::{Origin, parse_sheet};
-    use crate::style::transition::StepPosition;
-    use crate::style::values::Color;
-
-    fn sheet(css: &str) -> (crate::style::StyleSheet, Vec<Diagnostic>) {
-        let mut diags = Vec::new();
-        let s = parse_sheet(css, SourceId(0), 0, Origin::Author, &mut Atoms::default(), &mut diags);
-        (s, diags)
-    }
-
-    fn decls(css: &str) -> Vec<Decl> {
-        let (name, value) = css.split_once(':').unwrap();
-        props::parse(name.trim(), &tokenize(value.trim())).unwrap()
-    }
-
-    #[test]
-    fn keyframes_parse() {
-        let (s, diags) = sheet(
-            "@keyframes pulse { from { opacity: 0 } 50%, 75% { opacity: 1; animation-timing-function: step-end; \
-             letter-spacing: 1px } to { opacity: .5 } } p { color: red }",
-        );
-        assert_eq!(s.rules.len(), 1);
-        let k = &s.keyframes[0];
-        assert_eq!(&*k.name, "pulse");
-        let offsets: Vec<f32> = k.frames.iter().map(|f| f.offset).collect();
-        assert_eq!(offsets, [0.0, 0.5, 0.75, 1.0]);
-        assert_eq!(k.frames[1].easing, Some(Easing::Steps(1, StepPosition::End)));
-        assert_eq!(k.frames[1].declarations.len(), 1, "letter-spacing is left out");
-        assert_eq!(diags.len(), 1, "{diags:?}");
-        assert_eq!(diags[0].code, "not-animated");
-        assert!(diags[0].message.contains("`letter-spacing`"), "{}", diags[0].message);
-        let (_, diags) = sheet("@keyframes { to { opacity: 0 } } @keyframes x { 120% { opacity: 0 } }");
-        let codes: Vec<&str> = diags.iter().map(|d| d.code).collect();
-        assert_eq!(codes, ["expected-keyframes-name", "bad-keyframe-selector"]);
-    }
-
-    #[test]
-    fn animation_properties_parse() {
-        let a = decls("animation: 2s ease-in 1s infinite alternate both spin, fade .5s");
-        let mut s = ComputedStyle::default();
-        for d in &a {
-            props::apply(&mut s, d, &ComputedStyle::default(), Root::default(), (800.0, 600.0));
-        }
-        let anims = s.animations.unwrap();
-        let each: Vec<_> = anims.each().map(|(n, t)| (n.to_string(), t)).collect();
-        assert_eq!(each.len(), 2);
-        assert_eq!(each[0].0, "spin");
-        assert_eq!(
-            each[0].1,
-            Timing {
-                duration: 2.0,
-                delay: 1.0,
-                easing: Easing::EASE_IN,
-                iterations: f32::INFINITY,
-                direction: Direction::Alternate,
-                fill: Fill::Both,
-                paused: false,
-                timeline: AnimationTimeline::Auto,
-                range: (RangeEdge::Normal, RangeEdge::Normal),
-                composite: Composite::Replace,
-            }
-        );
-        assert_eq!(
-            (each[1].0.as_str(), each[1].1.duration, each[1].1.iterations),
-            ("fade", 0.5, 1.0)
-        );
-        // A keyword names the animation once its place is taken.
-        let d = decls("animation: 1s reverse reverse");
-        assert!(matches!(&d[0], Decl::AnimationName(n) if n[0].as_deref() == Some("reverse")));
-        assert!(matches!(&d[5], Decl::AnimationDirection(v) if v[0] == Direction::Reverse));
-        assert!(props::parse("animation-iteration-count", &tokenize("-1")).is_err());
-        assert!(
-            matches!(&decls("animation-name: none, \"a b\"")[0], Decl::AnimationName(n) if n[0].is_none() && n[1].as_deref() == Some("a b"))
-        );
-    }
-
-    fn opacity(v: f32, offset: f32) -> Stop {
-        Stop {
-            offset,
-            value: AnimatedValue::Opacity(v),
-            easing: Easing::LINEAR,
-        }
-    }
-
-    #[test]
-    fn stops_fill_in_the_ends_with_the_element() {
-        let (s, _) = sheet(
-            ":root { --dim: .25 } @keyframes a { 50% { opacity: var(--dim) } 50% { opacity: .5 } } \
-             @keyframes b { to { background-color: currentColor } 30% { opacity: 0 } }",
-        );
-        let style = ComputedStyle {
-            opacity: 0.75,
-            color: Color::rgba(1.0, 0.0, 0.0, 1.0),
-            ..ComputedStyle::default()
-        };
-        let parent = ComputedStyle::default();
-        let at = |k: usize, p| {
-            stops(
-                &s.keyframes[k],
-                p,
-                Easing::LINEAR,
-                Composite::Replace,
-                &style,
-                &parent,
-                Root::default(),
-                (800.0, 600.0),
-                &Default::default(),
-                (100.0, 50.0),
-            )
-            .map(|(s, _)| s)
-        };
-        // The later 50% wins; the ends are the element's.
-        assert_eq!(
-            *at(0, Animatable::Opacity).unwrap(),
-            [opacity(0.75, 0.0), opacity(0.5, 0.5), opacity(0.75, 1.0)]
-        );
-        assert_eq!(at(0, Animatable::Color), None);
-        let bg = at(1, Animatable::BackgroundColor).unwrap();
-        assert_eq!(bg.len(), 2);
-        assert_eq!(bg[1].value, AnimatedValue::Colors([style.color; 4]));
-        assert_eq!(
-            properties(&s.keyframes[1]).collect::<Vec<_>>(),
-            [Animatable::BackgroundColor, Animatable::Opacity]
-        );
-    }
-
-    #[test]
-    fn progress_follows_iterations_direction_and_fill() {
-        let anim = |iterations, direction, fill| Animation {
-            name: Arc::from("a"),
-            delay: 0.0,
-            stops: Arc::from([opacity(0.0, 0.0), opacity(1.0, 1.0)]),
-            iterations,
-            direction,
-            fill,
-            held: None,
-            size: None,
-        };
-        let a = anim(2.0, Direction::Normal, Fill::None);
-        assert_eq!(a.progress(-0.5, 1.0), None);
-        assert_eq!(a.progress(0.25, 1.0), Some(0.25));
-        assert_eq!(a.progress(1.25, 1.0), Some(0.25));
-        assert_eq!(a.progress(2.0, 1.0), None);
-        let a = anim(2.0, Direction::Alternate, Fill::Both);
-        assert_eq!(a.progress(-0.5, 1.0), Some(0.0));
-        assert_eq!(a.progress(1.25, 1.0), Some(0.75));
-        assert_eq!(a.progress(5.0, 1.0), Some(0.0), "it ends going back");
-        let a = anim(1.5, Direction::Reverse, Fill::Forwards);
-        assert_eq!(a.progress(0.25, 2.0), Some(0.875));
-        assert_eq!(
-            a.progress(9.0, 2.0),
-            Some(0.5),
-            "it holds where the half iteration ended"
-        );
-        let a = anim(f32::INFINITY, Direction::AlternateReverse, Fill::None);
-        assert_eq!(a.progress(1000.25, 1.0), Some(0.75));
-        assert_eq!(a.length(1.0), f64::INFINITY);
-        assert_eq!(a.value_at(0.25), AnimatedValue::Opacity(0.25));
-        // Steps hold each stop's value until the next.
-        let blink = Animation {
-            name: Arc::from("blink"),
-            delay: 0.0,
-            stops: Arc::from([
-                Stop {
-                    easing: Easing::Steps(1, StepPosition::End),
-                    ..opacity(1.0, 0.0)
-                },
-                Stop {
-                    easing: Easing::Steps(1, StepPosition::End),
-                    ..opacity(0.0, 0.5)
-                },
-                opacity(1.0, 1.0),
-            ]),
-            iterations: f32::INFINITY,
-            direction: Direction::Normal,
-            fill: Fill::None,
-            held: None,
-            size: None,
-        };
-        let at = |t: f64| blink.value_at(blink.progress(t, 1.0).unwrap());
-        assert_eq!(
-            (at(0.1), at(0.49), at(0.5), at(0.99), at(1.0)),
-            (
-                AnimatedValue::Opacity(1.0),
-                AnimatedValue::Opacity(1.0),
-                AnimatedValue::Opacity(0.0),
-                AnimatedValue::Opacity(0.0),
-                AnimatedValue::Opacity(1.0),
-            )
-        );
-    }
-}
+mod tests;

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Adds a release's records to a checkout of the `bench-data` branch, with the scenes video if it's the newest
-release, and same-machine batches of commits (batch.py), and rewrites its index.
+release, and same-machine batches of commits (batch.py), and rebuilds its index and the README charts.
 
     python bench/history/store.py --data bench-data --record v0.98.0-linux-x64.json --record v0.98.0-windows-x64.json \
         [--video video/ [--video-version 0.98.0]] [--batch batch.json ...]
@@ -18,6 +18,9 @@ one, so a release can have a point in several setups' histories. Files of the ol
 moved to the new one whenever this runs. `index.json` lists every version, oldest first, the records of each, and
 every setup with how many versions it has.
 
+A record that the bench got wrong (`mismeasured`) goes to `replaced/<version>/` when its version is measured again on that
+platform, whichever setup the new one is on: kept, but in no chart.
+
 It keeps one video, `video/scenes.mp4`, of what every scene draws in the newest release stored, and
 `video/scenes.json`, where each scene starts in it. The video explains the numbers; it isn't for comparing releases,
 so storing an earlier release (back-filling) leaves it as it is. The Bench workflow commits the branch as a single
@@ -30,6 +33,7 @@ import argparse
 import json
 import re
 import shutil
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -46,12 +50,17 @@ workflow (`.github/workflows/bench.yml`) when a release is tagged. Nothing here 
 
 - `index.json`: every version measured, oldest first, with its records; every hardware setup measured, with how
   many versions each has; and which version the video shows.
+- `completed.svg` compares five libraries in CPU mode. `gpu.svg` shows the profiling PC plan until its
+  hardware results arrive. `frames.svg` shows frame preparation in the bench guide. All three have dark
+  versions and use Linux x64 releases from 0.219.0 onward. Choose
+  **All releases** in the performance history to include the earlier records.
 - `runs/<version>/<platform>@<hardware>.json`: one runner's numbers for that version, on one hardware setup: its
   CPU model and graphics device, such as `amd-epyc-9v74+llvmpipe` (see `bench/history/README.md` on `main`).
 - `batches/<id>/<platform>.json`: commits measured back to back on one machine with the release they're compared
   with, for the commit points between releases.
 - `video/scenes.mp4`: what every scene draws, in the newest release stored; `video/scenes.json` says where each
   scene starts in it.
+- `replaced/<version>/`: records the bench got wrong, kept as they were; the page charts the ones measured since.
 
 The branch is a single commit, replaced each time a release is stored, so it stays small to clone.
 """
@@ -86,6 +95,28 @@ def hardware(record: dict) -> dict:
 
 def file_name(record: dict) -> str:
     return f"{record['platform']}@{hardware(record)['key']}.json"
+
+
+def mismeasured(record: dict) -> bool:
+    """Whether the bench timed something else than what the release does. From 0.214.0 to 0.218.1 it didn't find the CPU
+    renderer, which had moved to a crate of its own, and timed the stand-in that releases before 0.32 need, which draws
+    every frame whole: such a record says so in `adapted`, for a release that never needed it."""
+    return version_key(record["version"]) >= version_key("0.32.0") and any(
+        row["backend"] == "ruin-cpu" and row.get("adapted", "").startswith("the CPU renderer draws the whole list")
+        for suite in (record.get("software") or {}).values() for row in suite.get("results", []))
+
+
+def set_aside(data: Path, record: dict) -> None:
+    """Moves the records of `record`'s version and platform that the bench got wrong out of the charts, now that there's
+    `record`."""
+    if mismeasured(record):
+        return
+    for path in sorted((data / "runs" / record["version"]).glob(f"{record['platform']}@*.json")):
+        if mismeasured(json.loads(path.read_text(encoding="utf-8"))):
+            kept = data / "replaced" / record["version"]
+            kept.mkdir(parents=True, exist_ok=True)
+            path.replace(kept / path.name)
+            print(f"set aside {path.relative_to(data).as_posix()}, which the bench got wrong")
 
 
 def migrate(data: Path) -> None:
@@ -237,6 +268,7 @@ def batches(data: Path) -> list:
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--data", required=True, type=Path, help="the bench-data checkout")
+    p.add_argument("--charts", type=Path, help="prebuilt ruin-charts executable (otherwise run it with Cargo)")
     p.add_argument("--record", type=Path, action="append", default=[], help="a record.py record; repeat for each")
     p.add_argument("--batch", type=Path, action="append", default=[], help="a batch.py batch; repeat for each")
     p.add_argument("--video", type=Path, help="the --video output directory: scenes.mp4 and scenes.json")
@@ -261,6 +293,7 @@ def main() -> None:
         runs.mkdir(parents=True, exist_ok=True)
         for record in of_version:
             record.setdefault("hardware", hardware(record))
+            set_aside(args.data, record)
             path = runs / file_name(record)
             replaced = path.exists()
             path.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
@@ -290,7 +323,13 @@ def main() -> None:
             shutil.rmtree(old)
         elif old.exists():
             old.unlink()
-    (args.data / "index.json").write_text(json.dumps(index(args.data), indent=1) + "\n", encoding="utf-8")
+    history = index(args.data)
+    (args.data / "index.json").write_text(json.dumps(history, indent=1) + "\n", encoding="utf-8")
+    if args.charts:
+        subprocess.run([args.charts, args.data], check=True)
+    else:
+        subprocess.run(["cargo", "run", "--quiet", "--locked", "-p", "ruin-charts", "--", args.data.resolve()],
+                       cwd=Path(__file__).resolve().parents[2], check=True)
     (args.data / "README.md").write_text(README, encoding="utf-8")
 
 

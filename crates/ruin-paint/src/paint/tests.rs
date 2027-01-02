@@ -4,12 +4,16 @@ use crate::layout::Viewport;
 
 mod cpu_occlusion;
 mod cpu_redrawn;
+mod cpu_rows;
 mod cpu_scroll;
 mod cpu_spans;
 mod fields;
 mod filter;
 mod game_art;
+mod joins;
+mod limits;
 mod motion;
+mod plain;
 mod splices;
 mod viewport;
 
@@ -34,6 +38,67 @@ fn blurred_masks_keep_their_coverage() {
         at(6, 5) > at(3, 5) && at(3, 5) > at(0, 5),
         "it falls off away from the glyph"
     );
+    // No wider than a filter's blur, however big its deviation.
+    for sigma in [1e6, 1e30, f32::MAX] {
+        let b = cpu::blur_mask(mask.clone(), sigma);
+        assert_eq!((b.x, b.w), (-1 - 512, 3 + 1024), "{sigma}");
+    }
+}
+
+/// Compare each tap with separate horizontal and vertical masks, including disjoint runs of ink,
+/// empty rows, and kernels much wider than a letter.
+#[test]
+fn glyph_shadows_match_two_separate_passes() {
+    for (w, h) in [(1, 1), (1, 17), (37, 1), (29, 13)] {
+        let cov = (0..w * h)
+            .map(|i| {
+                if i / w % 4 == 1 || (i % w > 4 && i % w < 20) {
+                    0.0
+                } else {
+                    ((i * 7 + 3) % 17) as f32 / 16.0
+                }
+            })
+            .collect();
+        let mask = cpu::GlyphMask { x: -2, y: 7, w, h, cov };
+        for sigma in [0.1, 0.625, 1.5, 5.0, 29.125] {
+            let r = blur_reach(sigma) as usize;
+            let mut weights: Vec<_> = (0..=2 * r).map(|k| blur_weight(k as i32 - r as i32, sigma)).collect();
+            let total: f32 = weights.iter().sum();
+            weights.iter_mut().for_each(|c| *c /= total);
+            let width = w + 2 * r;
+            let mut tmp = vec![0.0; width * h];
+            for (i, &src) in mask.cov.iter().enumerate() {
+                for (k, weight) in weights.iter().enumerate() {
+                    tmp[i / w * width + i % w + k] += src * weight;
+                }
+            }
+            let mut expected = vec![0.0; width * (h + 2 * r)];
+            for (i, &src) in tmp.iter().enumerate() {
+                for (k, weight) in weights.iter().enumerate() {
+                    expected[i + k * width] += src * weight;
+                }
+            }
+            let got = cpu::blur_mask(mask.clone(), sigma);
+            assert_eq!(
+                (got.x, got.y, got.w, got.h),
+                (-2 - r as i32, 7 - r as i32, width, h + 2 * r)
+            );
+            assert_eq!(got.cov, expected, "{w} × {h}, sigma {sigma}");
+        }
+    }
+}
+
+#[test]
+fn a_tiny_glyph_shadow_keeps_the_center_pixel() {
+    let mask = cpu::GlyphMask {
+        x: 0,
+        y: 0,
+        w: 1,
+        h: 1,
+        cov: vec![0.75],
+    };
+    let got = cpu::blur_mask(mask, f32::MIN_POSITIVE);
+    assert_eq!(got.cov, [0.0, 0.0, 0.0, 0.0, 0.75, 0.0, 0.0, 0.0, 0.0]);
 }
 
 #[test]
@@ -65,9 +130,9 @@ fn path_gradients_spread_past_their_ends() {
     assert!((g.t([0.75, 0.0]) - 0.5).abs() < 1e-5);
     assert!((g.t([-0.25, 0.0]) - 0.5).abs() < 1e-5);
 }
-use crate::style::{CascadeInput, Origin, RuleIndex, USER_AGENT_CSS, compute, parse_sheet};
+use crate::style::{CascadeInput, GRID_CSS, Origin, RuleIndex, USER_AGENT_CSS, compute, parse_sheet};
 
-fn draw(body: &str, css: &str, w: f32, h: f32) -> (DisplayList, cpu::Image) {
+pub(super) fn draw(body: &str, css: &str, w: f32, h: f32) -> (DisplayList, cpu::Image) {
     let (list, image, _) = draw_with_engine(body, css, w, h);
     (list, image)
 }
@@ -83,6 +148,16 @@ pub(super) fn draw_on(
     css: &str,
     environment: crate::style::media::Environment,
 ) -> (DisplayList, cpu::Image, TextEngine) {
+    draw_in(body, css, environment, TextEngine::new())
+}
+
+/// [`draw_on`] with the fonts `engine` has.
+fn draw_in(
+    body: &str,
+    css: &str,
+    environment: crate::style::media::Environment,
+    mut engine: TextEngine,
+) -> (DisplayList, cpu::Image, TextEngine) {
     let (w, h) = environment.viewport;
     let mut atoms = Atoms::default();
     let html = format!("<html><body>{body}</body></html>");
@@ -97,7 +172,11 @@ pub(super) fn draw_on(
         &mut diags,
     );
     let author = parse_sheet(css, SourceId(2), 0, Origin::Author, &mut atoms, &mut diags);
-    let sheets = vec![ua, author];
+    let mut sheets = vec![ua, author];
+    if environment.screen.grid {
+        let grid = parse_sheet(GRID_CSS, SourceId(3), 0, Origin::UserAgent, &mut atoms, &mut diags);
+        sheets.insert(1, grid);
+    }
     let index = RuleIndex::new(&sheets, environment);
     let styles = compute(
         CascadeInput {
@@ -112,7 +191,6 @@ pub(super) fn draw_on(
         &mut diags,
     );
     assert!(diags.is_empty(), "{diags:?}");
-    let mut engine = TextEngine::new();
     if environment.screen.grid {
         engine.add_cells();
     }
@@ -310,6 +388,13 @@ fn many_changes_merge_as_few_do() {
         .map(|i| i..i + 1)
         .collect();
     many.extend((100..100 + SORTED_CHANGES).step_by(2).map(|i| i..i + 1));
+    // Out of order, so they're marked; in order, they merge as they come.
+    let mut in_order = many.clone();
+    many.reverse();
+    assert_eq!(
+        merge_changes(&mut in_order, &mut Vec::new(), &grouped, Vec::new())[..4],
+        want[..]
+    );
     let got = merge_changes(&mut many, &mut Vec::new(), &grouped, Vec::new());
     assert_eq!(got[..4], want[..]);
 }
@@ -496,6 +581,7 @@ fn gradient_stops_spread_evenly() {
     };
     let g = Gradient {
         kind: GradientKind::Linear {
+            keyword: false,
             angle: 90.0,
             to_corner: false,
         },

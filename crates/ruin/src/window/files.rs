@@ -43,6 +43,10 @@ impl Page {
         profiling::scope!("ruin check files");
         #[cfg(feature = "script")]
         self.poll_scripts();
+        #[cfg(feature = "remote")]
+        self.poll_remote();
+        #[cfg(feature = "cast")]
+        self.poll_cast();
         if self.watched.is_empty() {
             return;
         }
@@ -63,14 +67,15 @@ impl Page {
                     doc.set_screen_density(self.doc.screen_density());
                     #[cfg(feature = "script")]
                     self.reopen_scripts(&mut doc);
-                    self.doc = doc;
                     #[cfg(feature = "inspector")]
                     if let Some(inspector) = &mut self.inspector {
-                        inspector.reset_selection(&mut self.doc);
+                        inspector.replace_page(Some(&self.doc), &mut doc);
                     }
+                    self.doc = doc;
                     self.printed = 0;
                     self.started = Instant::now();
                     self.reloaded = true;
+                    self.app.reloaded = true;
                     self.redraw = true;
                 } else {
                     eprintln!("still showing the last version without errors");

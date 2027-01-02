@@ -1,17 +1,17 @@
 //! Computes the [flexbox](https://css-tricks.com/snippets/css/a-guide-to-flexbox/) layout algorithm according to the [spec](https://www.w3.org/TR/css-flexbox-1/)
 use crate::flow::compute::common::alignment::{
-    child_first_baseline, compute_alignment_offset, resolve_self_alignment_safety,
+    child_baselines, compute_alignment_offset, resolve_self_alignment_safety,
 };
-use crate::flow::geometry::{Line, Point, Rect, Size};
+use crate::flow::geometry::{AbsoluteAxis, Line, Point, Rect, Size};
 use crate::flow::style::{
-    AlignContent, AlignContentKeyword, AlignItems, AlignItemsKeyword, AlignSelf, AvailableSpace, JustifyContent,
-    LengthPercentageAuto, Overflow, Position,
+    AlignContent, AlignContentKeyword, AlignItems, AlignItemsKeyword, AlignSelf, AvailableSpace, CalcHandle,
+    JustifyContent, LengthPercentageAuto, Overflow, Position,
 };
 use crate::flow::style::{CoreStyle, FlexDirection, FlexboxContainerStyle, FlexboxItemStyle};
 use crate::flow::style_helpers::{TaffyMaxContent, TaffyMinContent};
 use crate::flow::tree::{
-    AxisStaticAlign, AxisStaticEdge, AxisStaticPosition, LayoutFlexboxContainer, LayoutPartialTreeExt, NodeId,
-    OofPositioningArea,
+    AxisStaticAlign, AxisStaticEdge, AxisStaticPosition, LayoutFlexboxContainer, LayoutPartialTree,
+    LayoutPartialTreeExt, NodeId, OofPositioningArea,
 };
 use crate::flow::tree::{
     Baselines, Layout, LayoutInput, LayoutOutput, OofCandidate, OofCandidates, RunMode, SizingMode,
@@ -19,18 +19,31 @@ use crate::flow::tree::{
 use crate::flow::util::MaybeMath;
 use crate::flow::util::debug::debug_log;
 use crate::flow::util::pool::{Pool, Scratch, give_back};
-use crate::flow::util::sys::{Vec, f32_max};
+use crate::flow::util::sys::{Vec, f32_max, f32_min};
 use crate::flow::util::{MaybeResolve, ResolveOrZero};
 use crate::flow::{BoxGenerationMode, BoxSizing, Dimension, Direction, RequestedAxis};
 
+use core::marker::PhantomData;
+
 use super::common::alignment::apply_alignment_fallback;
 use super::common::sizing_keyword::{SizingKeywordResolution, resolve_sizing_keyword};
+use super::proportions::{Proportions, in_proportion, limits_in};
 
 mod balance;
+#[cfg(not(target_os = "none"))]
+mod column;
 mod cross_axis;
 mod items;
+mod lines;
 mod main_axis;
 mod place;
+/// Left out, with [`row`] and [`column`], of a device with no operating system, which has little room for programs.
+#[cfg(not(target_os = "none"))]
+pub(crate) mod plain;
+#[cfg(not(target_os = "none"))]
+mod row;
+
+pub use lines::{FlexLineItems, FlexLines};
 
 use cross_axis::*;
 use items::*;
@@ -61,11 +74,13 @@ struct FlexItem {
     /// Whether its width is a form control's own, stretched as `auto` would be (see
     /// [`CoreStyle::stretches_auto_width`])
     stretches_auto_width: bool,
+    /// How one side of it follows from the other.
+    proportions: Option<Proportions>,
 
     /// The overflow style of the item
     overflow: Point<Overflow>,
     /// The width of the scrollbars (if it has any)
-    scrollbar_width: f32,
+    scrollbar_size: Size<f32>,
     /// The flex shrink style of the item
     flex_shrink: f32,
     /// The flex grow style of the item
@@ -111,8 +126,11 @@ struct FlexItem {
     /// The size that this item wants to be, plus any padding and border
     outer_target_size: Size<f32>,
 
-    /// The position of the bottom edge of this item
+    /// How far its first baseline is from the top of its margin box, or its last from the bottom with `last baseline`,
+    /// while it's lined up with others by it. Placed, its first baseline from the top of the container
     baseline: f32,
+    /// Placed, its last baseline, from the top of the container as `baseline` is
+    last_baseline: f32,
 
     /// A temporary value for the main offset
     ///
@@ -140,19 +158,79 @@ impl FlexItem {
         }
     }
 
+    /// How one side of it follows from the other. Nothing's compiled for it where no box of `_tree` has proportions.
+    #[inline(always)]
+    fn proportions<Tree: LayoutPartialTree>(&self, _tree: &Tree) -> Option<&Proportions> {
+        self.proportions.as_ref().filter(|_| Tree::HAS_PROPORTIONS)
+    }
+
+    /// Its width over its height, if it has proportions.
+    #[inline(always)]
+    fn ratio<Tree: LayoutPartialTree>(&self, _tree: &Tree) -> Option<f32> {
+        self.aspect_ratio.filter(|_| Tree::HAS_PROPORTIONS)
+    }
+
+    /// Its minimum and maximum, each passed on through its proportions to a side it's given no size for.
+    fn transferred_limits(
+        &self,
+        tree: &impl LayoutPartialTree,
+        constants: &AlgoConstants<impl LayoutPartialTree>,
+    ) -> [Size<Option<f32>>; 2] {
+        let [min, max] = [self.min_size, self.max_size].map(|limit| constants.limit(limit));
+        let given = || Size {
+            width: self.size.width.filter(|_| !self.size_style.width.is_auto()),
+            height: self.size.height.filter(|_| !self.size_style.height.is_auto()),
+        };
+        match self.proportions(tree) {
+            Some(proportions) => proportions.passed_on(min, max, given),
+            None => [min, max],
+        }
+    }
+
+    /// `content`, how long its content is along the line, as far as the limits on its other side let it be in proportion.
+    fn within_passed_on(&self, tree: &impl LayoutPartialTree, content: f32, dir: FlexDirection) -> f32 {
+        let Some(proportions) = self.proportions(tree).filter(|proportions| !proportions.is_picture) else {
+            return content;
+        };
+        let passed = |across: f32| {
+            if dir.is_row() {
+                proportions.width(across)
+            } else {
+                proportions.height(across)
+            }
+        };
+        content.maybe_clamp(
+            self.min_size.cross(dir).map(passed),
+            self.max_size.cross(dir).map(passed),
+        )
+    }
+
+    /// Whether its size along `axis` is up to its proportions, or its content: its style gives it none.
+    fn is_unsized(&self, main: bool, dir: FlexDirection) -> bool {
+        let style = if main {
+            self.size_style.main(dir)
+        } else {
+            self.size_style.cross(dir)
+        };
+        style.is_auto()
+    }
+
     /// Returns true if the item is a <https://www.w3.org/TR/css-overflow-3/#scroll-container>
     fn is_scroll_container(&self) -> bool {
         self.overflow.x.is_scroll_container() | self.overflow.y.is_scroll_container()
     }
 
     /// Whether the used cross size of the item is the cross size of its flex line: it has a cross size of
-    /// `stretch`, or of `auto` with `align-self: stretch`, and neither of its cross-axis margins is `auto`.
+    /// `stretch`, or of `auto` with `align-self: stretch` and neither of its cross-axis margins `auto`. (Margins that
+    /// are center one of `stretch` held narrower by its `max-width`.)
     #[inline(always)]
     fn is_stretched(&self, dir: FlexDirection) -> bool {
         let cross_size = self.size_style.cross(dir);
-        !self.margin_is_auto.cross_start(dir)
-            && !self.margin_is_auto.cross_end(dir)
-            && (cross_size.is_stretch() || (self.align_self == AlignSelf::STRETCH && self.cross_is_auto(dir)))
+        cross_size.is_stretch()
+            || (!self.margin_is_auto.cross_start(dir)
+                && !self.margin_is_auto.cross_end(dir)
+                && self.align_self == AlignSelf::STRETCH
+                && self.cross_is_auto(dir))
     }
 
     /// Whether the item's cross size is `auto`, or a form control's width standing in for it.
@@ -161,13 +239,21 @@ impl FlexItem {
         self.size_style.cross(dir).is_auto() || (self.stretches_auto_width && dir.is_column())
     }
 
-    /// Returns true if the item participates in baseline alignment: it has `align-self: baseline`
+    /// Returns true if the item participates in baseline alignment: it has `align-self: baseline` or `last baseline`
     /// and neither of its cross-axis margins are `auto`.
     /// See <https://www.w3.org/TR/css-flexbox-1/#baseline-participation>
     fn participates_in_baseline_alignment(&self, dir: FlexDirection) -> bool {
-        self.align_self == AlignSelf::BASELINE
-            && !self.margin_is_auto.cross_start(dir)
+        matches!(
+            self.align_self.keyword,
+            AlignItemsKeyword::Baseline | AlignItemsKeyword::LastBaseline
+        ) && !self.margin_is_auto.cross_start(dir)
             && !self.margin_is_auto.cross_end(dir)
+    }
+
+    /// Whether it's aligned by its last baseline.
+    #[inline(always)]
+    fn shares_last_baseline(&self) -> bool {
+        self.align_self.keyword == AlignItemsKeyword::LastBaseline
     }
 }
 
@@ -176,6 +262,13 @@ thread_local! {
     static FLEX_ITEMS: Pool<FlexItem> = const { Pool::new() };
     /// Containers' lines, kept between layouts (see [`Lines`]).
     static FLEX_LINES: Pool<FlexLine<'static>> = const { Pool::new() };
+}
+
+/// Lets go of what's kept between layouts (see [`Pool::empty`]).
+#[allow(dead_code)]
+pub(crate) fn empty_pools() {
+    FLEX_ITEMS.with(Pool::empty);
+    FLEX_LINES.with(Pool::empty);
 }
 
 /// A container's lines, borrowing its items, in a vector from [`FLEX_LINES`] that goes back when dropped.
@@ -224,8 +317,38 @@ struct FlexLine<'a> {
     offset_cross: f32,
 }
 
+impl FlexLine<'_> {
+    /// The baseline that the line, its items placed, gives its container: what its items share, those of the first
+    /// (or `last`) baseline before those of the other, or else that of its first (or last) item.
+    fn baseline(&self, constants: &AlgoConstants<impl LayoutPartialTree>, last: bool) -> Option<f32> {
+        let of = |item: &FlexItem, last: bool| if last { item.last_baseline } else { item.baseline };
+        // The items of a column in reverse go up from its bottom.
+        let end = if last != (constants.is_column && constants.is_reversed()) {
+            self.items.last()
+        } else {
+            self.items.first()
+        };
+        let sharing = |last: bool| {
+            self.items
+                .iter()
+                .find(|item| {
+                    item.shares_last_baseline() == last && item.participates_in_baseline_alignment(constants.dir)
+                })
+                .map(|item| of(item, last))
+        };
+        if constants.is_row
+            && let Some(shared) = sharing(last).or_else(|| sharing(!last))
+        {
+            return Some(shared);
+        }
+        end.map(|item| of(item, last))
+    }
+}
+
 /// Values that can be cached during the flexbox algorithm
-struct AlgoConstants {
+struct AlgoConstants<Tree> {
+    /// The kind of tree, which says what its boxes never have.
+    tree: PhantomData<fn(&Tree)>,
     /// The direction of the current segment being laid out
     dir: FlexDirection,
     /// The layout direction of the current segment being laid out
@@ -254,7 +377,7 @@ struct AlgoConstants {
     /// The border and scrollbar gutters surrounding the padding box.
     padding_box_inset: Rect<f32>,
     /// The size reserved for scrollbar gutters in each axis
-    scrollbar_gutter: Point<f32>,
+    scrollbar_gutter: Rect<f32>,
     /// The gap of this section
     gap: Size<f32>,
     /// The align_items property of this node
@@ -289,7 +412,80 @@ struct AlgoConstants {
     inner_container_size: Size<f32>,
 }
 
-impl AlgoConstants {
+/// What it's asked for that a kind of tree may never have: nothing's compiled for what [`LayoutPartialTree`]'s constants say
+/// it doesn't, so read it here and not from the fields.
+impl<Tree: LayoutPartialTree> AlgoConstants<Tree> {
+    /// Whether its items can go into several lines.
+    #[inline(always)]
+    fn wraps(&self) -> bool {
+        Tree::CAN_WRAP && self.is_wrap
+    }
+
+    /// Whether its lines go up, or left.
+    #[inline(always)]
+    fn wraps_backwards(&self) -> bool {
+        Tree::CAN_WRAP && self.is_wrap_reverse
+    }
+
+    /// Whether its items are shared out evenly between its lines.
+    #[inline(always)]
+    fn balances(&self) -> bool {
+        Tree::CAN_WRAP && self.is_balance
+    }
+
+    /// Whether text in it goes from right to left.
+    #[inline(always)]
+    fn is_rtl(&self) -> bool {
+        Tree::GOES_BACKWARDS && self.layout_direction.is_rtl()
+    }
+
+    /// Whether its items go from the end of a line to its start.
+    #[inline(always)]
+    fn is_reversed(&self) -> bool {
+        Tree::GOES_BACKWARDS && self.dir.is_reverse()
+    }
+
+    /// Whether what's in it can be out of flow.
+    #[inline(always)]
+    fn has_out_of_flow(&self) -> bool {
+        Tree::HAS_OUT_OF_FLOW
+    }
+
+    /// A minimum or maximum size, of it or of an item.
+    #[inline(always)]
+    fn limit(&self, size: Size<Option<f32>>) -> Size<Option<f32>> {
+        if Tree::HAS_LIMITS { size } else { Size::NONE }
+    }
+
+    /// Its own minimum size.
+    #[inline(always)]
+    fn min_size(&self) -> Size<Option<f32>> {
+        self.limit(self.min_size)
+    }
+
+    /// Its own maximum size.
+    #[inline(always)]
+    fn max_size(&self) -> Size<Option<f32>> {
+        self.limit(self.max_size)
+    }
+
+    /// [`resolve_sizing_keyword`], of a size in it.
+    #[inline(always)]
+    fn sizing_keyword(
+        &self,
+        style: Dimension,
+        stretch_size: Option<f32>,
+        basis: Option<f32>,
+        margins: f32,
+        calc: impl Fn(CalcHandle, f32) -> f32,
+    ) -> Option<SizingKeywordResolution> {
+        if Tree::HAS_SIZE_KEYWORDS {
+            resolve_sizing_keyword(style, stretch_size, basis, margins, calc)
+        } else {
+            None
+        }
+    }
+
     /// When a multi-line container requests a minimum number of lines (`flex-line-count`),
     /// definite cross-axis available space for measuring items is divided between the requested
     /// number of lines (after subtracting the cross-axis gaps between them).
@@ -308,6 +504,43 @@ impl AlgoConstants {
 
 /// Computes the layout of a box according to the flexbox algorithm
 pub fn compute_flexbox_layout(
+    tree: &mut impl LayoutFlexboxContainer,
+    node: NodeId,
+    inputs: LayoutInput,
+) -> LayoutOutput {
+    #[cfg(not(target_os = "none"))]
+    {
+        let direction = tree.get_flexbox_container_style(node).flex_direction();
+        let plain = match direction {
+            FlexDirection::Row => row::compute_plain_row(tree, node, inputs),
+            FlexDirection::Column => column::compute_plain_column(tree, node, inputs),
+            _ => None,
+        };
+        if let Some(output) = plain {
+            return output;
+        }
+    }
+    if tree.get_flexbox_container_style(node).aspect_ratio().is_some() {
+        return compute_flexbox_in_proportion(tree, node, inputs);
+    }
+    compute_any_flexbox_layout(tree, node, inputs)
+}
+
+/// [`compute_flexbox_layout`], of one whose sides follow from each other: apart, as few do.
+#[cold]
+#[inline(never)]
+fn compute_flexbox_in_proportion(
+    tree: &mut impl LayoutFlexboxContainer,
+    node: NodeId,
+    inputs: LayoutInput,
+) -> LayoutOutput {
+    let inputs = in_proportion(tree, node, inputs);
+    compute_any_flexbox_layout(tree, node, inputs)
+}
+
+/// [`compute_flexbox_layout`], of any flex container.
+#[inline(never)]
+fn compute_any_flexbox_layout(
     tree: &mut impl LayoutFlexboxContainer,
     node: NodeId,
     inputs: LayoutInput,
@@ -336,16 +569,14 @@ pub fn compute_flexbox_layout(
         Size::ZERO
     };
 
-    let min_size = style
-        .min_size()
-        .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        .maybe_apply_aspect_ratio(aspect_ratio)
-        .maybe_add(box_sizing_adjustment);
-    let max_size = style
-        .max_size()
-        .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        .maybe_apply_aspect_ratio(aspect_ratio)
-        .maybe_add(box_sizing_adjustment);
+    let [min_size, max_size] = limits_in(
+        inputs.sizing_mode,
+        known_dimensions,
+        &style,
+        box_sizing_adjustment,
+        parent_size,
+        |val, basis| tree.calc(val, basis),
+    );
     let clamped_style_size = if inputs.sizing_mode == SizingMode::InherentSize {
         style
             .size()
@@ -428,7 +659,11 @@ pub fn compute_flexbox_layout(
 }
 
 /// Compute a preliminary size for an item
-fn compute_preliminary(tree: &mut impl LayoutFlexboxContainer, node: NodeId, inputs: LayoutInput) -> LayoutOutput {
+fn compute_preliminary<Tree: LayoutFlexboxContainer>(
+    tree: &mut Tree,
+    node: NodeId,
+    inputs: LayoutInput,
+) -> LayoutOutput {
     let LayoutInput {
         known_dimensions,
         parent_size,
@@ -444,6 +679,7 @@ fn compute_preliminary(tree: &mut impl LayoutFlexboxContainer, node: NodeId, inp
         known_dimensions,
         inputs.known_dimensions_are_definite,
         parent_size,
+        inputs.sizing_mode,
     );
 
     // A container with no children has no flex items or lines, so its size follows directly
@@ -479,7 +715,7 @@ fn compute_preliminary(tree: &mut impl LayoutFlexboxContainer, node: NodeId, inp
     // 5. Collect flex items into flex lines.
     debug_log!("collect_flex_lines");
     let mut flex_lines = Lines::take();
-    if constants.is_balance {
+    if constants.balances() {
         collect_balanced_flex_lines(&constants, available_space, &mut flex_items, &mut flex_lines);
     } else {
         collect_flex_lines(&constants, available_space, &mut flex_items, &mut flex_lines);
@@ -546,9 +782,11 @@ fn compute_preliminary(tree: &mut impl LayoutFlexboxContainer, node: NodeId, inp
     debug_log!("calculate_cross_size");
     calculate_cross_size(&mut flex_lines, known_dimensions, &constants);
 
-    // 9. Handle 'align-content: stretch'.
+    // 9. Handle 'align-content: stretch'. The only line of one that can't wrap has its size already.
     debug_log!("handle_align_content_stretch");
-    handle_align_content_stretch(&mut flex_lines, known_dimensions, &constants);
+    if Tree::CAN_WRAP {
+        handle_align_content_stretch(&mut flex_lines, known_dimensions, &constants);
+    }
 
     // 10. Collapse visibility:collapse items. If any flex items have visibility: collapse,
     //     note the cross size of the line they’re in as the item’s strut size, and restart
@@ -593,17 +831,29 @@ fn compute_preliminary(tree: &mut impl LayoutFlexboxContainer, node: NodeId, inp
 
     // 16. Align all flex lines per align-content.
     debug_log!("align_flex_lines_per_align_content");
-    align_flex_lines_per_align_content(&mut flex_lines, &constants, total_line_cross_size);
+    if Tree::CAN_WRAP {
+        align_flex_lines_per_align_content(&mut flex_lines, &constants, total_line_cross_size);
+    }
 
     // Do a final layout pass and gather the resulting layouts
     debug_log!("final_layout_pass");
-    let inflow_overflow_rect = final_layout_pass(tree, &mut flex_lines, &constants);
+    let mut noted = tree.notes_flex_lines(node).then(|| FlexLines {
+        is_column: constants.is_column,
+        lines: Vec::new(),
+    });
+    final_layout_pass(tree, &mut flex_lines, &constants, noted.as_mut());
+    if let Some(mut noted) = noted {
+        noted.finish(&constants);
+        tree.set_flex_lines(node, noted);
+    }
 
     // Collect out-of-flow candidates in document order (direct out-of-flow children interleaved
     // with candidates bubbled from in-flow children's subtrees). These are laid out by the
     // out-of-flow positioning pass (`compute_oof_layout`), which runs after this algorithm.
     let mut candidates = OofCandidates::new();
-    collect_oof_candidates(tree, node, &constants, &mut flex_lines, &mut candidates);
+    if constants.has_out_of_flow() {
+        collect_oof_candidates(tree, node, &constants, &mut flex_lines, &mut candidates);
+    }
 
     let absolute_position_area = constants.container_size - constants.padding_box_inset.sum_axes();
     let absolute_position_offset = Point {
@@ -628,45 +878,20 @@ fn compute_preliminary(tree: &mut impl LayoutFlexboxContainer, node: NodeId, inp
         }
     }
 
-    // 8.5. Flex Container Baselines: calculate the flex container's first baseline
+    // 8.5. Flex Container Baselines: calculate the flex container's first and last baselines
     // See https://www.w3.org/TR/css-flexbox-1/#flex-baselines
-    // The baselines are generated from the startmost flex line, where "startmost" refers to the
-    // line's visual position: for wrap-reverse containers the cross axis is flipped, so the
-    // startmost line is the last line in flex-line order rather than the first.
-    let first_line = if constants.is_wrap_reverse {
-        flex_lines.last()
-    } else {
-        flex_lines.first()
+    // They are generated from the startmost and endmost flex lines, by where the lines are: for wrap-reverse
+    // containers the cross axis is flipped, so the startmost line is the last line in flex-line order.
+    let [mut first_line, mut last_line] = [flex_lines.first(), flex_lines.last()];
+    if constants.wraps_backwards() {
+        core::mem::swap(&mut first_line, &mut last_line);
+    }
+    let baselines = Baselines {
+        first: first_line.and_then(|line| line.baseline(&constants, false)),
+        last: last_line.and_then(|line| line.baseline(&constants, true)),
     };
-    let first_vertical_baseline = first_line.and_then(|line| {
-        if constants.is_column {
-            // For column containers the baseline is generated from the startmost item in the line,
-            // which for reverse-direction containers is the last item in flex order.
-            let item = if constants.dir.is_reverse() {
-                line.items.last()
-            } else {
-                line.items.first()
-            };
-            item.map(|child| child.baseline)
-        } else {
-            line.items
-                .iter()
-                .find(|item| item.participates_in_baseline_alignment(constants.dir))
-                .or_else(|| line.items.iter().next())
-                .map(|child| child.baseline)
-        }
-    });
 
-    let mut output = LayoutOutput::from_sizes_and_baselines(
-        constants.container_size,
-        {
-            {
-                let _ = inflow_overflow_rect;
-                crate::flow::tree::ScrollableOverflow::ZERO
-            }
-        },
-        Baselines::from_first(first_vertical_baseline),
-    );
+    let mut output = LayoutOutput::from_sizes_and_baselines(constants.container_size, baselines);
     output.oof_candidates = candidates;
     output.oof_positioning_area = Some(OofPositioningArea {
         size: absolute_position_area,

@@ -1,0 +1,28 @@
+<html><head><style>
+body { margin: 0; padding: 12px; font-family: inter; font-size: 14px;
+       background: repeating-linear-gradient(45deg, #e33 0 10px, #fff 10px 20px, #39e 20px 30px) }
+.row { display: flex; gap: 16px; margin-bottom: 16px; flex-wrap: wrap }
+.card { position: relative; width: 90px; height: 60px; padding: 4px; background: #fd8 }
+.card i { display: block; width: 40px; height: 20px; background: #222; border-radius: 4px }
+.glass { position: absolute; left: 20px; top: 15px; width: 60px; height: 40px; border-radius: 10px;
+         background: rgba(255, 255, 255, 0.25); border: 1px solid rgba(255, 255, 255, 0.6) }
+.blur { backdrop-filter: blur(4px) }
+.wide { backdrop-filter: blur(10px) saturate(1.8) }
+.inv { backdrop-filter: invert(1) }
+.shadow { backdrop-filter: drop-shadow(3px 3px 2px #000) grayscale(1) }
+.turn { transform: rotate(10deg) }
+.fade { opacity: 0.6 }
+.clip { overflow: hidden; border-radius: 14px }
+</style></head><body>
+<div class="row">
+  <div class="card"><i></i>Text<div class="glass blur"></div></div>
+  <div class="card"><i></i>Wide<div class="glass wide"></div></div>
+  <div class="card"><i></i>Invert<div class="glass inv"></div></div>
+  <div class="card"><i></i>Shadow<div class="glass shadow"></div></div>
+</div>
+<div class="row">
+  <div class="card turn"><i></i>Turned<div class="glass blur"></div></div>
+  <div class="card"><i></i>Faded<div class="glass blur fade"></div></div>
+  <div class="card clip"><i></i>Clipped<div class="glass wide"></div></div>
+</div>
+</body></html>

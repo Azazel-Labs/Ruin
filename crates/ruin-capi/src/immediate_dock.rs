@@ -9,9 +9,8 @@ use std::fmt::Write;
 
 use ruin::im::{CloseScope, DockApp, DockLayout, PanelOptions, TabAction, Ui};
 
-use crate::ffi::{Fail, RUIN_ERROR_FORMAT, RuinStatus, RuinStr, handle};
+use crate::ffi::{Fail, RUIN_ERROR_FORMAT, RuinStatus, RuinStr, handle, slice, string};
 use crate::immediate::{RuinUi, RuinUiResponse, invoke_with, with_ui};
-use crate::immediate_widgets::{slice, string};
 use crate::strings::RuinString;
 
 /// Builds one docked panel's content, with RuinBuild's scoped-builder contract. `name` is the panel's name, valid
@@ -135,7 +134,7 @@ unsafe fn set_options(layout: &mut DockLayout, o: &RuinDockOptions) -> Result<()
     layout.set_locked(o.locked);
     layout.set_tab_menu(!o.no_tab_menu);
     for (bit, action) in ACTIONS {
-        layout.hide_tab_action(action, o.hidden_actions & bit != 0);
+        layout.set_tab_action_hidden(action, o.hidden_actions & bit != 0);
     }
     Ok(())
 }

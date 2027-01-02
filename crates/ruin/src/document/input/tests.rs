@@ -102,7 +102,7 @@ fn with(key: &'static str, code: &'static str, mods: Modifiers) -> Input<'static
 }
 
 fn ctrl() -> Modifiers {
-    Modifiers::new(false, true, false, false)
+    Modifiers::CTRL
 }
 
 fn nav(key: Key) -> Input<'static> {
@@ -194,7 +194,7 @@ fn fields_take_text_from_the_host() {
         KeyOutcome::Caret(mail)
     );
     assert_eq!(doc.value(mail), Some("a@b"));
-    assert_eq!(doc.commit_text(u, "me@here", true), KeyOutcome::Submitted(mail));
+    assert_eq!(doc.commit_text(u, "me@here", Submit::Yes), KeyOutcome::Submitted(mail));
     assert_eq!(doc.value(mail), Some("me@here"));
     let escape = key("Escape", "Escape");
     assert!(doc.input(u, escape).taken);
@@ -531,7 +531,7 @@ fn keys_work_on_any_layout() {
     );
     assert_eq!(sel(&doc), (12, 12));
     // Option on a Mac moves by words too.
-    let alt = Modifiers::new(false, false, true, false);
+    let alt = Modifiers::ALT;
     doc.input(u, with("ArrowLeft", "ArrowLeft", alt));
     assert_eq!(sel(&doc), (6, 6));
     doc.input(u, with("ArrowRight", "ArrowRight", ctrl()));
@@ -540,19 +540,16 @@ fn keys_work_on_any_layout() {
     assert_eq!(r.outcome, KeyOutcome::Edited(name));
     assert_eq!(doc.value(name), Some("hello  world"));
     // Command+Left goes to the start; Shift+Ctrl+Right selects a word.
-    let meta = Modifiers::new(false, false, false, true);
+    let meta = Modifiers::META;
     doc.input(u, with("ArrowLeft", "ArrowLeft", meta));
     assert_eq!(sel(&doc), (0, 0));
-    doc.input(
-        u,
-        with("ArrowRight", "ArrowRight", Modifiers::new(true, true, false, false)),
-    );
+    doc.input(u, with("ArrowRight", "ArrowRight", Modifiers::SHIFT | Modifiers::CTRL));
     assert_eq!(sel(&doc), (0, 5));
     // Ctrl+A on a Cyrillic layout: its key is "ф", in KeyA's place.
     assert_eq!(doc.input(u, with("ф", "KeyA", ctrl())).outcome, KeyOutcome::Caret(name));
     assert_eq!(sel(&doc), (0, 12));
     // AltGr (Ctrl+Alt on Windows) types: taken, with its text after.
-    let alt_gr = Modifiers::new(false, true, true, false);
+    let alt_gr = Modifiers::CTRL | Modifiers::ALT;
     let r = doc.input(u, with("@", "KeyQ", alt_gr));
     assert_eq!((r.taken, r.outcome), (true, KeyOutcome::Ignored));
     doc.input(u, Input::Text("@"));
@@ -593,7 +590,7 @@ fn clipboard_goes_through_the_host() {
     assert_eq!(doc.value(name), Some("secret"));
     // Shift+Delete cuts and Shift+Insert pastes, as on Windows.
     doc.input(u, nav(Key::SelectAll));
-    let shift = Modifiers::new(true, false, false, false);
+    let shift = Modifiers::SHIFT;
     assert_eq!(
         doc.input(u, with("Delete", "Delete", shift)).outcome,
         KeyOutcome::Cut(name)
@@ -803,6 +800,42 @@ fn keys_scroll() {
     assert_eq!(doc.scroll_offset(list), (0.0, 0.0));
 }
 
+/// Each step a slider takes while the d-pad or the stick is held is an edit in the log, which is how an app hears of it.
+#[test]
+fn a_held_direction_logs_each_edit() {
+    let mut doc = Document::from_html("slider.html", "<input id=s type=range min=0 max=10 value=2>");
+    doc.set_event_log(true);
+    doc.update(viewport());
+    let (u, s) = (User::FIRST, id(&doc, "s"));
+    doc.focus(u, Some(s), FocusFrom::Script);
+    let stick = |value| Input::Axis {
+        axis: PadAxis::LeftX,
+        value,
+    };
+    let mut now = 0.0;
+    for (hold, release, ends) in [
+        (pad(PadButton::Right, true), pad(PadButton::Right, false), "5"),
+        (stick(1.0), stick(0.0), "8"),
+    ] {
+        doc.update(viewport());
+        assert_eq!(doc.input(u, hold).outcome, KeyOutcome::Edited(s));
+        for _ in 0..2 {
+            doc.update(viewport());
+            now += 0.45;
+            doc.set_time(now);
+            assert!(doc.events().is_empty(), "a repeat is the next frame's");
+            doc.update(viewport());
+            let edits = doc
+                .events()
+                .iter()
+                .filter(|e| e.node == s && e.kind == crate::EventKind::Edited);
+            assert_eq!(edits.count(), 1);
+        }
+        doc.input(u, release);
+        assert_eq!(doc.value(s), Some(ends));
+    }
+}
+
 /// A gamepad moves the focus with the d-pad and the left stick (repeating while held), presses and
 /// activates with South, goes back with East, steps the Tab order with the bumpers, and scrolls with the right
 /// stick.
@@ -980,4 +1013,48 @@ fn links_in_text_are_hit_where_their_glyphs_are() {
     doc.input(u, at(2.0, r.y + r.h / 2.0));
     // The paragraph's own text can be selected.
     assert_eq!((doc.hovered(u), doc.cursor(u)), (Some(id(&doc, "p")), "text"));
+}
+
+#[test]
+fn a_key_by_a_name_no_key_has_is_a_problem_told_once() {
+    let told = |doc: &Document| -> Vec<(String, Option<String>)> {
+        doc.diagnostics()
+            .into_iter()
+            .filter(|d| d.code == "unknown-key")
+            .map(|d| (d.message.clone(), d.help.clone()))
+            .collect()
+    };
+    let mut doc = page();
+    doc.update(viewport());
+    let u = User::FIRST;
+    // Right names, whatever they do, and names nobody can guess at.
+    for name in [
+        "Enter",
+        "Esc",
+        "Insert",
+        "ContextMenu",
+        "a",
+        "F5",
+        "Dead",
+        "Unidentified",
+        "MediaPlay",
+        "",
+    ] {
+        doc.input(u, key(name, ""));
+    }
+    assert_eq!(told(&doc), []);
+    for name in ["enter", "enter", "Return"] {
+        doc.input(u, key(name, ""));
+    }
+    let told = told(&doc);
+    assert_eq!(told.len(), 2, "{told:?}");
+    assert!(
+        told[0].0.contains("`enter`") && told[1].0.contains("`Return`"),
+        "{told:?}"
+    );
+    assert!(
+        told.iter()
+            .all(|t| t.1.as_deref().is_some_and(|h| h.contains("\"Enter\""))),
+        "{told:?}"
+    );
 }

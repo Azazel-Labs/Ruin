@@ -263,10 +263,46 @@ impl Uploads {
         true
     }
 
+    /// Stages `pixels`, `texel` bytes each, for the `size` texels of `texture` from `at` on.
+    pub(crate) fn write_texels(
+        &mut self,
+        texture: &wgpu::Texture,
+        pixels: &[u8],
+        texel: u32,
+        (x, y): (u32, u32),
+        (width, height): (u32, u32),
+    ) {
+        let bytes = width * texel;
+        let row = bytes.next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        self.scratch.clear();
+        for src in pixels.chunks_exact(bytes as usize) {
+            self.scratch.extend_from_slice(src);
+            let padded = self.scratch.len().next_multiple_of(row as usize);
+            self.scratch.resize(padded, 0);
+        }
+        let (from, at) = self.stage(u64::from(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT));
+        self.texels.push(TexelCopy {
+            from,
+            at,
+            row,
+            texture: texture.clone(),
+            x,
+            y,
+            layer: 0,
+            width,
+            height,
+        });
+    }
+
     /// Stages the core's buffer writes, all in one piece of staging memory: one staging buffer for a frame
-    /// whose writes outgrow a chunk (a first frame's, say), not one for each.
-    pub(crate) fn write_all(&mut self, core: &RenderCore) {
-        let total: usize = core.writes().map(|w| w.data.len()).sum();
+    /// whose writes outgrow a chunk (a first frame's, say), not one for each. Without those of the records when they're
+    /// `in_textures`.
+    pub(crate) fn write_all(&mut self, core: &RenderCore, in_textures: bool) {
+        let writes = || {
+            core.writes()
+                .filter(move |w| !in_textures || !crate::gpu::records::RECORDS.contains(&w.buffer))
+        };
+        let total: usize = writes().map(|w| w.data.len()).sum();
         if total == 0 {
             return;
         }
@@ -274,7 +310,7 @@ impl Uploads {
         #[cfg(not(target_arch = "wasm32"))]
         let (from, start) = self.stage_with(total, wgpu::MAP_ALIGNMENT, |out| {
             let mut at = 0;
-            for w in core.writes() {
+            for w in writes() {
                 out.slice(at..at + w.data.len()).copy_from_slice(w.data);
                 at += w.data.len();
             }
@@ -282,13 +318,13 @@ impl Uploads {
         #[cfg(target_arch = "wasm32")]
         let (from, start) = {
             self.scratch.clear();
-            for w in core.writes() {
+            for w in writes() {
                 self.scratch.extend_from_slice(w.data);
             }
             self.stage(wgpu::MAP_ALIGNMENT)
         };
         let mut at = 0;
-        for w in core.writes() {
+        for w in writes() {
             self.copies.push(Copy {
                 from: from.clone(),
                 at: start + at as u64,

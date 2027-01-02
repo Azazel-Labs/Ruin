@@ -7,6 +7,8 @@
 //! accumulation rasterizer and cached per glyph, size and quarter-pixel offset.
 mod band;
 pub(crate) mod bare;
+mod blur;
+mod carried;
 mod coverage;
 mod edge_path;
 mod emoji;
@@ -14,39 +16,47 @@ mod exact;
 mod filter;
 pub(crate) mod flat;
 mod glyph_stroke;
-mod gradient;
+pub(crate) mod gradient;
 mod kinds;
 mod masks;
 pub mod mix;
+mod motion;
 mod occlusion;
 mod pixels;
 mod projection;
 mod raster;
+mod rows;
 mod runs;
 mod scroll;
 mod span;
 mod spare;
 mod splice;
-mod viewport;
+pub(crate) mod viewport;
+mod wide;
 
 pub use coverage::*;
-pub use emoji::{Emoji, Emojis, emoji_at};
+pub use emoji::{Emoji, EmojiAt, Emojis, WORLD_EM, WORLD_LEVELS, emoji_at};
 pub use exact::*;
 pub use glyph_stroke::*;
 pub use masks::*;
+pub use motion::{Motion, motion_of};
 pub use raster::*;
+use ruin_css::Change;
+use ruin_css::sort::Sort as _;
 #[cfg(test)]
 pub(crate) use scroll::shift;
 pub(crate) use span::Whole;
 pub(crate) use span::interior;
 
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 
 use crate::style::computed::BlendMode;
 use crate::style::corner;
+use crate::style::transition::AnimatedValue;
 use crate::style::values::Color;
 use crate::text::{
-    FIELD_EM, FontId, GlyphField, GlyphSource, OutlineSegment, draws_from_fields, field_coverage, glyph_field,
+    FIELD_RANGE, FieldColumn, FontId, GlyphField, GlyphSource, OutlineSegment, Shown, TextFields, band_coverage,
+    field_coverage, sized_field, stroke_from,
 };
 use std::ops::Range;
 use std::sync::Arc;
@@ -132,7 +142,7 @@ pub fn render_blended(
         time: list.time,
         ..Raster::default()
     };
-    let margin = viewport::filter_margin(list);
+    let margin = carried::room(&mut r, list, (w, h), engine);
     r.plan(list);
     viewport::start_capture(&mut r, w, h, list.canvas, margin);
     // A command a transition changes is drawn as it is at the list's time.
@@ -152,7 +162,7 @@ pub fn render_blended(
             Cmd::Host { node, shape } => r.host(*node, shape, &mut |slot| {
                 viewport::host_capture(slot, margin, (w, h), host)
             }),
-            _ => r.cmd(cmd, &list.glyphs, engine),
+            _ => r.draw(list, i, cmd, engine),
         }
     }
     r.finish();
@@ -239,7 +249,7 @@ const MOST_APART: usize = 1024;
 /// `rects` made into as few as don't overlap and cover them: each two that meet, or nearly do, taken together.
 fn disjoint(rects: &mut Vec<Region>) {
     loop {
-        rects.sort_unstable_by_key(|r| r.y0);
+        rects.order_by_key(|r| r.y0);
         let mut merged = false;
         let mut i = 0;
         while i < rects.len() {
@@ -267,6 +277,10 @@ fn disjoint(rects: &mut Vec<Region>) {
 /// How many glyph and path masks a [`Renderer`] keeps from drawing to drawing before starting over.
 const KEPT_MASKS: usize = 8192;
 
+/// How much memory a [`Renderer`]'s glyph masks and fields may take, in bytes: a page's own letters take a few
+/// megabytes, and hundreds of them with wide shadows many times that.
+const KEPT_BYTES: usize = 128 << 20;
+
 impl Renderer {
     pub fn new() -> Renderer {
         Renderer::default()
@@ -274,17 +288,18 @@ impl Renderer {
 
     /// Draws each page over `backdrop`, which is transparent at first: where a page and its canvas
     /// ([`DisplayList::canvas`]) are see-through, what's drawn shows the backdrop. A browser's is white.
-    pub fn set_backdrop(&mut self, backdrop: Color) {
-        self.backdrop = Some(backdrop);
+    pub fn set_backdrop(&mut self, backdrop: Color) -> Change {
+        Change::set(&mut self.backdrop, Some(backdrop))
     }
 
     /// Blends in sRGB, as browsers do and as it does at first, or in linear light. The image is sRGB either way.
-    pub fn set_blend(&mut self, space: Blend) {
-        if self.raster.space != space {
-            self.raster.space = space;
+    pub fn set_blend(&mut self, space: Blend) -> Change {
+        let change = Change::set(&mut self.raster.space, space);
+        if change.changed() {
             // The next drawing is drawn whole, as on another canvas.
             self.canvas = None;
         }
+        change
     }
 
     /// Draws only `size` device pixels, with the page pixel `origin` at the top-left corner. Dimensions
@@ -293,12 +308,12 @@ impl Renderer {
     ///
     /// # Panics
     /// Panics if either origin coordinate is not finite.
-    pub fn set_view(&mut self, size: (u32, u32), origin: (f32, f32)) {
+    pub fn set_view(&mut self, size: (u32, u32), origin: (f32, f32)) -> Change {
         assert!(
             origin.0.is_finite() && origin.1.is_finite(),
             "viewport origin must be finite"
         );
-        self.view = Some(viewport::View { size, origin });
+        Change::set(&mut self.view, Some(viewport::View { size, origin }))
     }
 
     /// Returns to drawing the whole list at its own size, starting at page pixel (0, 0).
@@ -309,8 +324,9 @@ impl Renderer {
     /// Splits big drawings (a whole page, much of one changing) across `jobs`' threads, in bands of rows: rayon's
     /// global pool by default with Ruin's `threads` feature, the calling thread alone otherwise. Each drawing is
     /// the same, pixel for pixel, however it's split.
-    pub fn set_jobs(&mut self, jobs: crate::jobs::Pool) {
+    pub fn set_jobs(&mut self, jobs: crate::jobs::Pool) -> Change {
         self.jobs = jobs;
+        Change::Changed
     }
 
     /// The last drawing.
@@ -344,7 +360,7 @@ impl Renderer {
         self.kinds.count(list, changed);
         let flat = self.kinds.flat();
         let margin = match self.kinds.any(kinds::FILTERS) {
-            true => viewport::filter_margin(list),
+            true => carried::room(&mut self.raster, list, (w, h), engine),
             false => 0,
         };
         let filter_animation = list.tracks.iter().any(|t| t.property.is_filter());
@@ -359,6 +375,11 @@ impl Renderer {
             && self.canvas == Some(base)
             && self.bounds.len() == list.cmds.len();
         let r = &mut self.raster;
+        let same = same && r.text_fields == list.text_fields;
+        if r.text_fields.em != list.text_fields.em {
+            r.fields = Arc::default();
+        }
+        r.text_fields = list.text_fields;
         r.time = list.time;
         r.jobs = Some(self.jobs.clone());
         match self.kinds.any(kinds::PROJECTS) {
@@ -370,14 +391,11 @@ impl Renderer {
         self.written.clear();
         // What transforms move is noted only where they're all drawn as the list has them ([`scroll`]).
         let bandable = !self.kinds.any(kinds::UNBANDABLE);
-        if r.glyphs.len() > KEPT_MASKS {
-            r.glyphs = Arc::default();
+        if r.glyphs.len() > KEPT_MASKS || r.fields.len() > KEPT_MASKS || r.kept > KEPT_BYTES {
+            (r.glyphs, r.fields, r.kept) = Default::default();
         }
         if r.paths.len() > KEPT_MASKS {
             r.paths = Arc::default();
-        }
-        if r.fields.len() > KEPT_MASKS {
-            r.fields = Arc::default();
         }
         // What's drawn other than in bands may move what's drawn, without working the groups out again.
         let grouped = std::mem::take(&mut self.grouped);
@@ -398,7 +416,7 @@ impl Renderer {
                     viewport::set_origin(r, 0, origin);
                     for_each_drawn(list, |i, cmd| {
                         r.touched.set(None);
-                        r.cmd(cmd, &list.glyphs, engine);
+                        r.draw(list, i, cmd, engine);
                         if draws(cmd) {
                             self.bounds[i] = r.touched.get();
                             self.covers[i] = r.cover(cmd, self.bounds[i]);
@@ -431,12 +449,12 @@ impl Renderer {
                 for_each_drawn(list, |i, cmd| {
                     if draws(cmd) {
                         r.touched.set(None);
-                        r.cmd(cmd, &list.glyphs, engine);
+                        r.draw(list, i, cmd, engine);
                         self.bounds[i] = r.touched.get();
                         self.covers[i] = r.cover(cmd, self.bounds[i]);
                         self.holes.set(i, r.hole(cmd, self.bounds[i]));
                     } else {
-                        r.cmd(cmd, &list.glyphs, engine);
+                        r.draw(list, i, cmd, engine);
                         if let (Cmd::PushTransform(_), true) = (cmd, bandable) {
                             scroll::place(&mut self.placed, i, r, drawing);
                         }
@@ -532,7 +550,7 @@ impl Renderer {
                         };
                         let before = self.bounds[i];
                         r.touched.set(None);
-                        r.cmd(cmd, &list.glyphs, engine);
+                        r.draw(list, i, cmd, engine);
                         self.bounds[i] = r.touched.get();
                         self.covers[i] = match self.around.fading {
                             0 => r.cover(cmd, self.bounds[i]),
@@ -562,9 +580,9 @@ impl Renderer {
                         );
                         match cmd {
                             Cmd::PushClip(_) | Cmd::PushClipPath(_) | Cmd::PushTransform(_) => {
-                                r.cmd(cmd, &list.glyphs, engine);
+                                r.draw(list, i, cmd, engine);
                             }
-                            Cmd::PopClip | Cmd::PopTransform => r.cmd(cmd, &list.glyphs, engine),
+                            Cmd::PopClip | Cmd::PopTransform => r.draw(list, i, cmd, engine),
                             Cmd::PushFilter(steps) => {
                                 let by = crate::paint::scaled_filter_reach(steps, r.xf().scale);
                                 filters.push(by);
@@ -577,7 +595,7 @@ impl Renderer {
                             Cmd::PushOpacity { .. } => fading += 1,
                             Cmd::PopOpacity => fading = fading.saturating_sub(1),
                             Cmd::PushProjection(_) if r.next_projection_layered() => r.skip_projection(),
-                            Cmd::PushProjection(_) | Cmd::PopProjection => r.cmd(cmd, &list.glyphs, engine),
+                            Cmd::PushProjection(_) | Cmd::PopProjection => r.draw(list, i, cmd, engine),
                             _ => {}
                         }
                         let grow = |b: Option<Region>| b.map(|b| if spread > 0.0 { b.grown(spread, w, h) } else { b });
@@ -630,7 +648,7 @@ impl Renderer {
                             dirty = Region::union(dirty, grow(self.bounds[i]));
                             let before = self.bounds[i];
                             r.touched.set(None);
-                            r.cmd(cmd, &list.glyphs, engine);
+                            r.draw(list, i, cmd, engine);
                             self.bounds[i] = r.touched.get();
                             self.covers[i] = match fading {
                                 0 => r.cover(cmd, self.bounds[i]),
@@ -721,14 +739,14 @@ impl Renderer {
                     let rects = &self.rects;
                     for_each_drawn(list, |i, cmd| {
                         if !draws(cmd) {
-                            r.cmd(cmd, &list.glyphs, engine);
+                            r.draw(list, i, cmd, engine);
                             return;
                         }
                         let Some(b) = self.bounds[i] else { return };
                         for &rect in rects {
                             if b.meets(rect) {
                                 r.limit = rect;
-                                r.cmd(cmd, &list.glyphs, engine);
+                                r.draw(list, i, cmd, engine);
                             }
                         }
                     });
@@ -742,7 +760,7 @@ impl Renderer {
                     viewport::set_origin(r, 0, origin);
                     for_each_drawn(list, |i, cmd| {
                         if !draws(cmd) || r.layered_open > 0 || self.bounds[i].is_some_and(|b| b.meets(around)) {
-                            r.cmd(cmd, &list.glyphs, engine);
+                            r.draw(list, i, cmd, engine);
                         }
                     });
                     r.finish();
@@ -902,16 +920,24 @@ pub(crate) enum LayerMask {
     },
 }
 
-/// How much of what's masked a mask pixel `m` (premultiplied) shows. The luminance is CSS Masking's, of the
+/// What of a mask's pixels says how much shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MaskBy {
+    Alpha,
+    Luminance,
+}
+
+ruin_css::when!(MaskBy: Luminance else Alpha);
+
+/// How much of what's masked a mask pixel `m` (premultiplied) shows, before it's turned round for an
+/// inverted mask. The luminance is CSS Masking's, of the
 /// premultiplied sRGB color, so it's times the alpha.
-pub fn mask_value(m: [f32; 4], luminance: bool, inverted: bool) -> f32 {
-    let v = if luminance {
-        0.2125 * m[0] + 0.7154 * m[1] + 0.0721 * m[2]
-    } else {
-        m[3]
+pub fn mask_value(m: [f32; 4], by: MaskBy) -> f32 {
+    let v = match by {
+        MaskBy::Luminance => 0.2125 * m[0] + 0.7154 * m[1] + 0.0721 * m[2],
+        MaskBy::Alpha => m[3],
     };
-    let v = v.clamp(0.0, 1.0);
-    if inverted { 1.0 - v } else { v }
+    v.clamp(0.0, 1.0)
 }
 
 /// A glyph's coverage, positioned relative to its origin: `cov` is `w` by `h`, row by row, and its top-left
@@ -963,14 +989,34 @@ fn floor_px(x: f32) -> f32 {
     if t > x { t - 1.0 } else { t }
 }
 
-/// Where the top-left corner of glyph `g`'s distance field goes, in a run from `origin` drawn from fields `k`
-/// pixels a texel: at the glyph's own place, not snapped, as scaled text moves smoothly.
+/// Where the top-left corner of the distance field of a glyph whose origin is `at` ([`field_at`]) goes, drawn `k`
+/// pixels a texel.
 #[inline]
-pub fn field_corner(origin: [f32; 2], g: &GlyphPos, field: &GlyphField, k: f32) -> [f32; 2] {
-    [
-        origin[0] + g.x + field.x as f32 * k,
-        origin[1] + g.y + field.y as f32 * k,
-    ]
+pub fn field_corner(at: [f32; 2], field: &GlyphField, k: f32) -> [f32; 2] {
+    [at[0] + field.x as f32 * k, at[1] + field.y as f32 * k]
+}
+
+/// The size, in the run's own pixels to the em, from which text drawn from fields has its baseline where it is, and not on
+/// the nearest whole pixel.
+const FREE_BASELINE: f32 = 48.0;
+
+/// Whether text is seen as flat on the screen, or in perspective, where it has no pixels of its own to be on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Seen {
+    Flat,
+    InPerspective,
+}
+
+/// Where glyph `g`'s origin goes, in a run `size` pixels to the em from `origin` drawn from fields: at its own place, as
+/// scaled text moves smoothly. Smaller text has its baseline on a whole pixel, where a mask's is, or the flat edges of
+/// its letters would be soft: but not in perspective.
+#[inline]
+pub fn field_at(origin: [f32; 2], g: &GlyphPos, size: f32, seen: Seen) -> [f32; 2] {
+    let y = match size >= FREE_BASELINE || seen == Seen::InPerspective {
+        true => origin[1] + g.y,
+        false => round_px(origin[1]) + snap_glyph_y(g.y),
+    };
+    [origin[0] + g.x, y]
 }
 
 /// [`snap_glyph`] for a glyph at (`x`, `y`) from a run's `origin`: the origin snaps to the nearest pixel, and the
@@ -982,8 +1028,9 @@ pub fn snap_glyph_at(origin: [f32; 2], x: f32, y: f32) -> (f32, f32, u8) {
     (sx + round_px(origin[0]), sy + round_px(origin[1]), sub)
 }
 
-/// [`f32::round`] (halves away from zero), the same for every input, in a few instructions rather than a math
-/// library call (a CPU without SSE4.1 has no instruction to round with): text rounds its origin with it.
+/// The nearest whole number, the higher of two as near, in a few instructions rather than a math library call (a CPU
+/// without SSE4.1 has no instruction to round with): text rounds its origin with it. Halves go one way on both sides of
+/// zero, so that a run half a pixel off goes where it would in a box of its own, whose corner it may be left of.
 #[inline]
 pub fn round_px(x: f32) -> f32 {
     // Past 2^23 every float is whole (and NaN and infinity round to themselves).
@@ -994,7 +1041,7 @@ pub fn round_px(x: f32) -> f32 {
     // without a branch: text's origins fall anywhere in their pixel, so one would be guessed wrong half the time.
     let t = x as i32 as f32;
     let f = x - t;
-    let step = f32::from(u8::from(f >= 0.5)) - f32::from(u8::from(f <= -0.5));
+    let step = f32::from(u8::from(f >= 0.5)) - f32::from(u8::from(f < -0.5));
     // A negative fraction rounds to -0.
     (t + step).copysign(x)
 }

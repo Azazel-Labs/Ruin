@@ -15,6 +15,13 @@ pub(crate) fn outermost_svg(tree: &Tree, svg: Atom, node: NodeId) -> Option<Node
         .last()
 }
 
+/// Those of `nodes` that have no box: an svg's elements, whose animations started again as the clock was set back, or
+/// ended.
+pub(crate) fn unboxed(nodes: &[NodeId], layout: &LayoutResult) -> Vec<NodeId> {
+    let bare = |n: &NodeId| layout.box_index(*n).is_none();
+    nodes.iter().copied().filter(bare).collect()
+}
+
 /// Adds to `out` [`svg_root`] of each of `nodes`. Nodes in document order (as a restyle lists them) cost one step
 /// each: `path` keeps the last node's ancestors, each with its svg root.
 pub(crate) fn svg_roots(

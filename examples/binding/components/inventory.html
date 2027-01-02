@@ -1,0 +1,7 @@
+<template name="inventory-item">
+  <div class="details">
+    <strong><slot name="title">{gear.name}</slot></strong>
+    <slot>No description</slot>
+  </div>
+  <button id="equip-{gear.id}" on:activated="{emit('equip')}">Equip</button>
+</template>

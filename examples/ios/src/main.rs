@@ -14,6 +14,9 @@ fn main() -> Result<(), String> {
         system_fonts: true,
         // A still page draws nothing, which saves the battery.
         event_driven: true,
+        // The simulator shares the Mac's own address, and no other computer gets there.
+        #[cfg(feature = "inspect")]
+        remote: Some(ruin::remote::Listen::Here(ruin::remote::PORT)),
         ..Options::default()
     };
     // iOS ends the app itself, so this returns only when it couldn't start.

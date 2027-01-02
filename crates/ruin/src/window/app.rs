@@ -1,9 +1,10 @@
 //! What an app [`run_app`](crate::window::run_app) runs gets each frame: the input the window had and whether the
 //! page took it, what's held down, the window to command, and on the GPU the device to draw its own view with.
 
+use crate::{Change, SetError};
 use std::sync::Arc;
 
-use crate::document::{Button, Document, NodeId, PadAxis, PadButton, PadKind, User};
+use crate::document::{Button, Document, NodeId, PadAxis, PadButton, PadKind, TouchPad, TouchPadChange, User};
 use winit::window::{CursorGrabMode, Fullscreen, Window};
 
 use crate::window::pads::{Held, PadEvent};
@@ -108,7 +109,7 @@ pub enum TouchPhase {
     Cancelled,
 }
 
-/// How the window holds the mouse's cursor: see [`AppFrame::set_cursor_grab`].
+/// How the window holds the mouse's cursor: see [`AppFrame::grab_cursor`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CursorGrab {
     /// The cursor moves freely (the default).
@@ -167,11 +168,15 @@ pub(crate) struct AppState {
     pub(crate) touches: Vec<(u64, bool)>,
     /// Each player's gamepad: what's held on it that the page didn't take.
     pub(crate) pads: [Held; 8],
+    /// What each player's touch controls on the page held when the app was last told.
+    pub(crate) touch_pads: [TouchPad; 8],
     pub(crate) focused: bool,
     /// The app hid the cursor, whatever the page's CSS asks for.
     pub(crate) cursor_hidden: bool,
     /// The app asked for the window to close.
     pub(crate) close: bool,
+    /// The page was read again from its file since the app's last frame.
+    pub(crate) reloaded: bool,
     /// The keyboard the app picked, until a host with no window system hears of it.
     #[cfg(feature = "linux-console-kms")]
     pub(crate) keyboard: Option<crate::window::KeyboardNames>,
@@ -180,6 +185,12 @@ pub(crate) struct AppState {
     pub(crate) textures: Textures,
     /// The perf overlay, which the app can turn on.
     pub(crate) perf: crate::window::overlay::PagePerf,
+    /// What answers a viewer of the page, once it listens.
+    #[cfg(feature = "remote")]
+    pub(crate) remote: Option<crate::remote::Device>,
+    /// What shows the page to browsers, once it listens.
+    #[cfg(feature = "cast")]
+    pub(crate) cast: Option<crate::cast::Host>,
 }
 
 #[cfg(feature = "window")]
@@ -317,6 +328,34 @@ impl AppState {
         self.push(input);
     }
 
+    /// Tells the app what the page's touch controls hold now, as a gamepad's news.
+    pub(crate) fn touch_controls(&mut self, doc: &Document) {
+        if !self.on {
+            return;
+        }
+        for user in User::ALL {
+            let now = doc.touch_pad(user);
+            let before = std::mem::replace(&mut self.touch_pads[user.index()], now);
+            for change in now.since(&before) {
+                let taken = false;
+                self.push(match change {
+                    TouchPadChange::Button { button, down } => AppInput::PadButton {
+                        user,
+                        button,
+                        down,
+                        taken,
+                    },
+                    TouchPadChange::Axis { axis, value } => AppInput::PadAxis {
+                        user,
+                        axis,
+                        value,
+                        taken,
+                    },
+                });
+            }
+        }
+    }
+
     /// The window lost the keyboard: every key held lets go.
     pub(crate) fn blur(&mut self) {
         self.held.clear();
@@ -342,10 +381,30 @@ impl AppFrame<'_> {
         self.time
     }
 
-    /// The perf overlay over the page ([`crate::render::PerfOverlay`]): `show(true)` turns it on, as a game's own
+    /// The page was read again from its file since the last frame: nodes of the one before are no longer there.
+    pub fn page_reloaded(&self) -> bool {
+        self.state.reloaded
+    }
+
+    /// The perf overlay over the page ([`crate::render::PerfOverlay`]): `set_shown(true)` turns it on, as a game's own
     /// setting or debug menu would. [`crate::window::Options::perf_overlay`] starts it on.
     pub fn perf_overlay(&mut self) -> &mut crate::render::PerfOverlay {
         &mut self.state.perf.overlay
+    }
+
+    /// What answers `ruin inspect` about the page, where [`crate::window::Options::remote`] says to listen: its code is
+    /// for the app to show ([`crate::remote::Device::code`]), and pages the app draws itself can be told of with
+    /// [`crate::remote::Device::follow`]. `None` before the first frame.
+    #[cfg(feature = "remote")]
+    pub fn remote(&mut self) -> Option<&mut crate::remote::Device> {
+        self.state.remote.as_mut()
+    }
+
+    /// What shows the page to browsers, where [`crate::window::Options::cast`] says to listen: for its address, how
+    /// often it sends, and whether viewers may use the page. `None` before the first frame.
+    #[cfg(feature = "cast")]
+    pub fn cast(&mut self) -> Option<&mut crate::cast::Host> {
+        self.state.cast.as_mut()
     }
 
     /// What the window had since the last frame, in order.
@@ -369,15 +428,23 @@ impl AppFrame<'_> {
         self.state.pads[user.index()].kind
     }
 
-    /// Whether `button` is held down on `user`'s gamepad, and the page didn't take its press.
+    /// Whether `button` is held down on `user`'s gamepad, and the page didn't take its press, or on a touch control of
+    /// theirs (`touch-control="south"`).
     pub fn is_pad_down(&self, user: User, button: PadButton) -> bool {
-        self.state.pads[user.index()].buttons & (1 << button as u32) != 0
+        let i = user.index();
+        self.state.pads[i].buttons & (1 << button as u32) != 0 || self.state.touch_pads[i].is_down(button)
     }
 
     /// Where the stick of `user`'s gamepad is along `axis`, from -1 to 1, right and down positive; 0 without one. The
-    /// left stick moves the focus too, where something on the page has it.
+    /// left stick moves the focus too, where something on the page has it. A stick of the page's own
+    /// (`touch-control="left-stick"`) counts as the gamepad's: of the two, the one further out.
     pub fn pad_axis(&self, user: User, axis: PadAxis) -> f32 {
-        self.state.pads[user.index()].axes[axis as usize]
+        let i = user.index();
+        let (pad, touch) = (
+            self.state.pads[i].axes[axis as usize],
+            self.state.touch_pads[i].axis(axis),
+        );
+        if touch.abs() > pad.abs() { touch } else { pad }
     }
 
     /// Where the mouse is on the page, in CSS pixels, while it's over the window.
@@ -426,32 +493,37 @@ impl AppFrame<'_> {
     /// image of the new size and the texture for it in the same frame. A texture whose size doesn't match the
     /// image's is let go of, with a message, and the image shows nothing.
     #[cfg(feature = "window")]
-    pub fn set_texture(&mut self, key: u64, texture: Option<wgpu::Texture>) -> Result<(), &'static str> {
+    pub fn set_texture(&mut self, key: u64, texture: Option<wgpu::Texture>) -> Change<&'static str> {
         if self.state.gpu.is_none() {
-            return Err("the window isn't drawn on the GPU");
+            return Change::Failed("the window isn't drawn on the GPU");
         }
         if key == 0 {
-            return Err("a texture key must be nonzero");
+            return Change::Failed("a texture key must be nonzero");
         }
-        if let Some(t) = &texture {
-            crate::gpu::check_texture(t)?;
+        if let Some(Err(why)) = texture.as_ref().map(crate::gpu::check_texture) {
+            return Change::Failed(why);
         }
         self.state.textures.set.push((key, texture));
-        Ok(())
+        Change::Changed
     }
 
     /// Sets the window's title.
-    pub fn set_title(&mut self, title: &str) {
-        if let Some(w) = self.window {
-            w.set_title(title);
-        }
+    pub fn set_title(&mut self, title: &str) -> Change {
+        let Some(w) = self.window else {
+            return Change::Failed(SetError::Gone);
+        };
+        w.set_title(title);
+        Change::Changed
     }
 
     /// Fills the screen the window's on, without a border, or goes back to a window.
-    pub fn set_fullscreen(&mut self, on: bool) {
-        if let Some(w) = self.window {
-            w.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
-        }
+    pub fn set_fullscreen(&mut self, on: bool) -> Change {
+        let Some(w) = self.window else {
+            return Change::Failed(SetError::Gone);
+        };
+        let change = Change::when(w.fullscreen().is_some() != on);
+        w.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
+        change
     }
 
     /// Whether the window fills its screen.
@@ -459,37 +531,51 @@ impl AppFrame<'_> {
         self.window.is_some_and(|w| w.fullscreen().is_some())
     }
 
-    /// Shows the system's border and title bar, or leaves them off for the page to draw its own (see
-    /// [`AppFrame::drag_window`]).
-    pub fn set_decorations(&mut self, on: bool) {
-        if let Some(w) = self.window {
-            w.set_decorations(on);
-        }
+    /// Shows the system's border and title bar, or leaves them off for the page to draw its own: `window-drag: move`
+    /// in its CSS is what the window is dragged by.
+    pub fn set_decorations(&mut self, on: bool) -> Change {
+        let Some(w) = self.window else {
+            return Change::Failed(SetError::Gone);
+        };
+        w.set_decorations(on);
+        Change::Changed
     }
 
-    /// Moves the window with the mouse while its button's held: call it on a press on a title bar the page
-    /// draws.
+    /// Moves the window with the mouse while its button's held: call it on a press. A title bar the page draws needs
+    /// no call, only `window-drag: move` in its CSS.
     pub fn drag_window(&mut self) {
         if let Some(w) = self.window {
             _ = w.drag_window();
         }
     }
 
-    pub fn set_maximized(&mut self, on: bool) {
-        if let Some(w) = self.window {
-            w.set_maximized(on);
-        }
+    /// Fills the screen but for the system's bars, or goes back to the size before: what a maximize button does.
+    pub fn set_maximized(&mut self, on: bool) -> Change {
+        let Some(w) = self.window else {
+            return Change::Failed(SetError::Gone);
+        };
+        w.set_maximized(on);
+        Change::Changed
     }
 
-    pub fn set_minimized(&mut self, on: bool) {
-        if let Some(w) = self.window {
-            w.set_minimized(on);
-        }
+    /// Whether the window is maximized, which the user may do too: a maximize button shows it.
+    pub fn is_maximized(&self) -> bool {
+        self.window.is_some_and(|w| w.is_maximized())
+    }
+
+    /// Puts the window away, in the taskbar or the Dock, or brings it back.
+    pub fn set_minimized(&mut self, on: bool) -> Change {
+        let Some(w) = self.window else {
+            return Change::Failed(SetError::Gone);
+        };
+        let change = Change::when(w.is_minimized() != Some(on));
+        w.set_minimized(on);
+        change
     }
 
     /// Holds the cursor as `grab` says, where the system can: a system that can't lock it (Windows, X11)
     /// confines it, and one that can't confine it (macOS) locks it. Returns how it's held.
-    pub fn set_cursor_grab(&mut self, grab: CursorGrab) -> CursorGrab {
+    pub fn grab_cursor(&mut self, grab: CursorGrab) -> CursorGrab {
         let Some(w) = self.window else { return CursorGrab::None };
         let mode = |g| match g {
             CursorGrab::None => CursorGrabMode::None,
@@ -512,8 +598,8 @@ impl AppFrame<'_> {
     }
 
     /// Hides the cursor over the window, whatever the page's CSS `cursor` asks for, or shows it again.
-    pub fn set_cursor_visible(&mut self, visible: bool) {
-        self.state.cursor_hidden = !visible;
+    pub fn set_cursor_visible(&mut self, visible: bool) -> Change {
+        Change::set(&mut self.state.cursor_hidden, !visible)
     }
 
     /// Changes the keyboard's layout, where the page is on the screen with no window system
@@ -521,10 +607,11 @@ impl AppFrame<'_> {
     /// error when there's no such layout, and the keyboard stays as it was. In a window the layout is the system's,
     /// and this only says whether there is such a layout.
     #[cfg(feature = "linux-console-kms")]
-    pub fn set_keyboard_names(&mut self, names: &crate::window::KeyboardNames) -> Result<(), String> {
-        names.check()?;
-        self.state.keyboard = Some(names.clone());
-        Ok(())
+    pub fn set_keyboard_names(&mut self, names: &crate::window::KeyboardNames) -> Change<String> {
+        match names.check() {
+            Ok(()) => Change::set(&mut self.state.keyboard, Some(names.clone())),
+            Err(why) => Change::Failed(why),
+        }
     }
 
     /// Closes the window after this frame.

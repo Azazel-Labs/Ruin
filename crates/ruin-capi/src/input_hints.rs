@@ -10,7 +10,7 @@ use ruin::{Capitalize, EnterKey, InputMode, KeyboardMode, TextInputHints};
 
 use crate::document::{RuinDocument, RuinNode};
 use crate::domain::user_of;
-use crate::ffi::{Fail, RuinStatus, put, with, with_status};
+use crate::ffi::{Fail, RuinChange, put, with, with_change};
 
 /// `inputmode=none`: the page shows keys of its own; open no keyboard.
 pub const RUIN_INPUT_MODE_NONE: u32 = 0;
@@ -151,6 +151,7 @@ pub unsafe extern "C" fn ruin_document_input_hints(
 ///
 /// `doc` is null or a live document; `out` is null or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(get = input_hints))]
 pub unsafe extern "C" fn ruin_document_input_hints_of(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -177,21 +178,21 @@ pub unsafe extern "C" fn ruin_document_input_hints_of(
 ///
 /// `doc` is null or a live document; `hints` is readable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_set_input_hints(
     doc: *mut RuinDocument,
     node: RuinNode,
     hints: *const RuinInputHints,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live, and `hints` readable.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let hints = hints.as_ref().ok_or_else(|| Fail::null("hints"))?.hints()?;
             let n = d.node(node)?;
             if !d.doc.is_text_field(n) {
                 return Err(Fail::range("the node isn't a text field".to_string()));
             }
-            d.doc.set_input_hints(n, hints);
-            Ok(())
+            Ok(d.doc.set_input_hints(n, hints))
         })
     }
 }
@@ -213,15 +214,14 @@ const KEYBOARDS: [KeyboardMode; 2] = [KeyboardMode::Host, KeyboardMode::OnScreen
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, values(mode = RuinKeyboardMode))]
-pub unsafe extern "C" fn ruin_document_set_keyboard_mode(doc: *mut RuinDocument, user: u32, mode: u32) -> RuinStatus {
+pub unsafe extern "C" fn ruin_document_set_keyboard_mode(doc: *mut RuinDocument, user: u32, mode: u32) -> RuinChange {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let user = user_of(user)?;
             let mode = (KEYBOARDS.get(mode as usize).copied())
                 .ok_or_else(|| Fail::range(format!("keyboard mode {mode} isn't one this library knows")))?;
-            d.doc.set_keyboard_mode(user, mode);
-            Ok(())
+            Ok(d.doc.set_keyboard_mode(user, mode))
         })
     }
 }
@@ -245,6 +245,7 @@ pub unsafe extern "C" fn ruin_document_keyboard_mode(doc: *mut RuinDocument, use
 }
 
 /// The Rust hints for C's, for the immediate-mode API.
+#[cfg(feature = "im")]
 pub(crate) fn hints_of(h: &RuinInputHints) -> Result<TextInputHints, Fail> {
     h.hints()
 }

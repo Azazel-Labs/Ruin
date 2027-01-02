@@ -55,7 +55,7 @@ impl Def {
 /// add.
 #[derive(Debug)]
 pub(crate) struct Enum {
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg_attr(not(all(test, feature = "lottie")), allow(dead_code))]
     pub(crate) path: &'static str,
     /// How warnings name one ("a line cap").
     pub(crate) name: &'static str,
@@ -1001,7 +1001,7 @@ pub(crate) static CHAR_DATA: Def = Def {
 };
 
 /// Every object the parser reads.
-#[cfg(test)]
+#[cfg(all(test, feature = "lottie"))]
 pub(crate) static DEFS: &[&Def] = &[
     &ANIMATION,
     &IMAGE,
@@ -1146,7 +1146,7 @@ pub(crate) static GRADIENT_TYPE: Enum = Enum {
 };
 
 /// Every enumeration the parser reads.
-#[cfg(test)]
+#[cfg(all(test, feature = "lottie"))]
 pub(crate) static ENUMS: &[&Enum] = &[
     &FILL_RULE,
     &TRIM_MULTIPLE_SHAPES,

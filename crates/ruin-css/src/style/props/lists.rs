@@ -6,18 +6,17 @@ pub(super) fn kind(i: &mut Input<'_, '_>) -> Result<crate::style::lists::Type, O
     }
     counters::style(i).map(crate::style::lists::Type::Counter)
 }
+/// The `display` that CSS text `s` is.
+pub(crate) fn display_named(s: &str) -> Option<Display> {
+    display(&mut Input::new(&crate::style::token::tokenize(s))).ok()
+}
 pub(super) fn display(i: &mut Input<'_, '_>) -> Result<Display, Option<DeclError>> {
     let first = i.ident().ok_or(None)?;
     let first = lowercase(first);
-    if matches!(first.as_ref(), "-webkit-box" | "-webkit-inline-box") {
-        return Err(Some(DeclError::UnsupportedValue {
-            reason: "legacy box layout isn't supported; line-clamp works on a block without it, and display: flex \
-                     lays out the rest",
-        }));
-    }
     if i.at_end() {
         let simple = match first.as_ref() {
             "none" => Some(Display::None),
+            "contents" => Some(Display::Contents),
             "block" => Some(Display::Block),
             "flow-root" => Some(Display::FlowRoot),
             "flex" => Some(Display::Flex),
@@ -26,9 +25,21 @@ pub(super) fn display(i: &mut Input<'_, '_>) -> Result<Display, Option<DeclError
             "inline-block" => Some(Display::InlineBlock),
             "inline-flex" => Some(Display::InlineFlex),
             "inline-grid" => Some(Display::InlineGrid),
+            "grid-lanes" => Some(Display::GridLanes),
+            "inline-grid-lanes" => Some(Display::InlineGridLanes),
             "list-item" => Some(Display::ListItem),
             "ruby" => Some(Display::Ruby),
             "ruby-text" => Some(Display::RubyText),
+            "table" => Some(Display::Table),
+            "inline-table" => Some(Display::InlineTable),
+            "table-row" => Some(Display::TableRow),
+            "table-cell" => Some(Display::TableCell),
+            "table-row-group" => Some(Display::TableRowGroup),
+            "table-header-group" => Some(Display::TableHeaderGroup),
+            "table-footer-group" => Some(Display::TableFooterGroup),
+            "table-column" => Some(Display::TableColumn),
+            "table-column-group" => Some(Display::TableColumnGroup),
+            "table-caption" => Some(Display::TableCaption),
             // As `inline math`.
             "math" => Some(Display::InlineMath),
             _ => None,
@@ -46,26 +57,43 @@ pub(super) fn display(i: &mut Input<'_, '_>) -> Result<Display, Option<DeclError
                      children: Ruin has no base or container boxes of their own",
         }));
     }
+    // `inline grid` is `inline-grid`, and `block grid` is `grid`, in either order.
+    let at = i.pos;
+    if let Some(second) = i.ident().map(lowercase)
+        && i.at_end()
+    {
+        let (outer, inner) = match first.as_ref() {
+            "block" | "inline" => (first.as_ref(), second.as_ref()),
+            _ => (second.as_ref(), first.as_ref()),
+        };
+        let both = match inner {
+            "flex" => Some([Display::Flex, Display::InlineFlex]),
+            "grid" => Some([Display::Grid, Display::InlineGrid]),
+            "grid-lanes" => Some([Display::GridLanes, Display::InlineGridLanes]),
+            _ => None,
+        };
+        match (outer, both) {
+            ("block", Some([d, _])) | ("inline", Some([_, d])) => return Ok(d),
+            _ => {}
+        }
+    }
+    i.pos = at;
     let mut outer = None;
     let mut inner = None;
-    let (mut list, mut math) = (false, false);
+    let (mut list, mut math, mut table) = (false, false, false);
     let mut next = Some(first);
     while let Some(word) = next {
         match word.as_ref() {
             "inline" | "block" if outer.is_none() => outer = Some(word == "inline"),
-            "math" if !math && !list && inner.is_none() => math = true,
-            "flow" | "flow-root" if !math && inner.is_none() => inner = Some(word == "flow-root"),
-            "list-item" if !math && !list => list = true,
-            "table" | "inline-table" | "table-row" | "table-cell" | "table-row-group" | "table-header-group"
-            | "table-footer-group" | "table-column" | "table-column-group" | "table-caption" => {
-                return Err(Some(DeclError::UnsupportedValue {
-                    reason: "tables aren't supported; use display: grid",
-                }));
-            }
+            "math" if !math && !list && !table && inner.is_none() => math = true,
+            "flow" | "flow-root" if !math && !table && inner.is_none() => inner = Some(word == "flow-root"),
+            "list-item" if !math && !table && !list => list = true,
+            "table" if !math && !list && !table && inner.is_none() => table = true,
             // Words `display` takes, alone or with others.
             "inline" | "block" | "math" | "flow" | "flow-root" | "list-item" | "none" | "flex" | "grid" | "ruby"
             | "ruby-text" | "inline-block" | "inline-flex" | "inline-grid" | "contents" | "run-in" | "grid-lanes"
-            | "inline-grid-lanes" => {
+            | "inline-grid-lanes" | "table" | "inline-table" | "table-row" | "table-cell" | "table-row-group"
+            | "table-header-group" | "table-footer-group" | "table-column" | "table-column-group" | "table-caption" => {
                 return Err(Some(DeclError::UnsupportedValue {
                     reason: "this display combination is not implemented",
                 }));
@@ -90,6 +118,13 @@ pub(super) fn display(i: &mut Input<'_, '_>) -> Result<Display, Option<DeclError
             Display::InlineMath
         });
     }
+    if table {
+        return Ok(if outer == Some(true) {
+            Display::InlineTable
+        } else {
+            Display::Table
+        });
+    }
     Ok(match (outer.unwrap_or(false), inner.unwrap_or(false), list) {
         (false, false, false) => Display::Block,
         (false, true, false) => Display::FlowRoot,
@@ -102,10 +137,11 @@ pub(super) fn display(i: &mut Input<'_, '_>) -> Result<Display, Option<DeclError
     })
 }
 
-/// `layout(<name>)`, a layout the app defines (see [`ComputedStyle::layout_name`]): `None` when the value is another
+/// `-ruin-layout(<name>)`, or `layout(<name>)` as it was before, a layout the app defines (see [`ComputedStyle::layout_name`]): `None` when the value is another
 /// display, which [`display`] reads.
 pub(super) fn layout(i: &mut Input<'_, '_>) -> Result<Option<Arc<str>>, Option<DeclError>> {
-    if !matches!(i.peek(), Some(Tok::Function(f)) if crate::style::token::name_eq(f, "layout")) {
+    if !matches!(i.peek(), Some(Tok::Function(f)) if ["-ruin-layout", "layout"].iter().any(|n| crate::style::token::name_eq(f, n)))
+    {
         return Ok(None);
     }
     i.pos += 1;
@@ -116,7 +152,7 @@ pub(super) fn layout(i: &mut Input<'_, '_>) -> Result<Option<Arc<str>>, Option<D
         }
         _ => {
             return Err(Some(DeclError::UnsupportedValue {
-                reason: "`layout()` takes the name a layout is defined with, such as `layout(radial)`",
+                reason: "`-ruin-layout()` takes the name a layout is defined with, such as `-ruin-layout(radial)`",
             }));
         }
     };
@@ -163,13 +199,17 @@ pub(super) fn shorthand(i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> Result<()
     }
     out.push(Decl::ListStyleType(ty.unwrap_or_default()));
     out.push(Decl::ListStylePosition(position.unwrap_or_default()));
-    out.push(Decl::ListStyleImage(image.unwrap_or(None)));
+    out.push(Decl::ListStyleImage(image.unwrap_or(None).map(Box::new)));
     Ok(())
 }
 
 /// Inherited images carry computed lengths; currentColor still resolves where the image is painted.
-pub(super) fn computed_image(image: &Option<BgImage>, ctx: &LengthCtx) -> Option<Arc<BgImage>> {
-    let mut image = image.clone()?;
+pub(super) fn computed_image(image: Option<&BgImage>, density: f32, ctx: &LengthCtx) -> Option<Arc<BgImage>> {
+    Some(Arc::new(computed(image.as_ref()?, density, ctx)))
+}
+/// An image as a screen of `density` shows it, its lengths in pixels.
+pub(super) fn computed(image: &BgImage, density: f32, ctx: &LengthCtx) -> BgImage {
+    let mut image = image.picked(density);
     if let BgImage::Gradient(g) = &mut image {
         let px = |l: Length| match l {
             Length::Calc(c) => c.computed(ctx),
@@ -189,11 +229,13 @@ pub(super) fn computed_image(image: &Option<BgImage>, ctx: &LengthCtx) -> Option
             stop.position = stop.position.map(px);
         }
     }
-    Some(Arc::new(image))
+    image
 }
-pub(super) fn image_uses_viewport(image: &Option<BgImage>) -> bool {
-    let Some(BgImage::Gradient(g)) = image else {
-        return false;
+pub(super) fn image_uses_viewport(image: &BgImage) -> bool {
+    let g = match image {
+        BgImage::Gradient(g) => g,
+        BgImage::Url(_) => return false,
+        BgImage::Set(options) => return options.iter().any(|o| image_uses_viewport(&o.image)),
     };
     g.stops.iter().filter_map(|s| s.position).any(|l| l.uses_viewport())
         || match g.kind {

@@ -3,7 +3,7 @@
 //! A [`Renderer`] draws the draw data of Ruin's render core ([`ruin::render`]) with wgpu: instance records drawn
 //! as instanced quads whose fragment shader computes the same analytic coverage as the CPU reference renderer
 //! ([`ruin::paint::cpu`]), glyphs from an atlas the CPU reference's rasterizer fills, and opacity layers in
-//! textures sized to their content. The core owns no GPU objects; this crate owns the buffers, textures and
+//! textures sized to their content. The core owns no GPU objects; this module owns the buffers, textures and
 //! pipeline, and is the model for a backend on another renderer (an engine's, a console's).
 //!
 //! A `canvas` element is where the host draws its own content, such as a game view or a forward-rendered
@@ -21,54 +21,80 @@
 //! an sRGB target would convert its colors. A renderer made to blend in linear light instead
 //! ([`Renderer::with_blend`]) draws into an sRGB format, or a float one that holds linear light, such as a scene's.
 
+use crate::Change;
 use std::ops::Range;
 
 mod backdrop;
+mod background;
 pub(crate) mod capture;
 mod external;
 mod fx;
+mod fxc;
 mod hdr;
 #[cfg(not(target_arch = "wasm32"))]
 mod headless;
 mod lights;
+mod live;
 mod marks;
 mod modules;
 mod parsed;
 mod pictures;
 mod pipelines;
+mod records;
 mod release;
 mod retained;
+mod scissor;
+mod stages;
+pub(crate) mod stand_in;
 mod view3d;
 pub use pictures::wanted_limits;
-pub use view3d::{samples3d_supported, wanted_features};
+pub use stand_in::is_cpu_adapter;
+pub use view3d::{ViewDepth, samples3d_supported, wanted_features};
 mod timing;
 mod uploads;
+mod world;
 mod zones;
 
 pub use crate::paint::Blend;
-use crate::paint::{DisplayList, NodeId, Splice};
+use crate::paint::NodeId;
 use crate::render::{Buffer, GLOBALS_SIZE, GLOBALS_STRIDE, PassItem, RenderCore, Shading};
-use crate::text::GlyphSource;
 
 use fx::FX_GLOBALS_SIZE;
 use pipelines::Pipelines;
+use scissor::{keep_to, meet};
 use std::sync::Arc;
 use uploads::{GpuBuffer, Uploads};
 
-pub use crate::render::hdr::{Bloom, Display, Encoding};
+pub use crate::render::hdr::{Bloom, Display, Encoding, Light};
 pub use crate::render::{ATLAS_BUDGET, ATLAS_PAGE, AtlasStats, IMAGE_BUDGET, ImageStats};
 pub use external::{check_texture, texture_image};
 pub use hdr::HdrOutput;
-#[cfg(all(feature = "window", not(target_arch = "wasm32")))]
-pub(crate) use headless::instance;
 #[cfg(not(target_arch = "wasm32"))]
 pub use headless::{block_on, headless_device, headless_renderer, headless_renderer_blended, headless_renderer_hdr};
+#[cfg(all(feature = "window", not(target_arch = "wasm32")))]
+pub(crate) use headless::{draws_with, instance};
 pub use release::GpuMemory;
 pub use timing::{GpuFrameTime, GpuPass, timing_features};
 #[cfg(feature = "wgpu")]
 pub use wgpu;
 #[cfg(not(feature = "wgpu"))]
 pub use wgpu_30 as wgpu;
+pub use world::{WorldPipelines, WorldScene};
+
+/// Views of depth textures of one texel, of one sample and of four, to bind where a shader takes either and has the other.
+pub(crate) fn no_depth(device: &wgpu::Device) -> [wgpu::TextureView; 2] {
+    [1, 4].map(|sample_count| {
+        let one = texture_desc(
+            "ruin no depth",
+            (1, 1),
+            wgpu::TextureFormat::Depth32Float,
+            wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
+        );
+        device
+            .create_texture(&wgpu::TextureDescriptor { sample_count, ..one })
+            .create_view(&Default::default())
+    })
+}
 
 /// A 2D texture with one layer, one mip level and one sample, for either version of wgpu.
 pub(crate) fn texture_desc(
@@ -248,6 +274,8 @@ pub struct Renderer {
     format: wgpu::TextureFormat,
     /// The core's buffers, by [`Buffer`].
     buffers: [GpuBuffer; 9],
+    /// The records of four of them, in textures instead, where shaders read no storage buffers.
+    records: Option<records::Records>,
     /// The device, kept to grow the effects' buffer when only the time changes.
     device: wgpu::Device,
     /// What the device draws with, kept as asking for it makes a few strings.
@@ -308,6 +336,8 @@ pub struct Renderer {
     retained: Option<retained::Retained>,
     /// What it let go of, destroyed when no frame can still draw with it.
     retired: release::Retired,
+    /// The page [`Renderer::update`] keeps it in step with.
+    live: Option<live::Live>,
 }
 
 impl Renderer {
@@ -315,6 +345,15 @@ impl Renderer {
     ///
     /// This compiles the paint shader, which takes seconds on some drivers: make further renderers on the same
     /// device and format with [`Renderer::sibling`], which shares the compile.
+    ///
+    /// On Direct3D 12 it can take minutes, and this waits for all of it: unless wgpu finds Microsoft's DXC, it compiles
+    /// with FXC, the old compiler Windows has. Then this says so on standard error before it starts. Turn on the feature
+    /// `precompiled`, which compiles the shaders as your program builds, and make the device with [`wanted_features`];
+    /// or use [`Renderer::new_in_background`], and show something else until it's ready.
+    ///
+    /// Not for the WARP in Windows, the CPU that stands in for a GPU on a PC without a graphics driver: its shader
+    /// compiler crashes on most pages, which ends the program, so a renderer made there says so once on standard error.
+    /// Ask [`is_cpu_adapter`] first, and draw with [`ruin::paint::cpu::Renderer`](crate::paint::cpu::Renderer) there.
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Renderer {
         Renderer::with_blend(device, format, Blend::Srgb)
     }
@@ -325,71 +364,17 @@ impl Renderer {
     /// drawn straight into a scene's texture: `format` must hold linear light then, as an sRGB format does (the GPU
     /// encodes what's written) or a float one. What's half see-through and the edges of text come out lighter, and
     /// blurs are of light; colors, gradients, blend modes and the filters that change colors are what they are in
-    /// sRGB. Each is compiled apart.
+    /// sRGB. Each is compiled apart, and [`Renderer::with_blend_in_background`] doesn't wait for that.
     pub fn with_blend(device: &wgpu::Device, format: wgpu::TextureFormat, blend: Blend) -> Renderer {
         profiling::scope!("ruin create renderer");
-        match blend {
-            Blend::Srgb => assert!(
-                !is_srgb(format),
-                "Ruin blends in sRGB: use a non-sRGB target format or view, or Renderer::with_blend with Blend::Linear"
-            ),
-            Blend::Linear => assert!(
-                holds_light(format),
-                "blending in linear light takes an sRGB or a float target format, not {format:?}"
-            ),
-        }
-        Renderer::with_pipelines(device, format, Arc::new(Pipelines::new(device, format, blend, false)))
+        background::check_target(format, blend);
+        stand_in::warn_of_crashes(device);
+        Renderer::with_pipelines(device, format, Arc::new(Pipelines::new(device, format, blend)))
     }
 
     /// How it blends.
     pub fn blend(&self) -> Blend {
         self.shared.blend
-    }
-
-    /// [`Renderer::new`], compiling the shaders on a thread of its own: it returns at once, takes display lists
-    /// ([`Renderer::prepare`]), and waits for the compile when it draws. So look at [`Renderer::ready_for`]
-    /// before each draw, and show something else until then, as a window of [`ruin::window`] shows the CPU
-    /// renderer's pixels.
-    ///
-    /// What most pages need compiles first, with smaller shaders in place of the biggest, which come after. `done` is
-    /// called on that thread after each, so twice: ask for a frame there.
-    ///
-    /// On OpenGL, which one thread uses at a time, they compile on the thread that first draws, or asks whether
-    /// they're ready, and `done` is called once, before this returns.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn new_in_background(
-        device: &wgpu::Device,
-        format: wgpu::TextureFormat,
-        done: impl Fn() + Send + 'static,
-    ) -> Renderer {
-        assert!(
-            !is_srgb(format),
-            "Ruin blends in sRGB: use a non-sRGB target format or view"
-        );
-        Renderer::with_pipelines(
-            device,
-            format,
-            Pipelines::in_background(device, format, Blend::Srgb, done),
-        )
-    }
-
-    /// Whether its shaders are compiled, so drawing doesn't wait for them: always, but for a while after
-    /// [`Renderer::new_in_background`], on it and its siblings.
-    pub fn ready(&self) -> bool {
-        self.shared.ready()
-    }
-
-    /// Whether the shaders `list` needs are compiled, so drawing it doesn't wait: sooner than
-    /// [`Renderer::ready`], unless it clips to a curved `clip-path`.
-    pub fn ready_for(&self, list: &DisplayList) -> bool {
-        self.shared.ready_for(list)
-    }
-
-    /// Draws pages with the shaders that stand in for the biggest one while it compiles, from here on: for tests that
-    /// they draw the same. Takes a renderer made by [`Renderer::new_in_background`], or a sibling of one.
-    #[doc(hidden)]
-    pub fn draw_in_parts(&mut self) {
-        self.in_parts = true;
     }
 
     /// Another renderer on this one's device and target format, with nothing drawn yet, that reuses its compiled
@@ -409,10 +394,13 @@ impl Renderer {
     /// Lets 3D views be drawn with the sample counts in `supported` (a bit each, 1 << n for n samples; see
     /// [`samples3d_supported`]), for this renderer and its siblings. Without it they're drawn with 1 or 4, which
     /// every device supports; a view asking for another count gets the most supported below it.
-    pub fn set_samples3d_supported(&self, supported: u32) {
-        self.shared
+    pub fn set_samples3d_supported(&self, supported: u32) -> Change {
+        let supported = supported | 2;
+        let was = self
+            .shared
             .samples3d
-            .store(supported | 2, std::sync::atomic::Ordering::Relaxed);
+            .swap(supported, std::sync::atomic::Ordering::Relaxed);
+        Change::when(was != supported)
     }
 
     /// Whether every pipeline is of shaders compiled as the program was built (feature `precompiled`): false while
@@ -452,25 +440,31 @@ impl Renderer {
             ],
         });
         let mut core = RenderCore::new(device.limits().max_texture_dimension_2d);
-        if device.adapter_info().device_type == wgpu::DeviceType::Cpu {
+        if is_cpu_adapter(&device.adapter_info()) {
             core.set_plain_run(0);
         }
         let lights = shared.hdr.then(|| {
-            core.keep_light(true);
+            core.set_keeps_light(true);
             lights::Palette::new(device, 0)
         });
         if shared.pictures.many {
             core.set_textures_at_once(crate::render::TEXTURES_AT_ONCE);
         }
-        core.set_blocks(device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC));
-        let buffer = |b: Buffer, label, usage| GpuBuffer::new(device, label, usage, core.capacity(b));
+        core.set_reads_blocks(device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC));
+        const STORAGE: wgpu::BufferUsages = wgpu::BufferUsages::STORAGE;
+        let records = records::Records::where_needed(device, &core);
+        let buffer = |b, label, usage| match &records {
+            // Nothing is in it.
+            Some(_) if records::RECORDS.contains(&b) => GpuBuffer::new(device, label, usage - STORAGE, 4),
+            _ => GpuBuffer::new(device, label, usage, core.capacity(b)),
+        };
         let buffers = [
             buffer(Buffer::Instances, "ruin instances", wgpu::BufferUsages::VERTEX),
             buffer(Buffer::Colors, "ruin colors", wgpu::BufferUsages::VERTEX),
-            buffer(Buffer::Colds, "ruin cold records", wgpu::BufferUsages::STORAGE),
-            buffer(Buffer::Clips, "ruin clips", wgpu::BufferUsages::STORAGE),
-            buffer(Buffer::Stops, "ruin stops", wgpu::BufferUsages::STORAGE),
-            buffer(Buffer::Xforms, "ruin transforms", wgpu::BufferUsages::STORAGE),
+            buffer(Buffer::Colds, "ruin cold records", STORAGE),
+            buffer(Buffer::Clips, "ruin clips", STORAGE),
+            buffer(Buffer::Stops, "ruin stops", STORAGE),
+            buffer(Buffer::Xforms, "ruin transforms", STORAGE),
             buffer(Buffer::Globals, "ruin globals", wgpu::BufferUsages::UNIFORM),
             buffer(Buffer::Effects, "ruin effects", wgpu::BufferUsages::VERTEX),
             buffer(
@@ -495,6 +489,7 @@ impl Renderer {
             core,
             format,
             buffers,
+            records,
             device: device.clone(),
             fx_bind: None,
             uploads: Uploads::new(device),
@@ -523,6 +518,7 @@ impl Renderer {
             retain: false,
             retained: None,
             retired: Default::default(),
+            live: None,
         }
     }
 
@@ -534,14 +530,16 @@ impl Renderer {
     /// Names the debug group each frame it draws is recorded in, which a frame debugger (RenderDoc, PIX) shows
     /// as "`name` frame 12" around the frame's targets, passes and draws: "ruin" at first. A host with several
     /// renderers (a page and an overlay) tells their frames apart by it.
-    pub fn set_debug_name(&mut self, name: &str) {
+    pub fn set_debug_name(&mut self, name: &str) -> Change {
+        let change = Change::when(self.debug_name != name);
         name.clone_into(&mut self.debug_name);
+        change
     }
 
     /// Caps the bytes the atlas of glyph and path masks may take, and lets its least recently used pages go past
     /// that: see [`RenderCore::set_atlas_budget`].
-    pub fn set_atlas_budget(&mut self, bytes: u64) {
-        self.core.set_atlas_budget(bytes);
+    pub fn set_atlas_budget(&mut self, bytes: u64) -> Change {
+        self.core.set_atlas_budget(bytes)
     }
 
     /// How full the atlas is, and what it has let go of: see [`RenderCore::atlas_stats`].
@@ -556,13 +554,13 @@ impl Renderer {
     }
 
     /// Caps the bytes of GPU memory pictures may take: see [`RenderCore::set_image_budget`].
-    pub fn set_image_budget(&mut self, bytes: u64) {
-        self.core.set_image_budget(bytes);
+    pub fn set_image_budget(&mut self, bytes: u64) -> Change {
+        self.core.set_image_budget(bytes)
     }
 
     #[doc(hidden)]
-    pub fn set_icon_side(&mut self, side: u32) {
-        self.core.set_icon_side(side);
+    pub fn set_icon_side(&mut self, side: u32) -> Change {
+        self.core.set_icon_side(side)
     }
 
     /// How much GPU memory pictures take: see [`RenderCore::image_stats`].
@@ -580,64 +578,19 @@ impl Renderer {
     /// canvas ([`RenderCore::canvas`]) are see-through. A window with nothing under the page clears it, to white
     /// as a browser does, or to transparent for a window the desktop shows through. Like any clear color of wgpu's,
     /// it's in linear light for a renderer that blends in it ([`Renderer::with_blend`]).
-    pub fn set_backdrop(&mut self, backdrop: Option<wgpu::Color>) {
-        self.backdrop = backdrop;
+    pub fn set_backdrop(&mut self, backdrop: Option<wgpu::Color>) -> Change {
         self.core.set_root_clear(backdrop.map(|c| [c.r, c.g, c.b, c.a]));
+        Change::set(&mut self.backdrop, backdrop)
+    }
+
+    /// What it draws many letters for the first time with, on several threads: see [`RenderCore::set_jobs`].
+    pub fn set_jobs(&mut self, jobs: crate::jobs::Pool) -> Change {
+        self.core.set_jobs(jobs)
     }
 
     /// Caps the texels the layers of a frame may have: see [`RenderCore::set_layer_budget`].
-    pub fn set_layer_budget(&mut self, texels: u64) {
-        self.core.set_layer_budget(texels);
-    }
-
-    /// Uploads a display list (in device pixels: see [`DisplayList::scaled`]) to draw with [`Renderer::render`].
-    /// Glyphs not drawn before are rasterized into the atlas from the outlines `engine` gives: the document's
-    /// [`TextEngine`](ruin::text::TextEngine), or a [`Glyphs`](ruin::text::Glyphs) of the renderer's own when it draws on
-    /// another thread.
-    pub fn prepare(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        list: &DisplayList,
-        engine: &mut dyn GlyphSource,
-    ) {
-        self.core.prepare(list, engine);
-        self.sync(device, queue, true);
-    }
-
-    /// Updates the commands in `ranges` (indices into `list.cmds`) after they changed in place, with the list's
-    /// length and every other command the same (its page size may differ): the display list
-    /// [`Renderer::prepare`] last uploaded, patched.
-    /// Only their instances are rewritten, in the room each command was given (glyph runs get some to spare, and
-    /// unused instances draw nothing). A change that can't be patched (one that needs more instances than that,
-    /// or draws outside its layer's texture) falls back to [`Renderer::prepare`]; returns whether it patched.
-    pub fn patch(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        list: &DisplayList,
-        ranges: &[Range<usize>],
-        engine: &mut dyn GlyphSource,
-    ) -> bool {
-        let patched = self.core.patch(list, ranges, engine);
-        self.sync(device, queue, !patched);
-        patched
-    }
-
-    /// Updates the display list [`Renderer::prepare`] last uploaded after `edit` took commands out of it and put
-    /// others in ([`Splice`]): only what was added is built and uploaded. One that
-    /// can't be spliced falls back to [`Renderer::prepare`]; returns whether it spliced.
-    pub fn splice(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        list: &DisplayList,
-        edit: &Splice,
-        engine: &mut dyn GlyphSource,
-    ) -> bool {
-        let spliced = self.core.splice(list, edit, engine);
-        self.sync(device, queue, !spliced);
-        spliced
+    pub fn set_layer_budget(&mut self, texels: u64) -> Change {
+        self.core.set_layer_budget(texels)
     }
 
     /// Brings the GPU objects up to the core: buffers and the atlas big enough, its writes staged, and (after a
@@ -689,7 +642,13 @@ impl Renderer {
             );
         }
         rebind |= self.sync_image_atlas(device, queue);
+        if let Some(records) = &mut self.records {
+            rebind |= records.fit(device, &self.core, &mut self.retired);
+        }
         for (b, gpu) in Buffer::ALL.into_iter().zip(&mut self.buffers) {
+            if self.records.is_some() && records::RECORDS.contains(&b) {
+                continue;
+            }
             // The instances' and colors' buffers are bound per draw, not in the bind group.
             rebind |= gpu.fit(device, self.core.capacity(b), &mut self.retired)
                 && !matches!(b, Buffer::Instances | Buffer::Colors | Buffer::Effects);
@@ -707,7 +666,10 @@ impl Renderer {
 
     /// Stages the core's buffer writes, which fit the buffers as they are.
     fn flush(&mut self) {
-        self.uploads.write_all(&self.core);
+        if let Some(records) = &mut self.records {
+            records.write(&self.core, &mut self.uploads);
+        }
+        self.uploads.write_all(&self.core, self.records.is_some());
         self.core.clear_writes();
     }
 
@@ -784,16 +746,18 @@ impl Renderer {
         self.pass_textures = textures;
     }
 
-    /// Sets the time transitions are drawn at, in seconds on the document's clock ([`DisplayList::time`]): a
-    /// write of four bytes, with nothing else uploaded. A host calls it each frame a transition runs, when the
-    /// display list didn't change (prepare and patch take the time from the list).
-    pub fn set_time(&mut self, seconds: f64) {
-        self.core.set_time(seconds);
+    /// Sets the time transitions are drawn at, in seconds on the document's clock
+    /// ([`DisplayList::time`](crate::paint::DisplayList::time)): a write of four bytes, with nothing else uploaded. A host
+    /// calls it each frame a transition runs, when the display list didn't change (prepare and patch take the time from the
+    /// list).
+    pub fn set_time(&mut self, seconds: f64) -> Change {
+        let change = self.core.set_time(seconds);
         self.move_lights();
         // An effect's frame may draw more shapes than the last: a vertex buffer, in no bind group.
         let effects = &mut self.buffers[Buffer::Effects as usize];
         effects.fit(&self.device, self.core.capacity(Buffer::Effects), &mut self.retired);
         self.flush();
+        change
     }
 
     /// Forgets the glyphs and paths the atlas holds, for a display list whose fonts aren't the last one's (see
@@ -828,7 +792,10 @@ impl Renderer {
 
     /// The group 0 binding of the paint buffers, the atlas and `images`, the image atlas.
     fn paint_bind(&self, device: &wgpu::Device, images: &wgpu::TextureView) -> wgpu::BindGroup {
-        let buffer = |b: Buffer| self.buffers[b as usize].buffer.as_entire_binding();
+        let buffer = |b: Buffer| match &self.records {
+            Some(records) => wgpu::BindingResource::TextureView(records.view(b)),
+            None => self.buffers[b as usize].buffer.as_entire_binding(),
+        };
         let lights = self.lights.as_ref().map_or(&self.empty_view, |p| &p.view);
         let entries = [
             wgpu::BindGroupEntry {
@@ -877,9 +844,10 @@ impl Renderer {
 
     /// Sets the size of the target [`Renderer::render`] draws into and the page pixel at its top-left corner.
     /// It's one small write: scrolling and resizing the target don't need a new [`Renderer::prepare`].
-    pub fn set_view(&mut self, size: (u32, u32), origin: (f32, f32)) {
-        self.core.set_view(size, origin);
+    pub fn set_view(&mut self, size: (u32, u32), origin: (f32, f32)) -> Change {
+        let change = self.core.set_view(size, origin);
         self.flush();
+        change
     }
 
     /// A group 1 binding of a layer texture, and a mask's, called `label`.
@@ -956,7 +924,7 @@ impl Renderer {
     /// [`Renderer::set_view`] moved it. The target is cleared to the page's canvas color first. Canvases show
     /// what's under them; [`Renderer::render_with`] lets the host draw into them.
     pub fn render(&mut self, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView) {
-        self.draw(encoder, target, None);
+        self.draw(encoder, target, None, None);
     }
 
     /// Records what [`Renderer::prepare`], [`Renderer::patch`] and [`Renderer::set_view`] staged into
@@ -977,11 +945,18 @@ impl Renderer {
         target: &wgpu::TextureView,
         mut host: impl FnMut(&HostDraw<'_>, &mut wgpu::CommandEncoder),
     ) {
-        self.draw(encoder, target, Some(&mut host));
+        self.draw(encoder, target, Some(&mut host), None);
     }
 
-    /// Records a frame into `encoder`, in a debug group of its own (see [`marks`]).
-    fn draw(&mut self, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, host: Option<&mut HostFn<'_>>) {
+    /// Records a frame into `encoder`, in a debug group of its own (see [`marks`]), its root pass into the scene `world`
+    /// when there's one.
+    fn draw(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        host: Option<&mut HostFn<'_>>,
+        world: Option<&world::Panel<'_>>,
+    ) {
         profiling::scope!("ruin encode frame");
         self.core.set_page_parts(self.in_parts || self.shared.in_parts());
         self.frames += 1;
@@ -994,7 +969,7 @@ impl Renderer {
                 self.debug_name, self.frames, size.width, size.height
             ),
         ));
-        self.draw_frame(encoder, target, host, &mut names);
+        self.draw_frame(encoder, target, host, world, &mut names);
         encoder.pop_debug_group();
         self.names = names;
     }
@@ -1004,6 +979,7 @@ impl Renderer {
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::TextureView,
         mut host: Option<&mut HostFn<'_>>,
+        world: Option<&world::Panel<'_>>,
         names: &mut [String; 3],
     ) {
         let [target_name, pass_name, item_name] = names;
@@ -1025,15 +1001,24 @@ impl Renderer {
         if self.bind0.is_none() || !self.core.is_prepared() {
             return;
         }
-        // The root pass draws into the kept frame, when there is one.
-        let mut retained = match self.retained_for(target.texture()) {
-            Some(_) => self.retained.take(),
-            None => None,
-        };
-        let Some(bind0) = &self.bind0 else { return };
+        // The 3D views over the host's scene, whose depth is this frame's.
+        let samples3d = self.shared.samples3d.load(std::sync::atomic::Ordering::Relaxed);
+        let (shared3d, timer) = (self.shared.view3d.get(), self.timer.as_ref());
+        (self.views3d).draw_in_scenes(&self.device, shared3d, encoder, timer, samples3d);
         // A layer target is drawn again only when a pass drawn into it changed since the last render.
         self.target_changed.clear();
         self.target_changed.extend_from_slice(self.core.targets_changed());
+        // The root pass draws into the kept frame, when there is one. How much of it changed is known from here.
+        let kept = world.is_none().then(|| self.retained_for(target.texture())).flatten();
+        let mut retained = match kept {
+            Some(_) => self.retained.take(),
+            None => {
+                // The texture stays, with its pipelines, for the next small change, without this frame's.
+                self.retained.iter_mut().for_each(|r| r.drawn = false);
+                None
+            }
+        };
+        let Some(bind0) = &self.bind0 else { return };
         let root_size = target.texture().size();
         // The kept frame is drawn again only where it changed, each piece over the backdrop; any other, whole.
         // A backdrop of the root pass, kept, is only composited; one not drawn from this frame's texture yet would be
@@ -1090,7 +1075,7 @@ impl Renderer {
         let mut runs = std::mem::take(&mut self.runs);
         // Deeper layers' targets come later: drawing from the last to the first, then the frame, finishes every
         // layer before the pass that composites it. A target is one render pass, whatever shares it.
-        for t in (0..=self.target_textures.len()).rev() {
+        for t in (usize::from(world.is_some())..=self.target_textures.len()).rev() {
             if let Some(k) = t.checked_sub(1) {
                 if self.kept[k] && !self.target_changed[k] {
                     continue;
@@ -1431,20 +1416,23 @@ impl Renderer {
             }
             close(&mut rp);
         }
+        if let Some(world) = world {
+            self.draw_in_world(encoder, bind0, world, (&mut runs, item_name));
+        }
         self.runs = runs;
         // The kept frame, into the target.
-        if let Some(r) = &mut retained {
+        if let Some(mut r) = retained {
             encoder.push_debug_group("kept frame to target");
             let span =
                 (self.timer.as_ref()).and_then(|tm| tm.begin_span(encoder, GpuPass::KeptCopy, "kept frame to target"));
-            encoder.copy_texture_to_texture(r.texture.as_image_copy(), target.texture().as_image_copy(), root_size);
+            r.show(&self.device, encoder, target, self.format);
             if let Some(tm) = &self.timer {
                 tm.end_span(encoder, span);
             }
             encoder.pop_debug_group();
             r.drawn = true;
+            self.retained = Some(r);
         }
-        self.retained = retained;
         if let Some(timer) = &mut self.timer {
             encoder.push_debug_group("gpu timing");
             timer.end_frame(&self.device, encoder);
@@ -1467,22 +1455,4 @@ fn clear_color(blend: Blend, c: [f64; 4]) -> wgpu::Color {
         Blend::Linear => blend.ink(c.map(|v| v as f32)).map(f64::from),
     };
     wgpu::Color { r, g, b, a }
-}
-
-/// Where scissor rectangles `a` and `b` (x, y, width, height) meet, if they do.
-fn meet(a: (u32, u32, u32, u32), b: (u32, u32, u32, u32)) -> Option<(u32, u32, u32, u32)> {
-    let (x0, y0) = (a.0.max(b.0), a.1.max(b.1));
-    let (x1, y1) = ((a.0 + a.2).min(b.0 + b.2), (a.1 + a.3).min(b.1 + b.3));
-    (x1 > x0 && y1 > y0).then(|| (x0, y0, x1 - x0, y1 - y0))
-}
-
-/// `scissor` kept inside the root target when it's for the root (`target` 0): the root's frame is the list's
-/// bounds when no view was set, and they can run past a target smaller than the page. `None` when nothing is left.
-fn keep_to(scissor: [u32; 4], target: usize, root: wgpu::Extent3d) -> Option<[u32; 4]> {
-    let [x, y, mut w, mut h] = scissor;
-    if target == 0 {
-        w = w.min(root.width.saturating_sub(x));
-        h = h.min(root.height.saturating_sub(y));
-    }
-    (w > 0 && h > 0).then_some([x, y, w, h])
 }

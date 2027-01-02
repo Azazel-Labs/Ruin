@@ -34,7 +34,7 @@ struct Vary {
     nointerpolation float4 dash : LOC4;
 };
 
-// Whether colors go past white, for a core that keeps them (ruin_core_keep_light): define RUIN_HDR as 1 before this file
+// Whether colors go past white, for a core that keeps them (ruin_core_set_keeps_light): define RUIN_HDR as 1 before this file
 // if it does.
 #ifndef RUIN_HDR
 #define RUIN_HDR 0

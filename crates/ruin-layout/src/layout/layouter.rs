@@ -1,27 +1,76 @@
 //! The layouter: laying out a document, updating it, and handing back what a frame no longer needs.
 
+use super::built::ReadOut;
 use super::*;
+use ruin_css::Change;
+use ruin_css::sort::Sort as _;
 
-/// What the last pass made of a DOM node.
+/// A leaf's place in [`Built::leaves`], kept so that an `Option` of one is no bigger.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LeafAt(std::num::NonZeroU32);
+
+impl LeafAt {
+    #[inline]
+    pub(crate) fn new(l: u32) -> Option<LeafAt> {
+        std::num::NonZeroU32::new(!l).map(LeafAt)
+    }
+
+    #[inline]
+    pub(crate) fn get(self) -> u32 {
+        !self.0.get()
+    }
+}
+
+/// What of the content of an element was laid out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Laid {
+    #[default]
+    All,
+    /// What its clamp left of it.
+    Clamped,
+    /// None: it has an image in its place ([`Content::replacement`](crate::style::computed::Content::replacement)).
+    Image,
+}
+
+impl Laid {
+    #[inline]
+    pub(crate) fn of(style: &ComputedStyle) -> Laid {
+        if style.content.replacement().is_some() {
+            Laid::Image
+        } else if style.clamped_to().is_some() {
+            Laid::Clamped
+        } else {
+            Laid::All
+        }
+    }
+}
+
+/// What the last pass made of a DOM node: there's one for each, so it's kept small.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct NodeInfo {
     /// The element's `ruin::flow` node, if it got a box.
     pub(crate) flow: Option<crate::flow::NodeId>,
     /// Outside marker leaf: independently shaped, positioned against this box's first line.
-    pub(crate) marker: Option<u32>,
+    pub(crate) marker: Option<LeafAt>,
     pub(crate) marker_position: Option<crate::style::lists::Position>,
     /// The display it was laid out with: elements with boxes, and inline content.
     pub(crate) display: Option<Display>,
     /// Whitespace mode can create or remove previously omitted text leaves, changing tree topology.
     pub(crate) white_space: Option<WhiteSpace>,
-    /// Whether it was floated when laid out (a float is block-level whatever its display).
-    pub(crate) floated: bool,
+    /// What made it a box whatever its display when it was laid out.
+    pub(crate) floated: LiftedOut,
+    pub(crate) laid: Laid,
     /// The text leaf holding it, for inline content.
-    pub(crate) leaf: Option<u32>,
+    pub(crate) leaf: Option<LeafAt>,
     /// The leaves made while building its box: its own and its descendants'.
     pub(crate) leaves: Range<u32>,
     /// Whether its style made it a flex row that a lone text item is laid out as (see [`Place`]).
     pub(crate) flex_text: bool,
+    /// Whether its `overflow` was other than `visible`: text alone in such a box is a leaf in it, not its own (see
+    /// [`Builder::element`]).
+    pub(crate) clips: bool,
+    /// Whether what's in it was left out (see [`Skips`](crate::style::computed::Skips)).
+    pub(crate) skipped: bool,
     /// Whether its `ruin::flow` style has had a length in viewport units, and it's in [`Built::viewport_boxes`].
     pub(crate) viewport: bool,
     /// Its `text-box-trim` when laid out: one gained or lost changes which leaves' lines are trimmed.
@@ -30,6 +79,8 @@ pub(crate) struct NodeInfo {
     /// [`Builder::leaf_trim`]), so its padding, border or display decides whether they are.
     pub(crate) trim_chain: bool,
 }
+
+const _: () = assert!(size_of::<NodeInfo>() == 32);
 
 /// Layout that lasts between passes: the `ruin::flow` tree and text leaves of the last pass, updated in place when only
 /// some styles or some text changed, so `ruin::flow` reuses what it measured of the rest.
@@ -44,6 +95,8 @@ pub struct Layouter {
     pub(crate) scrollbar: f32,
     /// See [`Layouter::set_layouts`].
     pub(crate) layouts: custom::Layouts,
+    /// See [`Layouter::set_opaque_rows`].
+    pub(crate) opaque: Option<Arc<dyn OpaqueRows>>,
     /// A result done with, whose buffers the next pass fills (see [`Layouter::recycle`]).
     pub(crate) spare: Option<LayoutResult>,
     /// Item stacks for reading a pass out: in-flow and positioned children of the boxes being read.
@@ -64,6 +117,11 @@ pub struct Layouter {
     pub(crate) held: Vec<NodeId>,
     /// What it splits work across threads with.
     pub(crate) jobs: Pool,
+    /// What a readout that only the room there is changed for goes by.
+    pub(crate) steps: Steps,
+    /// How many passes were read out by what the last one noted, for the tests.
+    #[cfg(test)]
+    pub(crate) read_again: usize,
     /// Whether [`Layouter::splice`] changed the tree's shape since the last pass, so the next update lays it out
     /// whole.
     pub(crate) spliced: bool,
@@ -78,6 +136,8 @@ pub struct Splice<'a> {
     pub parents: &'a [NodeId],
     /// The nodes removed, every one of their subtrees', with the ids they had: their slots may hold new nodes now.
     pub removed: &'a [NodeId],
+    /// Elements whose content may be left out now, or put back ([`Styles::skips`]): those it's so of are made again.
+    pub turned: &'a [NodeId],
 }
 
 /// What [`Built::lane`] works in: each changed text's new paragraph (laid out here first, and swapped with the
@@ -182,9 +242,12 @@ pub(crate) struct Built {
     pub(crate) plain_flex: bool,
     /// What [`Layouter::set_scrollbar_width`] set when it was built.
     pub(crate) scrollbar: f32,
+    /// The names [`Built::replaced`] looked up, and how many names there were then.
+    pub(crate) replaced: Option<(usize, Replaced)>,
     /// The custom layouts defined when it was built (see [`Layouter::set_layouts`]).
     pub(crate) layouts: custom::Layouts,
-    /// Elements built as `display: layout(<name>)` of a layout that isn't defined, once each, some of which may
+    pub(crate) opaque: Option<Arc<dyn OpaqueRows>>,
+    /// Elements built as `display: -ruin-layout(<name>)` of a layout that isn't defined, once each, some of which may
     /// not be any more (see [`Layouter::undefined_layouts`]).
     pub(crate) undefined_layouts: Vec<NodeId>,
     /// The leaves an update takes in, kept for the next.
@@ -201,8 +264,12 @@ pub(crate) struct Built {
     /// The elements given an outside marker (see [`NodeInfo::marker`]) since the last layout, with some that may have
     /// lost it since, more than once: a layout looks at these rather than at every element.
     pub(crate) marked: Vec<u32>,
+    /// The inline elements split around blocks (see [`Builder::split`]), with some that may not be any more.
+    pub(crate) splits: Vec<NodeId>,
     /// The buffers an update gathers leaves' new text in, kept for the next.
     pub(crate) inline: InlineBuilder,
+    /// The list of leaves others may be like, empty between updates (see [`Builder::alike`]).
+    pub(crate) alikes: Vec<Alike>,
     /// How many boxes and leaves [`Built::splice`] left behind: nothing reaches them, and they're let go of when
     /// the tree is built again, once they're as many as half its boxes.
     pub(crate) dead: usize,
@@ -261,12 +328,26 @@ impl Layouter {
         viewport: Viewport,
         changed: Option<&[NodeId]>,
     ) -> LayoutResult {
+        crate::jobs::with_room_for(styles.deepest, || {
+            self.layout_here(tree, atoms, styles, engine, viewport, changed)
+        })
+    }
+
+    fn layout_here(
+        &mut self,
+        tree: &Tree,
+        atoms: &Atoms,
+        styles: &Styles,
+        engine: &mut TextEngine,
+        viewport: Viewport,
+        changed: Option<&[NodeId]>,
+    ) -> LayoutResult {
         let kept = self.settle(None)
             && match (&mut self.built, changed) {
                 (Some(built), Some(changed)) => built.update(tree, atoms, styles, engine, viewport, changed),
                 _ => false,
             };
-        self.pass(tree, atoms, styles, engine, viewport, kept, None)
+        self.pass(tree, atoms, styles, engine, viewport, (kept, false), None)
     }
 
     /// The positioned boxes with a default anchor (`position-anchor`) as the last pass laid them out, into
@@ -292,25 +373,60 @@ impl Layouter {
     /// `overflow: scroll` (or `auto`, once it overflows) lays its content out that much narrower or shorter. The
     /// default, 0, is overlay scrollbars, drawn over the content as on macOS and phones. The next pass lays
     /// everything out again.
-    pub fn set_scrollbar_width(&mut self, width: f32) {
-        let width = width.max(0.0);
-        if self.scrollbar != width {
-            self.scrollbar = width;
+    pub fn set_scrollbar_width(&mut self, width: f32) -> Change {
+        let change = Change::set(&mut self.scrollbar, width.max(0.0));
+        if change.changed() {
             self.built = None;
         }
+        change
     }
 
     pub fn scrollbar_width(&self) -> f32 {
         self.scrollbar
     }
 
-    /// Lays `display: layout(<name>)` out with `layouts` (see [`crate::layout::custom`]) in place of those it had.
+    /// The margins element `node`'s box was last laid out with, `[top, right, bottom, left]`, percentages and `auto`
+    /// worked out; before any of them collapse. `None` for an element with no box of its own.
+    #[doc(hidden)]
+    pub fn used_margin(&self, node: NodeId) -> Option<[f32; 4]> {
+        let built = self.built.as_ref()?;
+        let at = built.info.get(node.index())?.flow?;
+        let m = match built.boxes.parent(at) {
+            Some(holder) => built.boxes.physical(holder, at).margin,
+            None => built.boxes.layout(at).margin,
+        };
+        Some([m.top, m.right, m.bottom, m.left])
+    }
+
+    /// Lays `display: -ruin-layout(<name>)` out with `layouts` (see [`crate::layout::custom`]) in place of those it had.
     /// The next pass lays everything out again, unless they're the same set.
-    pub fn set_layouts(&mut self, layouts: custom::Layouts) {
-        if !custom::Layouts::same(&self.layouts, &layouts) {
-            self.layouts = layouts;
-            self.built = None;
+    pub fn set_layouts(&mut self, layouts: custom::Layouts) -> Change {
+        if custom::Layouts::same(&self.layouts, &layouts) {
+            return Change::Unchanged;
         }
+        self.layouts = layouts;
+        self.built = None;
+        Change::Changed
+    }
+
+    /// Has `rows` say where images are opaque, for a float whose `shape-outside` is one: without it, lines go around
+    /// such a float's margin box.
+    pub fn set_opaque_rows(&mut self, rows: Arc<dyn OpaqueRows>) -> Change {
+        self.opaque = Some(rows);
+        Change::Changed
+    }
+
+    /// Has the next update read the page out whole, if what's in a box may be drawn apart from it: the host moves one now
+    /// ([`crate::dom::Node::placed`]), which what's in it goes with.
+    #[doc(hidden)]
+    pub fn read_anew(&mut self) {
+        self.spliced |= (self.built.as_ref()).is_some_and(|b| b.boxes.has_floats() || b.boxes.has_pulls());
+    }
+
+    /// Whether [`Layouter::read_anew`] asks for an update.
+    #[doc(hidden)]
+    pub fn reads_anew(&self) -> bool {
+        self.spliced
     }
 
     /// The custom layouts it lays out with.
@@ -318,7 +434,7 @@ impl Layouter {
         &self.layouts
     }
 
-    /// The elements of the last pass whose `display: layout(<name>)` named a layout that isn't defined, some
+    /// The elements of the last pass whose `display: -ruin-layout(<name>)` named a layout that isn't defined, some
     /// more than once, and some that may have been restyled since: they're laid out as `flow-root`.
     #[doc(hidden)]
     pub fn undefined_layouts(&self) -> &[NodeId] {
@@ -331,8 +447,9 @@ impl Layouter {
     }
 
     /// Splits eligible large text batches across `jobs`; small ones stay on the caller.
-    pub fn set_jobs(&mut self, jobs: Pool) {
+    pub fn set_jobs(&mut self, jobs: Pool) -> Change {
         self.jobs = jobs;
+        Change::Changed
     }
 
     /// Gives the leaves the lane left without their content (see [`Lane`]) theirs back from `last`, before
@@ -379,6 +496,24 @@ impl Layouter {
         texts: &mut Vec<usize>,
     ) -> Option<LayoutResult> {
         profiling::scope!("ruin update layout");
+        crate::jobs::with_room_for(styles.deepest, || {
+            self.update_here(tree, atoms, styles, engine, viewport, changed, last, moved, texts)
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn update_here(
+        &mut self,
+        tree: &Tree,
+        atoms: &Atoms,
+        styles: &Styles,
+        engine: &mut TextEngine,
+        viewport: Viewport,
+        changed: &[NodeId],
+        last: &mut LayoutResult,
+        moved: &mut Vec<NodeId>,
+        texts: &mut Vec<usize>,
+    ) -> Option<LayoutResult> {
         let spliced = std::mem::take(&mut self.spliced);
         // Texts laid out again where they are don't place the boxes anchored to theirs (see docs/anchor.md).
         let anchored = self.built.as_ref().is_some_and(|b| b.boxes.has_anchors());
@@ -412,7 +547,8 @@ impl Layouter {
         {
             return None;
         }
-        Some(self.pass(tree, atoms, styles, engine, viewport, kept, Some(last)))
+        let same = kept && !spliced && changed.is_empty();
+        Some(self.pass(tree, atoms, styles, engine, viewport, (kept, same), Some(last)))
     }
 
     /// Takes in what changed in the document's structure since `last`, the result of its last pass, before
@@ -436,10 +572,11 @@ impl Layouter {
         self.spliced = true;
         let ok = self.settle(Some(last))
             && last.pass == self.pass
-            && self
-                .built
-                .as_mut()
-                .is_some_and(|b| b.splice(tree, atoms, styles, engine, viewport, splice));
+            && self.built.as_mut().is_some_and(|b| {
+                crate::jobs::with_room_for(styles.deepest, || {
+                    b.splice(tree, atoms, styles, engine, viewport, splice)
+                })
+            });
         if !ok && let Some(b) = &mut self.built {
             // Built again by the next update.
             b.info.clear();
@@ -489,7 +626,7 @@ impl Layouter {
                 roots.push(host);
             }
         }
-        roots.sort_unstable_by_key(|&n| u64::from(n));
+        roots.order_by_key(|&n| u64::from(n));
         roots.dedup();
         // Only the outermost: what's under one is read with it. Where the box holding each is doesn't change, as
         // it's under none of them.
@@ -513,7 +650,7 @@ impl Layouter {
             let origin = b.boxes.holder(n).and_then(|p| match b.boxes.kind(p) {
                 Kind::Document => Some((0.0, 0.0)),
                 Kind::Element(dom) | Kind::TextBox(dom, _) => last.box_of(dom).map(|r| (r.rect.x, r.rect.y)),
-                Kind::Text(_) => None,
+                Kind::Text(_) | Kind::Anon => None,
             });
             match origin {
                 Some(origin) => {
@@ -565,14 +702,23 @@ impl Layouter {
             was: 0.0,
             depth: 0,
             clipped: false,
+            carried: false,
             cols: None,
             claims: Claims::default(),
+            body: None,
+            grown: 0,
             texts: read_out,
             last: &mut [],
+            from: again::FROM_PAGE,
+            steps: None,
+            plain: b.boxes.read_plainly(),
+            tree: None,
+            phased: None,
+            climbs: false,
         };
         ok = ok
             && tops.iter().all(|top| {
-                (walk.depth, walk.clipped) = (top.depth, top.clipped);
+                (walk.depth, walk.clipped, walk.carried) = (top.depth, top.clipped, false);
                 walk.reread(top.node, top.origin, true, moved, texts)
             });
         // An automatic page height is the lowest bottom of all (see [`Built::compute`]). It stays what it was,
@@ -585,7 +731,7 @@ impl Layouter {
         }
         if ok {
             for top in &tops {
-                (walk.depth, walk.clipped) = (top.depth, top.clipped);
+                (walk.depth, walk.clipped, walk.carried) = (top.depth, top.clipped, false);
                 walk.reread(top.node, top.origin, false, moved, texts);
             }
             if b.viewport.auto_height {
@@ -597,7 +743,7 @@ impl Layouter {
         ok
     }
 
-    /// Lays out the kept tree, or a new one.
+    /// Lays out the tree if it's `kept`, or a new one; with `same`, nothing but the viewport changed since the last pass.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn pass(
         &mut self,
@@ -606,25 +752,24 @@ impl Layouter {
         styles: &Styles,
         engine: &mut TextEngine,
         viewport: Viewport,
-        kept: bool,
+        (kept, same): (bool, bool),
         last: Option<&mut LayoutResult>,
     ) -> LayoutResult {
         // The texts that stay the same are taken from the layout the last pass made, the leaves' texts read out
         // where they say.
-        let last = match last {
-            Some(last) if last.pass == self.pass => &mut last.texts[..],
-            _ => &mut [],
-        };
+        let last = last.filter(|l| l.pass == self.pass);
+        let mut first = false;
         if !kept {
             self.builds += 1;
             let old = self.built.take();
+            first = old.is_none();
             self.built = Some(Built::new(
                 tree,
                 atoms,
                 styles,
                 engine,
                 viewport,
-                (self.plain_flex, self.scrollbar, &self.layouts),
+                (self.plain_flex, self.scrollbar, &self.layouts, &self.opaque),
                 old,
             ));
         }
@@ -635,10 +780,32 @@ impl Layouter {
         self.pass += 1;
         out.pass = self.pass;
         let stacks = (&mut self.flow, &mut self.positioned, &mut self.lifted);
-        self.built
+        let same = same && last.is_some();
+        let again = same && self.steps.hold(self.pass - 1);
+        #[cfg(test)]
+        {
+            self.read_again += usize::from(again);
+        }
+        // Noted from the first resize on: a page that has none doesn't keep it.
+        let read = if again {
+            ReadOut::Again(&self.steps)
+        } else if same {
+            ReadOut::Noted(&mut self.steps)
+        } else {
+            ReadOut::Whole
+        };
+        let out = self
+            .built
             .as_mut()
             .expect("built")
-            .compute(tree, styles, engine, viewport, out, stacks, last)
+            .compute(tree, atoms, styles, engine, viewport, out, stacks, last, read);
+        if first {
+            engine.fit();
+        }
+        if same {
+            self.steps.pass = self.pass;
+        }
+        out
     }
 
     /// Lays the texts of the last update out again in `last`, when they're all that changed and every box stays
@@ -668,7 +835,9 @@ impl Layouter {
         if fits {
             for (l, index, paragraph, align) in redo.drain(..) {
                 let t = &mut last.texts[index as usize];
-                t.content = b.leaves[l as usize].content.clone().into();
+                let leaf = &b.leaves[l as usize];
+                t.content = leaf.content.clone().into();
+                t.upright = leaf.uprights(t.rect.w);
                 t.paragraph = paragraph.into();
                 t.align = align;
                 texts.push(index as usize);

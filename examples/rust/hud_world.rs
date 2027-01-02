@@ -1,7 +1,7 @@
 //! Emberfall's world, drawn by the game as a game draws its own: the HUD's page has a `canvas` under everything
 //! (`#world`), and the host hands it to [`World`] each frame. On the GPU it's one full-screen pass of a shader of
 //! the game's own (`hud_world.wgsl`), one fragment a pixel, between Ruin's passes; on the CPU it's the same math
-//! in Rust, line for line, so both draw the same. Ruin draws only the HUD over it.
+//! in Rust, so both draw the same. Ruin draws only the HUD over it.
 //!
 //! The world is a function of the time, the canvas's size, how many embers the stress level asks for and when
 //! the rift was last hit, which the app sets ([`World::set_embers`], [`World::hit`]); the host may draw it on a
@@ -239,11 +239,13 @@ impl Cpu {
         if self.key != Some(key) {
             self.key = Some(key);
             self.still.clear();
+            let columns: Vec<Column> = (x0..x0 + w).map(|x| Column::of(at(x, y0)[0], size)).collect();
             for y in y0..y0 + h {
-                for x in x0..x0 + w {
-                    let (c, through) = still(at(x, y), size, s);
-                    self.still.push([c[0], c[1], c[2], through]);
-                }
+                let row = Row::of(at(x0, y)[1], size, s);
+                self.still.extend(columns.iter().map(|column| {
+                    let (c, through) = still(column, &row, size, s);
+                    [c[0], c[1], c[2], through]
+                }));
             }
         }
         self.work.clear();
@@ -344,7 +346,7 @@ impl Cpu {
 type V3 = [f32; 3];
 type V4 = [f32; 4];
 
-fn rgb(r: f32, g: f32, b: f32) -> V3 {
+const fn rgb(r: f32, g: f32, b: f32) -> V3 {
     [r / 255.0, g / 255.0, b / 255.0]
 }
 
@@ -398,17 +400,70 @@ fn pm(c: V3, a: f32) -> V4 {
     [c[0] * a, c[1] * a, c[2] * a, a]
 }
 
-fn still(q: [f32; 2], size: [f32; 2], s: f32) -> (V3, f32) {
+/// What the pixels of a row share of the still world, which the shader works out for each.
+struct Row {
+    y: f32,
+    sky: V3,
+    /// How far down from the haze's middle, and whether the haze is there.
+    haze: (f32, f32),
+    /// The far ridge's color, then the near one's, where they are.
+    ridges: [Option<V3>; 2],
+    floor: Option<Floor>,
+    glow: V4,
+}
+
+/// What the pixels of a column share.
+struct Column {
+    x: f32,
+    haze: f32,
+    ridges: [Edge; 2],
+}
+
+impl Row {
+    fn of(at: f32, size: [f32; 2], s: f32) -> Row {
+        let h = size[1];
+        let y = at / h;
+        let mut sky = rgb(6.0, 8.0, 24.0);
+        sky = mix3(sky, rgb(18.0, 20.0, 51.0), clamp01(y / 0.26));
+        sky = mix3(sky, rgb(44.0, 29.0, 79.0), clamp01((y - 0.26) / 0.18));
+        sky = mix3(sky, rgb(107.0, 47.0, 92.0), clamp01((y - 0.44) / 0.1));
+        sky = mix3(sky, rgb(196.0, 87.0, 78.0), clamp01((y - 0.54) / 0.06));
+        sky = mix3(sky, rgb(58.0, 26.0, 51.0), clamp01((y - 0.6) / 0.002));
+        sky = mix3(sky, rgb(18.0, 16.0, 31.0), clamp01((y - 0.602) / 0.118));
+        sky = mix3(sky, rgb(7.0, 6.0, 13.0), clamp01((y - 0.72) / 0.28));
+        let g = (at - 0.59 * h) / (0.22 * h);
+        let mut glow = mix4(
+            pm(rgb(255.0, 120.0, 120.0), 0.4),
+            pm(rgb(120.0, 40.0, 90.0), 0.12),
+            clamp01(g / 0.3),
+        );
+        glow = mix4(glow, [0.0; 4], clamp01((g - 0.3) / 0.7));
+        let k = clamp01((at - 0.59 * h) * s + 0.5) * if g < 1.0 { 1.0 } else { 0.0 };
+        Row {
+            y: at,
+            sky,
+            haze: ((at - 0.66 * h) / (0.26 * h), if at < 0.66 * h { 1.0 } else { 0.0 }),
+            ridges: [&FAR, &NEAR].map(|ridge| ridge.color(at, size)),
+            floor: Floor::of(at, size, s),
+            glow: glow.map(|v| v * k),
+        }
+    }
+}
+
+impl Column {
+    fn of(x: f32, size: [f32; 2]) -> Column {
+        Column {
+            x,
+            haze: (x - 0.5 * size[0]) / (0.5 * size[0]),
+            ridges: [&FAR, &NEAR].map(|ridge| ridge.edge(x, size)),
+        }
+    }
+}
+
+fn still(column: &Column, row: &Row, size: [f32; 2], s: f32) -> (V3, f32) {
     let (w, h) = (size[0], size[1]);
-    let y = q[1] / h;
-    let mut c = rgb(6.0, 8.0, 24.0);
-    c = mix3(c, rgb(18.0, 20.0, 51.0), clamp01(y / 0.26));
-    c = mix3(c, rgb(44.0, 29.0, 79.0), clamp01((y - 0.26) / 0.18));
-    c = mix3(c, rgb(107.0, 47.0, 92.0), clamp01((y - 0.44) / 0.1));
-    c = mix3(c, rgb(196.0, 87.0, 78.0), clamp01((y - 0.54) / 0.06));
-    c = mix3(c, rgb(58.0, 26.0, 51.0), clamp01((y - 0.6) / 0.002));
-    c = mix3(c, rgb(18.0, 16.0, 31.0), clamp01((y - 0.602) / 0.118));
-    c = mix3(c, rgb(7.0, 6.0, 13.0), clamp01((y - 0.72) / 0.28));
+    let q = [column.x, row.y];
+    let mut c = row.sky;
     let mut through = 1.0;
     let m = [0.71 * w + 48.0, 0.15 * h + 48.0];
     let d = length([q[0] - m[0], q[1] - m[1]]);
@@ -418,40 +473,36 @@ fn still(q: [f32; 2], size: [f32; 2], s: f32) -> (V3, f32) {
         let near = pm(rgb(255.0, 170.0, 140.0), 0.25 * blurred(d, 66.0, 30.0));
         c = over(c, near);
         through *= (1.0 - far[3]) * (1.0 - near[3]);
-        let lit = length([q[0] - (m[0] - 11.52), q[1] - (m[1] - 13.44)]) / 85.54;
-        let mut moon = rgb(255.0, 246.0, 232.0);
-        moon = mix3(moon, rgb(255.0, 217.0, 176.0), clamp01(lit / 0.45));
-        moon = mix3(moon, rgb(231.0, 154.0, 131.0), clamp01((lit - 0.45) / 0.3));
-        moon = mix3(moon, rgb(176.0, 96.0, 122.0), clamp01((lit - 0.75) / 0.25));
         let disc = clamp01((48.0 - d) * s + 0.5);
-        c = over(c, pm(moon, disc));
-        through *= 1.0 - disc;
+        if disc > 0.0 {
+            let lit = length([q[0] - (m[0] - 11.52), q[1] - (m[1] - 13.44)]) / 85.54;
+            let mut moon = rgb(255.0, 246.0, 232.0);
+            moon = mix3(moon, rgb(255.0, 217.0, 176.0), clamp01(lit / 0.45));
+            moon = mix3(moon, rgb(231.0, 154.0, 131.0), clamp01((lit - 0.45) / 0.3));
+            moon = mix3(moon, rgb(176.0, 96.0, 122.0), clamp01((lit - 0.75) / 0.25));
+            c = over(c, pm(moon, disc));
+            through *= 1.0 - disc;
+        }
     }
-    let hz = length([(q[0] - 0.5 * w) / (0.5 * w), (q[1] - 0.66 * h) / (0.26 * h)]);
-    let below = if q[1] < 0.66 * h { 1.0 } else { 0.0 };
-    let haze = pm(rgb(255.0, 110.0, 90.0), 0.45 * (1.0 - hz).max(0.0) * below);
+    let (down, there) = row.haze;
+    let hz = length([column.haze, down]);
+    let haze = pm(rgb(255.0, 110.0, 90.0), 0.45 * (1.0 - hz).max(0.0) * there);
     c = over(c, haze);
     through *= 1.0 - haze[3];
-    let far_ridge = ridge(q, size, s, true);
-    c = over(c, far_ridge);
-    through *= 1.0 - far_ridge[3];
-    let near_ridge = ridge(q, size, s, false);
-    c = over(c, near_ridge);
-    through *= 1.0 - near_ridge[3];
-    let fl = floor_at(q, size, s);
-    c = over(c, fl);
-    through *= 1.0 - fl[3];
-    let g = (q[1] - 0.59 * h) / (0.22 * h);
-    let mut glow = mix4(
-        pm(rgb(255.0, 120.0, 120.0), 0.4),
-        pm(rgb(120.0, 40.0, 90.0), 0.12),
-        clamp01(g / 0.3),
-    );
-    glow = mix4(glow, [0.0; 4], clamp01((g - 0.3) / 0.7));
-    let k = clamp01((q[1] - 0.59 * h) * s + 0.5) * if g < 1.0 { 1.0 } else { 0.0 };
-    glow = glow.map(|v| v * k);
-    c = over(c, glow);
-    through *= 1.0 - glow[3];
+    for (edge, color) in column.ridges.iter().zip(row.ridges) {
+        if let Some(color) = color {
+            let cover = clamp01((q[1] - edge.y) / edge.steep * s + 0.5);
+            c = over(c, pm(color, cover));
+            through *= 1.0 - cover;
+        }
+    }
+    if let Some(floor) = &row.floor {
+        let fl = floor.at(q[0], size, s);
+        c = over(c, fl);
+        through *= 1.0 - fl[3];
+    }
+    c = over(c, row.glow);
+    through *= 1.0 - row.glow[3];
     (c, through)
 }
 
@@ -465,46 +516,75 @@ fn blurred(d: f32, r: f32, blur: f32) -> f32 {
     0.5 - 0.5 * erf((d - r) / (blur * FRAC_1_SQRT_2))
 }
 
-const FAR_XS: [f32; 16] = [
-    0.0, 6.0, 12.0, 19.0, 26.0, 33.0, 40.0, 47.0, 53.0, 60.0, 67.0, 74.0, 81.0, 88.0, 95.0, 100.0,
-];
-const FAR_YS: [f32; 16] = [
-    70.0, 48.0, 60.0, 30.0, 52.0, 40.0, 58.0, 36.0, 55.0, 22.0, 50.0, 38.0, 58.0, 34.0, 54.0, 44.0,
-];
-const NEAR_XS: [f32; 16] = [
-    0.0, 8.0, 15.0, 23.0, 30.0, 38.0, 46.0, 54.0, 62.0, 70.0, 78.0, 86.0, 93.0, 100.0, 100.0, 100.0,
-];
-const NEAR_YS: [f32; 16] = [
-    40.0, 62.0, 30.0, 56.0, 44.0, 70.0, 50.0, 72.0, 40.0, 64.0, 36.0, 60.0, 46.0, 66.0, 66.0, 66.0,
-];
+/// A ridge of hills: its corners, in hundredths of its box, its colors at the top and at the bottom, and how high it is.
+struct Ridge {
+    xs: [f32; 16],
+    ys: [f32; 16],
+    top: V3,
+    bottom: V3,
+    height: f32,
+}
 
-fn ridge(q: [f32; 2], size: [f32; 2], s: f32, far: bool) -> V4 {
-    let (xs, ys, top, bottom, bh) = if far {
-        (FAR_XS, FAR_YS, rgb(74.0, 42.0, 92.0), rgb(42.0, 24.0, 56.0), 0.2)
-    } else {
-        (NEAR_XS, NEAR_YS, rgb(34.0, 20.0, 46.0), rgb(19.0, 12.0, 28.0), 0.13)
-    };
-    let x0 = -0.02 * size[0];
-    let bw = 1.04 * size[0];
-    let y0 = (0.6 - bh) * size[1];
-    let b = bh * size[1];
-    if q[1] < y0 + 0.2 * b - 2.0 || q[1] >= 0.6 * size[1] + 1.0 {
-        return [0.0; 4];
+/// Where a ridge's edge is in a column, and how much longer than a step across a step along it is.
+struct Edge {
+    y: f32,
+    steep: f32,
+}
+
+const FAR: Ridge = Ridge {
+    xs: [
+        0.0, 6.0, 12.0, 19.0, 26.0, 33.0, 40.0, 47.0, 53.0, 60.0, 67.0, 74.0, 81.0, 88.0, 95.0, 100.0,
+    ],
+    ys: [
+        70.0, 48.0, 60.0, 30.0, 52.0, 40.0, 58.0, 36.0, 55.0, 22.0, 50.0, 38.0, 58.0, 34.0, 54.0, 44.0,
+    ],
+    top: rgb(74.0, 42.0, 92.0),
+    bottom: rgb(42.0, 24.0, 56.0),
+    height: 0.2,
+};
+const NEAR: Ridge = Ridge {
+    xs: [
+        0.0, 8.0, 15.0, 23.0, 30.0, 38.0, 46.0, 54.0, 62.0, 70.0, 78.0, 86.0, 93.0, 100.0, 100.0, 100.0,
+    ],
+    ys: [
+        40.0, 62.0, 30.0, 56.0, 44.0, 70.0, 50.0, 72.0, 40.0, 64.0, 36.0, 60.0, 46.0, 66.0, 66.0, 66.0,
+    ],
+    top: rgb(34.0, 20.0, 46.0),
+    bottom: rgb(19.0, 12.0, 28.0),
+    height: 0.13,
+};
+
+impl Ridge {
+    /// Its color in the row at `y`, if it's in there.
+    fn color(&self, y: f32, size: [f32; 2]) -> Option<V3> {
+        let (y0, b) = ((0.6 - self.height) * size[1], self.height * size[1]);
+        if y < y0 + 0.2 * b - 2.0 || y >= 0.6 * size[1] + 1.0 {
+            return None;
+        }
+        Some(mix3(self.top, self.bottom, clamp01((y - y0) / b)))
     }
-    let px = (q[0] - x0) / bw * 100.0;
-    let mut edge = ys[15];
-    let mut slope = 0.0;
-    for i in 0..15 {
-        if px >= xs[i] && px < xs[i + 1] {
-            let f = (px - xs[i]) / (xs[i + 1] - xs[i]);
-            edge = ys[i] + (ys[i + 1] - ys[i]) * f;
-            slope = (ys[i + 1] - ys[i]) * b / ((xs[i + 1] - xs[i]) * bw);
+
+    /// Its edge in the column at `x`.
+    fn edge(&self, x: f32, size: [f32; 2]) -> Edge {
+        let (xs, ys) = (&self.xs, &self.ys);
+        let x0 = -0.02 * size[0];
+        let bw = 1.04 * size[0];
+        let (y0, b) = ((0.6 - self.height) * size[1], self.height * size[1]);
+        let px = (x - x0) / bw * 100.0;
+        let mut edge = ys[15];
+        let mut slope = 0.0;
+        for i in 0..15 {
+            if px >= xs[i] && px < xs[i + 1] {
+                let f = (px - xs[i]) / (xs[i + 1] - xs[i]);
+                edge = ys[i] + (ys[i + 1] - ys[i]) * f;
+                slope = (ys[i + 1] - ys[i]) * b / ((xs[i + 1] - xs[i]) * bw);
+            }
+        }
+        Edge {
+            y: y0 + edge * b / 100.0,
+            steep: (1.0 + slope * slope).sqrt(),
         }
     }
-    let up = (q[1] - (y0 + edge * b / 100.0)) / (1.0 + slope * slope).sqrt();
-    let inside = if q[1] < 0.6 * size[1] + 1.0 { 1.0 } else { 0.0 };
-    let cover = clamp01(up * s + 0.5) * inside;
-    pm(mix3(top, bottom, clamp01((q[1] - y0) / b)), cover)
 }
 
 fn lines(x: f32, width: f32) -> f32 {
@@ -517,27 +597,49 @@ fn ruled(x: f32) -> f32 {
     2.0 * n + (x - 60.0 * n - 58.0).clamp(0.0, 2.0)
 }
 
-fn floor_at(q: [f32; 2], size: [f32; 2], s: f32) -> V4 {
-    let horizon = 0.6 * size[1];
-    let cover = clamp01((q[1] - horizon) * s + 0.5);
-    if cover <= 0.0 {
-        return [0.0; 4];
+/// The floor, tilted away, in a row: how much of the row it covers, its color with the lines across, and what the lines
+/// along it are made of.
+struct Floor {
+    cover: f32,
+    color: V3,
+    near: f32,
+    dv: f32,
+}
+
+/// The sine of the floor's tilt, and how far the eye is from it.
+const TILT: f32 = 0.89879405;
+const EYE: f32 = 420.0;
+
+impl Floor {
+    fn of(at: f32, size: [f32; 2], s: f32) -> Option<Floor> {
+        let horizon = 0.6 * size[1];
+        let cover = clamp01((at - horizon) * s + 0.5);
+        if cover <= 0.0 {
+            return None;
+        }
+        let (d, cs, sn) = (EYE, 0.43837115, TILT);
+        let y = (at - horizon).max(0.0);
+        let k = d * cs + y * sn;
+        let v = y * d / k;
+        let dv = d * d * cs / (k * k);
+        let depth = 0.8 * size[1];
+        let c = mix3(rgb(42.0, 18.0, 54.0), rgb(12.0, 8.0, 20.0), clamp01(v / depth / 0.7));
+        Some(Floor {
+            cover,
+            color: over(c, pm(rgb(255.0, 120.0, 170.0), 0.24 * lines(depth - v, dv / s))),
+            near: d - v * sn,
+            dv,
+        })
     }
-    let d = 420.0;
-    let cs = 0.43837115;
-    let sn = 0.89879405;
-    let y = (q[1] - horizon).max(0.0);
-    let x = q[0] - 0.5 * size[0];
-    let k = d * cs + y * sn;
-    let v = y * d / k;
-    let u = x * (d - v * sn) / d;
-    let dv = d * d * cs / (k * k);
-    let du = ((d - v * sn) / d).abs() + (x * sn / d * dv).abs();
-    let depth = 0.8 * size[1];
-    let mut c = mix3(rgb(42.0, 18.0, 54.0), rgb(12.0, 8.0, 20.0), clamp01(v / depth / 0.7));
-    c = over(c, pm(rgb(255.0, 120.0, 170.0), 0.24 * lines(depth - v, dv / s)));
-    c = over(c, pm(rgb(255.0, 120.0, 170.0), 0.32 * lines(u + 0.9 * size[0], du / s)));
-    pm(c, cover)
+
+    fn at(&self, x: f32, size: [f32; 2], s: f32) -> V4 {
+        let (d, sn) = (EYE, TILT);
+        let x = x - 0.5 * size[0];
+        let u = x * self.near / d;
+        let du = (self.near / d).abs() + (x * sn / d * self.dv).abs();
+        let along = pm(rgb(255.0, 120.0, 170.0), 0.32 * lines(u + 0.9 * size[0], du / s));
+        pm(over(self.color, along), self.cover)
+    }
 }
 
 fn hash(x: u32) -> u32 {

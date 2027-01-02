@@ -55,14 +55,19 @@ namespace Ruin.Unity
                     inspected = this;
                 }
                 RuinException.Check(
-                    RuinNative.ruin_document_open_inspector(Document.Raw, value), "ruin_document_open_inspector");
+                    RuinNative.ruin_document_show_inspector(Document.Raw, value), "ruin_document_show_inspector");
                 GC.KeepAlive(Document);
             }
         }
 
         void OnEnable() => overlays.Add(this);
 
-        void OnDisable() => overlays.Remove(this);
+        void OnDisable()
+        {
+            overlays.Remove(this);
+            // Nothing is there to read until the page is shown again.
+            CloseAccess();
+        }
 
         // Lets the page open one, or not, as `inspector` says now.
         unsafe void EnableInspector()
@@ -99,12 +104,20 @@ namespace Ruin.Unity
             return !elsewhere;
         }
 
-        // Whether a key is the one that opens the inspector, and another overlay's to open: the shortcut is for the page
-        // under the mouse, or the one in front.
-        bool OpensAnother(string key, bool down, uint mods)
+        // Whether the inspector over this page has the input.
+        bool Inspected => inspected == this && inspectedFrame >= Time.frameCount - 1;
+
+        // Whether a key is the one that opens the inspector.
+        bool OpensInspector(string key, bool down, uint mods)
         {
             const uint chord = RuinNative.RUIN_MOD_CTRL | RuinNative.RUIN_MOD_SHIFT;
-            if (!down || !inspectorEnabled || mods != chord || !string.Equals(key, "w", StringComparison.OrdinalIgnoreCase))
+            return down && inspectorEnabled && mods == chord && string.Equals(key, "w", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Whether that's another overlay's to open: the shortcut is for the page under the mouse, or the one in front.
+        bool OpensAnother(string key, bool down, uint mods)
+        {
+            if (!OpensInspector(key, down, mods))
             {
                 return false;
             }

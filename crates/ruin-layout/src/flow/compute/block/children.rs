@@ -2,6 +2,21 @@
 
 use super::*;
 
+/// A block doesn't share a baseline in this axis. Last baseline falls back to safe end.
+#[inline]
+fn justify_offset(align: AlignItems, space: f32, rtl: bool) -> f32 {
+    use AlignItemsKeyword::{Center, End, FlexEnd, LastBaseline, SelfEnd, Start};
+    let safe = matches!(align.safety, AlignmentSafety::Safe) || align.keyword == LastBaseline;
+    let keyword = if safe && space < 0.0 { Start } else { align.keyword };
+    match keyword {
+        Center => space / 2.0,
+        End | FlexEnd | SelfEnd | LastBaseline if !rtl => space,
+        End | FlexEnd | SelfEnd | LastBaseline => 0.0,
+        _ if rtl => space,
+        _ => 0.0,
+    }
+}
+
 /// Compute each child's final size and position
 #[inline]
 #[allow(clippy::too_many_arguments)]
@@ -20,7 +35,7 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
     own_margins_collapse_with_children: Line<bool>,
     children_margins_adjoin_own_edges: Line<bool>,
     block_ctx: &mut BlockContext<'_>,
-) -> (Rect<f32>, f32, CollapsibleMarginSet, CollapsibleMarginSet, Option<f32>) {
+) -> (f32, CollapsibleMarginSet, CollapsibleMarginSet, Baselines) {
     // Resolve container_inner_width for sizing child nodes using initial content_box_inset
     let container_inner_width = (container_outer_width - resolved_content_box_inset.horizontal_axis_sum()).max(0.0);
     let container_percentage_resolution_height =
@@ -30,12 +45,11 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
         height: container_percentage_resolution_height,
     };
     // Vertical available space in block flow is indefinite, NOT a min-content
-    // constraint: MaxContent is taffy's representation of "indefinite".
-    // Passing MinContent here made every descendant grid believe it was being
-    // sized under a min-content constraint, in which the maximize-tracks step
-    // has zero free space — so auto rows containing only scroll-container
-    // items (overflow != visible, automatic minimum size = 0) collapsed to
-    // zero height. Browsers size such rows to the item's content.
+    // constraint: MaxContent stands for "indefinite". With MinContent, a
+    // descendant grid's maximize-tracks step has zero free space, and auto rows
+    // containing only scroll-container items (overflow != visible, automatic
+    // minimum size = 0) collapse to zero height. Browsers size such rows to the
+    // item's content.
     let available_space = Size {
         width: AvailableSpace::Definite(container_inner_width),
         height: AvailableSpace::MaxContent,
@@ -57,13 +71,12 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
         block_ctx.commit_strut();
     }
 
-    let inflow_overflow_rect = Rect::ZERO;
     let mut committed_y_offset = resolved_content_box_inset.top;
     let mut y_offset_for_absolute = resolved_content_box_inset.top;
     let mut first_child_top_margin_set = CollapsibleMarginSet::ZERO;
     let mut active_collapsible_margin_set = CollapsibleMarginSet::ZERO;
     let mut is_collapsing_with_first_margin_set = true;
-    let mut first_baseline: Option<f32> = None;
+    let mut baselines = Baselines::NONE;
     // Whether the active margin set contains the margins of a self-collapsing element with
     // clearance. Such margins collapse with the margins of following siblings but the resulting
     // margin does not collapse with the bottom margin of the parent block.
@@ -71,47 +84,72 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
 
     let mut has_active_floats = block_ctx.has_active_floats(committed_y_offset);
 
+    // The last child in flow, where the content may be clamped after it.
+    let clamps = block_ctx.clamps();
+    let mut clamp_after = None;
+    if clamps && block_ctx.is_bfc_root() {
+        block_ctx.clamp_from(Ends {
+            end: resolved_content_box_inset.bottom,
+            margin: 0.0,
+            height: None,
+            least: None,
+            most: None,
+        });
+    }
+
     for item in items.iter_mut() {
+        if clamps && block_ctx.clamp_found() {
+            break;
+        }
         if item.position.is_out_of_flow() {
-            let x = match direction {
-                Direction::Ltr => resolved_content_box_inset.left,
-                Direction::Rtl => container_outer_width - resolved_content_box_inset.right,
-            };
-            item.static_position = Point {
-                x,
-                y: y_offset_for_absolute,
-            }
+            item.static_position = item.hypothetical_position(
+                block_ctx,
+                y_offset_for_absolute,
+                resolved_content_box_inset,
+                container_outer_width,
+                direction,
+            );
         } else {
+            // What comes after a clamp takes no part in the layout.
+            if clamps {
+                let past = block_ctx.past_clamp();
+                if run_mode == RunMode::PerformLayout {
+                    tree.suppress(item.node_id, past);
+                }
+                if past {
+                    item.can_be_collapsed_through = true;
+                    continue;
+                }
+            }
+            if clamps && !item.float.is_floated() {
+                if own_margins_collapse_with_children.start {
+                    block_ctx.clamp_moved(first_child_top_margin_set);
+                }
+                block_ctx.clamp_between(clamp_after, committed_y_offset, active_collapsible_margin_set);
+                if block_ctx.clamp_found() {
+                    break;
+                }
+                clamp_after = Some(item.node_id);
+            }
             let item_margin = item
                 .margin
                 .map(|margin| margin.resolve_to_option(container_inner_width, |val, basis| tree.calc(val, basis)));
             let item_non_auto_margin = item_margin.map(|m| m.unwrap_or(0.0));
             let item_non_auto_x_margin_sum = item_non_auto_margin.horizontal_axis_sum();
 
-            let scrollbar_size = Size {
-                width: if item.overflow.y == Overflow::Scroll {
-                    item.scrollbar_width
-                } else {
-                    0.0
-                },
-                height: if item.overflow.x == Overflow::Scroll {
-                    item.scrollbar_width
-                } else {
-                    0.0
-                },
-            };
+            let scrollbar_size = item.scrollbar_size;
 
             // Handle floated boxes
             if let Some(float_direction) = item.float.float_direction() {
                 has_active_floats = true;
 
-                // A float with `width: auto` is shrink-to-fit (fit-content) sized: the available
-                // space clamped between its min-content and max-content sizes.
+                // A float with `width: auto` is shrink-to-fit sized.
                 let available_width = (container_inner_width - item_non_auto_x_margin_sum).max(0.0);
                 let (item_known_width, item_available_width) = match resolve_sizing_keyword(
                     item.size_style.width,
                     Some(available_width),
                     Some(container_inner_width),
+                    item_non_auto_x_margin_sum,
                     |val, basis| tree.calc(val, basis),
                 ) {
                     Some(SizingKeywordResolution::Measure(available)) => (None, available),
@@ -160,6 +198,14 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
                     committed_y_offset + active_collapsible_margin_set.resolve()
                 };
 
+                let area = tree.float_area(
+                    item.node_id,
+                    margin_box,
+                    item_non_auto_margin,
+                    item.border,
+                    item.padding,
+                    container_inner_width,
+                );
                 let mut location = block_ctx.place_floated_box(
                     item.node_id.into(),
                     margin_box,
@@ -167,6 +213,7 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
                     float_direction,
                     item.clear,
                     adjoins_unresolved_strut,
+                    area,
                 );
 
                 // Convert the margin-box location returned by float placement into a border-box location
@@ -261,8 +308,12 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
 
                     // In addition to the running flag, check the float context directly:
                     // floats placed by the subtree of a preceding in-flow sibling (in the same
-                    // BFC) are not reflected in the flag
-                    if has_active_floats || block_ctx.has_active_floats(min_y) {
+                    // BFC) are not reflected in the flag. A float with no width is beside nothing, and may
+                    // still be one to clear.
+                    let clears = block_ctx
+                        .cleared_threshold(item.clear)
+                        .is_some_and(|bottom| bottom > min_y);
+                    if has_active_floats || clears || block_ctx.has_active_floats(min_y) {
                         let x_margins = FloatInsets::new(item_non_auto_margin.left, item_non_auto_margin.right);
                         // An auto width resolves to at least the negation of the margin sum
                         // (so that the margin box width is non-negative, per CSS2 §10.3.3)
@@ -279,7 +330,15 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
                             .or(item.min_size.height)
                             .unwrap_or(0.0)
                             .max(item.padding_border_sum.height);
-                        let fits_in_slot = |slot: &BfcSlot| {
+                        // A table and a replaced element are as wide as they make themselves in the slot, which
+                        // laying them out in it says (with the inputs of their final layout again).
+                        let sizes_itself = item.is_table || item.is_compressible_replaced;
+                        let fits_in_slot = |tree: &mut Tree, slot: &BfcSlot| {
+                            if sizes_itself {
+                                let inputs = item_inputs(tree, slot.stretch_width.max(min_auto_width).max(0.0));
+                                let width = tree.compute_child_layout(item.node_id, inputs).size.width;
+                                return width <= slot.border_width + FIT_TOLERANCE;
+                            }
                             let width = item
                                 .size
                                 .width
@@ -316,7 +375,7 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
                                     item.clear,
                                     after,
                                 );
-                                if !fits_in_slot(&slot) {
+                                if !fits_in_slot(tree, &slot) {
                                     return None;
                                 }
                                 let narrower_stretch_width = slot.stretch_width.max(min_auto_width).max(0.0);
@@ -340,7 +399,7 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
                             let Some(segment_id) = slot.segment_id else {
                                 break slot;
                             };
-                            if fits_in_slot(&slot)
+                            if fits_in_slot(tree, &slot)
                                 && let Some(slot) = fit_to_height(tree, slot, slot_segment)
                             {
                                 break slot;
@@ -378,6 +437,21 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
             };
 
             let inputs = item_inputs(tree, stretch_width);
+
+            if clamps {
+                let through = is_collapsing_with_first_margin_set && own_margins_collapse_with_children.start;
+                let above = if through {
+                    first_child_top_margin_set
+                } else {
+                    active_collapsible_margin_set
+                };
+                block_ctx.clamp_into(
+                    committed_y_offset,
+                    above.collapse_with_margin(item_non_auto_margin.top),
+                    through,
+                    clamp_ends(tree, item, &inputs, item_non_auto_margin.bottom),
+                );
+            }
 
             let clear_threshold = block_ctx.cleared_threshold(item.clear);
             let clear_pos = clear_threshold.unwrap_or(f32::NEG_INFINITY);
@@ -426,6 +500,9 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
             } else {
                 tree.compute_child_layout(item.node_id, inputs)
             };
+            if clamps {
+                block_ctx.clamp_out(item.node_id);
+            }
             item.oof_candidates = item_layout.oof_candidates.take();
             let final_size = item_layout.size;
 
@@ -594,21 +671,7 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
                     )
                 };
 
-                let keyword = if matches!(justify_self.safety, AlignmentSafety::Safe) && free_x_space < 0.0 {
-                    AlignItemsKeyword::Start
-                } else {
-                    justify_self.keyword
-                };
-                let align_to_end = match keyword {
-                    AlignItemsKeyword::Center => None,
-                    AlignItemsKeyword::End | AlignItemsKeyword::FlexEnd | AlignItemsKeyword::SelfEnd => Some(true),
-                    _ => Some(false),
-                };
-                let offset = match align_to_end {
-                    None => free_x_space / 2.0,
-                    Some(end) if end != direction.is_rtl() => free_x_space,
-                    Some(_) => 0.0,
-                };
+                let offset = justify_offset(justify_self, free_x_space, direction.is_rtl());
                 location.x = container_start + resolved_margin.left + inset_offset.x + offset;
             } else if non_stretch_justify_self.is_none() && item_outer_width < container_inner_width {
                 let free_x_space = container_inner_width - item_outer_width;
@@ -630,11 +693,14 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
             }
 
             // A block container's first baseline is the first baseline of its first in-flow child
-            // that has one. The child's relative offset does not affect it.
-            if first_baseline.is_none() {
-                let child_baseline =
-                    child_first_baseline(item_layout.baselines.first, item_layout.size.height, item.overflow.y);
-                first_baseline = child_baseline.map(|baseline| location.y - inset_offset.y + baseline);
+            // that has one, and its last the last baseline of its last. The child's relative offset does not affect them.
+            let own = child_baselines(item_layout.baselines, item_layout.size.height, item.overflow.y);
+            let top = location.y - inset_offset.y;
+            if baselines.first.is_none() {
+                baselines.first = own.first.map(|baseline| top + baseline);
+            }
+            if let Some(last) = own.last {
+                baselines.last = Some(top + last);
             }
 
             // Used auto margins include float-avoidance offsets, unlike the alignment margins above.
@@ -718,6 +784,10 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
         }
     }
 
+    if clamps && block_ctx.is_bfc_root() {
+        block_ctx.clamp_end(committed_y_offset, active_collapsible_margin_set);
+    }
+
     // The margins of a self-collapsing element with clearance do not collapse with the bottom
     // margin of the parent block: they extend the parent's content height instead of escaping it
     let last_child_bottom_margin_set = if active_margin_set_has_clearance {
@@ -738,10 +808,76 @@ pub(crate) fn perform_final_layout_on_in_flow_children<Tree: LayoutBlockContaine
     committed_y_offset += resolved_content_box_inset.bottom + bottom_y_margin_offset;
     let content_height = f32_max(0.0, committed_y_offset);
     (
-        inflow_overflow_rect,
         content_height,
         first_child_top_margin_set,
         last_child_bottom_margin_set,
-        first_baseline,
+        baselines,
     )
+}
+
+/// What of `item`, laid out from `inputs` with a bottom `margin`, says how tall it is when it's clamped.
+fn clamp_ends<Tree: LayoutBlockContainer>(tree: &Tree, item: &BlockItem, inputs: &LayoutInput, margin: f32) -> Ends {
+    // One whose content doesn't size it is as tall as if it had none.
+    let style = tree.get_block_child_style(item.node_id);
+    let height = crate::flow::size_contained(inputs, &style, |val, basis| tree.calc(val, basis)).height;
+    Ends {
+        end: item.padding.bottom + item.border.bottom,
+        margin,
+        height,
+        least: item.min_size.height,
+        most: item.max_size.height,
+    }
+}
+
+impl BlockItem {
+    /// An inline out-of-flow box where there is no text has a zero-width
+    /// hypothetical insertion point in the line left by preceding floats.
+    /// Ask here, before later floats can change that line's edges.
+    fn hypothetical_position(
+        &self,
+        context: &BlockContext<'_>,
+        y: f32,
+        inset: Rect<f32>,
+        width: f32,
+        direction: Direction,
+    ) -> Point<f32> {
+        let Some(edge) = self.inline_static else {
+            return Point {
+                x: if direction.is_rtl() {
+                    width - inset.right
+                } else {
+                    inset.left
+                },
+                y,
+            };
+        };
+        let (left, right) = if context.has_active_floats(y) {
+            let line = context.find_content_slot(y, 0.0, Clear::None, None);
+            (line.x.max(inset.left), (line.x + line.width).min(width - inset.right))
+        } else {
+            (inset.left, width - inset.right)
+        };
+        let x = match edge {
+            AxisStaticEdge::Start => left,
+            AxisStaticEdge::Center => (left + right) * 0.5,
+            AxisStaticEdge::End => right,
+        };
+        Point { x, y }
+    }
+
+    /// Inline boxes start at their insertion point. Block-level boxes use
+    /// the entire content box for self-alignment.
+    pub(super) fn static_inline_area(&self, width: f32, inset: Rect<f32>) -> Line<f32> {
+        if self.inline_static.is_some() {
+            Line {
+                start: self.static_position.x,
+                end: self.static_position.x,
+            }
+        } else {
+            Line {
+                start: inset.left,
+                end: width - inset.right,
+            }
+        }
+    }
 }

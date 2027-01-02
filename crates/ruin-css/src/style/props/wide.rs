@@ -1,6 +1,7 @@
 //! CSS-wide keywords: expand shorthands once, then copy one computed property.
 
 use super::*;
+use crate::sort::Sort as _;
 use std::sync::LazyLock;
 
 /// These copies resolve lengths that ordinary computed styles leave relative until layout or paint.
@@ -37,6 +38,7 @@ pub(super) fn freezes_lengths(name: &str) -> bool {
             | "offset-position"
             | "object-position"
             | "clip-path"
+            | "clip"
             | "mask-image"
             | "mask-position"
             | "mask-size"
@@ -52,7 +54,8 @@ pub(super) fn freezes_lengths(name: &str) -> bool {
             | "y"
             | "outline-width"
             | "column-width"
-            | "column-rule-width"
+            | "shape-outside"
+            | "shape-margin"
             | "outline-offset"
             | "border-image-source"
             | "border-image-width"
@@ -64,6 +67,7 @@ pub(super) fn freezes_lengths(name: &str) -> bool {
     ) || name.starts_with("margin-")
         || name.starts_with("padding-")
         || name.starts_with("border-") && (name.ends_with("-width") || name.ends_with("-radius"))
+        || rules::part(name).is_some()
 }
 
 /// Expand the registry once, so new supported longhands participate automatically. Aliases and
@@ -91,7 +95,7 @@ fn all_longhands() -> &'static [&'static str] {
                 .then_some(name)
             })
             .collect();
-        names.sort_unstable();
+        names.order();
         names.dedup();
         names
     });
@@ -103,20 +107,32 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
         out.extend(all_longhands().iter().map(|&name| Decl::Wide(name, keyword)));
         return;
     }
+    let name = identity::canonical(name);
     if let Some(names) = logical::expand(name).or_else(|| multicol::longhands(name)) {
         for &name in names {
             expand(name, keyword, out);
         }
         return;
     }
+    if let Some(names) = font_details::longhands(name) {
+        out.extend(names.map(|name| Decl::Wide(name, keyword)));
+        return;
+    }
+    if let Some(names) = rules::longhands(name) {
+        out.extend(names.into_iter().map(|name| Decl::Wide(name, keyword)));
+        return;
+    }
     let names: &[&'static str] = match name {
+        "app-region" | "-webkit-app-region" => &["window-drag"],
         "-webkit-text-stroke" => &["-webkit-text-stroke-width", "-webkit-text-stroke-color"],
         "list-style" => &["list-style-type", "list-style-position", "list-style-image"],
         "white-space" => &["white-space-collapse", "text-wrap-mode"],
         "text-wrap" => &["text-wrap-mode", "text-wrap-style"],
+        "line-clamp" | "-webkit-line-clamp" => clamp::LONGHANDS,
         "inset" => &["top", "right", "bottom", "left"],
         "overflow" => &["overflow-x", "overflow-y"],
         "overscroll-behavior" => &["overscroll-behavior-x", "overscroll-behavior-y"],
+        "contain-intrinsic-size" => &["contain-intrinsic-width", "contain-intrinsic-height"],
         "text-box" => &["text-box-trim", "text-box-edge"],
         "container" => &["container-name", "container-type"],
         "margin" => &["margin-top", "margin-right", "margin-bottom", "margin-left"],
@@ -159,6 +175,14 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
         "place-self" => &["align-self", "justify-self"],
         "position-try" => &["position-try-order", "position-try-fallbacks"],
         "grid-template" => &["grid-template-rows", "grid-template-columns", "grid-template-areas"],
+        "grid" => &[
+            "grid-template-rows",
+            "grid-template-columns",
+            "grid-template-areas",
+            "grid-auto-rows",
+            "grid-auto-columns",
+            "grid-auto-flow",
+        ],
         "grid-area" => &["grid-row-start", "grid-column-start", "grid-row-end", "grid-column-end"],
         "grid-row" => &["grid-row-start", "grid-row-end"],
         "grid-column" => &["grid-column-start", "grid-column-end"],
@@ -201,6 +225,11 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
             "border-bottom-right-radius",
             "border-bottom-left-radius",
         ],
+        "corner-shape" => &SHAPED_CORNERS,
+        "corner-top-shape" => &["corner-top-left-shape", "corner-top-right-shape"],
+        "corner-right-shape" => &["corner-top-right-shape", "corner-bottom-right-shape"],
+        "corner-bottom-shape" => &["corner-bottom-left-shape", "corner-bottom-right-shape"],
+        "corner-left-shape" => &["corner-top-left-shape", "corner-bottom-left-shape"],
         "border-image" => &[
             "border-image-source",
             "border-image-slice",
@@ -215,7 +244,11 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
             "font-size",
             "line-height",
             "font-family",
+            "font-width",
+            "font-optical-sizing",
+            "font-variation-settings",
             "font-feature-settings",
+            "font-language-override",
             "font-kerning",
             "font-variant-ligatures",
             "font-variant-caps",
@@ -258,8 +291,32 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
             "animation-timeline",
             "animation-range-start",
             "animation-range-end",
+            "animation-trigger",
         ],
         "animation-range" => &["animation-range-start", "animation-range-end"],
+        "timeline-trigger" => &[
+            "timeline-trigger-name",
+            "timeline-trigger-source",
+            "timeline-trigger-activation-range-start",
+            "timeline-trigger-activation-range-end",
+            "timeline-trigger-active-range-start",
+            "timeline-trigger-active-range-end",
+        ],
+        "timeline-trigger-range" => &[
+            "timeline-trigger-activation-range-start",
+            "timeline-trigger-activation-range-end",
+            "timeline-trigger-active-range-start",
+            "timeline-trigger-active-range-end",
+        ],
+        "event-trigger" => &["event-trigger-name", "event-trigger-source"],
+        "timeline-trigger-activation-range" => &[
+            "timeline-trigger-activation-range-start",
+            "timeline-trigger-activation-range-end",
+        ],
+        "timeline-trigger-active-range" => &[
+            "timeline-trigger-active-range-start",
+            "timeline-trigger-active-range-end",
+        ],
         "scroll-timeline" => &["scroll-timeline-name", "scroll-timeline-axis"],
         "view-timeline" => &["view-timeline-name", "view-timeline-axis", "view-timeline-inset"],
         _ => {
@@ -272,10 +329,35 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
     }
 }
 
+/// The longhands a property sets, itself when it is one. None for a name Ruin doesn't know.
+pub(crate) fn longhands(name: &str) -> Vec<&'static str> {
+    let Ok(property) = lookup(name) else {
+        return Vec::new();
+    };
+    let mut expanded = Vec::new();
+    expand(property.name, CssWide::Initial, &mut expanded);
+    expanded
+        .iter()
+        .filter_map(|d| match d {
+            Decl::Wide(name, _) => Some(identity::canonical(name)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether two longhands may set the same thing: they're one, one is a part of the other
+/// (`background-position-x`), or one is flow-relative, so that the element's flow says which side it's for.
+pub(crate) fn may_overlap(a: &str, b: &str) -> bool {
+    let part = |whole: &str, name: &str| name.strip_prefix(whole).is_some_and(|rest| rest.starts_with('-'));
+    a == b || part(a, b) || part(b, a) || [a, b].iter().any(|n| logical::physical(n, None).is_some())
+}
+
 pub(crate) fn inherits(name: &str, keyword: CssWide) -> bool {
     keyword == CssWide::Inherit
-        || matches!(keyword, CssWide::Unset | CssWide::Revert | CssWide::RevertLayer)
-            && (name.starts_with("--") || spec(name).is_some_and(|p| p.inherited))
+        || matches!(
+            keyword,
+            CssWide::Unset | CssWide::Revert | CssWide::RevertLayer | CssWide::RevertRule
+        ) && (name.starts_with("--") || spec(name).is_some_and(|p| p.inherited))
 }
 
 #[cfg(feature = "inspect")]
@@ -336,12 +418,13 @@ pub(super) fn apply(
             }
         }};
     }
-    if multicol::copy(s, name, p, |l| value!(l), |c| value!(c)) {
+    if multicol::copy(s, name, p, |l| value!(l)) {
         return;
     }
     match name {
         "display" => {
             copy!(display);
+            s.line_clamp.set_boxed(p.line_clamp.boxed());
             if s.layout_name() != p.layout_name() {
                 s.set_layout_name(p.layout_name().cloned());
             }
@@ -358,12 +441,15 @@ pub(super) fn apply(
         "min-height" => resolved!(min_height),
         "max-width" => resolved!(max_width),
         "max-height" => resolved!(max_height),
-        "aspect-ratio" => copy!(aspect_ratio),
+        "aspect-ratio" => {
+            copy!(aspect_ratio);
+            copy!(aspect_ratio_auto);
+        }
         "box-sizing" => copy!(box_sizing),
         "float" => copy!(float),
         "clear" => copy!(clear),
         "contain" => copy!(contain),
-        "container-type" => s.container.kind = p.container.kind,
+        "container-type" => (s.container.kind, s.container.scroll) = (p.container.kind, p.container.scroll),
         "container-name" => s.container.names.clone_from(&p.container.names),
         "overflow-x" => copy!(overflow_x),
         "overflow-y" => copy!(overflow_y),
@@ -427,6 +513,7 @@ pub(super) fn apply(
         "border-top-style" | "border-right-style" | "border-bottom-style" | "border-left-style" => {
             let i = side(name);
             s.border_style[i] = p.border_style[i];
+            s.set_border_hidden(i, p.table().hidden_borders & (1 << i) != 0);
         }
         "border-top-color" | "border-right-color" | "border-bottom-color" | "border-left-color" => {
             let i = side(name);
@@ -436,6 +523,13 @@ pub(super) fn apply(
         "border-top-right-radius" => s.set_corner(1, value!(p.corner(1))),
         "border-bottom-right-radius" => s.set_corner(2, value!(p.corner(2))),
         "border-bottom-left-radius" => s.set_corner(3, value!(p.corner(3))),
+        "corner-top-left-shape"
+        | "corner-top-right-shape"
+        | "corner-bottom-right-shape"
+        | "corner-bottom-left-shape" => {
+            let k = SHAPED_CORNERS.iter().position(|n| *n == name).unwrap_or(0);
+            s.set_corner_shape(k, p.corner_shapes()[k]);
+        }
         "outline-width" => resolved!(outline_width),
         "outline-style" => copy!(outline_style),
         "outline-color" => resolved!(outline_color),
@@ -454,17 +548,21 @@ pub(super) fn apply(
         "position-try-fallbacks" => s.set_anchoring(|a| a.fallbacks = p.position_try_fallbacks().into()),
         "position-try-order" => s.set_anchoring(|a| a.try_order = p.position_try_order()),
         "position-visibility" => s.set_anchoring(|a| a.visibility = p.position_visibility()),
+        "view-transition-name" => s.set_view_transition(|v| v.name = p.view_transition_name().clone()),
+        "view-transition-class" => s.set_view_transition(|v| v.classes = p.view_transition_class().into()),
         "mix-blend-mode" => copy!(mix_blend_mode),
         "filter" => resolved!(filter),
         "backdrop-filter" => resolved!(backdrop_filter),
         "effect" => copy!(effect),
         "appearance" => copy!(host_look),
+        "-ruin-host-bend" | "-ruin-bend" => copy!(host_bend),
         "transform" => resolved!(transform),
         "translate" => s.set_individual_transform(|i| &mut i.translate, value!(individual(p, |i| &i.translate))),
         "rotate" => s.set_individual_transform(|i| &mut i.rotate, individual(p, |i| &i.rotate)),
         "scale" => s.set_individual_transform(|i| &mut i.scale, individual(p, |i| &i.scale)),
         "transform-origin" => resolved!(transform_origin),
         "perspective" => resolved!(perspective),
+        "-ruin-spatial" => s.spatial.set_page(p.spatial.is_page()),
         "perspective-origin" => resolved!(perspective_origin),
         "backface-visibility" => copy!(backface_visibility),
         "transform-box" => s.set_motion(|m| m.transform_box = p.transform_box()),
@@ -515,6 +613,7 @@ pub(super) fn apply(
         "line-height" => copy!(line_height),
         "text-align" => copy!(text_align),
         "direction" => copy!(direction),
+        "unicode-bidi" => copy!(unicode_bidi),
         "writing-mode" => copy!(writing_mode),
         "text-orientation" => copy!(text_orientation),
         "text-combine-upright" => copy!(text_combine),
@@ -523,16 +622,16 @@ pub(super) fn apply(
         "overflow-wrap" | "word-wrap" => copy!(overflow_wrap),
         "word-break" => copy!(word_break),
         "text-overflow" => copy!(text_overflow),
-        "line-clamp" | "-webkit-line-clamp" => copy!(line_clamp),
         "text-fit" => copy!(text_fit),
         "text-transform" => copy!(text_transform),
-        "font-feature-settings" => copy!(font_feature_settings),
         "font-kerning" => copy!(font_kerning),
         "font-variant-ligatures" => copy!(font_variant_ligatures),
         "font-variant-caps" => copy!(font_variant_caps),
         "font-variant-position" => copy!(font_variant_position),
         "font-variant-east-asian" => copy!(font_variant_east_asian),
-        "font-variant-alternates" => copy!(font_variant_alternates),
+        "font-variant-alternates" => {
+            font_features::set_alternates(s, p.font_variant_alternates, &p.font_details().alternates);
+        }
         "font-variant-numeric" => copy!(font_variant_numeric),
         "letter-spacing" => copy!(letter_spacing),
         "content" => copy!(content),
@@ -552,7 +651,11 @@ pub(super) fn apply(
         "counter-set" => crate::style::counters::Operations::edit(&mut s.counters, |ops| {
             ops.set = p.counters.as_ref().map_or_else(Default::default, |o| o.set.clone())
         }),
-        "vertical-align" => copy!(vertical_align),
+        "vertical-align" => {
+            copy!(vertical_align);
+            copy!(baseline_source);
+        }
+        "baseline-source" => copy!(baseline_source),
         "text-decoration-line" => copy!(text_decoration_line),
         "text-decoration-color" => resolved!(text_decoration_color),
         "text-decoration-style" => copy!(text_decoration_style),
@@ -568,6 +671,7 @@ pub(super) fn apply(
         "object-fit" => copy!(object_fit),
         "object-position" => resolved!(object_position),
         "image-rendering" => copy!(image_rendering),
+        "-ruin-box-rendering" => copy!(crisp_edges),
         "image-orientation" => copy!(image_orientation),
         "image-tint" => resolved!(image_tint),
         "cursor" => copy!(cursor),
@@ -584,15 +688,25 @@ pub(super) fn apply(
             crate::style::navigation::set(&mut s.navigation, side, value);
         }
         "user-select" => copy!(user_select),
+        "window-drag" => copy!(window_drag),
+        "will-change" => copy!(will_change),
+        "scrollbar-gutter" => copy!(scrollbar_gutter),
+        "field-sizing" => copy!(field_fits),
         "ruby-position" => s.ruby.position = p.ruby.position,
         "ruby-align" => s.ruby.align = p.ruby.align,
         "ruby-merge" => s.ruby.merge = p.ruby.merge,
+        "border-collapse" => s.set_table(|t| t.collapse = p.table().collapse),
+        "border-spacing" => s.set_table(|t| t.spacing = p.table().spacing),
+        "caption-side" => s.set_table(|t| t.caption_side = p.table().caption_side),
+        "empty-cells" => s.set_table(|t| t.hide_empty = p.table().hide_empty),
+        "table-layout" => s.set_table(|t| t.fixed = p.table().fixed),
         "math-style" => s.math.set_style(p.math.style()),
         "math-shift" => s.math.set_shift(p.math.shift()),
         "math-depth" => math::set_depth(s, parent, p.math.depth().into()),
         "text-box-trim" => s.text_box.trim = p.text_box.trim,
         "text-box-edge" => s.text_box.edge = p.text_box.edge,
         "touch-action" => copy!(touch_action),
+        "-ruin-spatial-navigation-contain" => s.spatial.set_contains_navigation(p.spatial.contains_navigation()),
         "scrollbar-width" => copy!(scrollbar_width),
         "overscroll-behavior-x" => s.overscroll[0] = p.overscroll[0],
         "overscroll-behavior-y" => s.overscroll[1] = p.overscroll[1],
@@ -601,19 +715,25 @@ pub(super) fn apply(
         "accent-color" => s.set_color_adjust(|c| c.accent_color = p.color_adjust().accent_color),
         "print-color-adjust" => s.set_color_adjust(|c| c.print_exact = p.color_adjust().print_exact),
         "forced-color-adjust" => s.set_color_adjust(|c| c.forced_color_adjust = p.color_adjust().forced_color_adjust),
-        "clip-path" => resolved!(clip_path),
-        "mask-image" => resolved!(mask),
-        "mask-position" => {
-            let v = value!(p.mask_layer().position);
-            s.set_mask_layer(|m| m.position = v);
+        "clip-path" => s.clip_path.set_path(value!(p.clip_path.path())),
+        "clip" => s.clip_path.set_rect(value!(p.clip_path.rect().copied())),
+        "shape-outside" => {
+            let v = value!(p.float_shape().outside);
+            s.set_float_shape(|f| f.outside = v);
         }
-        "mask-size" => {
-            let v = value!(p.mask_layer().size);
-            s.set_mask_layer(|m| m.size = v);
+        "shape-margin" => {
+            let v = value!(p.float_shape().margin);
+            s.set_float_shape(|f| f.margin = v);
         }
-        "mask-repeat" | "mask-origin" | "mask-clip" | "mask-mode" | "mask-composite" => {
-            let from = *p.mask_layer();
-            s.set_mask_layer(|m| match name {
+        "shape-image-threshold" => s.set_float_shape(|f| f.threshold = p.float_shape().threshold),
+        "mask-image" => resolved!(mask_image),
+        "mask-position" | "mask-size" | "mask-repeat" | "mask-origin" | "mask-clip" | "mask-mode"
+        | "mask-composite" => {
+            let from = p.mask_layers.as_deref().cloned().unwrap_or_default();
+            let (position, size) = (value!(from.position), value!(from.size));
+            s.set_mask_layers(|m| match name {
+                "mask-position" => m.position = position,
+                "mask-size" => m.size = size,
                 "mask-repeat" => m.repeat = from.repeat,
                 "mask-origin" => m.origin = from.origin,
                 "mask-clip" => m.clip = from.clip,
@@ -646,6 +766,20 @@ pub(super) fn apply(
             let v = p.geometry().get(g).map(|l| value!(l));
             s.set_geometry(g, v);
         }
+        "content-visibility" => {
+            let v = p.content_visibility();
+            s.set_skipping(|k| k.content = v);
+        }
+        "contain-intrinsic-width" | "contain-intrinsic-height" => {
+            let axis = usize::from(name == "contain-intrinsic-height");
+            let mut v = p.skipping().intrinsic[axis];
+            v.length = v.length.map(|l| value!(l));
+            s.set_skipping(|k| k.intrinsic[axis] = v);
+        }
+        "overflow-anchor" => {
+            let v = p.skipping().no_anchor;
+            s.set_skipping(|k| k.no_anchor = v);
+        }
         "scroll-snap-type" => {
             let (axis, mandatory) = (p.snap().axis, p.snap().mandatory);
             s.set_snap(|n| (n.axis, n.mandatory) = (axis, mandatory));
@@ -661,6 +795,18 @@ pub(super) fn apply(
         "scroll-behavior" => {
             let v = p.snap().smooth;
             s.set_snap(|n| n.smooth = v);
+        }
+        "scroll-marker-group" => {
+            let v = (p.snap().markers, p.snap().tabs);
+            s.set_snap(|n| (n.markers, n.tabs) = v);
+        }
+        "scroll-target-group" => {
+            let v = p.snap().target_group;
+            s.set_snap(|n| n.target_group = v);
+        }
+        "scroll-initial-target" => {
+            let v = p.snap().initial_target;
+            s.set_snap(|n| n.initial_target = v);
         }
         "scroll-padding-top" | "scroll-padding-right" | "scroll-padding-bottom" | "scroll-padding-left" => {
             let i = side(&name[15..]);
@@ -698,6 +844,22 @@ pub(super) fn apply(
         "view-timeline-axis" => s.set_timelines(|t| t.view_axis.clone_from(&p.timelines().view_axis)),
         "view-timeline-inset" => s.set_timelines(|t| t.view_inset.clone_from(&p.timelines().view_inset)),
         "timeline-scope" => s.set_timelines(|t| t.scope.clone_from(&p.timelines().scope)),
+        "animation-trigger" => motion!(animations, trigger, Animations),
+        "trigger-scope" => s.set_timelines(|t| t.trigger_scope.clone_from(&p.timelines().trigger_scope)),
+        "event-trigger-name" => s.set_timelines(|t| t.events.name.clone_from(&p.timelines().events.name)),
+        "event-trigger-source" => s.set_timelines(|t| t.events.source.clone_from(&p.timelines().events.source)),
+        name if name.starts_with("timeline-trigger-") => {
+            let from = &p.timelines().triggers;
+            s.set_timelines(|t| match &name[17..] {
+                "name" => t.triggers.name.clone_from(&from.name),
+                "source" => t.triggers.source.clone_from(&from.source),
+                "activation-range-start" => t.triggers.activation_start.clone_from(&from.activation_start),
+                "activation-range-end" => t.triggers.activation_end.clone_from(&from.activation_end),
+                "active-range-start" => t.triggers.active_start.clone_from(&from.active_start),
+                "active-range-end" => t.triggers.active_end.clone_from(&from.active_end),
+                _ => {}
+            });
+        }
         name if name.starts_with("border-image-") => {
             let initial = crate::style::border_image::BorderImage::initial();
             let from = p.border_image.as_deref().unwrap_or(&initial);
@@ -717,7 +879,10 @@ pub(super) fn apply(
                 s.border_image = None;
             }
         }
+        _ if clamp::copy(name, s, p) => {}
         _ if text_spacing::copy(name, s, p) => {}
+        _ if font_details::copy(s, name, p) => {}
+        _ if rules::copy(s, name, p, |l| value!(l)) => {}
         _ => unreachable!("CSS-wide keyword on an unexpanded or unsupported property: {name}"),
     }
 }

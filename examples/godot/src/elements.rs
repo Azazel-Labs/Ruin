@@ -1,9 +1,13 @@
-//! `RuinView`'s methods on the page's elements, by their `id`.
+//! `RuinView`'s methods on the page's elements, by their `id`. A row of a list with a `data-key` has a name too: the list's `id`, a
+//! space and its key. No `id` has a space in it.
 
+use godot::classes::Curve2D;
 use godot::classes::control::FocusMode;
 use godot::prelude::*;
 use ruin::dom::NodeKind;
-use ruin::{Diagnostic, Document, Event, EventKind, FocusFrom, KeyOutcome, NodeId, User};
+use ruin::paint::vector::FillRule;
+use ruin::shapes::ShapeKind;
+use ruin::{Change, Diagnostic, Document, Event, EventKind, FocusFrom, KeyOutcome, NodeId, User};
 
 use crate::page::Happened;
 use crate::view::RuinView;
@@ -105,15 +109,19 @@ impl RuinView {
     }
 
     /// Sets a CSS property in an element's `style` attribute, such as a bar's `width`. An empty value takes the
-    /// property away.
+    /// property away. False too for one that Ruin doesn't take, with the reason in Godot's output.
     #[func]
     pub fn set_element_style(&mut self, id: GString, property: GString, value: GString) -> bool {
-        self.element(&id, |doc, node| {
-            let style = attribute(doc, node, "style").unwrap_or_default().to_owned();
-            let style = with_declaration(&style, &property.to_string(), &value.to_string());
-            doc.set_attr(node, "style", Some(&style))
-        })
-        .is_some()
+        let set = self.element(&id, |doc, node| {
+            doc.set_style(node, &property.to_string(), Some(&value.to_string()))
+        });
+        match set {
+            Some(Change::Failed(e)) => {
+                godot_warn!("Ruin: {e}");
+                false
+            }
+            set => set.is_some(),
+        }
     }
 
     /// Sets what a form control holds, as `get_element_value` returns it. It isn't the user's change, so there's no
@@ -151,6 +159,85 @@ impl RuinView {
         })
     }
 
+    /// What the page drew in its last frame, as shapes and not as pixels: each letter, box, border and vector path, from the
+    /// first drawn to the last, as it is at this moment of a transition. Nodes of the game's can be made of them, or
+    /// follow them. Each is a dictionary: `id`, its element's or the nearest one's around it that has one; `kind`,
+    /// "letter", "box", "border" or "path"; `key`, the same for shapes with the same outline; `transform`, from its outline's
+    /// units to the view's; `color`, its color now; and `clip`, the Rect2 it shows in when a list that scrolls, say, cuts it
+    /// off, or null. Shadows, pictures, emoji, effects and what's drawn in perspective aren't among them.
+    #[func]
+    pub fn get_shapes(&mut self) -> Array<VarDictionary> {
+        let scale = self.scale();
+        let Some(page) = self.page_mut() else {
+            return Array::new();
+        };
+        let shapes = page.doc.shapes();
+        let mut out = Array::new();
+        for s in &shapes {
+            let mut node = Some(s.element);
+            let mut id = GString::new();
+            while let Some(n) = node.filter(|_| id.is_empty()) {
+                id = id_of(&page.doc, n);
+                node = page.doc.tree().get(n).and_then(|n| n.parent());
+            }
+            let kind = match s.kind {
+                ShapeKind::Letter => "letter",
+                ShapeKind::Box => "box",
+                ShapeKind::Border => "border",
+                ShapeKind::Path => "path",
+            };
+            let [a, b, c, d, e, f] = s.to_page.map(|v| v * scale);
+            let transform = Transform2D::from_cols(Vector2::new(a, b), Vector2::new(c, d), Vector2::new(e, f));
+            let clip = s.clip.map_or(Variant::nil(), |r| {
+                Rect2::new(Vector2::new(r.x, r.y) * scale, Vector2::new(r.w, r.h) * scale).to_variant()
+            });
+            let mut shape = VarDictionary::new();
+            shape.set("id", &id);
+            shape.set("kind", kind);
+            shape.set("key", s.key as i64);
+            shape.set("transform", transform);
+            shape.set("color", Color::from_rgba(s.color.r, s.color.g, s.color.b, s.color.a));
+            shape.set("clip", &clip);
+            out.push(&shape);
+        }
+        self.shapes = shapes;
+        out
+    }
+
+    /// The curves around a shape, by its place in the last `get_shapes`: `curves`, an Array of Curve2D, each a line around
+    /// it or around a hole in it; `stroke`, the width of the line drawn along them, or 0 when they're filled; and `even_odd`,
+    /// whether only what they wind around an odd number of times is inside. A letter's units are ems, with y up. Empty when
+    /// there's no such shape. Most frames change none: keep what you make of one by its `key`.
+    #[func]
+    pub fn get_shape_outline(&mut self, shape: i32) -> VarDictionary {
+        let mut out = VarDictionary::new();
+        let Some(shape) = usize::try_from(shape).ok().and_then(|i| self.shapes.get(i)) else {
+            return out;
+        };
+        let outline = shape.outline();
+        let mut curves: Array<Gd<Curve2D>> = Array::new();
+        for contour in &outline.contours {
+            let at = |i: usize| contour.points.get(i).map(|p| Vector2::new(p[0], p[1]));
+            let mut curve = Curve2D::new_gd();
+            if shape.kind == ShapeKind::Letter {
+                // Godot measures along a curve in steps of 5 units, and a letter is about one.
+                curve.set_bake_interval(1.0 / 64.0);
+            }
+            // Every third point is on the line. What comes before and after it is where it's drawn to, from there.
+            for i in (0..contour.points.len()).step_by(3) {
+                let on = at(i).unwrap_or_default();
+                let before = i.checked_sub(1).and_then(at).unwrap_or(on) - on;
+                let after = at(i + 1).unwrap_or(on) - on;
+                curve.add_point_ex(on).in_(before).out(after).done();
+            }
+            curves.push(&curve);
+        }
+        out.set("curves", &curves);
+        out.set("stroke", outline.stroke);
+        out.set("even_odd", outline.rule == FillRule::EvenOdd);
+        out
+    }
+
     /// The `id` of the element drawn at a place in the view, or of the nearest one around it that has an `id`. Empty
     /// for none.
     #[func]
@@ -174,24 +261,18 @@ impl RuinView {
     /// whether it did anything.
     #[func]
     pub fn activate_element(&mut self, id: GString) -> bool {
+        // The document logs what input does, and this isn't any.
         let happened = self.element(&id, |doc, node| match doc.activate(User::FIRST, node) {
-            KeyOutcome::Activated(n) => Some(Happened::Activated(n)),
-            KeyOutcome::Edited(n) => Some(Happened::Changed(n)),
-            KeyOutcome::Submitted(n) => Some(Happened::Submitted(n)),
+            KeyOutcome::Activated(n) => Some((Happened::Activated(n), n, EventKind::Activated)),
+            KeyOutcome::Edited(n) => Some((Happened::Changed(n), n, EventKind::Edited)),
+            KeyOutcome::Submitted(n) => Some((Happened::Submitted(n), n, EventKind::Submitted)),
             _ => None,
         });
-        let Some(happened) = happened.flatten() else {
+        let Some((happened, node, kind)) = happened.flatten() else {
             return false;
         };
-        // The document logs what input does, and this isn't any.
-        let (node, kind) = match happened {
-            Happened::Activated(n) => (n, EventKind::Activated),
-            Happened::Changed(n) => (n, EventKind::Edited),
-            Happened::Submitted(n) => (n, EventKind::Submitted),
-            Happened::Focused(n) => (n, EventKind::Focused),
-        };
         let user = User::FIRST;
-        self.give_page_event(Event { user, node, kind });
+        self.give_page_event(Event::new(user, node, kind));
         self.tell(vec![happened]);
         true
     }
@@ -241,6 +322,23 @@ impl RuinView {
         true
     }
 
+    /// Which text is drawn from its letters' distance fields rather than from masks: from `from` device pixels to the em (48
+    /// to begin with, 0 for all of it), or `zoomed_from` where it's scaled or turned (20 to begin with), with `em` texels of a
+    /// field to an em (64 to begin with, from 16 to 256). A field serves every size and place, also turned and zoomed, but
+    /// takes more memory and longer to make than one size's mask.
+    /// False when there can't be such fields. Opening another page puts them back.
+    #[func]
+    pub fn set_text_fields(
+        &mut self,
+        from: f32,
+        #[opt(default = 20.0)] zoomed_from: f32,
+        #[opt(default = 64.0)] em: f32,
+    ) -> bool {
+        let Some(page) = self.page_mut() else { return false };
+        let fields = ruin::text::TextFields { from, zoomed_from, em };
+        !page.doc.set_text_fields(fields).failed()
+    }
+
     /// The problems Ruin found in the page's HTML and CSS, as text. Empty when there are none.
     #[func]
     pub fn get_diagnostics(&mut self) -> GString {
@@ -271,12 +369,20 @@ fn problems(doc: &Document, all: &[Diagnostic]) -> String {
 }
 
 impl RuinView {
-    /// Runs `f` on the element with this `id`; none when there's no page, or no such element.
-    fn element<R>(&mut self, id: &GString, f: impl FnOnce(&mut Document, NodeId) -> R) -> Option<R> {
+    /// Runs `f` on the element with this `id`, or the row with this name; none when there's no page, or no such element.
+    pub(crate) fn element<R>(&mut self, id: &GString, f: impl FnOnce(&mut Document, NodeId) -> R) -> Option<R> {
         let doc = &mut self.page_mut()?.doc;
-        let node = doc.element_by_id(&id.to_string())?;
+        let node = named(doc, &id.to_string())?;
         Some(f(doc, node))
     }
+}
+
+/// The element with an `id`, or the row of a list by the list's `id`, a space and its key.
+fn named(doc: &Document, name: &str) -> Option<NodeId> {
+    doc.element_by_id(name).or_else(|| {
+        let (list, key) = name.split_once(' ')?;
+        doc.row_by_key(list, key)
+    })
 }
 
 /// An attribute's value.
@@ -342,86 +448,9 @@ fn empty(doc: &mut Document, node: NodeId) {
     }
 }
 
-/// `style`, a `style` attribute, with `property` declared as `value` (or not at all, when that's empty), after its
-/// other declarations.
-fn with_declaration(style: &str, property: &str, value: &str) -> String {
-    let property = property.trim();
-    let mut out = String::new();
-    let mut push = |declaration: &str| {
-        if !out.is_empty() {
-            out.push_str("; ");
-        }
-        out.push_str(declaration);
-    };
-    for declaration in declarations(style) {
-        let name = declaration.split(':').next().unwrap_or_default().trim();
-        // A custom property's name has case.
-        let same = if property.starts_with("--") {
-            name == property
-        } else {
-            name.eq_ignore_ascii_case(property)
-        };
-        if !same && !declaration.is_empty() {
-            push(declaration);
-        }
-    }
-    let value = value.trim();
-    if !value.is_empty() {
-        push(&format!("{property}: {value}"));
-    }
-    out
-}
-
-/// A `style` attribute's declarations: split at its semicolons, but those in strings and parentheses
-/// (`url(data:image/png;base64,...)`).
-fn declarations(style: &str) -> Vec<&str> {
-    let (mut out, mut from) = (Vec::new(), 0);
-    let (mut quote, mut depth, mut escaped) = (None, 0u32, false);
-    for (i, c) in style.char_indices() {
-        if std::mem::take(&mut escaped) {
-            continue;
-        }
-        match (c, quote) {
-            ('\\', _) => escaped = true,
-            (c, Some(q)) => {
-                if c == q {
-                    quote = None;
-                }
-            }
-            ('"' | '\'', None) => quote = Some(c),
-            ('(', None) => depth += 1,
-            (')', None) => depth = depth.saturating_sub(1),
-            (';', None) if depth == 0 => {
-                out.push(style[from..i].trim());
-                from = i + 1;
-            }
-            _ => {}
-        }
-    }
-    out.push(style[from..].trim());
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_style_declaration_is_set_among_the_others() {
-        assert_eq!(with_declaration("", "width", "40%"), "width: 40%");
-        assert_eq!(
-            with_declaration("color: red;", "width", "40%"),
-            "color: red; width: 40%"
-        );
-        assert_eq!(
-            with_declaration("Width: 1px; color: red", "width", "2px"),
-            "color: red; width: 2px"
-        );
-        assert_eq!(with_declaration("width: 1px; color: red", "width", ""), "color: red");
-        assert_eq!(with_declaration("--Hp: 1; --hp: 2", "--hp", "3"), "--Hp: 1; --hp: 3");
-        let data = "background: url(data:image/png;base64,AA==); content: 'a;b'";
-        assert_eq!(with_declaration(data, "top", "0"), format!("{data}; top: 0"));
-    }
 
     #[test]
     fn text_goes_into_an_element_that_had_none() {
@@ -435,6 +464,19 @@ mod tests {
         assert_eq!(text_of(&doc, b), "");
         set_text(&mut doc, b, "again");
         assert_eq!(text_of(&doc, b), "again");
+    }
+
+    #[test]
+    fn a_row_has_a_name() {
+        let doc = Document::from_html(
+            "t",
+            "<body><ul id=shop><li id=lamp data-key=lamp>1<li data-key='lamp oil'>2</ul>",
+        );
+        let text = |name| named(&doc, name).map(|n| text_of(&doc, n));
+        assert_eq!(text("shop lamp").as_deref(), Some("1"));
+        assert_eq!(text("shop lamp oil").as_deref(), Some("2"));
+        assert_eq!(text("lamp").as_deref(), Some("1"));
+        assert_eq!((text("shop rope"), text("lamp oil"), text("shop ")), (None, None, None));
     }
 
     #[test]

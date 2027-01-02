@@ -263,7 +263,7 @@ impl Animator {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "lottie"))]
 mod tests {
     use super::*;
 

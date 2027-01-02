@@ -41,6 +41,8 @@ pub struct Mesh {
     colors: Vec<Color>,
     normals: Vec<Vec3>,
     matte: bool,
+    /// Whether it has an inside: every triangle counterclockwise seen from outside, and no way in.
+    closed: bool,
     key: OnceLock<u64>,
 }
 
@@ -52,6 +54,11 @@ impl PartialEq for Mesh {
 }
 
 impl Mesh {
+    /// Whether it has colors of its own.
+    pub(crate) fn colored(&self) -> bool {
+        !self.colors.is_empty()
+    }
+
     /// `triangles` of `points`, three of them each by their place in the list. Both sides are drawn, so the order
     /// round doesn't matter. A triangle that names a point there isn't is left out.
     pub fn new(points: Vec<Vec3>, triangles: Vec<[u32; 3]>) -> Mesh {
@@ -96,6 +103,15 @@ impl Mesh {
         }
     }
 
+    /// Has an inside: it's wound counterclockwise seen from outside, with no way in.
+    pub(super) fn closed(self) -> Mesh {
+        Mesh {
+            closed: true,
+            key: OnceLock::new(),
+            ..self
+        }
+    }
+
     pub(crate) fn is_matte(&self) -> bool {
         self.matte
     }
@@ -108,6 +124,7 @@ impl Mesh {
             colors: self.colors.clone(),
             normals: self.normals.iter().map(|&v| n(v)).collect(),
             matte: self.matte,
+            closed: self.closed,
             key: OnceLock::new(),
         }
     }
@@ -140,7 +157,7 @@ impl Mesh {
     pub(crate) fn key(&self) -> u64 {
         *self.key.get_or_init(|| {
             let mut h = std::hash::DefaultHasher::new();
-            h.write_u8(u8::from(self.matte));
+            h.write_u8(u8::from(self.matte) | u8::from(self.closed) << 1);
             let mut f = |v: f32| h.write_u32(v.to_bits());
             self.points.iter().flatten().for_each(|&v| f(v));
             f(self.colors.len() as f32);
@@ -156,7 +173,7 @@ impl Mesh {
 
 /// The words of a mesh's vertex: its point (three floats), its color (RGBA8, red in the low byte, straight alpha), and
 /// its normal and its light's direction (each three signed bytes from -1 to 1), both zero where it isn't lit. The
-/// light's fourth byte is 1 (as a signed byte's share, 127) where it's matte.
+/// normal's fourth byte is 1 (as a signed byte's share, 127) where the mesh has an inside, and the light's where it's matte.
 pub const MESH_WORDS: usize = 6;
 
 /// Triangles as a renderer takes them.
@@ -175,6 +192,14 @@ fn pack_dir(v: Vec3) -> u32 {
 /// What's in a matte vertex's light besides its direction.
 const MATTE: u32 = 127 << 24;
 
+/// What's in a closed mesh's normals besides their direction.
+const CLOSED: u32 = 127 << 24;
+
+/// Whether a vertex whose normal is `w` is a mesh's that has an inside.
+pub(crate) fn is_closed(w: u32) -> bool {
+    w & CLOSED != 0
+}
+
 /// Whether a vertex whose light is `w` has no highlight.
 pub(crate) fn is_matte(w: u32) -> bool {
     w & MATTE != 0
@@ -189,6 +214,7 @@ impl MeshPiece {
     /// `mesh` tinted `tint`, lit from `light` where it has normals.
     pub fn new(mesh: &Mesh, tint: Color, light: Vec3) -> MeshPiece {
         let l = pack_dir(unit(light).unwrap_or([0.0, 1.0, 0.0])) | if mesh.matte { MATTE } else { 0 };
+        let closed = if mesh.closed { CLOSED } else { 0 };
         let verts = (mesh.points.iter().enumerate())
             .map(|(i, p)| {
                 let (n, l) = mesh.normal(i).map_or((0, 0), |n| (pack_dir(n), l));
@@ -197,7 +223,7 @@ impl MeshPiece {
                     p[1].to_bits(),
                     p[2].to_bits(),
                     pack(mesh.color(i, tint)),
-                    n,
+                    n | closed,
                     l,
                 ]
             })
@@ -228,7 +254,7 @@ pub(crate) fn turn_round(axis: Vec3, deg: f32) -> Option<[f32; 4]> {
 }
 
 /// Direction `v` turned by unit quaternion `q`.
-fn spun(q: [f32; 4], v: Vec3) -> Vec3 {
+pub(crate) fn spun(q: [f32; 4], v: Vec3) -> Vec3 {
     let a = [q[0], q[1], q[2]];
     let t = add(cross(a, v), scale(v, q[3]));
     add(v, scale(cross(a, t), 2.0))
@@ -557,7 +583,7 @@ pub struct PlacedModel {
 
 impl ModelPieces {
     fn new(shapes: &[Shape3d]) -> ModelPieces {
-        let pieces = Pieces::new(shapes, None);
+        let pieces = Pieces::new(shapes.iter(), None);
         let mut h = std::hash::DefaultHasher::new();
         let mut m = ModelPieces {
             bounds: pieces.bounds,

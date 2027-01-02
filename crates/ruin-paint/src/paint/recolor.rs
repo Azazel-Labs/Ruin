@@ -33,7 +33,14 @@ impl Builder<'_> {
             || !style.backdrop_filter.is_empty()
             || !style.filter.is_empty()
             || style.effect.is_some()
-            || !matches!(style.mask, MaskValue::None)
+            || self.table_mark(b.node).is_some()
+            || style.has_gap_rules()
+            || style.corner_shape.is_some()
+            || style.crisp_edges > 0.0
+            || self.shapes_move(b.node)
+            || style.mask_image.is_some()
+            || self.track(b.node, Animatable::MaskImage).is_some()
+            || self.track(b.node, Animatable::BorderImageSource).is_some()
             || bc.transform().is_some()
             || self.media.translated(b.node)
             || self.track(b.node, Animatable::Transform).is_some()
@@ -45,15 +52,28 @@ impl Builder<'_> {
             || bc.by_kind()
             || bc.content().len() != 0
             || (!self.media.playing.is_empty() && self.media.playing.contains_key(&b.node))
-            || (!self.media.images.is_empty() && self.media.images.contains_key(&b.node))
+            || self.media.shows_image(b.node, style)
             || (!self.media.views.is_empty() && self.media.views.contains_key(&b.node))
         {
             return false;
         }
+        self.recolor_drawn(list, bc, b, style, out)
+    }
+
+    /// [`Builder::recolor_box`] of a box that draws nothing its colors aren't all of.
+    pub(crate) fn recolor_drawn(
+        &self,
+        list: &DisplayList,
+        bc: &BoxCmds,
+        b: &BoxLayout,
+        style: &ComputedStyle,
+        out: &mut Vec<(usize, DecorColor)>,
+    ) -> bool {
         let mark = out.len();
         let visible = style.visibility == Visibility::Visible;
         let mut decor = list.cmds[bc.decor.range()].iter().enumerate();
         if visible && !self.bare(b, style) {
+            let colors = (b.border != [0.0; 4]).then(|| self.border_colors(b.node, style));
             if let Some(bg) = self.bg_fill(b.node, style) {
                 match decor.next() {
                     // Filled where it was: inside the border, or out to it, as its colors have it now.
@@ -64,22 +84,21 @@ impl Builder<'_> {
                             paint: Paint::Solid(_),
                             ..
                         },
-                    )) if (shape.rect.w < b.rect.w) == self.ring_hides_fill(b.node, style, b.border) => {
+                    )) if self.fills_as_before(b, style, shape.rect, colors) => {
                         out.push((bc.decor.start as usize + k, DecorColor::Fill(bg)));
                     }
                     _ => return give_up(out, mark),
                 }
             }
-            if b.border.iter().any(|&w| w > 0.0) {
-                let (colors, always) = self.border_colors(b.node, style);
-                if !take_rings(
+            if let Some((colors, always)) = colors
+                && !take_rings(
                     &mut decor,
                     bc.decor.start as usize,
                     rings(b.border, colors, style.border_style, always),
                     out,
-                ) {
-                    return give_up(out, mark);
-                }
+                )
+            {
+                return give_up(out, mark);
             }
         }
         if decor.next().is_some() {
@@ -99,6 +118,25 @@ impl Builder<'_> {
             return give_up(out, mark);
         }
         true
+    }
+
+    /// Whether box `b`'s background, filled in `filled` before its colors changed, is filled there now that its border has
+    /// `colors` ([`Builder::border_colors`]; `None` without one).
+    #[inline]
+    fn fills_as_before(
+        &self,
+        b: &BoxLayout,
+        style: &ComputedStyle,
+        filled: Rect,
+        colors: Option<([Color; 4], bool)>,
+    ) -> bool {
+        let inside = filled.w < b.rect.w || filled.h < b.rect.h;
+        match colors {
+            // The border's widths and styles are as they were, and had the fill end under it: opaque, it still does.
+            Some((colors, false)) if inside && colors.iter().all(|c| c.a >= 1.0) => true,
+            Some(colors) => inside == self.hidden_insets(b.node, style, b.border, colors).is_some(),
+            None => !inside,
+        }
     }
 }
 

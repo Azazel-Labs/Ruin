@@ -1,4 +1,5 @@
 use super::*;
+use crate::Toward;
 use crate::document::{Button, Input, KeyEvent, Modifiers, Pointer, RenderNote};
 use crate::render::capture::CaptureFile;
 
@@ -29,11 +30,8 @@ fn frame(page: &mut Document, overlay: &mut PerfOverlay, i: u32, late: bool, reb
             ..RenderNote::default()
         });
     }
-    let costs = overlay.wants_costs(page).then(|| {
-        let list = page.current().unwrap().display_list.clone();
-        FrameCosts::of_list(&list, page.engine_mut())
-    });
-    overlay.sync(page, costs.as_ref(), false);
+    let costs = overlay.count_costs(page, 1.0);
+    overlay.sync(page, costs.as_ref(), CostSource::List);
     lay_out(overlay);
 }
 
@@ -55,7 +53,7 @@ fn shown() -> (Document, PerfOverlay) {
     let mut page = Document::from_html("page.html", PAGE);
     page.update(viewport());
     let mut overlay = PerfOverlay::new();
-    overlay.show(true);
+    overlay.set_shown(true);
     (page, overlay)
 }
 
@@ -129,6 +127,16 @@ fn a_hidden_overlay_keeps_nothing_counts_nothing_and_takes_no_input() {
 }
 
 #[test]
+fn a_hidden_overlay_lets_go_of_what_counts_its_costs() {
+    let (mut page, mut overlay) = shown();
+    frame(&mut page, &mut overlay, 0, false, false);
+    assert!(overlay.counter.core.is_some());
+    overlay.set_shown(false);
+    assert!(overlay.counter.core.is_none());
+    assert_eq!(overlay.count_costs(&mut page, 1.0), None);
+}
+
+#[test]
 fn a_shown_overlay_records_every_frame_and_counts_costs_a_few_times_a_second() {
     let (mut page, mut overlay) = shown();
     assert!(
@@ -168,7 +176,7 @@ fn a_shown_overlay_records_every_frame_and_counts_costs_a_few_times_a_second() {
     }
     assert_eq!(overlay.recorder().frames().len(), OVERLAY_FRAMES);
     // Hidden, it lets go of them.
-    overlay.show(false);
+    overlay.set_shown(false);
     assert!(overlay.recorder().frames().is_empty() && overlay.document().is_none());
 }
 
@@ -218,8 +226,9 @@ fn a_frozen_overlay_steps_back_through_its_frames_and_goes_live_again() {
     assert!(text(&overlay, "head").starts_with(&format!("Frame {} · ", frames[18].frame)));
     assert_eq!(text(&overlay, "status"), "Frozen on 19 of 20: click a bar for another");
     // Back to the frame built again before it, and the one before that, which has its costs.
-    overlay.step_rebuilt(false);
-    overlay.sync(&page, None, false);
+    let (x, y) = center(&overlay, "back-rebuilt");
+    assert!(click(&mut overlay, x, y));
+    overlay.sync(&page, None, CostSource::List);
     lay_out(&mut overlay);
     assert_eq!(overlay.pinned().unwrap().frame, overlay.recorder().frames()[12].frame);
     assert!(
@@ -229,12 +238,19 @@ fn a_frozen_overlay_steps_back_through_its_frames_and_goes_live_again() {
     );
     assert_eq!(bar_class(&overlay, 7), "rebuilt at");
     assert_eq!(bar_class(&overlay, 1), "");
-    overlay.step_rebuilt(false);
-    overlay.sync(&page, None, false);
+    overlay.step_rebuilt(Toward::Previous);
+    overlay.sync(&page, None, CostSource::List);
     assert_eq!(overlay.pinned().unwrap().frame, overlay.recorder().frames()[5].frame);
+    // Its button goes on to the next one, and back again.
+    lay_out(&mut overlay);
+    let (x, y) = center(&overlay, "forward-rebuilt");
+    assert!(click(&mut overlay, x, y));
+    assert_eq!(overlay.pinned().unwrap().frame, overlay.recorder().frames()[12].frame);
+    overlay.step_rebuilt(Toward::Previous);
+    overlay.sync(&page, None, CostSource::List);
     // A frame between counts shows the nearest counted before it.
     overlay.step(2);
-    overlay.sync(&page, None, false);
+    overlay.sync(&page, None, CostSource::List);
     let costly = text(&overlay, "costly-0");
     assert!(
         costly.starts_with("Costliest as of frame") && costly.ends_with("before it"),
@@ -260,7 +276,7 @@ fn its_buttons_and_graph_take_clicks_and_the_page_keeps_the_rest() {
     let (x, y) = center(&overlay, "freeze");
     assert!(click(&mut overlay, x, y));
     assert!(overlay.is_frozen());
-    overlay.sync(&page, None, false);
+    overlay.sync(&page, None, CostSource::List);
     lay_out(&mut overlay);
     assert_eq!(text(&overlay, "freeze"), "Live");
     // A click on the graph shows the frame under it: the fourth bar is the fourth frame.
@@ -282,13 +298,19 @@ fn its_buttons_and_graph_take_clicks_and_the_page_keeps_the_rest() {
 #[test]
 fn its_hotkey_shows_and_hides_it_and_takes_its_repeats_and_release() {
     let mut overlay = PerfOverlay::new();
-    let ctrl_shift = Modifiers::new(true, true, false, false);
+    let ctrl_shift = Modifiers::SHIFT | Modifiers::CTRL;
     // No hotkey until one's set.
     assert!(!overlay.input(key("F3", "F3", true, false, Modifiers::NONE)));
     overlay.set_hotkey(Some("Ctrl+Shift+P")).unwrap();
     // Without its modifiers, or with others, it's the page's.
     assert!(!overlay.input(key("p", "KeyP", true, false, Modifiers::NONE)));
-    assert!(!overlay.input(key("P", "KeyP", true, false, Modifiers::new(true, true, true, false))));
+    assert!(!overlay.input(key(
+        "P",
+        "KeyP",
+        true,
+        false,
+        Modifiers::SHIFT | Modifiers::CTRL | Modifiers::ALT
+    )));
     assert!(overlay.input(key("P", "KeyP", true, false, ctrl_shift)));
     assert!(overlay.is_shown());
     assert!(overlay.input(key("P", "KeyP", true, true, ctrl_shift)));
@@ -299,8 +321,8 @@ fn its_hotkey_shows_and_hides_it_and_takes_its_repeats_and_release() {
     overlay.set_hotkey(Some("Backquote")).unwrap();
     assert!(overlay.input(key("ё", "Backquote", true, false, Modifiers::NONE)));
     assert!(!overlay.is_shown());
-    assert!(overlay.set_hotkey(Some("Hyper+P")).is_err());
-    assert!(overlay.set_hotkey(Some("Ctrl+")).is_err());
+    assert!(overlay.set_hotkey(Some("Hyper+P")).failed());
+    assert!(overlay.set_hotkey(Some("Ctrl+")).failed());
 }
 
 #[test]
@@ -314,8 +336,8 @@ fn its_frames_save_as_a_recording_the_inspector_opens() {
         CaptureFile::Recording(r) => assert_eq!(r, recording),
         _ => panic!("a recording"),
     }
-    assert_eq!(recording.frames.len(), 8);
-    assert!(recording.frames[2].rebuilt.is_some());
+    assert_eq!(recording.frames().len(), 8);
+    assert!(recording.frames()[2].rebuilt.is_some());
 }
 
 #[test]
@@ -339,7 +361,7 @@ fn stepping_to_a_rebuild_it_does_not_keep_says_so() {
     for i in 0..4 {
         frame(&mut page, &mut overlay, i, false, false);
     }
-    overlay.step_rebuilt(false);
+    overlay.step_rebuilt(Toward::Previous);
     lay_out(&mut overlay);
     assert_eq!(overlay.pinned().unwrap().frame, overlay.recorder().frames()[3].frame);
     assert_eq!(text(&overlay, "status"), "None built again before it, of the 4 kept");
@@ -355,16 +377,16 @@ fn a_host_with_no_files_takes_what_is_saved() {
     let mut page = Document::from_html("game.html", "<body><p>0</p></body>");
     let mut overlay = PerfOverlay::new();
     overlay.set_saves_to_host(true);
-    overlay.show(true);
+    overlay.set_shown(true);
     page.update(Viewport {
         width: 640.0,
         height: 360.0,
         auto_height: false,
     });
-    overlay.sync(&page, None, false);
+    overlay.sync(&page, None, CostSource::List);
     let path = overlay.save().unwrap();
     let saved = overlay.take_save().expect("the host's to keep");
     assert_eq!(path.to_str(), Some(saved.name.as_str()));
-    assert_eq!(Recording::load(&saved.bytes).unwrap().frames.len(), 1);
+    assert_eq!(Recording::load(&saved.bytes).unwrap().frames().len(), 1);
     assert_eq!(overlay.take_save(), None);
 }

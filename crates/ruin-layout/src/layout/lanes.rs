@@ -226,7 +226,7 @@ impl Built {
         let NodeKind::Text(s) = &tree.node(n).kind else {
             return Laned::No;
         };
-        if !plain_text(s.as_bytes()) {
+        if !plain_text(s.as_bytes()) || tree.letter_len(n) != 0 {
             return Laned::No;
         }
         if !planned {
@@ -264,7 +264,7 @@ impl Built {
     /// Where changed text `n` goes for [`Built::lane`], and what it's laid out with: `None` when the lane won't do
     /// for it whatever its characters.
     pub(crate) fn lane_place(&self, styles: &Styles, last: &LayoutResult, n: NodeId) -> Option<LanePlace> {
-        let l = self.info.get(n.index()).and_then(|i| i.leaf)?;
+        let l = self.info.get(n.index()).and_then(|i| i.leaf)?.get();
         let leaf = &self.leaves[l as usize];
         if self.info[leaf.owner.index()].marker_position == Some(crate::style::lists::Position::Outside) {
             return None;
@@ -274,14 +274,16 @@ impl Built {
         let before = last.texts.get(index as usize).filter(|t| t.owner == leaf.owner)?;
         let old = &before.content;
         if (!leaf.stale && !old.is(&leaf.content))
-            || leaf.run != (n, n)
+            || leaf.run() != Run::of(n)
             || leaf.place.is_some()
+            || leaf.first().is_some()
+            || leaf.ending().is_some_and(|e| e.cut)
             || leaf.align.distributes()
             || old.runs.len() != 1
             || old.run_styles.len() != 1
             || !old.spans.is_empty()
             || styles
-                .get(old.run_styles[0].node)
+                .get(before.nodes().next()?)
                 .is_none_or(|s| s.text_transform != TextTransform::None)
         {
             return None;

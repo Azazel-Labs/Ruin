@@ -49,6 +49,9 @@ pub enum Fallback {
     RedrawUnplaced,
     /// Two boxes to draw again whole meet in the list.
     RedrawsOverlap,
+    /// A running view transition shows what changed: a new layout, the page's color, or a box to draw again whole that
+    /// holds one it shows apart.
+    ViewTransition,
     /// A 3D transform or a perspective came, went or changed what it holds.
     Projection,
     /// An element became a scroll container or stopped being one.
@@ -90,7 +93,7 @@ pub enum Fallback {
 
 impl Fallback {
     /// Every reason, in order.
-    pub const ALL: [Fallback; 36] = [
+    pub const ALL: [Fallback; 37] = [
         Fallback::FirstFrame,
         Fallback::Restructured,
         Fallback::ViewportResized,
@@ -110,6 +113,7 @@ impl Fallback {
         Fallback::RedrawHoldsScroller,
         Fallback::RedrawUnplaced,
         Fallback::RedrawsOverlap,
+        Fallback::ViewTransition,
         Fallback::Projection,
         Fallback::ScrollerChanged,
         Fallback::MaskChanged,
@@ -236,6 +240,11 @@ impl Fallback {
                 "a box drawn again whole drew nothing before, and its place in the list couldn't be found",
                 "",
             ),
+            Fallback::ViewTransition => (
+                "view-transition",
+                "a running view transition shows what changed: a new layout, the page's color or a box around what it shows apart",
+                "change the page before the transition's first update, and what else moves with transforms",
+            ),
             Fallback::RedrawsOverlap => ("redraws-overlap", "two boxes drawn again whole meet in the list", ""),
             Fallback::Projection => (
                 "projection",
@@ -320,7 +329,7 @@ pub(crate) fn index_mismatch(
     list: &DisplayList,
     boxes: usize,
     texts: usize,
-    propagated: Option<NodeId>,
+    canvas: DrawnBy,
 ) -> Option<Fallback> {
     // A 3D scene's planes may be drawn in pieces, copies a window in one doesn't keep up with.
     if index
@@ -330,7 +339,7 @@ pub(crate) fn index_mismatch(
     {
         return Some(Fallback::Space3d);
     }
-    if propagated != index.propagated {
+    if canvas != index.canvas {
         return Some(Fallback::CanvasOwnerChanged);
     }
     if index.boxes.len() != boxes || index.box_units.len() != boxes {
@@ -342,8 +351,7 @@ pub(crate) fn index_mismatch(
         index.keys.len(),
         index.run_ranges.len(),
         index.text_space.len(),
-        index.glyph_room.len(),
-    ] != [texts; 6]
+    ] != [texts; 5]
     {
         return Some(Fallback::TextCountChanged);
     }

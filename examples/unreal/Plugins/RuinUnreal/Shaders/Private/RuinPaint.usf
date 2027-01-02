@@ -6,9 +6,62 @@
 // Every buffer is a ByteAddressBuffer and each record is loaded field by field, at the contract's strides
 // (records.rs in ruin-capi): Unreal's structured buffers want one stride per buffer, and the globals sit at a
 // 256-byte stride, one per pass. The draw's first instance comes as a parameter: SV_InstanceID counts from zero.
+//
+// With RUIN_WORLD the page is a panel in the scene, drawn straight into the frame: RuinWorldMath.ush, which is
+// crates/ruin-capi/shaders/ruin_world.hlsl, copied likewise.
 
 #include "/Engine/Public/Platform.ush"
+#if RUIN_WORLD
+// The scene is linear light.
+#define RUIN_LINEAR_BLEND 1
+#endif
 #include "/Plugin/RuinUnreal/Private/RuinPaintMath.ush"
+#if RUIN_WORLD
+#include "/Plugin/RuinUnreal/Private/RuinWorldMath.ush"
+// The world's math has a ruin_clip and a ruin_xform of its own, over these.
+#define RUIN_CLIP ruin_clip_record
+#define RUIN_XFORM ruin_xform_record
+
+float4 RuinWorldPanel[14];
+Texture2D RuinWorldDepth;
+SamplerState RuinWorldDepthSampler;
+uint RuinWorldThrough;
+
+World ruin_world()
+{
+	World W;
+	W.clip_x = RuinWorldPanel[0];
+	W.clip_y = RuinWorldPanel[1];
+	W.clip_w = RuinWorldPanel[2];
+	W.eye = RuinWorldPanel[3];
+	W.ray = RuinWorldPanel[4];
+	W.ray_x = RuinWorldPanel[5];
+	W.ray_y = RuinWorldPanel[6];
+	W.page = RuinWorldPanel[7];
+	W.view = RuinWorldPanel[8];
+	W.depth_map = RuinWorldPanel[9];
+	W.glow = RuinWorldPanel[10];
+	W.wear = RuinWorldPanel[11];
+	W.mark = RuinWorldPanel[12];
+	W.mark_color = RuinWorldPanel[13];
+	return W;
+}
+
+float4 ruin_world_depths(int2 p)
+{
+#if PIXELSHADER
+	uint2 Size;
+	RuinWorldDepth.GetDimensions(Size.x, Size.y);
+	const float4 D = RuinWorldDepth.GatherRed(RuinWorldDepthSampler, float2(p + 1) / float2(Size)).wzxy;
+	return 1 / max(D * RuinWorldPanel[8].z + RuinWorldPanel[8].w, 1e-9);
+#else
+	return 0;
+#endif
+}
+#else
+#define RUIN_CLIP ruin_clip
+#define RUIN_XFORM ruin_xform
+#endif
 
 ByteAddressBuffer RuinInstances; // RuinInstance: rect (float4), head (uint4); 32 bytes
 ByteAddressBuffer RuinColors;    // one uint per instance
@@ -38,7 +91,7 @@ Globals ruin_globals()
 	return G;
 }
 
-Clip ruin_clip(uint i)
+Clip RUIN_CLIP(uint i)
 {
 	const uint O = i * 64;
 	Clip C;
@@ -62,7 +115,7 @@ Stop ruin_stop(uint i)
 	return S;
 }
 
-Xform ruin_xform(uint i)
+Xform RUIN_XFORM(uint i)
 {
 	const uint O = i * 64;
 	Xform X;
@@ -102,14 +155,71 @@ Varyings MainVS(uint VertexId : SV_VertexID, uint InstanceId : SV_InstanceID)
 	Inst.rect = asfloat(RuinInstances.Load4(I * 32));
 	Inst.head = RuinInstances.Load4(I * 32 + 16);
 	Inst.color = RuinColors.Load(I * 4);
+#if RUIN_WORLD
+	return ruin_world_vertex(VertexId, Inst);
+#else
 	Varyings V = ruin_vertex(VertexId, Inst);
 	V.position.xy = V.position.xy * RuinSurfaceTransform.xy + RuinSurfaceTransform.zw * V.position.w;
 	return V;
+#endif
 }
 
-// Premultiplied, for blending One, InverseSourceAlpha into a target that isn't sRGB.
+#if RUIN_WORLD
+// The pointer's mark, a strip of four, or a triangle over all of a backdrop's copy pass, in which the scene's frame, bound as
+// the layer, is what's under the glass.
+void WorldVS(uint VertexId : SV_VertexID, out float4 Position : SV_POSITION)
+{
+#if RUIN_MARK
+	Position = ruin_world_mark_vertex(VertexId);
+#else
+	Position = float4(float2((VertexId << 1) & 2, VertexId & 2) * 2 - 1, 0, 1);
+#endif
+}
+
+float4 WorldPS(float4 Position : SV_POSITION) : SV_Target0
+{
+#if RUIN_MARK
+	const float4 Light = ruin_world_mark_fragment(Position);
+	if (Light.a <= 0) { discard; }
+	return Light;
+#else
+	const float3 At = ruin_world_backdrop_pixel(RuinWorldThrough, Position.xy + ruin_globals().origin);
+	if (At.z <= 0) { return 0; }
+	const float2 Last = RuinWorldPanel[7].zw - 1;
+	const float2 P = clamp(At.xy - 0.5, 0, Last);
+	const float2 F = P - floor(P);
+	const int2 A = int2(floor(P) + RuinWorldPanel[8].xy);
+	const int2 B = int2(min(floor(P) + 1, Last) + RuinWorldPanel[8].xy);
+	const float3 Above = lerp(RuinLayer.Load(int3(A, 0)).rgb, RuinLayer.Load(int3(B.x, A.y, 0)).rgb, F.x);
+	const float3 Below = lerp(RuinLayer.Load(int3(A.x, B.y, 0)).rgb, RuinLayer.Load(int3(B, 0)).rgb, F.x);
+	return ruin_world_backdrop_color(lerp(Above, Below, F.y));
+#endif
+}
+#endif
+
+// Premultiplied, for blending One, InverseSourceAlpha into a target that isn't sRGB, or into a scene's light.
 float4 MainPS(Varyings V) : SV_Target0
 {
+#if RUIN_WORLD
+#if RUIN_PART == 1
+	const float4 Light = ruin_world_boxes_fragment(V);
+#elif RUIN_PART == 5
+	const float4 Light = ruin_world_plain_fragment(V);
+#elif RUIN_PART == 6
+	const float4 Light = ruin_world_plain_gradients_fragment(V);
+#elif RUIN_PART == 2
+	const float4 Light = ruin_world_gradients_fragment(V);
+#elif RUIN_PART == 3
+	const float4 Light = ruin_world_pictures_fragment(V);
+#elif RUIN_PART == 4
+	const float4 Light = ruin_world_path_fragment(V);
+#else
+	const float4 Light = ruin_world_fragment(V);
+#endif
+	if (Light.a <= 0) { discard; }
+	return Light;
+#else
 	V.position.xy -= RuinSurfaceOrigin;
 	return ruin_fragment(V);
+#endif
 }

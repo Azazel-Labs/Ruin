@@ -95,10 +95,15 @@ pub enum Tok<'a> {
     RParen,
     LBracket,
     RBracket,
+    /// Any other character, or `<!--` or `-->`, which are a NUL.
     Delim(char),
-    /// A string without its closing quote.
+    /// A string with a line end before its closing quote.
     BadString,
 }
+
+/// `<!--` or `-->`, which a sheet may have between its rules: old pages hid theirs in an HTML comment. It's this rather than
+/// two kinds of their own, as the NUL character is part of a name and so never a [`Tok::Delim`].
+pub(crate) const COMMENT_MARK: Tok<'static> = Tok::Delim('\0');
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Token<'a> {
@@ -109,8 +114,8 @@ pub struct Token<'a> {
 }
 
 /// The unquoted `url(` whose body starts at `from` (just past the parenthesis): its token and where the token
-/// ends, past the `)`. `None` when the body is quoted, which is a function and a string. One with a quote, a
-/// parenthesis or whitespace inside, or no `)`, is a bad string.
+/// ends, past the `)` or with the text. `None` when the body is quoted, which is a function and a string. One with a quote,
+/// a parenthesis or whitespace inside is a bad string.
 fn unquoted_url(text: &str, from: usize) -> Option<(Tok<'_>, usize)> {
     let b = text.as_bytes();
     if b.get(from - 1) != Some(&b'(') {
@@ -133,20 +138,39 @@ fn unquoted_url(text: &str, from: usize) -> Option<(Tok<'_>, usize)> {
     }
     let j = j.min(b.len());
     let close = j + b[j..].iter().take_while(|c| escape::whitespace(**c)).count();
-    if b.get(close) == Some(&b')') {
-        Some((Tok::Url(&text[body..j]), close + 1))
+    if close == b.len() || b[close] == b')' {
+        Some((Tok::Url(&text[body..j]), (close + 1).min(b.len())))
     } else {
         // Up to the `)`, or the end, so what follows tokenizes as it would after a whole url.
-        let end = b[j..].iter().position(|&c| c == b')').map_or(b.len(), |k| j + k + 1);
-        Some((Tok::BadString, end))
+        let mut end = j;
+        while end < b.len() && b[end] != b')' {
+            end = if escape::valid(b, end) {
+                escape::end(b, end)
+            } else {
+                end + 1
+            };
+        }
+        Some((Tok::BadString, (end + 1).min(b.len())))
     }
 }
 
-/// Tokens of `text`, comments dropped. Spans are relative to `text`.
+/// How deep functions, and the parentheses and brackets in them, go: what's in deeper ones has no tokens, so the value it's
+/// in isn't valid. Values and selectors are read by functions that call themselves for each.
+const MAX_NESTED: u32 = 64;
+
+/// Tokens of `text`, comments dropped, and what's in more than `MAX_NESTED` functions. Spans are relative to `text`.
 pub fn tokenize(text: &str) -> Vec<Token<'_>> {
     // A guess of one token per three bytes of text saves most of the copies growing the list would make.
     let mut out = Vec::with_capacity(text.len() / 3);
     tokenize_into(text, &mut out);
+    out
+}
+
+/// [`tokenize`], for a whole style sheet: what marks a file as Unicode, which many editors on Windows write at its start,
+/// isn't part of its first rule.
+pub(crate) fn tokenize_sheet(text: &str) -> Vec<Token<'_>> {
+    let mut out = Vec::with_capacity(text.len() / 3);
+    tokenize_from(text, if text.starts_with('\u{feff}') { 3 } else { 0 }, &mut out);
     out
 }
 
@@ -166,8 +190,13 @@ pub fn spare_tokens(mut v: Vec<Token<'_>>) -> Vec<Token<'static>> {
 
 /// [`tokenize`], appending to `out`.
 pub fn tokenize_into<'a>(text: &'a str, out: &mut Vec<Token<'a>>) {
+    tokenize_from(text, 0, out);
+}
+
+/// [`tokenize_into`], of `text` from byte `i`.
+fn tokenize_from<'a>(text: &'a str, mut i: usize, out: &mut Vec<Token<'a>>) {
     let b = text.as_bytes();
-    let mut i = 0;
+    let mut open = 0u32;
     while i < b.len() {
         let start = i;
         let c = b[i];
@@ -190,8 +219,9 @@ pub fn tokenize_into<'a>(text: &'a str, out: &mut Vec<Token<'a>>) {
                     j = if b[j] == b'\\' { escape::end(b, j) } else { j + 1 };
                 }
                 let j = j.min(b.len());
-                if j < b.len() && b[j] == c {
-                    i = j + 1;
+                // The end of the text closes it too.
+                if j == b.len() || b[j] == c {
+                    i = (j + 1).min(b.len());
                     Tok::Str(&text[body..j])
                 } else {
                     i = j;
@@ -201,6 +231,14 @@ pub fn tokenize_into<'a>(text: &'a str, out: &mut Vec<Token<'a>>) {
             b'#' if b.get(i + 1).is_some_and(|&n| is_name(n)) || escape::valid(b, i + 1) => {
                 i = name_end(b, i + 1);
                 Tok::Hash(&text[start + 1..i])
+            }
+            b'<' if b[i..].starts_with(b"<!--") => {
+                i += 4;
+                COMMENT_MARK
+            }
+            b'-' if b[i..].starts_with(b"-->") => {
+                i += 3;
+                COMMENT_MARK
             }
             b'@' if starts_ident(&b[i + 1..]) => {
                 i = name_end(b, i + 1);
@@ -224,7 +262,7 @@ pub fn tokenize_into<'a>(text: &'a str, out: &mut Vec<Token<'a>>) {
             }
             _ if starts_ident(&b[i..]) => {
                 i = name_end(b, i);
-                let url = name_eq(&text[start..i], "url");
+                let url = b.get(i) == Some(&b'(') && name_eq(&text[start..i], "url");
                 if url && let Some((tok, end)) = unquoted_url(text, i + 1) {
                     i = end;
                     tok
@@ -256,6 +294,26 @@ pub fn tokenize_into<'a>(text: &'a str, out: &mut Vec<Token<'a>>) {
                 }
             }
         };
+        match tok {
+            // One that's never closed ends with its block.
+            Tok::LBrace | Tok::RBrace => open = 0,
+            // Outside a function they're a query's, which is read in a loop.
+            Tok::LParen | Tok::LBracket | Tok::RParen | Tok::RBracket if open == 0 => {}
+            Tok::Function(_) | Tok::LParen | Tok::LBracket => {
+                open += 1;
+                if open > MAX_NESTED {
+                    continue;
+                }
+            }
+            Tok::RParen | Tok::RBracket => {
+                open -= 1;
+                if open >= MAX_NESTED {
+                    continue;
+                }
+            }
+            _ if open > MAX_NESTED => continue,
+            _ => {}
+        }
         out.push(Token {
             integer,
             tok,
@@ -363,107 +421,4 @@ fn number_end(b: &[u8], mut i: usize) -> usize {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn toks(s: &str) -> Vec<Tok<'_>> {
-        tokenize(s).into_iter().map(|t| t.tok).collect()
-    }
-
-    #[test]
-    fn tokenizes_a_rule() {
-        assert_eq!(
-            toks("a.b > #c{margin:-1.5em 10%/*x*/;--x:rgb(1 2 3)}"),
-            [
-                Tok::Ident("a"),
-                Tok::Delim('.'),
-                Tok::Ident("b"),
-                Tok::Whitespace,
-                Tok::Delim('>'),
-                Tok::Whitespace,
-                Tok::Hash("c"),
-                Tok::LBrace,
-                Tok::Ident("margin"),
-                Tok::Colon,
-                Tok::Dimension(-1.5, "em"),
-                Tok::Whitespace,
-                Tok::Percentage(10.0),
-                Tok::Semicolon,
-                Tok::Ident("--x"),
-                Tok::Colon,
-                Tok::Function("rgb"),
-                Tok::Number(1.0),
-                Tok::Whitespace,
-                Tok::Number(2.0),
-                Tok::Whitespace,
-                Tok::Number(3.0),
-                Tok::RParen,
-                Tok::RBrace,
-            ]
-        );
-    }
-
-    #[test]
-    fn short_integers_read_as_the_float_parser_reads_them() {
-        for raw in [
-            "0",
-            "-0",
-            "+0",
-            "7",
-            "-12",
-            "007",
-            "1234567",
-            "-1234567",
-            "9999999",
-            "12345678",
-            "16777217",
-            "99999999999",
-            "-2147483649",
-        ] {
-            let (value, integer) = number(raw);
-            assert_eq!(value.to_bits(), raw.parse::<f32>().unwrap().to_bits(), "{raw}");
-            let clamped = raw.parse::<i64>().unwrap().clamp(i32::MIN.into(), i32::MAX.into());
-            assert_eq!(integer, Some(clamped as i32), "{raw}");
-        }
-        assert_eq!(number("1.5"), (1.5, None));
-        assert_eq!(number("-2e3"), (-2000.0, None));
-        assert_eq!(
-            tokenize("3 3px 3%").iter().map(|t| t.integer).collect::<Vec<_>>(),
-            [Some(3), None, None, None, None]
-        );
-    }
-
-    #[test]
-    fn numbers_and_strings() {
-        assert_eq!(
-            toks(".5px 1e2 +3"),
-            [
-                Tok::Dimension(0.5, "px"),
-                Tok::Whitespace,
-                Tok::Number(100.0),
-                Tok::Whitespace,
-                Tok::Number(3.0)
-            ]
-        );
-        assert_eq!(toks("'a b' \"c"), [Tok::Str("a b"), Tok::Whitespace, Tok::BadString]);
-        assert_eq!(toks("url( a/b.png )"), [Tok::Url("a/b.png")]);
-        assert_eq!(
-            toks("URL(#x) red"),
-            [Tok::Url("#x"), Tok::Whitespace, Tok::Ident("red")]
-        );
-        assert_eq!(
-            toks("url(\"a b.png\")"),
-            [Tok::Function("url"), Tok::Str("a b.png"), Tok::RParen]
-        );
-        assert_eq!(
-            toks("url(a b) red"),
-            [Tok::BadString, Tok::Whitespace, Tok::Ident("red")]
-        );
-        assert_eq!(toks("url(a"), [Tok::BadString]);
-        assert_eq!(toks("url()"), [Tok::Url("")]);
-        assert_eq!(
-            toks("-x @media"),
-            [Tok::Ident("-x"), Tok::Whitespace, Tok::AtKeyword("media")]
-        );
-    }
-}
+mod tests;

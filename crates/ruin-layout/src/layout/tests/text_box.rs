@@ -1,6 +1,7 @@
 //! `text-box-trim` and `text-box-edge`: blocks' first and last lines trimmed to their text's edges.
 
 use super::*;
+use crate::style::computed::FontStyle;
 
 const SIZE: f32 = 20.0;
 
@@ -11,7 +12,7 @@ fn close(a: f32, b: f32) -> bool {
 /// The built-in font's edges, in pixels at [`SIZE`].
 fn edges() -> crate::text::FontEdges {
     let mut engine = TextEngine::new();
-    let font = engine.choose(&[Arc::from("sans-serif")], 400, false).font;
+    let font = engine.choose(&[Arc::from("sans-serif")], 400, FontStyle::Normal).font;
     let e = engine.font_edges(font);
     crate::text::FontEdges {
         ascent: e.ascent * SIZE,
@@ -89,6 +90,25 @@ fn a_block_trims_the_lines_of_the_blocks_it_starts_and_ends_with() {
         "{:?}",
         p.by_id("b").rect
     );
+}
+
+#[test]
+fn a_trim_reaches_the_blocks_that_split_inline_elements() {
+    let e = edges();
+    let half = (40.0 - e.ascent - e.descent) / 2.0;
+    let p = page(
+        r#"<div><span><span><p id="a">First</p></span></span>
+           <span><p id="m">Middle</p></span><span><p id="z">Last</p></span></div>
+           <div><span>Before<p id="b">Inside</p>After</span></div>
+           <div><span id="atomic">Text</span></div>"#,
+        &css("div { text-box: trim-both cap alphabetic } #atomic { display: inline-block }"),
+        fixed(400.0, 400.0),
+    );
+    assert!(close(p.by_id("a").rect.h, 40.0 - half - (e.ascent - e.cap_height)));
+    assert!(close(p.by_id("z").rect.h, 40.0 - half - e.descent));
+    for id in ["m", "b", "atomic"] {
+        assert!(close(p.by_id(id).rect.h, 40.0), "{id}: {:?}", p.by_id(id).rect);
+    }
 }
 
 #[test]
@@ -192,4 +212,26 @@ fn trimmed_lines_keep_their_indent_balance_hyphens_and_tabs() {
     let b = t.paragraph.glyphs.iter().find(|g| g.cluster == 2).unwrap();
     assert!(close(b.x, 100.0), "{}", b.x);
     assert!(close(p.by_id("t").rect.h, e.cap_height));
+}
+
+/// Lines are trimmed where a box around them asks, whatever the boxes before them asked.
+#[test]
+fn only_the_boxes_that_ask_trim_among_alike_ones() {
+    let card = |id: &str, class: &str| {
+        format!("<section class=\"{class}\"><div><p id=\"{id}1\">a</p></div><p id=\"{id}2\">b</p></section>")
+    };
+    let html = ["a", "b", "c", "d"].map(|id| card(id, if id == "b" || id == "d" { "t" } else { "" }));
+    let rules = ".t { text-box: trim-both cap alphabetic }";
+    let p = page(&html.concat(), &css(rules), fixed(400.0, 800.0));
+    let h = |id: &str| p.by_id(id).rect.h;
+    for (id, trims) in [("a", false), ("b", true), ("c", false), ("d", true)] {
+        for n in ["1", "2"] {
+            assert_eq!(
+                h(&format!("{id}{n}")) < 39.0,
+                trims,
+                "{id}{n}: {}",
+                h(&format!("{id}{n}"))
+            );
+        }
+    }
 }

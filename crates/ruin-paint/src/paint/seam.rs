@@ -35,18 +35,19 @@ impl SeamUnderlay {
             (b.right() - c.right(), b.bottom() - c.bottom()),
             (c.x - b.x, b.bottom() - c.bottom()),
         ];
+        // A child may be shorter than the parent's corners are long.
+        let half = c.w.min(c.h) * 0.5;
         let radii = std::array::from_fn(|k| {
             let (dx, dy) = (inward[k].0.max(0.0), inward[k].1.max(0.0));
             let (own, bound) = (self.child.radii[k], self.bound.radii[k]);
             if own < 0.0 || bound < 0.0 {
                 // An ellipse's corner lies inside a longer one's about the same center.
                 let (own, bound) = (corner::radii(own), corner::radii(bound));
-                return corner::corner([own[0].max(bound[0] - dx), own[1].max(bound[1] - dy)]);
+                return corner::within([own[0].max(bound[0] - dx), own[1].max(bound[1] - dy)], half);
             }
             // A corner r at (dx, dy) lies inside R when R-r <= dx+dy+sqrt(2dxdy).
-            self.child.radii[k]
-                .max(self.bound.radii[k] - (dx + dy + (2.0 * dx * dy).sqrt()))
-                .max(0.0)
+            let r = own.max(bound - (dx + dy + (2.0 * dx * dy).sqrt())).max(0.0);
+            corner::within([r; 2], half)
         });
         RRect::new(c, radii)
     }
@@ -59,6 +60,7 @@ impl Builder<'_> {
     pub(crate) fn seam_underlays(&mut self, b: &BoxLayout, style: &ComputedStyle, shape: RRect) -> bool {
         let (colors, _) = self.border_colors(b.node, style);
         if style.border_image.is_some()
+            || self.track(b.node, Animatable::BorderImageSource).is_some()
             || scrolls(style)
             || colors.iter().any(|c| *c != colors[0])
             || !self.ring_hides_fill(b.node, style, b.border)
@@ -66,7 +68,7 @@ impl Builder<'_> {
             return false;
         }
         let pad = shape.inset(b.border);
-        let clips = style.clip_axes() == [true; 2];
+        let clips = style.clip_axes() == [true; 2] && self.clips(b, style);
         let hole = pad.outset(-1.0);
         let bound = shape.outset(-1.0);
         let layout = self.layout;
@@ -83,7 +85,7 @@ impl Builder<'_> {
                 continue;
             }
             let ctx = self.ctx(cs);
-            let rect = self.local(child).rect;
+            let rect = self.local(child, cs).rect;
             let Some(child) = grown_child(RRect::new(rect, radii(cs, rect, &ctx)), pad, clips) else {
                 continue;
             };
@@ -106,12 +108,12 @@ impl Builder<'_> {
             || !style.filter.is_empty()
             || style.effect.is_some()
             || !matches!(style.clip_path, ClipPathValue::None)
-            || !matches!(style.mask, MaskValue::None)
+            || style.mask_image.is_some()
             || style.position == Position::Fixed
             || style.has_transform()
             || self.has_tracks(b.node)
             || self.media.translated(b.node)
-            || self.propagated == Some(b.node)
+            || self.canvas.from == Some(b.node)
         {
             return false;
         }
@@ -135,10 +137,11 @@ impl Builder<'_> {
         layers.iter().enumerate().any(|(k, layer)| match layer {
             BgImage::Gradient(g) => {
                 g.stops.iter().all(|s| s.color.resolve(current).a >= 1.0)
-                    && layer_tile(style, k, area, &ctx, None)
+                    && Tiling::of_layer(style, k, &Moved::default(), area)
+                        .place(area, &ctx, NaturalSize::default())
                         .is_some_and(|(rect, tile)| !tile.has_gaps() && (rect == area || tile.repeat == [true; 2]))
             }
-            BgImage::Url(_) => false,
+            BgImage::Url(_) | BgImage::Set(_) => false,
         })
     }
 }
@@ -180,62 +183,4 @@ fn grown_child(child: RRect, pad: RRect, clips: bool) -> Option<RRect> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn underlay(child: RRect, pad: RRect, bound: RRect, clips: bool) -> Option<RRect> {
-        Some(
-            SeamUnderlay {
-                child: grown_child(child, pad, clips)?,
-                bound,
-                hole: pad.outset(-1.0),
-                color: Color::BLACK,
-            }
-            .shape(),
-        )
-    }
-
-    /// A track 3px thick around a padding box rounded by 7: the border box is rounded by 10, a pixel in by 9.
-    fn track() -> (RRect, RRect) {
-        let shape = RRect::new(Rect::new(0.0, 0.0, 106.0, 26.0), [10.0; 4]);
-        (shape.inset([3.0; 4]), shape.outset(-1.0))
-    }
-
-    #[test]
-    fn a_fill_on_the_left_grows_on_the_sides_it_touches() {
-        let (pad, bound) = track();
-        let fill = RRect::new(Rect::new(3.0, 3.0, 52.0, 20.0), [7.0, 0.0, 0.0, 7.0]);
-        let u = underlay(fill, pad, bound, false).unwrap();
-        assert_eq!(u.rect, Rect::new(2.0, 2.0, 53.0, 22.0));
-        assert_eq!(u.radii, [8.0, 0.0, 0.0, 8.0]);
-    }
-
-    #[test]
-    fn a_square_child_in_a_rounded_box_rounds_to_stay_inside_its_border() {
-        let (pad, bound) = track();
-        let fill = RRect::new(Rect::new(3.0, 3.0, 52.0, 20.0), [0.0; 4]);
-        let u = underlay(fill, pad, bound, false).unwrap();
-        let r = 9.0 - (2.0 + 2.0f32.sqrt());
-        assert_eq!(u.radii, [r, 0.0, 0.0, r]);
-    }
-
-    #[test]
-    fn a_child_inside_gets_none() {
-        let (pad, bound) = track();
-        let fill = RRect::new(Rect::new(10.0, 8.0, 20.0, 5.0), [0.0; 4]);
-        assert_eq!(underlay(fill, pad, bound, false), None);
-    }
-
-    #[test]
-    fn a_child_cut_by_the_overflow_is_held_a_pixel_out() {
-        let (pad, bound) = track();
-        let fill = RRect::new(Rect::new(-10.0, 3.0, 40.0, 30.0), [0.0; 4]);
-        let free = underlay(fill, pad, bound, false).unwrap();
-        let cut = underlay(fill, pad, bound, true).unwrap();
-        assert_eq!(free.rect, Rect::new(2.0, 2.0, 28.0, 22.0));
-        assert_eq!(cut.rect, free.rect);
-        // Its corner at the box's is rounded however it got there.
-        assert_eq!(free.radii[0], cut.radii[0]);
-        assert!(cut.radii[3] > 0.0 && free.radii[3] > 0.0);
-    }
-}
+mod tests;

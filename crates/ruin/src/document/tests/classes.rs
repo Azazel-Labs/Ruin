@@ -1,4 +1,5 @@
 use super::*;
+use crate::Change;
 
 #[test]
 fn class_mutations_restyle_attribute_selectors_on_descendants() {
@@ -17,7 +18,7 @@ fn class_mutations_restyle_attribute_selectors_on_descendants() {
     step(&mut doc, |_| {});
     for on in [true, false, true] {
         step(&mut doc, |d| {
-            assert!(d.set_class(parent, "selected", on));
+            assert!(d.set_class(parent, "selected", on).changed());
         });
     }
 }
@@ -32,11 +33,11 @@ fn registered_classes_are_stable_case_sensitive_and_do_not_dirty_the_frame() {
     assert_ne!(doc.class("Selected").unwrap(), class);
     assert_eq!(doc.class_name(class), Ok("selected"));
     assert_eq!(doc.has_class_id(node, class), Ok(true));
-    assert_eq!(doc.set_class_id(node, class, true), Ok(false));
+    assert_eq!(doc.set_class_id(node, class, true), Change::Unchanged);
     assert!(matches!(doc.update(viewport()), Damage::None));
     for name in ["", "two tokens", "a\tb", "a\nb", "a\rb", "a\u{c}b"] {
         assert_eq!(doc.class(name), Err(ClassError::InvalidName));
-        assert!(!doc.set_class(node, name, true));
+        assert!(!doc.set_class(node, name, true).changed());
     }
     for name in ["équipe", "日本語", "a\u{a0}b"] {
         let id = doc.class(name).unwrap();
@@ -58,10 +59,13 @@ fn class_handles_reject_other_documents_reloads_and_removed_nodes() {
     assert_eq!(other.class_name(class), Err(ClassError::ForeignClass));
     assert_eq!(
         other.set_class_id(other_node, class, true),
-        Err(ClassError::ForeignClass)
+        Change::Failed(ClassError::ForeignClass)
     );
     assert!(matches!(other.update(viewport()), Damage::None));
-    assert_eq!(doc.set_class_id(text, class, true), Err(ClassError::NotAnElement));
+    assert_eq!(
+        doc.set_class_id(text, class, true),
+        Change::Failed(ClassError::NotAnElement)
+    );
     assert_eq!(
         doc.has_class_id(doc.tree().root(), class),
         Err(ClassError::NotAnElement)
@@ -69,8 +73,11 @@ fn class_handles_reject_other_documents_reloads_and_removed_nodes() {
     doc.remove(node).unwrap();
     let replacement = doc.create_element(doc.tree().root(), None, "div", &[]).unwrap();
     assert_eq!(doc.has_class_id(node, class), Err(ClassError::StaleNode));
-    assert_eq!(doc.set_class_id(node, class, true), Err(ClassError::StaleNode));
-    assert_eq!(doc.set_class_id(replacement, class, true), Ok(true));
+    assert_eq!(
+        doc.set_class_id(node, class, true),
+        Change::Failed(ClassError::StaleNode)
+    );
+    assert_eq!(doc.set_class_id(replacement, class, true), Change::Changed);
     drop(doc);
     assert_eq!(other.class_name(class), Err(ClassError::ForeignClass));
     assert_ne!(other.class("selected").unwrap(), class);
@@ -101,7 +108,7 @@ fn typed_class_edits_and_attribute_replacement_match_fresh_frames() {
         d.set_attr(parent, "class", Some("other selected selected"));
     });
     step(&mut doc, |d| {
-        assert_eq!(d.set_class_id(parent, selected, false), Ok(true));
+        assert_eq!(d.set_class_id(parent, selected, false), Change::Changed);
     });
     let attr = doc.atoms().get("class").unwrap();
     assert_eq!(
@@ -122,11 +129,11 @@ fn moving_a_document_to_another_thread_keeps_its_class_handles_valid() {
     let body = doc.body().unwrap();
     let class = doc.class("selected").unwrap();
     let mut doc = std::thread::spawn(move || {
-        assert_eq!(doc.set_class_id(body, class, true), Ok(true));
+        assert_eq!(doc.set_class_id(body, class, true), Change::Changed);
         doc
     })
     .join()
     .unwrap();
     assert_eq!(doc.class_name(class), Ok("selected"));
-    assert_eq!(doc.set_class_id(body, class, false), Ok(true));
+    assert_eq!(doc.set_class_id(body, class, false), Change::Changed);
 }

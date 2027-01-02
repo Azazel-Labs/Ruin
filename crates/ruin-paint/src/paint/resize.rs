@@ -12,7 +12,8 @@
 //! or text that the place alone can't tell, is told by where it is in that tree.
 
 use super::*;
-use crate::style::computed::{Position, stacks};
+use crate::style::computed::stacks;
+use ruin_css::sort::{Sort as _, Starts as _};
 
 /// A box whose decor a patch draws in another number of commands than it had: box `i`, where its decor was in
 /// the list before the patch and how long, and its new commands, `from..from + len` of the builder's.
@@ -120,8 +121,8 @@ impl Near {
         i: usize,
         s: u32,
     ) {
-        // One after a box with a `z-index` of 0 goes up with it, and a stacking context may too (see `ruin::layout`'s
-        // paint order).
+        // One after a box with a `z-index` of 0, or one placed against a box further out, goes up with it, and a
+        // stacking context may too (see `ruin::layout`'s paint order).
         let held = |n: NodeId| {
             layout.box_index(n).is_none_or(|b| {
                 let holder = tree.ancestors(n).find_map(|a| layout.box_of(a));
@@ -131,7 +132,8 @@ impl Near {
         let lifted = |n: NodeId| {
             styles.get(n).is_some_and(|st| {
                 st.z_index.is_some()
-                    || matches!(st.position, Position::Absolute | Position::Fixed)
+                    || st.will_change.z_index()
+                    || st.position.out_of_flow()
                     || ((st.position.positioned() || stacks(st)) && !held(n))
             })
         };
@@ -424,11 +426,11 @@ pub(crate) fn apply(
             .filter(|r| r.was > 0)
             .map(|r| r.at as usize..(r.at + r.was) as usize),
     );
-    edit.cut.sort_unstable_by_key(|r| r.start);
+    edit.cut.order_by_start();
     splice::merge_touching(&mut edit.cut);
     // From the last, so the places before stay put; at one place, a decor that had nothing goes in first (one
     // that had something is after it, then).
-    resizes.sort_unstable_by_key(|r| (std::cmp::Reverse(r.at), r.was != 0));
+    resizes.order_by_key(|r| (std::cmp::Reverse(r.at), r.was != 0));
     for r in resizes.iter() {
         let i = r.i as usize;
         let decor = index.boxes[i].decor;
@@ -456,7 +458,7 @@ pub(crate) fn apply(
             .filter(|r| r.len > 0)
             .map(|r| index.boxes[r.i as usize].decor.range()),
     );
-    edit.added.sort_unstable_by_key(|r| r.start);
+    edit.added.order_by_start();
     splice::merge_touching(&mut edit.added);
     index.edit = edit;
     index.edit_ok = true;

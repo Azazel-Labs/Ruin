@@ -1,0 +1,159 @@
+<!doctype html>
+<html style:font-size="{hud_size * 0.02 + 'vh'}">
+<head>
+<title>Wickfall: the HUD</title>
+<link rel="stylesheet" href="wickfall.css">
+<style>
+  /* Every value is one of CWickfall's (Wickfall.h), found by its name. What moves each frame uses style: bindings. */
+  body { font-variant-numeric: tabular-nums; text-shadow: 0 0.06rem 0.2rem #000c }
+  body > * { position: absolute; transition: opacity 180ms }
+  /* The menu takes the left and the middle. The gun stays, and shows what the HUD's size does. */
+  .paused > :not(.gun, .shade.right) { opacity: 0 }
+
+  /* A soft dark behind each corner, so that what's in it reads over a bright fire too. */
+  .shade { width: 46rem; height: 24rem; bottom: -6rem }
+  .shade.left { left: -10rem; background: radial-gradient(ellipse at 42% 62%, #000a, transparent 68%) }
+  .shade.right { right: -10rem; background: radial-gradient(ellipse at 58% 62%, #000a, transparent 68%) }
+  .shade.top { inset: 0 0 auto; width: auto; height: 11rem; background: linear-gradient(#0009, transparent) }
+
+  /* The compass: 120 degrees are 36rem. Its strip slides by the heading, and wisps are marks on it. */
+  .compass { left: 50%; top: 1.5rem; width: 36rem; margin-left: -18rem; height: 3.6rem }
+  .band { position: absolute; inset: 0; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent) }
+  .strip {
+    position: absolute; left: 50%; top: 0; height: 100%; width: 0;
+    b { position: absolute; top: 0; width: 4rem; text-align: center; font-size: 0.86rem; font-weight: 600; color: var(--dim); translate: -50% 0 }
+    b.main { font-size: 1.2rem; top: -0.25rem; color: var(--ink) }
+  }
+  .ticks {
+    position: absolute; left: -18rem; top: 1.45rem; width: 144rem; height: 0.42rem;
+    background: repeating-linear-gradient(90deg, var(--dim) 0 0.09rem, transparent 0.09rem 4.5rem);
+  }
+  .needle { position: absolute; left: 50%; top: 1.4rem; width: 0.14rem; height: 0.8rem; margin-left: -0.07rem; background: var(--ink) }
+  .mark {
+    position: absolute; top: 2.55rem; width: 0.72rem; height: 0.72rem; margin: 0 -0.36rem; border-radius: 50%;
+    background: var(--cold); box-shadow: 0 0 0.7rem #6fd2ff;
+    &.past { border-radius: 0; rotate: 45deg; box-shadow: none; width: 0.55rem; height: 0.55rem; margin: 0.08rem -0.27rem }
+  }
+
+  .night { left: 50%; top: 5.6rem; width: 20rem; margin-left: -10rem; text-align: center }
+  .night p { margin: 0; font-size: 1.05rem; color: var(--dim); b { font-size: 1.3rem; color: var(--ink) } }
+  .hours { height: 0.2rem; margin-top: 0.35rem; border-radius: 0.1rem; background: #fff3; i { display: block; height: 100%; border-radius: 0.1rem; background: linear-gradient(90deg, #7fa9d8, var(--ember)) } }
+
+  .news {
+    left: 50%; top: 10.4rem; width: 40rem; margin-left: -20rem; text-align: center; font: 1.9rem/1.3 Wick, serif;
+    animation: arrive 500ms ease-out;
+  }
+  @keyframes arrive { from { opacity: 0; translate: 0 0.6rem } }
+
+  /* The crosshair, which opens as the gun kicks, and the mark of a hit. */
+  .aim { left: 50%; top: 50%; color: #fff; &.green { color: #8dff9a } &.pink { color: #ff9ae6 } }
+  .aim > i { position: absolute; width: 0.16rem; height: 0.7rem; margin: -0.35rem -0.08rem; background: currentColor; box-shadow: 0 0 0.12rem #000c }
+  .aim .dot { width: 0.24rem; height: 0.24rem; margin: -0.12rem; border-radius: 50% }
+  .aim .left, .aim .right { width: 0.7rem; height: 0.16rem; margin: -0.08rem -0.35rem }
+  .hit { position: absolute; i { position: absolute; width: 0.18rem; height: 0.95rem; margin: -0.47rem -0.09rem; background: var(--ember); box-shadow: 0 0 0.2rem #000a } }
+  .hit i:nth-child(1) { transform: rotate(45deg) translateY(-1.35rem) }
+  .hit i:nth-child(2) { transform: rotate(135deg) translateY(-1.35rem) }
+  .hit i:nth-child(3) { transform: rotate(225deg) translateY(-1.35rem) }
+  .hit i:nth-child(4) { transform: rotate(315deg) translateY(-1.35rem) }
+
+  /* Numbers that float up from what was hit, and what can be done with the fire, beside it. */
+  .number { width: 6rem; margin: -1rem -3rem; text-align: center; font-size: 1.5rem; font-weight: 700; &.heart { font-size: 2.1rem; color: var(--ember) } }
+  .feed {
+    display: flex; align-items: center; gap: 0.7rem; width: max-content; translate: -50% 0; padding: 0.5rem 1rem 0.5rem 0.6rem;
+    border-radius: 0.4rem; background: #120d0acc; font-size: 1.15rem; font-weight: 600;
+    img { height: 1.9rem }
+  }
+
+  /* The fire: a flame as full as the fire is strong. */
+  .fire { left: 2.6rem; bottom: 2.2rem; display: flex; align-items: flex-end; gap: 1.1rem }
+  .flame { position: relative; width: 5.4rem; height: 7.2rem; svg { position: absolute; left: 0; bottom: 0; width: 5.4rem; height: 7.2rem } }
+  .flame .empty { fill: #0008; stroke: #fbf1e299; stroke-width: 1.2 }
+  .full { position: absolute; left: 0; right: 0; bottom: 0; overflow: hidden }
+  .percent { font-size: 3.6rem; line-height: 0.95; font-weight: 700; small { font-size: 1.5rem; font-weight: 600; color: var(--dim) } }
+  .logs { display: flex; align-items: center; gap: 0.35rem; height: 1.5rem; margin-top: 0.4rem; color: var(--dim) }
+  .log { width: 0.75rem; height: 1.4rem; border-radius: 0.3rem; background: linear-gradient(90deg, #8a5a34, #c98d57 45%, #7a4c2a); box-shadow: 0 0 0.15rem #000a; &.used { background: #0008; box-shadow: inset 0 0 0 0.08rem #fbf1e266 } }
+  .low .percent { color: var(--coal); animation: warn 700ms ease-in-out infinite alternate }
+  @keyframes warn { to { color: var(--ember) } }
+
+  /* The gun: a flare for each it holds. */
+  .gun { right: 2.6rem; bottom: 2.2rem; text-align: right }
+  .count { display: flex; justify-content: flex-end; align-items: baseline; gap: 0.7rem; font-size: 3.6rem; line-height: 0.95; font-weight: 700; small { font-size: 1.7rem; font-weight: 600; color: var(--dim) } }
+  .flares { display: flex; justify-content: flex-end; gap: 0.4rem; margin-bottom: 0.7rem }
+  .flare {
+    width: 0.95rem; height: 2.5rem; border-radius: 0.45rem 0.45rem 0.12rem 0.12rem; box-shadow: 0 0 0.15rem #000a;
+    background: linear-gradient(#ffd9a0 0 12%, var(--coal) 12% 72%, #d9a656 72%);
+    &.used { background: #0008; box-shadow: inset 0 0 0 0.08rem #fbf1e266 }
+  }
+  .reload { display: flex; justify-content: flex-end; align-items: center; gap: 0.6rem; height: 2rem; margin-bottom: 0.6rem; font-size: 1.15rem; font-weight: 600; img { height: 1.9rem } }
+  .empty .count b { color: var(--coal) }
+  .filling { width: 9rem; height: 0.35rem; border-radius: 0.2rem; background: #fff3; i { display: block; height: 100%; border-radius: 0.2rem; background: var(--ember) } }
+</style>
+</head>
+<body class:paused="{paused}">
+  <div class="shade top"></div><div class="shade left"></div><div class="shade right"></div>
+
+  {for hit in hits}{if show_hits}<div class="number" class:heart="{hit.heart}"
+       style:left="{hit.across + '%'}" style:top="{hit.down + '%'}" style:opacity="{hit.strength}">{hit.amount}</div>{/if}{/for}
+
+  <div class="compass">
+    <div class="band">
+      <div class="strip" style:translate="{heading * -0.3 + 'rem 0'}">
+        <div class="ticks"></div>
+        <b style="left: -13.5rem">NW</b><b class="main" style="left: 0">N</b><b style="left: 13.5rem">NE</b>
+        <b class="main" style="left: 27rem">E</b><b style="left: 40.5rem">SE</b><b class="main" style="left: 54rem">S</b>
+        <b style="left: 67.5rem">SW</b><b class="main" style="left: 81rem">W</b><b style="left: 94.5rem">NW</b>
+        <b class="main" style="left: 108rem">N</b><b style="left: 121.5rem">NE</b>
+      </div>
+    </div>
+    <div class="needle"></div>
+    {for wisp in wisps}<div class="mark" class:past="{wisp.past}"
+         style:left="{wisp.across + '%'}" style:scale="{0.6 + wisp.near * 0.9}"></div>{/for}
+  </div>
+  <div class="night">
+    <p>Dawn in <b>{dawn}</b></p>
+    <div class="hours"><i style:width="{night * 100 + '%'}"></i></div>
+  </div>
+  {if news}<div class="news">{news}</div>{/if}
+
+  <div class="aim" class:green="{aim == 'green'}" class:pink="{aim == 'pink'}">
+    <i class="dot"></i>
+    <i style:top="{-0.95 - spread * 0.9 + 'rem'}"></i><i style:top="{0.95 + spread * 0.9 + 'rem'}"></i>
+    <i class="left" style:left="{-0.95 - spread * 0.9 + 'rem'}"></i><i class="right" style:left="{0.95 + spread * 0.9 + 'rem'}"></i>
+    <div class="hit" style:opacity="{hit_mark}" style:scale="{1.3 - hit_mark * 0.3}"><i></i><i></i><i></i><i></i></div>
+  </div>
+
+  {if can_feed}<div class="feed" style:left="{fire_across + '%'}" style:top="{fire_down + '%'}">
+    <img src="pad:north?key=E">Put a log on
+  </div>{/if}
+
+  <div class="fire" class:low="{fire < 30}">
+    <div class="flame">
+      <svg class="empty" viewBox="0 0 54 72"><path d="M28 2C30 16 50 26 50 46C50 61 40 70 27 70C14 70 4 61 4 47C4 36 11 30 15 20C19 25 21 28 21 33C27 25 30 14 28 2Z"/></svg>
+      <div class="full" style:height="{fire + '%'}">
+        <svg viewBox="0 0 54 72">
+          <defs><linearGradient id="heat" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ff5a2b"/><stop offset="0.6" stop-color="#ffa23e"/><stop offset="1" stop-color="#ffe1a0"/></linearGradient></defs>
+          <path fill="url(#heat)" d="M28 2C30 16 50 26 50 46C50 61 40 70 27 70C14 70 4 61 4 47C4 36 11 30 15 20C19 25 21 28 21 33C27 25 30 14 28 2Z"/>
+        </svg>
+      </div>
+    </div>
+    <div>
+      <div class="percent">{fire}<small>%</small></div>
+      <div class="logs">
+        <i class="log" class:used="{logs < 1}"></i><i class="log" class:used="{logs < 2}"></i>
+        <i class="log" class:used="{logs < 3}"></i><i class="log" class:used="{logs < 4}"></i>
+      </div>
+    </div>
+  </div>
+
+  <div class="gun" class:empty="{!loaded}">
+    {if reloading}<div class="reload">Reloading<div class="filling"><i style:width="{reloading * 100 + '%'}"></i></div></div>{/if}
+    {if !reloading && loaded &lt; 3 && spare}<div class="reload"><img src="pad:west?key=R">Reload</div>{/if}
+    <div class="flares">
+      <i class="flare" class:used="{loaded < 6}"></i><i class="flare" class:used="{loaded < 5}"></i>
+      <i class="flare" class:used="{loaded < 4}"></i><i class="flare" class:used="{loaded < 3}"></i>
+      <i class="flare" class:used="{loaded < 2}"></i><i class="flare" class:used="{loaded < 1}"></i>
+    </div>
+    <div class="count"><b>{loaded}</b><small>{spare}</small></div>
+  </div>
+</body>
+</html>

@@ -34,26 +34,106 @@ fn a_font_face_names_its_family_files_weights_style_and_characters() {
         [
             FontSource::Local("Grand Hotel".into()),
             FontSource::Url("fonts/grand.woff2".into()),
+            FontSource::Url("fonts/grand.woff".into()),
             FontSource::Url("fonts/grand.ttf".into()),
-        ],
-        "WOFF 1 isn't read, so it's left out as a browser leaves out a format it can't"
+        ]
     );
     assert_eq!(f.weight, Some((300, 700)));
-    assert!(f.italic);
+    assert_eq!(f.style, FaceStyle::Oblique(10.0, 10.0));
     assert_eq!(&*f.ranges, [(0, 0x7F), (0x400, 0x4FF), (0x2000, 0x206F)]);
     assert_eq!(f.display, FontDisplay::Swap);
 }
 
 #[test]
-fn a_font_face_defaults_to_normal_for_every_character() {
+fn a_font_face_defaults_to_the_font_s_own_for_every_character() {
     let (f, diags) = faces("@font-face { font-family: My Font; src: url(a.otf) }");
     assert!(diags.is_empty(), "{diags:?}");
     assert_eq!(&*f[0].family, "My Font");
-    assert_eq!(f[0].weight, Some((400, 400)));
-    assert!(!f[0].italic && f[0].ranges.is_empty());
+    assert_eq!((f[0].weight, f[0].width, f[0].style), (None, None, FaceStyle::Auto));
+    assert!(f[0].ranges.is_empty());
     assert_eq!(f[0].display, FontDisplay::Auto);
-    let (f, _) = faces("@font-face { font-family: v; src: url(v.ttf); font-weight: auto }");
-    assert_eq!(f[0].weight, None);
+    let (f, _) = faces("@font-face { font-family: v; src: url(v.ttf); font-weight: normal; font-style: normal }");
+    assert_eq!((f[0].weight, f[0].style), (Some((400, 400)), FaceStyle::Normal));
+}
+
+#[test]
+fn a_font_face_leans_by_an_angle_or_two() {
+    let of = |style: &str| {
+        let (f, diags) = faces(&format!(
+            "@font-face {{ font-family: a; src: url(a.ttf); font-style: {style} }}"
+        ));
+        (f[0].style, diags.len())
+    };
+    assert_eq!(of("oblique"), (FaceStyle::Oblique(14.0, 14.0), 0));
+    assert_eq!(of("oblique 10deg"), (FaceStyle::Oblique(10.0, 10.0), 0));
+    assert_eq!(of("oblique 0.05turn -10deg"), (FaceStyle::Oblique(-10.0, 18.0), 0));
+    assert_eq!(of("italic"), (FaceStyle::Italic, 0));
+    for bad in ["oblique 91deg", "italic 10deg", "oblique 1deg 2deg 3deg", "leaning"] {
+        assert_eq!(of(bad), (FaceStyle::Auto, 1), "{bad}");
+    }
+}
+
+#[test]
+fn a_font_face_takes_widths_and_where_its_axes_are() {
+    let of = |more: &str| {
+        let (f, diags) = faces(&format!("@font-face {{ font-family: a; src: url(a.ttf); {more} }}"));
+        (f[0].clone(), diags.len())
+    };
+    for (css, width) in [
+        ("", None),
+        ("font-width: normal", Some((100.0, 100.0))),
+        ("font-stretch: condensed", Some((75.0, 75.0))),
+        ("font-width: 150% semi-condensed", Some((87.5, 150.0))),
+    ] {
+        let (f, reported) = of(css);
+        assert_eq!((f.width, reported), (width, 0), "{css}");
+    }
+    let (f, reported) = of("font-variation-settings: 'wght' 650, \"GRAD\" -20");
+    assert_eq!(
+        (&*f.variations, reported),
+        (&[(*b"GRAD", -20.0), (*b"wght", 650.0)][..], 0)
+    );
+    for bad in [
+        "font-width: wide",
+        "font-width: 1% 2% 3%",
+        "font-variation-settings: wght 1",
+    ] {
+        let (f, reported) = of(bad);
+        assert_eq!((f.width, f.variations.len(), reported), (None, 0, 1), "{bad}");
+    }
+}
+
+#[test]
+fn a_font_face_sizes_its_font_and_its_lines() {
+    let of = |more: &str| {
+        let (f, diags) = faces(&format!("@font-face {{ font-family: a; src: url(a.ttf); {more} }}"));
+        (f[0].metrics, diags.len())
+    };
+    let own = FaceMetrics::default();
+    assert_eq!(of(""), (own, 0));
+    assert_eq!(of("size-adjust: 90%"), (FaceMetrics { size: 0.9, ..own }, 0));
+    let (ascent, descent, line_gap) = (Some(1.1), Some(0.0), Some(0.25));
+    assert_eq!(
+        of("ascent-override: 110%; descent-override: 0%; line-gap-override: 25%"),
+        (
+            FaceMetrics {
+                ascent,
+                descent,
+                line_gap,
+                ..own
+            },
+            0
+        )
+    );
+    assert_eq!(of("ascent-override: 50%; ascent-override: normal"), (own, 0));
+    for bad in [
+        "size-adjust: -1%",
+        "size-adjust: normal",
+        "ascent-override: -1%",
+        "line-gap-override: 10px",
+    ] {
+        assert_eq!(of(bad), (own, 1), "{bad}");
+    }
 }
 
 #[test]
@@ -61,7 +141,7 @@ fn a_font_face_without_a_family_or_a_readable_file_is_reported_and_dropped() {
     for css in [
         "@font-face { src: url(a.ttf) }",
         "@font-face { font-family: a }",
-        "@font-face { font-family: a; src: url(a.woff) format(woff), url(a.svg) format(svg) }",
+        "@font-face { font-family: a; src: url(a.eot) format(embedded-opentype), url(a.svg) format(svg) }",
         "@font-face { font-family: serif; src: url(a.ttf) }",
     ] {
         let (f, diags) = faces(css);
@@ -74,7 +154,7 @@ fn a_font_face_without_a_family_or_a_readable_file_is_reported_and_dropped() {
 fn bad_and_unsupported_font_face_descriptors_are_reported() {
     let (f, diags) = faces(
         "@font-face { font-family: a; src: url(a.ttf); font-weight: heavy; unicode-range: U+zz; color: red;
-            size-adjust: 90%; font-display: fast }",
+            font-named-instance: auto; font-display: fast }",
     );
     assert_eq!(f.len(), 1, "the rule stands with what's valid");
     let codes: Vec<&str> = diags.iter().map(|d| d.code).collect();
@@ -88,7 +168,7 @@ fn bad_and_unsupported_font_face_descriptors_are_reported() {
             "invalid-font-descriptor"
         ]
     );
-    assert_eq!(f[0].weight, Some((400, 400)));
+    assert_eq!(f[0].weight, None);
 }
 
 #[test]
@@ -96,6 +176,13 @@ fn font_faces_keep_their_media() {
     let (f, diags) = faces("@media (min-width: 500px) { @font-face { font-family: a; src: url(a.ttf) } }");
     assert!(diags.is_empty(), "{diags:?}");
     assert!(f[0].media.is_some());
+    let (f, diags) = faces(
+        "@media not all { @media all { @font-face { font-family: a; src:url(a.ttf) } } }
+        @media not all, all { @font-face { font-family: b; src:url(b.ttf) } }",
+    );
+    assert!(diags.is_empty());
+    assert_eq!(f.len(), 1);
+    assert_eq!(&*f[0].family, "b");
 }
 
 #[test]

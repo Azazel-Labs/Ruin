@@ -1,15 +1,14 @@
+#![cfg(feature = "im")]
 #![allow(unsafe_code)]
+use ruin_capi::ffi::RUIN_CHANGED;
 use ruin_capi::{
     classes::*, document::*, ffi::*, immediate::*, immediate_dock::*, immediate_widgets::*, input::*, markup::*,
     strings::*, tree::*,
 };
-use std::ffi::{CStr, c_void};
+use std::ffi::c_void;
 
-fn s(value: &CStr) -> RuinStr {
-    RuinStr {
-        ptr: value.as_ptr(),
-        len: RUIN_NUL,
-    }
+fn s(value: &str) -> RuinStr {
+    RuinStr::of(value)
 }
 
 /// What the frame builds from, and what it saw.
@@ -34,7 +33,7 @@ unsafe extern "C" fn build(ui: *mut RuinUi, data: *mut c_void) {
     // SAFETY: data is the live State; the dock borrows only the layout string, which the panels don't touch.
     unsafe {
         let state = data.cast::<State>();
-        (*state).response = ruin_ui_dock(ui, s(c"dock"), (*state).layout, Some(panel), data);
+        (*state).response = ruin_ui_dock(ui, s("dock"), (*state).layout, Some(panel), data);
     }
 }
 
@@ -50,10 +49,10 @@ unsafe fn text(layout: *mut RuinString) -> String {
 fn a_dock_builds_its_shown_panels_and_writes_back_what_the_user_changes() {
     // SAFETY: the document, context, string and state stay live for all the calls below.
     unsafe {
-        let doc = ruin_document_from_html(c"<body></body>".as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of("<body></body>"));
         let im = ruin_im_new(doc, 0);
-        let start = c"h0.5([A|B],[C])";
-        let layout = ruin_string_new(start.as_ptr(), RUIN_NUL);
+        let start = "h0.5([A|B],[C])";
+        let layout = ruin_string_new(RuinStr::of(start));
         let mut state = State {
             layout,
             names: Vec::new(),
@@ -91,14 +90,14 @@ fn a_dock_builds_its_shown_panels_and_writes_back_what_the_user_changes() {
         assert_eq!(state.names, ["B", "C", "A"]);
 
         // The host sets a layout of its own.
-        let reset = c"v0.3([*A|B|C],[D])";
-        assert_eq!(ruin_string_set(layout, reset.as_ptr(), RUIN_NUL), RUIN_OK);
+        let reset = "v0.3([*A|B|C],[D])";
+        assert_eq!(ruin_string_set(layout, RuinStr::of(reset)), RUIN_CHANGED);
         frame(&raw mut state);
         assert_eq!(state.names, ["A", "D"]);
 
         // A string that isn't a layout fails, saying so.
-        let bad = c"h0.5([A]";
-        assert_eq!(ruin_string_set(layout, bad.as_ptr(), RUIN_NUL), RUIN_OK);
+        let bad = "h0.5([A]";
+        assert_eq!(ruin_string_set(layout, RuinStr::of(bad)), RUIN_CHANGED);
         assert_eq!(ruin_im_frame(im, doc, Some(build), data), RUIN_ERROR_FORMAT);
         ruin_string_free(layout);
         ruin_im_free(im);
@@ -131,7 +130,7 @@ unsafe extern "C" fn tab_menu(ui: *mut RuinUi, name: RuinStr, data: *mut c_void)
     // SAFETY: data is the live Hosted; ui is the scoped builder.
     unsafe {
         (*data.cast::<Hosted>()).menus.push(name_of(name));
-        ruin_ui_menu_item(ui, s(c"Host item"), s(c""));
+        ruin_ui_menu_item(ui, s("Host item"), s(""));
     }
 }
 
@@ -151,7 +150,7 @@ unsafe extern "C" fn build_hosted(ui: *mut RuinUi, data: *mut c_void) {
         let h = data.cast::<Hosted>();
         (*h).response = ruin_ui_dock_with(
             ui,
-            s(c"dock"),
+            s("dock"),
             (*h).layout,
             &raw const (*h).options,
             Some(hosted_panel),
@@ -161,10 +160,10 @@ unsafe extern "C" fn build_hosted(ui: *mut RuinUi, data: *mut c_void) {
 }
 
 /// The elements under `root` with class `class` (and text `text`, when given), in document order.
-unsafe fn find(doc: *mut RuinDocument, root: RuinNode, class: &CStr, text: Option<&str>) -> Vec<RuinNode> {
+unsafe fn find(doc: *mut RuinDocument, root: RuinNode, class: &str, text: Option<&str>) -> Vec<RuinNode> {
     // SAFETY: doc is live; every view read is copied before the next call.
     unsafe {
-        let id = ruin_document_class(doc, class.as_ptr(), RUIN_NUL);
+        let id = ruin_document_class(doc, RuinStr::of(class));
         let mut found = Vec::new();
         let mut stack = vec![root];
         while let Some(n) = stack.pop() {
@@ -208,21 +207,21 @@ unsafe fn center_of(doc: *mut RuinDocument, n: RuinNode) -> (f32, f32) {
 fn a_hosts_options_choose_what_closes_and_its_tab_menu_items() {
     // SAFETY: the document, context, string, options and state stay live for all the calls below.
     unsafe {
-        let doc = ruin_document_from_html(c"<body></body>".as_ptr(), RUIN_NUL);
+        let doc = ruin_document_from_html(RuinStr::of("<body></body>"));
         let im = ruin_im_new(doc, 0);
-        let layout = ruin_string_new(c"[A|B|C|D|E]".as_ptr(), RUIN_NUL);
+        let layout = ruin_string_new(RuinStr::of("[A|B|C|D|E]"));
         let b = [RuinDockPanelOptions {
-            name: s(c"B"),
+            name: s("B"),
             flags: RUIN_DOCK_DEFAULT,
-            groups: s(c""),
+            groups: s(""),
         }];
         let mut state = Hosted {
             layout,
             options: RuinDockOptions {
                 defaults: RuinDockPanelOptions {
-                    name: s(c""),
+                    name: s(""),
                     flags: RUIN_DOCK_DEFAULT | RUIN_DOCK_CLOSABLE,
-                    groups: s(c""),
+                    groups: s(""),
                 },
                 panels: b.as_ptr(),
                 panel_count: b.len(),
@@ -245,10 +244,10 @@ fn a_hosts_options_choose_what_closes_and_its_tab_menu_items() {
         frame();
         let dock = state.response.node;
         // Every tab but B's has a close button.
-        assert_eq!(find(doc, dock, c"ru-dock-close", None).len(), 4);
+        assert_eq!(find(doc, dock, "ru-dock-close", None).len(), 4);
 
         // C's right click opens its menu, with the host's item and without the hidden Close all.
-        let c = find(doc, dock, c"ru-dock-tab", Some("C"))[0];
+        let c = find(doc, dock, "ru-dock-tab", Some("C"))[0];
         let at = center_of(doc, c);
         ruin_document_pointer_down(doc, at.0, at.1, RUIN_BUTTON_SECONDARY);
         frame();
@@ -256,10 +255,10 @@ fn a_hosts_options_choose_what_closes_and_its_tab_menu_items() {
         // Built each frame it's open, for that tab alone.
         state.menus.dedup();
         assert_eq!(state.menus, ["C"]);
-        assert!(find(doc, dock, c"ru-mitem", Some("Host item")).len() == 1);
-        assert!(find(doc, dock, c"ru-mitem", Some("Close all")).is_empty());
+        assert!(find(doc, dock, "ru-mitem", Some("Host item")).len() == 1);
+        assert!(find(doc, dock, "ru-mitem", Some("Close all")).is_empty());
         // Close all to the left: A goes, and B, which can't close, stays.
-        let left = find(doc, dock, c"ru-mitem", Some("Close all to the left"))[0];
+        let left = find(doc, dock, "ru-mitem", Some("Close all to the left"))[0];
         let (x, y) = item_at(doc, left, at);
         ruin_document_pointer_down(doc, x, y, RUIN_BUTTON_PRIMARY);
         ruin_document_pointer_up(doc, x, y, RUIN_BUTTON_PRIMARY);
@@ -268,12 +267,12 @@ fn a_hosts_options_choose_what_closes_and_its_tab_menu_items() {
         assert_eq!(text(layout), "[B|C|D|E]");
 
         // Close all to the right: the host keeps D.
-        let c = find(doc, dock, c"ru-dock-tab", Some("C"))[0];
+        let c = find(doc, dock, "ru-dock-tab", Some("C"))[0];
         let at = center_of(doc, c);
         ruin_document_pointer_down(doc, at.0, at.1, RUIN_BUTTON_SECONDARY);
         frame();
         frame();
-        let right = find(doc, dock, c"ru-mitem", Some("Close all to the right"))[0];
+        let right = find(doc, dock, "ru-mitem", Some("Close all to the right"))[0];
         let (x, y) = item_at(doc, right, at);
         ruin_document_pointer_down(doc, x, y, RUIN_BUTTON_PRIMARY);
         ruin_document_pointer_up(doc, x, y, RUIN_BUTTON_PRIMARY);
@@ -286,7 +285,7 @@ fn a_hosts_options_choose_what_closes_and_its_tab_menu_items() {
         state.options.locked = true;
         frame();
         frame();
-        assert!(find(doc, dock, c"ru-dock-close", None).is_empty());
+        assert!(find(doc, dock, "ru-dock-close", None).is_empty());
         ruin_string_free(layout);
         ruin_im_free(im);
         ruin_document_free(doc);

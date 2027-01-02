@@ -18,6 +18,11 @@ pub(crate) fn user_agent<R>(f: impl FnOnce() -> R) -> R {
     r
 }
 
+/// Whether it's the user agent sheet that's being parsed.
+pub(super) fn in_user_agent() -> bool {
+    USER_AGENT.with(Cell::get)
+}
+
 /// One of the four properties' values.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ColorAdjustDecl {
@@ -103,7 +108,7 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
             Some("preserve-parent-color") => ForcedColorAdjust::PreserveParentColor,
             _ => return Err(None),
         }),
-        "background-color" | "border-color" if USER_AGENT.with(Cell::get) => {
+        "background-color" | "border-color" if in_user_agent() => {
             let contrast = if i.eat_ident("-ruin-accent-color") {
                 false
             } else if i.eat_ident("-ruin-accent-contrast") {
@@ -143,7 +148,8 @@ fn color_scheme(i: &mut Input<'_, '_>) -> Option<ColorSchemes> {
         match w.as_str() {
             "light" => bits |= ColorSchemes::LIGHT,
             "dark" => bits |= ColorSchemes::DARK,
-            "normal" | "none" | "default" | "inherit" | "initial" | "unset" | "revert" | "revert-layer" => return None,
+            "normal" | "none" | "default" | "inherit" | "initial" | "unset" | "revert" | "revert-layer"
+            | "revert-rule" => return None,
             _ => {}
         }
         names += 1;

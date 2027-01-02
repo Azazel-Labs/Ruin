@@ -1,5 +1,6 @@
 //! Fixed-order filter segments for retained animated passes. Color functions interpolate before folding.
 
+use super::filter::{MOST_MOVED, MOST_SHADOWS};
 use super::*;
 use crate::style::transition::{AnimatedValue, filter::FilterValue};
 use crate::style::values::FilterFn;
@@ -35,17 +36,20 @@ pub fn filter_segments(values: impl IntoIterator<Item = FilterValue>, out: &mut 
     out.clear();
     let mut segment = FilterSegment::default();
     let mut variance = 0.0;
+    let mut shadows = 0;
     for value in values {
         let function = match value {
+            FilterValue::DropShadow { .. } | FilterValue::ShadowOnly { .. } if shadows == MOST_SHADOWS => continue,
             FilterValue::Blur(sigma) => {
                 variance += sigma * sigma;
                 continue;
             }
             FilterValue::DropShadow { offset, sigma, color } | FilterValue::ShadowOnly { offset, sigma, color } => {
+                shadows += 1;
                 segment.sigma = f32::sqrt(variance);
                 segment.shadow = Some(FilterShadow {
                     only: matches!(value, FilterValue::ShadowOnly { .. }),
-                    offset,
+                    offset: offset.map(|v| v.clamp(-MOST_MOVED, MOST_MOVED)),
                     sigma,
                     color,
                 });
@@ -154,9 +158,19 @@ pub fn filter_envelope(track: &Track) -> Vec<FilterSegment> {
     out
 }
 
+/// Which blur of a filter's segment [`filter_geometry_track`] lowers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FilterPart {
+    Content,
+    Shadow,
+}
+
+ruin_css::when!(FilterPart: Shadow else Content);
+
 /// Lowers one segment's geometric arguments for the shader. Combining several Gaussian blurs requires a
 /// square root of summed variances after interpolation, so that segment is evaluated by the render core.
-pub fn filter_geometry_track(track: &Track, segment: usize, shadow: bool) -> Option<Track> {
+pub fn filter_geometry_track(track: &Track, segment: usize, of: FilterPart) -> Option<Track> {
+    let shadow = of == FilterPart::Shadow;
     use crate::style::transition::filter::{FilterData, compatible};
     let data = |value: &AnimatedValue, discrete: bool| {
         let AnimatedValue::Filters(values) = value else {

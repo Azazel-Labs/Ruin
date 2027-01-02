@@ -17,7 +17,7 @@ use crate::window::app::Textures;
 use crate::window::gfx::{Gfx, NewSurface, Surfaces, View};
 use crate::window::input::Input;
 use crate::window::software::change_of;
-use crate::window::{DELTAS, POLL, Page, RepaintHandle, system};
+use crate::window::{DELTAS, Page, RepaintHandle, system};
 
 /// The page's thread was done: it closed the window, or a thread of the pipeline stopped.
 #[derive(Clone, Debug)]
@@ -28,11 +28,16 @@ pub(crate) enum HostEvent {
     /// Input another thread than the window's heard of: a gamepad's.
     #[allow(dead_code, reason = "a build that reads no gamepads makes none")]
     Input(Input),
+    /// A press on a title bar the page draws, for the window.
+    TitleBar(crate::window::title_bar::Asked),
     /// The system has news of the window that [`Heard`](crate::window::system::Heard) has yet to pass on.
     News,
     /// Where the page's controls are now, for UIKit, which only the window's thread may ask.
     #[cfg(target_os = "ios")]
     Controls(Vec<crate::window::hover::Control>),
+    /// A finger pressed a touch control: the phone's motor ticks, which is UIKit's too.
+    #[cfg(target_os = "ios")]
+    Tick,
     /// Which opening of a window of its own the inspector wants, if any: see
     /// [`Page::inspector_window_wish`](crate::window::Page::inspector_window_wish).
     #[cfg(feature = "inspector")]
@@ -84,6 +89,9 @@ pub(crate) struct Frame {
     /// The page's update this frame is, and the perf overlay over it.
     pub(crate) page_frame: Option<u64>,
     pub(crate) perf: crate::window::overlay::OverlayFrame,
+    /// A viewer on another device is to be told what the renderer did with the frame.
+    #[cfg(feature = "remote")]
+    pub(crate) watched: bool,
     #[cfg(feature = "inspector")]
     pub(crate) inspector: crate::window::inspector::InspectorFrame,
     /// What the page wants of a host with no window to ask it of.
@@ -99,6 +107,10 @@ impl Frame {
     fn is_watched(&self) -> bool {
         #[cfg(feature = "inspector")]
         if self.inspector.visible {
+            return true;
+        }
+        #[cfg(feature = "remote")]
+        if self.watched {
             return true;
         }
         self.perf.visible
@@ -134,7 +146,7 @@ pub(crate) struct Piped {
     pub(crate) proxy: EventLoopProxy<HostEvent>,
     pub(crate) repaint: Option<RepaintHandle>,
     /// The page, until the window opens and it goes to its thread.
-    pub(crate) page: Option<Page>,
+    pub(crate) page: Option<Box<Page>>,
     pub(crate) window: Option<Arc<Window>>,
     pub(crate) inbox: Option<Sender<ToPage>>,
     /// The render thread's, and what makes the window's surface again, for when the system takes it back.
@@ -146,6 +158,8 @@ pub(crate) struct Piped {
     pub(crate) error: Option<String>,
     /// An app runs, which hears how the mouse itself moves.
     pub(crate) motion: bool,
+    /// The mouse's first button is down.
+    pub(crate) pressed: bool,
     /// The inspector's own window while it's open, what makes surfaces for it, and the page's name for its title.
     #[cfg(feature = "inspector")]
     pub(crate) own_window: Option<crate::window::inspector::window::Opened>,
@@ -159,12 +173,17 @@ pub(crate) struct Piped {
 }
 
 impl Piped {
-    pub(crate) fn new(proxy: EventLoopProxy<HostEvent>, repaint: Option<RepaintHandle>, page: Option<Page>) -> Piped {
+    pub(crate) fn new(
+        proxy: EventLoopProxy<HostEvent>,
+        repaint: Option<RepaintHandle>,
+        page: Option<Box<Page>>,
+    ) -> Piped {
         Piped {
             heard: system::Heard::from(&proxy),
             proxy,
             repaint,
             motion: page.as_ref().is_some_and(|p| p.app.on),
+            pressed: false,
             page,
             window: None,
             inbox: None,
@@ -194,7 +213,7 @@ impl Piped {
     }
 
     /// Starts the pipeline for a window that just opened.
-    fn start(&mut self, page: Page, gfx: Gfx) -> Result<(), String> {
+    fn start(&mut self, page: Box<Page>, gfx: Gfx) -> Result<(), String> {
         let (inbox, page_inbox) = mpsc::channel();
         let (frames, render_frames) = mpsc::channel();
         let window = gfx.window.clone();
@@ -217,7 +236,7 @@ impl Piped {
             make,
             clipboard,
             ..
-        } = page;
+        } = *page;
         options.clipboard = Some(clipboard);
         self.window = Some(gfx.window.clone());
         self.render = Some((frames.clone(), gfx.surfaces()));
@@ -237,6 +256,7 @@ impl Piped {
         self.threads.push(render);
         let close = CloseOnDrop(self.proxy.clone());
         let wishes = self.proxy.clone();
+        let title_bar = self.proxy.clone();
         #[cfg(feature = "access")]
         let access = self.proxy.clone();
         #[cfg(target_os = "ios")]
@@ -258,6 +278,7 @@ impl Piped {
                     page.app.gpu = gpu;
                 }
                 page.window = Some(window);
+                page.title_bar.send_to(&title_bar);
                 #[cfg(feature = "access")]
                 page.access.send_to(access);
                 #[cfg(target_os = "ios")]
@@ -409,6 +430,11 @@ impl ApplicationHandler<HostEvent> for Piped {
                     _ = inbox.send(ToPage::Input(input));
                 }
             }
+            HostEvent::TitleBar(asked) => {
+                if let Some(window) = &self.window {
+                    crate::window::title_bar::act(window, asked, self.pressed);
+                }
+            }
             // It's read when the events are done, in `about_to_wait`.
             HostEvent::News => {}
             #[cfg(feature = "window")]
@@ -434,6 +460,8 @@ impl ApplicationHandler<HostEvent> for Piped {
             }
             #[cfg(target_os = "ios")]
             HostEvent::Controls(controls) => self.heard.controls(&controls),
+            #[cfg(target_os = "ios")]
+            HostEvent::Tick => crate::window::uikit::tick(),
             #[cfg(feature = "inspector")]
             HostEvent::InspectorWindow(wish) => {
                 let told = crate::window::inspector::window::settle(
@@ -482,6 +510,9 @@ impl ApplicationHandler<HostEvent> for Piped {
         #[cfg(feature = "access")]
         if let Some(access) = &mut self.access {
             access.event(window, &event);
+        }
+        if let Some(down) = crate::window::title_bar::primary(&event) {
+            self.pressed = down;
         }
         // A close request goes to the page's thread too: it ends the pipeline, unless the app's asked first.
         if let Some(input) = Input::of(&event, window)
@@ -534,10 +565,14 @@ pub(crate) fn page_thread(
                 TryRecvError::Empty => RecvTimeoutError::Timeout,
                 TryRecvError::Disconnected => RecvTimeoutError::Disconnected,
             })
-        } else if page.needs_poll() {
-            inbox.recv_timeout(next_poll.saturating_duration_since(Instant::now()))
         } else {
-            inbox.recv().map_err(|_| RecvTimeoutError::Disconnected)
+            let poll = (page.needs_poll()).then(|| next_poll.saturating_duration_since(Instant::now()));
+            // A frame that's on its way back is waited for instead.
+            let picture = page.picture_due().filter(|_| !spares.is_empty());
+            match poll.into_iter().chain(picture).min() {
+                Some(wait) => inbox.recv_timeout(wait),
+                None => inbox.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            }
         };
         let mut message = match first {
             Ok(m) => Some(m),
@@ -576,7 +611,7 @@ pub(crate) fn page_thread(
         if Instant::now() >= next_poll {
             page.poll_files();
             page.tell_file_drag(false);
-            next_poll = Instant::now() + POLL;
+            next_poll = Instant::now() + page.poll_every();
         }
         if !page.needs_frame() {
             #[cfg(all(target_os = "ios", feature = "window"))]
@@ -606,6 +641,13 @@ pub(crate) fn page_thread(
             page.doc.give_back_damage(std::mem::replace(&mut damage, Damage::Full));
         }
         page.doc.record_delta(&damage, page.scale, &mut frame.delta);
+        #[cfg(feature = "remote")]
+        {
+            page.record_remote(damage != Damage::None);
+            frame.watched = page.remote_watches();
+        }
+        #[cfg(feature = "cast")]
+        page.record_cast();
         page.record_perf(&mut frame.perf);
         frame.page_frame = page.doc.frame_history().last().map(|r| r.frame);
         #[cfg(feature = "inspector")]

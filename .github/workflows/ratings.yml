@@ -2,17 +2,19 @@ name: Ratings
 
 # Keeps the README's "Tried by humans" table current. People rate Ruin with an issue form
 # (.github/ISSUE_TEMPLATE/rating.yml); this counts every rating from scratch (scripts/ratings/ratings.py) and stores a
-# picture for each row on the `ratings` branch, which the README shows. So a rating changes nothing on main, and
-# starts no CI and no release. Once a week it drops the ratings that are over six months old.
+# pictures of each place on the `ratings` branch, which the README shows. So a rating changes nothing on main, and
+# starts no CI and no release. Each rating gets a label for its place, which is what a place's stars in the README open,
+# and one for its stars. Once a week it drops the ratings that are over six months old.
 #
 # Anyone can open an issue, so what they type is only ever data: no step puts any of it in a command, and the job that
-# may push sees whole numbers alone.
+# may push sees whole numbers alone. The labels are ratings.py's own words.
 
 on:
   issues:
     types: [opened, edited, deleted, transferred, labeled, unlabeled]
   schedule:
     - cron: "0 9 * * 1"
+  # A new place needs its picture: scripts/hopper.py starts this when main has one.
   workflow_dispatch:
 
 permissions: {}
@@ -24,6 +26,11 @@ concurrency:
     ${{ (github.event_name != 'issues' || github.event.label.name == 'rating' ||
     contains(github.event.issue.labels.*.name, 'rating')) && 'ratings' || github.run_id }}
   cancel-in-progress: false
+
+env:
+  # git gives up on GitHub when nothing comes for a minute, and the checkout tries again. It would wait for ever.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
 
 jobs:
   count:
@@ -50,6 +57,17 @@ jobs:
           gh api --paginate "repos/$GH_REPO/issues?labels=rating&state=all&per_page=100" > "$RUNNER_TEMP/issues.json"
           totals="$(python3 scripts/ratings/ratings.py count "$RUNNER_TEMP/issues.json")"
           echo "totals=$totals" >> "$GITHUB_OUTPUT"
+      - name: Label them by place and stars
+        continue-on-error: true
+        run: |
+          python3 scripts/ratings/ratings.py labels "$RUNNER_TEMP/issues.json" | while IFS=$'\t' read -r number change label; do
+            if [ "$change" = add ]; then
+              # It may be there already.
+              gh label create "$label" --color bf8700 --description "A rating in the README's Tried by humans table" < /dev/null || true
+            fi
+            gh issue edit "$number" "--$change-label" "$label" < /dev/null ||
+              echo "::warning::Issue $number: GitHub refused to $change the label $label"
+          done
       # Ratings of 1 or 2 stars stay open: they're something to fix.
       - name: Close the good ones
         continue-on-error: true

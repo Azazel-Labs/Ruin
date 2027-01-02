@@ -106,10 +106,10 @@ fn views_draw_what_the_cpu_draws() {
     let [a, b, c] = ["a", "b", "c"].map(|id| doc.element_by_id(id).unwrap());
     for (yaw, pitch) in [(30.0, 35.0), (120.0, 60.0)] {
         for v in [a, b] {
-            doc.set_camera(v, Camera::orbit([0.0; 3], yaw, pitch, 22.0).fov_deg(40.0));
+            doc.set_camera3d(v, Camera::orbit([0.0; 3], yaw, pitch, 22.0).fov_deg(40.0));
             doc.draw3d(v, radar);
         }
-        doc.set_camera(
+        doc.set_camera3d(
             c,
             Camera::orbit([0.0, 0.0, 6.0], yaw - 30.0, 12.0, 6.0)
                 .fov_deg(70.0)
@@ -119,6 +119,44 @@ fn views_draw_what_the_cpu_draws() {
         doc.update(VIEW);
         for scale in [1.0, 2.0] {
             compare3d(&format!("views3d-{yaw}"), &mut doc, &mut gpu, VIEW, scale);
+        }
+    }
+}
+
+/// An editor's front, top and corner views, orthographic: the same shapes, models among them, and the floor cut by the near
+/// plane and past what the camera sees.
+#[test]
+fn orthographic_views_draw_what_the_cpu_draws() {
+    let Some(mut gpu) = gpu() else { return };
+    let mut doc = Document::from_html("views3d-orthographic.html", PAGE);
+    doc.update(VIEW);
+    let [a, b, c] = ["a", "b", "c"].map(|id| doc.element_by_id(id).unwrap());
+    let village = Model3d::record(village);
+    for (yaw, pitch) in [(0.0, 0.0), (0.0, 90.0), (30.0, 35.0)] {
+        let look = Camera::orbit([0.0; 3], yaw, pitch, 40.0);
+        doc.set_camera3d(a, look.orthographic(20.0));
+        doc.draw3d(a, radar);
+        doc.set_camera3d(b, look.orthographic(16.0));
+        doc.draw3d(b, |d| {
+            d.model(&village).stretch([1.0, 0.5, 1.0]);
+            d.model(&village).at([5.0, 3.0, 2.0]).fade(0.4);
+        });
+        doc.set_camera3d(c, Camera::orbit([0.0; 3], yaw, 20.0, 12.0).orthographic(12.0).near(6.0));
+        doc.draw3d(c, |d| {
+            floor(d);
+            // Ends far past the thousand heights that are drawn.
+            d.stroke(Stroke::px(3.0).color(orange()));
+            d.segment([-4.0, 1.0, 0.0], [-4.0, -9000.0, -24000.0]);
+        });
+        doc.update(VIEW);
+        for scale in [1.0, 2.0] {
+            compare3d(
+                &format!("views3d-orthographic-{yaw}-{pitch}"),
+                &mut doc,
+                &mut gpu,
+                VIEW,
+                scale,
+            );
         }
     }
 }
@@ -196,7 +234,7 @@ fn models_and_meshes_draw_what_the_cpu_draws() {
     for (yaw, pitch, rise) in [(30.0, 40.0, 0.02), (100.0, 89.9, 0.02), (150.0, 25.0, 0.5)] {
         for v in [a, b, c] {
             let near = if v == c { 14.0 } else { 0.1 };
-            doc.set_camera(v, Camera::orbit([0.0; 3], yaw, pitch, 34.0).fov_deg(40.0).near(near));
+            doc.set_camera3d(v, Camera::orbit([0.0; 3], yaw, pitch, 34.0).fov_deg(40.0).near(near));
             doc.draw3d(v, |d| {
                 d.fill(Color::from_hex(0x3c4a52)).mesh(&plain);
                 d.no_fill()
@@ -226,6 +264,117 @@ fn models_and_meshes_draw_what_the_cpu_draws() {
     }
 }
 
+/// Lines that solids hide are dashed where they're behind one and unbroken inside one, whatever the solid is: a block, a ball,
+/// a cut cone, a model's, one that's faded, and ground that has no inside.
+fn hiding(d: &mut Draw3d<'_>, model: &Model3d, ground: &Arc<Mesh>) {
+    d.no_stroke().fill(Color::from_hex(0x3c4a52)).mesh(ground);
+    d.fill(teal()).block([-6.0, 2.0, 0.0], [3.0, 3.0, 3.0]);
+    d.fill(orange()).sphere([-1.5, 2.0, 0.0], World(1.7));
+    d.cut_cone([2.5, 0.5, 0.0], [2.5, 3.5, 0.0], [1.6, 0.8]);
+    d.model(model).at([6.5, 2.0, 0.0]).turn([0.0, 1.0, 0.0], 30.0);
+    d.model(model).at([10.5, 2.0, 0.0]).fade(0.5);
+    d.no_fill().stroke(Stroke::px(3.0).color(Color::WHITE));
+    // Through them all, behind them all and under the ground.
+    d.segment([-9.0, 2.0, 0.0], [13.0, 2.0, 0.0]);
+    d.segment([-9.0, 1.2, -4.0], [13.0, 1.2, -4.0]);
+    d.segment([-9.0, -1.5, 0.0], [13.0, -1.5, 0.0]);
+    d.ring([-1.5, 2.0, 0.0], World(1.2));
+    // Its own dashes stay as they are in both.
+    d.stroke(Stroke::px(3.0).color(Color::WHITE).dash(Px(12.0), Px(4.0)));
+    d.segment([-9.0, 2.8, 0.0], [13.0, 2.8, 0.0]);
+    d.segment([-9.0, 2.6, -4.0], [13.0, 2.6, -4.0]);
+}
+
+#[test]
+fn hidden_lines_are_dashed_behind_solids_and_not_inside() {
+    let Some(mut gpu) = gpu() else { return };
+    let mut doc = Document::from_html("views3d-hidden.html", PAGE);
+    doc.update(VIEW);
+    let [a, b, c] = ["a", "b", "c"].map(|id| doc.element_by_id(id).unwrap());
+    let ground = Arc::new(hills(6, 30.0, true).matte());
+    let model = Model3d::record(|d| {
+        d.no_stroke().fill(orange()).block([0.0; 3], [2.0, 2.4, 2.0]);
+        d.fill(teal()).sphere([0.0, 1.4, 0.0], World(0.9));
+        d.no_fill()
+            .stroke(Stroke::px(2.0).color(Color::BLACK))
+            .segment([0.0, -1.0, 0.0], [0.0, 2.0, 0.0]);
+    });
+    for (yaw, pitch) in [(10.0, 15.0), (160.0, 40.0)] {
+        for (v, flat) in [(a, false), (b, true), (c, false)] {
+            let look = Camera::orbit([2.0, 1.5, 0.0], yaw, pitch, 26.0).fov_deg(34.0);
+            doc.set_camera3d(v, if flat { look.orthographic(14.0) } else { look });
+            doc.draw3d(v, |d| hiding(d, &model, &ground));
+        }
+        doc.update(VIEW);
+        for scale in [1.0, 2.0] {
+            compare3d(&format!("hidden3d-{yaw}"), &mut doc, &mut gpu, VIEW, scale);
+        }
+    }
+}
+
+/// A faded model's blocks show what's behind the model through them, not their own far sides: big ones, tapered, turned,
+/// stretched, mirrored and put inside out, so a side that shows is most of the picture.
+#[test]
+fn faded_blocks_hide_their_far_sides() {
+    let Some(mut gpu) = gpu() else { return };
+    let mut doc = Document::from_html("views3d-faded.html", PAGE);
+    doc.update(VIEW);
+    let [a, b, c] = ["a", "b", "c"].map(|id| doc.element_by_id(id).unwrap());
+    let house = Model3d::record(|d| {
+        d.no_stroke().fill(Color::WHITE).block([0.0, 1.0, 0.0], [4.0, 2.0, 3.0]);
+        d.fill(orange()).block([0.0, 3.0, 0.0], [4.4, 2.0, 3.4]).taper(0.6);
+        d.fill(teal())
+            .block([0.0, 4.6, 0.0], [2.0, 1.2, 2.0])
+            .along([1.0, 0.0, 1.0], [0.0, -1.0, 0.0]);
+    });
+    // No highlight on the ground, which the CPU lights at its corners alone.
+    let ground = Arc::new(hills(2, 12.0, true).matte());
+    for (yaw, stretch) in [(20.0, [1.0; 3]), (110.0, [1.6, 0.7, 1.1]), (250.0, [-1.0, 1.0, 1.3])] {
+        for v in [a, b, c] {
+            doc.set_camera3d(v, Camera::orbit([0.0, 2.0, 0.0], yaw, 35.0, 11.0).fov_deg(42.0));
+            doc.draw3d(v, |d| {
+                d.no_stroke().fill(Color::from_hex(0x3c6a42)).mesh(&ground);
+                d.model(&house).turn([0.0, 1.0, 0.0], 15.0).stretch(stretch).fade(0.5);
+            });
+        }
+        let frame = doc.frame(VIEW);
+        let cpu = doc.render(&frame, 1.0);
+        let list = frame.display_list.scaled(1.0);
+        let drawn = (gpu.renderer).render_image(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+        check_within(&format!("faded3d-{yaw}"), &cpu, &drawn, 1.0, 0.01, Some(0.5));
+    }
+}
+
+/// A faded model is its near side alone: a ball before its own wall shows what's behind the model, not the wall, and so does
+/// the wall before the ball.
+#[test]
+fn a_faded_models_shapes_hide_each_other() {
+    let Some(mut gpu) = gpu() else { return };
+    let mut doc = Document::from_html("views3d-near-side.html", PAGE);
+    doc.update(VIEW);
+    let [a, b, c] = ["a", "b", "c"].map(|id| doc.element_by_id(id).unwrap());
+    for (yaw, name) in [(0.0, "ball"), (180.0, "wall")] {
+        // Lit from the far side, so that a shape is one color where it's seen and only edges may differ.
+        let away = if yaw == 0.0 { -0.9 } else { 0.9 };
+        let shapes = Model3d::record(|d| {
+            d.light([0.0, -0.42, away]).no_stroke();
+            d.fill(Color::WHITE).block([0.0, 2.0, -2.0], [7.0, 4.0, 0.6]);
+            d.fill(teal()).sphere([0.0, 2.6, 1.0], World(2.0));
+        });
+        for v in [a, b, c] {
+            doc.set_camera3d(v, Camera::orbit([0.0, 2.0, 0.0], yaw, 25.0, 11.0).fov_deg(42.0));
+            doc.draw3d(v, |d| {
+                d.model(&shapes).fade(0.6);
+            });
+        }
+        let frame = doc.frame(VIEW);
+        let cpu = doc.render(&frame, 1.0);
+        let list = frame.display_list.scaled(1.0);
+        let drawn = (gpu.renderer).render_image(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+        check_within(&format!("near-side3d-{name}"), &cpu, &drawn, 1.0, 0.01, Some(0.5));
+    }
+}
+
 /// Ground of voxels, more than a chunk across, with a cave under it and walls round it.
 fn ground() -> Voxels {
     let mut v = Voxels::new([48, 20, 40], 0.25).at([-6.0, -3.0, -5.0]).walls(true);
@@ -251,7 +400,7 @@ fn voxels_draw_what_the_cpu_draws() {
     for (yaw, pitch) in [(20.0, 30.0), (140.0, 60.0)] {
         for v in [a, b, c] {
             let near = if v == c { 13.0 } else { 0.1 };
-            doc.set_camera(v, Camera::orbit([0.0; 3], yaw, pitch, 20.0).fov_deg(42.0).near(near));
+            doc.set_camera3d(v, Camera::orbit([0.0; 3], yaw, pitch, 20.0).fov_deg(42.0).near(near));
             doc.draw3d(v, |d| {
                 d.light([0.5, 0.8, 0.6]);
                 d.voxels(&ground);
@@ -279,7 +428,7 @@ fn dug_voxels_patch_their_view() {
     let mut doc = Document::from_html("views3d-dig.html", PAGE);
     doc.update(VIEW);
     let a = doc.element_by_id("a").unwrap();
-    doc.set_camera(a, Camera::orbit([0.0; 3], 20.0, 40.0, 18.0).fov_deg(42.0));
+    doc.set_camera3d(a, Camera::orbit([0.0; 3], 20.0, 40.0, 18.0).fov_deg(42.0));
     let mut ground = ground();
     let mut list: Option<ruin::paint::DisplayList> = None;
     let mut patched = 0;
@@ -351,7 +500,7 @@ fn a_gliding_camera_patches_its_view() {
     let mut list: Option<ruin::paint::DisplayList> = None;
     let mut patched = 0;
     for (i, x) in [0.0, 0.37, 1.9, 4.25, 4.5].into_iter().enumerate() {
-        doc.set_camera(c, Camera::orbit([x, 0.0, x * 0.4], -16.0, 56.0, 40.0).fov_deg(36.0));
+        doc.set_camera3d(c, Camera::orbit([x, 0.0, x * 0.4], -16.0, 56.0, 40.0).fov_deg(36.0));
         doc.draw3d(c, ground);
         let damage = doc.update(VIEW);
         let frame = doc.current().unwrap().clone();
@@ -396,7 +545,7 @@ fn solids_at_the_same_depth_draw_as_a_fresh_view_does() {
     let mut doc = Document::from_html("views3d-ties.html", PAGE);
     doc.update(VIEW);
     let a = doc.element_by_id("a").unwrap();
-    doc.set_camera(a, Camera::orbit([0.0; 3], 30.0, 35.0, 22.0).fov_deg(40.0));
+    doc.set_camera3d(a, Camera::orbit([0.0; 3], 30.0, 35.0, 22.0).fov_deg(40.0));
     let (red, blue) = (Color::from_hex(0xe0402c), Color::from_hex(0x2c64e0));
     let mut list: Option<ruin::paint::DisplayList> = None;
     for colors in [&[blue][..], &[red, blue]] {

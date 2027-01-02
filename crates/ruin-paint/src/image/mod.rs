@@ -1,7 +1,7 @@
 //! Ruin's images: pixels from an image file, or from the host, ready to draw.
 //!
-//! An [`Image`] is made once, from a file's bytes ([`Image::decode`]: PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS or
-//! KTX2, told apart by their first bytes), from RGBA8 pixels ([`Image::from_rgba8`]), or from GPU blocks
+//! An [`Image`] is made once, from a file's bytes ([`Image::decode`]: PNG, JPEG, GIF, WebP, ICO, QOI, BMP, TGA, DDS
+//! or KTX2, told apart by their first bytes), from RGBA8 pixels ([`Image::from_rgba8`]), or from GPU blocks
 //! ([`Image::from_blocks`]: BC1 to BC7, as DDS and KTX2 files hold them), and shared as an `Arc<Image>`. What
 //! draws it asks for the mip level that suits the size it's drawn at ([`Image::level_for`]) as premultiplied
 //! RGBA8 ([`Image::rgba`]): each level is made the first time it's asked for (decoded from its blocks, or halved
@@ -27,31 +27,35 @@
 //! assert_eq!(image.levels(), 2);
 //! ```
 
-mod bc;
-mod bc6;
-mod bmp;
-mod dds;
-mod gif;
-mod jpeg;
-mod ktx2;
+mod animation;
+mod decode;
 mod light;
 mod orient;
-mod qoi;
-mod tga;
-mod webp;
 
 use std::any::Any;
 use std::borrow::Cow;
 use std::fmt;
 use std::hash::{Hash, Hasher};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock};
 
-pub use bc::decode_blocks;
+use crate::atomic::AtomicU64;
+
+pub use animation::{Animation, Reel};
+pub use decode::decode_blocks;
 
 /// The widest and tallest image there may be, in pixels: wider than any GPU's textures, but past it an image is
 /// more likely a broken file than a picture.
 pub const MAX_SIDE: u32 = 1 << 15;
+
+/// The most pixels an image file may have, and one that's [drawn](Image::drawn): 134 million, which take 512 MB, and a
+/// quarter of that where pointers are 32 bits. A file of a few kilobytes can say it has a billion. An image made of pixels,
+/// blocks or a texture that the app has already may have more.
+pub const MAX_PIXELS: u64 = if cfg!(target_pointer_width = "64") {
+    1 << 27
+} else {
+    1 << 25
+};
 
 /// A GPU block format: 4 by 4 pixels a block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -98,10 +102,10 @@ impl Format {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
     /// A kind of file, or a form of one, that Ruin doesn't read (yet).
-    Unsupported(&'static str),
+    Unsupported(Cow<'static, str>),
     /// Bytes that aren't the file they start like.
-    Malformed(&'static str),
-    /// No pixels, or a side past [`MAX_SIDE`].
+    Malformed(Cow<'static, str>),
+    /// No pixels, a side past [`MAX_SIDE`], or more than [`MAX_PIXELS`] in a file.
     Size(u32, u32),
 }
 
@@ -137,6 +141,16 @@ enum Source {
     },
 }
 
+/// Whether an image's colors were multiplied by their alpha before it was stored.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Alpha {
+    /// Not multiplied, as PNG has them.
+    Straight,
+    Premultiplied,
+}
+
+ruin_css::when!(Alpha: Premultiplied else Straight);
+
 /// An image, drawn by `img` elements and `url()` backgrounds: see the [crate docs](crate).
 pub struct Image {
     id: u64,
@@ -146,8 +160,10 @@ pub struct Image {
     texture: Option<u64>,
     /// How that texture's texels are to be read.
     texels: Texels,
-    /// Whether it's the first frame of an animated file.
+    /// Whether it's the first of a file's several pictures.
     animated: bool,
+    /// The animation it's a frame of, for a file that plays.
+    animation: Option<Arc<Animation>>,
     /// The EXIF orientation (1 to 8) its pixels were turned upright by: 1 when its file recorded none.
     orientation: u8,
     /// The image as its file stored it, before that turn, made the first time it's asked for.
@@ -187,8 +203,18 @@ fn chain(width: u32, height: u32) -> usize {
     (32 - width.max(height).leading_zeros()) as usize
 }
 
+/// Whether an image can be this size.
 fn check(width: u32, height: u32) -> Result<(), Error> {
     if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
+        return Err(Error::Size(width, height));
+    }
+    Ok(())
+}
+
+/// [`check`], for one whose pixels Ruin makes the room for.
+fn check_room(width: u32, height: u32) -> Result<(), Error> {
+    check(width, height)?;
+    if u64::from(width) * u64::from(height) > MAX_PIXELS {
         return Err(Error::Size(width, height));
     }
     Ok(())
@@ -204,6 +230,7 @@ impl Image {
             texture: None,
             texels: Texels::default(),
             animated: false,
+            animation: None,
             orientation: 1,
             encoded: OnceLock::new(),
             cache: (0..chain(width, height)).map(|_| OnceLock::new()).collect(),
@@ -224,8 +251,16 @@ impl Image {
     /// texture `key` (nonzero), so a GPU renderer that knows what `by` is ([`Image::drawer`]) can draw the texture
     /// itself, and one that doesn't uploads the pixels: a 3D view.
     pub fn drawn(width: u32, height: u32, key: u64, by: Arc<dyn Drawn>) -> Result<Image, Error> {
-        check(width, height)?;
+        check_room(width, height)?;
         Image::new(width, height, Source::Drawn(by)).with_texture(key)
+    }
+
+    /// One whose pixels `by` draws whenever they're asked for and not kept, for a GPU renderer to upload as any picture's: it
+    /// holds no more than `by` does once they're there.
+    #[doc(hidden)]
+    pub fn drawn_when_asked(width: u32, height: u32, by: Arc<dyn Drawn>) -> Result<Image, Error> {
+        check_room(width, height)?;
+        Ok(Image::new(width, height, Source::Drawn(by)))
     }
 
     /// What draws its pixels, for one made by [`Image::drawn`].
@@ -240,7 +275,7 @@ impl Image {
     /// texture directly, without atlas copies. The reference must have the same size and content for parity.
     pub fn with_texture(mut self, key: u64) -> Result<Image, Error> {
         if key == 0 {
-            return Err(Error::Malformed("an external texture key must be nonzero"));
+            return Err(Error::Malformed("an external texture key must be nonzero".into()));
         }
         self.texture = Some(key);
         // External textures use mip zero on every backend; references must use the same sampling.
@@ -298,7 +333,7 @@ impl Image {
     pub fn from_rgba8(width: u32, height: u32, mut pixels: Vec<u8>) -> Result<Image, Error> {
         check(width, height)?;
         if pixels.len() != width as usize * height as usize * 4 {
-            return Err(Error::Malformed("the pixels aren't width * height * 4 bytes"));
+            return Err(Error::Malformed("the pixels aren't width * height * 4 bytes".into()));
         }
         premultiply(&mut pixels);
         Image::from_premultiplied_rgba8(width, height, pixels)
@@ -308,7 +343,7 @@ impl Image {
     pub fn from_premultiplied_rgba8(width: u32, height: u32, pixels: Vec<u8>) -> Result<Image, Error> {
         check(width, height)?;
         if pixels.len() != width as usize * height as usize * 4 {
-            return Err(Error::Malformed("the pixels aren't width * height * 4 bytes"));
+            return Err(Error::Malformed("the pixels aren't width * height * 4 bytes".into()));
         }
         let image = Image::new(width, height, Source::Rgba);
         let _ = image.cache[0].set(pixels.into_boxed_slice());
@@ -321,12 +356,16 @@ impl Image {
     pub fn from_premultiplied_levels(width: u32, height: u32, levels: Vec<Vec<u8>>) -> Result<Image, Error> {
         check(width, height)?;
         if levels.is_empty() || levels.len() > chain(width, height) {
-            return Err(Error::Malformed("an image needs from one level to a whole mip chain"));
+            return Err(Error::Malformed(
+                "an image needs from one level to a whole mip chain".into(),
+            ));
         }
         for (i, level) in levels.iter().enumerate() {
             let (w, h) = size_at(width, height, i as u32);
             if level.len() != w as usize * h as usize * 4 {
-                return Err(Error::Malformed("a level's pixels aren't the bytes its size needs"));
+                return Err(Error::Malformed(
+                    "a level's pixels aren't the bytes its size needs".into(),
+                ));
             }
         }
         let image = Image::new(width, height, Source::Rgba);
@@ -338,15 +377,15 @@ impl Image {
 
     /// An image of GPU blocks: its first mip level, and as many after it as there are (each half the last's
     /// size, rounded down, at least 1), each [`Format::level_bytes`] long. Its colors are sRGB-encoded, and
-    /// multiplied by their alpha if `premultiplied`.
+    /// multiplied by their alpha or not, as `alpha` says.
     pub fn from_blocks(
         width: u32,
         height: u32,
         format: Format,
         levels: Vec<Vec<u8>>,
-        premultiplied: bool,
+        alpha: Alpha,
     ) -> Result<Image, Error> {
-        Image::blocks(width, height, format, levels, premultiplied, false)
+        Image::blocks(width, height, format, levels, alpha == Alpha::Premultiplied, false)
     }
 
     fn blocks(
@@ -360,13 +399,15 @@ impl Image {
         check(width, height)?;
         if levels.is_empty() || levels.len() > chain(width, height) {
             return Err(Error::Malformed(
-                "an image's blocks need from one level to a whole mip chain",
+                "an image's blocks need from one level to a whole mip chain".into(),
             ));
         }
         for (i, level) in levels.iter().enumerate() {
             let (w, h) = size_at(width, height, i as u32);
             if level.len() != format.level_bytes(w, h) {
-                return Err(Error::Malformed("a level's blocks aren't the bytes its size needs"));
+                return Err(Error::Malformed(
+                    "a level's blocks aren't the bytes its size needs".into(),
+                ));
             }
         }
         let levels = levels.into_iter().map(Vec::into_boxed_slice).collect();
@@ -382,32 +423,40 @@ impl Image {
         ))
     }
 
-    /// An image from a file's bytes: PNG, JPEG (baseline or progressive), GIF or WebP (lossy or lossless), each
-    /// an animation's first frame ([`Image::is_animated`] says it was one) and turned upright by its EXIF
-    /// orientation, as CSS's default `image-orientation: from-image` shows it ([`Image::as_encoded`] has it as
-    /// stored); QOI, BMP, TGA, DDS (its first
-    /// image) or KTX2 (its first image, uncompressed or in BC blocks, not supercompressed), by its first bytes;
-    /// TGA, which has none to tell it by, when nothing else matches.
+    /// An image from a file's bytes, whose kind is told by its first ones: PNG, JPEG (baseline or progressive), GIF,
+    /// WebP (lossy or lossless), ICO (its largest picture), QOI, BMP, TGA, DDS or KTX2.
+    ///
+    /// Of a GIF, WebP or PNG with several frames it's the first, and [`Image::animation`] is what plays the rest: a page
+    /// that shows it does. Of an array, a cube map or a volume, it's the first picture. It's turned upright by its EXIF orientation, as CSS's default
+    /// `image-orientation: from-image` shows it ([`Image::as_encoded`] has it as stored).
+    ///
+    /// Blocks in a [`Format`] stay as they are, and any others (ETC2, EAC, ASTC and PVRTC) are decoded. A KTX2 may
+    /// be compressed with Zstandard or zlib, and have had its blocks rearranged by mipple to compress better. Colors
+    /// brighter than white are kept ([`Image::has_light`]): those of BC6H, of floats, and of a PNG that says it's PQ or HLG.
+    ///
+    /// A file cut short shows what it has, the rest clear, as in browsers.
+    ///
+    /// The pixelsmelt crate reads them. An app that depends on it too and turns on more of its features, such as `tiff`
+    /// or `psd`, has those kinds here as well.
     pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
         profiling::scope!("ruin decode image");
-        match bytes {
-            [0x89, b'P', b'N', b'G', ..] => decode_png(bytes),
-            [b'q', b'o', b'i', b'f', ..] => qoi::decode(bytes),
-            [b'B', b'M', ..] => bmp::decode(bytes),
-            [b'D', b'D', b'S', b' ', ..] => dds::decode(bytes),
-            [0xab, b'K', b'T', b'X', b' ', b'2', b'0', ..] => ktx2::decode(bytes),
-            [0xff, 0xd8, 0xff, ..] => jpeg::decode(bytes),
-            [b'G', b'I', b'F', b'8', ..] => gif::decode(bytes),
-            [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => webp::decode(bytes),
-            [0xab, b'K', b'T', b'X', b' ', b'1', b'1', ..] => Err(Error::Unsupported("KTX 1")),
-            _ => tga::decode(bytes),
-        }
+        decode::decode(bytes)
     }
 
-    /// Whether it's the first frame of an animation (a GIF, WebP or PNG of several frames): Ruin shows only that
-    /// one.
+    /// Whether it's a frame of an animation: a GIF, WebP or PNG that plays ([`Image::animation`]), or a texture file of
+    /// several frames, of which Ruin shows only the first.
     pub fn is_animated(&self) -> bool {
-        self.animated
+        self.animated || self.animation.is_some()
+    }
+
+    /// The animation it's a frame of, for one decoded from a GIF, WebP or PNG of several frames.
+    pub fn animation(&self) -> Option<&Arc<Animation>> {
+        self.animation.as_ref()
+    }
+
+    fn with_animation(mut self, animation: Arc<Animation>) -> Image {
+        self.animation = Some(animation);
+        self
     }
 
     fn with_animated(mut self, animated: bool) -> Image {
@@ -415,8 +464,8 @@ impl Image {
         self
     }
 
-    fn with_orientation(mut self, o: u16) -> Image {
-        self.orientation = o.clamp(1, 8) as u8;
+    fn with_orientation(mut self, o: u8) -> Image {
+        self.orientation = o.clamp(1, 8);
         self
     }
 
@@ -434,26 +483,30 @@ impl Image {
             return Arc::clone(self);
         }
         Arc::clone(self.encoded.get_or_init(|| {
-            let image = self.turned(orient::inverse(u16::from(self.orientation)));
-            Arc::new(image.expect("the same pixels, turned").with_animated(self.animated))
+            let (format, pixels) = match &self.source {
+                Source::Light(pixels) => (pixelsmelt::Format::RGBA16F, pixels.to_vec()),
+                _ => (pixelsmelt::Format::RGBA8, self.rgba(0).to_vec()),
+            };
+            let (info, pixels) = pixelsmelt::Image::flat(format, self.width, self.height, pixels)
+                .and_then(|image| image.turned(pixelsmelt::inverse_orientation(self.orientation)))
+                .expect("whole pixels, and an orientation")
+                .into_parts();
+            let (w, h) = (info.shape.width, info.shape.height);
+            let image = match &self.source {
+                Source::Light(_) => Image::new(w, h, Source::Light(pixels.into_boxed_slice())),
+                _ => Image::from_premultiplied_rgba8(w, h, pixels).expect("the same pixels, turned"),
+            };
+            Arc::new(Image {
+                animation: self.animation.clone(),
+                ..image.with_animated(self.animated)
+            })
         }))
-    }
-
-    /// An image of its pixels as orientation `o` shows them.
-    fn turned(&self, o: u16) -> Result<Image, Error> {
-        let turn = |pixels: &[u8]| orient::apply(o, self.width, self.height, pixels.to_vec());
-        if let Source::Light(pixels) = &self.source {
-            let (w, h, pixels) = turn(pixels);
-            return Ok(Image::new(w, h, Source::Light(pixels.into_boxed_slice())));
-        }
-        let (w, h, pixels) = turn(self.rgba(0));
-        Image::from_premultiplied_rgba8(w, h, pixels)
     }
 
     /// Where region `r` (x, y, width, height) of its upright pixels is in [`Image::as_encoded`]'s: the same
     /// pixels, as its file stored them.
     pub fn encoded_region(&self, r: [u32; 4]) -> [u32; 4] {
-        let o = u16::from(self.orientation);
+        let o = self.orientation;
         if o == 1 || r[2] == 0 || r[3] == 0 {
             return r;
         }
@@ -667,54 +720,6 @@ fn encode_srgb(pixels: &mut [u8]) {
     }
 }
 
-fn decode_png(bytes: &[u8]) -> Result<Image, Error> {
-    let bad = |_| Error::Malformed("PNG");
-    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
-    decoder.set_transformations(png::Transformations::normalize_to_color8());
-    let mut reader = decoder.read_info().map_err(bad)?;
-    let (width, height) = {
-        let info = reader.info();
-        (info.width, info.height)
-    };
-    check(width, height)?;
-    if let Some(image) = light::decode_png(bytes, reader.info()) {
-        return image;
-    }
-    let mut buf = vec![0; reader.output_buffer_size().ok_or(Error::Size(width, height))?];
-    let frame = reader.next_frame(&mut buf).map_err(bad)?;
-    let (w, h) = (frame.width as usize, frame.height as usize);
-    let src = &buf[..frame.buffer_size()];
-    let line = frame.line_size;
-    let mut out = Vec::with_capacity(w * h * 4);
-    for row in src.chunks(line).take(h) {
-        match frame.color_type {
-            png::ColorType::Rgba => out.extend_from_slice(&row[..w * 4]),
-            png::ColorType::Rgb => {
-                for p in row[..w * 3].as_chunks::<3>().0 {
-                    out.extend_from_slice(&[p[0], p[1], p[2], 255]);
-                }
-            }
-            png::ColorType::GrayscaleAlpha => {
-                for p in row[..w * 2].as_chunks::<2>().0 {
-                    out.extend_from_slice(&[p[0], p[0], p[0], p[1]]);
-                }
-            }
-            png::ColorType::Grayscale => {
-                for &g in &row[..w] {
-                    out.extend_from_slice(&[g, g, g, 255]);
-                }
-            }
-            png::ColorType::Indexed => return Err(Error::Unsupported("PNG palette left unexpanded")),
-        }
-    }
-    let info = reader.info();
-    let animated = info.animation_control.is_some_and(|a| a.num_frames > 1);
-    let (w, h, out, o) = orient::upright(info.exif_metadata.as_deref(), frame.width, frame.height, out);
-    Ok(Image::from_rgba8(w, h, out)?
-        .with_animated(animated)
-        .with_orientation(o))
-}
-
 impl PartialEq for Image {
     fn eq(&self, other: &Image) -> bool {
         self.id == other.id
@@ -737,63 +742,6 @@ impl fmt::Debug for Image {
             .field("height", &self.height)
             .field("format", &self.format())
             .finish()
-    }
-}
-
-/// Little-endian readers over a file's bytes, failing as malformed past its end.
-struct Bytes<'a> {
-    bytes: &'a [u8],
-    what: &'static str,
-}
-
-impl<'a> Bytes<'a> {
-    fn new(bytes: &'a [u8], what: &'static str) -> Bytes<'a> {
-        Bytes { bytes, what }
-    }
-
-    fn slice(&self, at: usize, len: usize) -> Result<&'a [u8], Error> {
-        at.checked_add(len)
-            .and_then(|end| self.bytes.get(at..end))
-            .ok_or(Error::Malformed(self.what))
-    }
-
-    fn u8(&self, at: usize) -> Result<u8, Error> {
-        Ok(self.slice(at, 1)?[0])
-    }
-
-    fn u16(&self, at: usize) -> Result<u16, Error> {
-        let b = self.slice(at, 2)?;
-        Ok(u16::from_le_bytes([b[0], b[1]]))
-    }
-
-    fn u32(&self, at: usize) -> Result<u32, Error> {
-        let b = self.slice(at, 4)?;
-        Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-    }
-
-    fn i32(&self, at: usize) -> Result<i32, Error> {
-        Ok(self.u32(at)? as i32)
-    }
-
-    fn u64(&self, at: usize) -> Result<u64, Error> {
-        let b = self.slice(at, 8)?;
-        Ok(u64::from_le_bytes(b.try_into().expect("8 bytes")))
-    }
-}
-
-/// A channel `mask` picks out of a pixel, scaled to 8 bits; 255 for an empty mask when `or` is 255.
-fn masked(pixel: u32, mask: u32, or: u8) -> u8 {
-    if mask == 0 {
-        return or;
-    }
-    let shift = mask.trailing_zeros();
-    let bits = (mask >> shift).count_ones();
-    let v = (pixel & mask) >> shift;
-    if bits >= 8 {
-        (v >> (bits - 8)) as u8
-    } else {
-        // Scaled so the largest value is 255.
-        ((v * 255 + ((1 << bits) - 1) / 2) / ((1 << bits) - 1)) as u8
     }
 }
 

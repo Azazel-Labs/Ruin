@@ -91,7 +91,7 @@ li::marker{{content:'X ';color:red;transition:all 1s linear}}
             t.property,
             Animatable::Color | Animatable::TextFillColor | Animatable::TextStrokeColor
         )));
-        for time in [0.25, 0.5, 0.75] {
+        for time in [0.2, 0.4, 0.8] {
             step(&mut d, |d| d.set_time(time));
             let f = d.current().unwrap().clone();
             let actual = d.render(&f, 1.);
@@ -117,28 +117,28 @@ li::marker{{content:'X ';color:red;transition:all 1s linear}}
 #[test]
 fn marker_text_paint_keyframes_match_static_values_and_inheritance_boundaries() {
     for (property, from, to, middle, own, base) in [
-        ("color", "red", "blue", "rgb(127.5 0 127.5)", "green", ""),
+        ("color", "rgb(254 0 0)", "rgb(0 0 254)", "rgb(127 0 127)", "green", ""),
         (
             "text-shadow",
-            "0px 0px 0px red",
-            "8px 4px 0px blue",
-            "4px 2px 0px rgb(127.5 0 127.5)",
+            "0px 0px 0px rgb(254 0 0)",
+            "8px 4px 0px rgb(0 0 254)",
+            "4px 2px 0px rgb(127 0 127)",
             "none",
             "color:transparent",
         ),
         (
             "-webkit-text-fill-color",
-            "red",
-            "blue",
-            "rgb(127.5 0 127.5)",
+            "rgb(254 0 0)",
+            "rgb(0 0 254)",
+            "rgb(127 0 127)",
             "green",
             "",
         ),
         (
             "-webkit-text-stroke-color",
-            "red",
-            "blue",
-            "rgb(127.5 0 127.5)",
+            "rgb(254 0 0)",
+            "rgb(0 0 254)",
+            "rgb(127 0 127)",
             "green",
             "-webkit-text-stroke-width:2px;-webkit-text-fill-color:transparent",
         ),
@@ -148,7 +148,7 @@ fn marker_text_paint_keyframes_match_static_values_and_inheritance_boundaries() 
             "6px",
             "6px",
             "1px",
-            "-webkit-text-stroke-color:red;-webkit-text-fill-color:transparent",
+            "-webkit-text-stroke-color:rgb(254 0 0);-webkit-text-fill-color:transparent",
         ),
     ] {
         for position in ["inside", "outside"] {

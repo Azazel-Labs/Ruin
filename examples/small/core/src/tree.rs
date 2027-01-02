@@ -298,11 +298,16 @@ pub struct Page<P: Compiled> {
     moved: Vec<bool>,
     /// Where each node is on the page, before it's rounded.
     places: Vec<[f32; 2]>,
+    /// What laying out each node gave before, but for the empty ones: a page can have a lot of those, a cache is most of
+    /// what a node takes, and they're quick to lay out.
     caches: Vec<Cache>,
+    /// Which of the caches is each node's, or [`NONE`].
+    cached: Vec<u8>,
     spill: CacheSpill,
     /// The elements whose size nothing in them can change.
     walls: Vec<bool>,
-    /// The ones to lay out again.
+    /// The ones to lay out again, in order. An element's number is above that of the one it's in, so the outer ones come
+    /// first.
     todo: Vec<u8>,
     /// The element each node is in, whose style text takes.
     pub owner: Vec<u8>,
@@ -312,6 +317,14 @@ pub struct Page<P: Compiled> {
 impl<P: Compiled> Default for Page<P> {
     fn default() -> Page<P> {
         Page::new()
+    }
+}
+
+/// The layout keeps its lists for the next one, in statics, as a device's program mostly never ends. Where it does and the
+/// firmware goes on, such as on a Flipper Zero, they'd stay in its memory.
+impl<P: Compiled> Drop for Page<P> {
+    fn drop(&mut self) {
+        crate::flow::compute::flexbox::empty_pools();
     }
 }
 
@@ -333,6 +346,14 @@ impl<P: Compiled> Page<P> {
         for i in 1..P::NODES.len() {
             fixed[i] = is_fixed::<P>(&P::NODES[i], &P::NODES[owner[i] as usize], fixed[owner[i] as usize]);
         }
+        let mut count = 0;
+        let cached = P::NODES.iter().enumerate().map(|(i, n)| {
+            let empty = i != 0 && n.first == NONE && n.text == NONE;
+            let cache = if empty { NONE } else { count };
+            count += u8::from(!empty);
+            cache
+        });
+        let cached = cached.collect();
         Page {
             alt: alloc::vec![false; P::NODES.len()],
             focus: NONE as usize,
@@ -345,7 +366,8 @@ impl<P: Compiled> Page<P> {
             areas: alloc::vec![Area::EMPTY; P::NODES.len()],
             moved: alloc::vec![true; P::NODES.len()],
             places: alloc::vec![[0.0; 2]; P::NODES.len()],
-            caches: P::NODES.iter().map(|_| Cache::new()).collect(),
+            caches: (0..count).map(|_| Cache::new()).collect(),
+            cached,
             spill: CacheSpill::default(),
             walls: fixed.iter().map(|f| *f == [true; 2]).collect(),
             todo: alloc::vec![0],
@@ -371,6 +393,15 @@ impl<P: Compiled> Page<P> {
         &self.texts[P::NODES[i].text as usize]
     }
 
+    /// The page's texts that aren't what they were compiled as, with their places among them.
+    #[cfg(feature = "inspect")]
+    pub(crate) fn changed_texts(&self) -> impl Iterator<Item = (usize, &str)> {
+        self.texts.iter().enumerate().filter_map(|(i, t)| match t {
+            Cow::Owned(t) => Some((i, t.as_str())),
+            Cow::Borrowed(_) => None,
+        })
+    }
+
     /// Changes the text in element `i`.
     pub fn set_text(&mut self, i: usize, text: String) {
         let t = P::NODES[P::NODES[i].first as usize].text;
@@ -381,14 +412,12 @@ impl<P: Compiled> Page<P> {
     /// Has the next layout work out a node and what it's in again, up to an element whose size that can't change, which
     /// may be the node itself, and keep the rest.
     pub fn changed(&mut self, mut i: usize) {
-        self.caches[i].clear(&mut self.spill);
+        self.cache_clear(NodeId::from(i));
         while i != 0 && !self.walls[i] {
             i = self.owner[i] as usize;
-            self.caches[i].clear(&mut self.spill);
+            self.cache_clear(NodeId::from(i));
         }
-        if !self.todo.contains(&(i as u8)) {
-            self.todo.push(i as u8);
-        }
+        self.lay_out_again(i as u8);
     }
 
     /// Has the next layout work out everything again.
@@ -397,7 +426,13 @@ impl<P: Compiled> Page<P> {
             *c = Cache::new();
         }
         self.spill = CacheSpill::default();
-        self.todo.push(0);
+        self.lay_out_again(0);
+    }
+
+    fn lay_out_again(&mut self, i: u8) {
+        if let Err(place) = self.todo.binary_search(&i) {
+            self.todo.insert(place, i);
+        }
     }
 
     /// Starts from a layout worked out before, which is what `local` was after it: a computer can do the first one as
@@ -409,13 +444,12 @@ impl<P: Compiled> Page<P> {
     }
 
     pub fn layout(&mut self) {
-        let mut todo = core::mem::take(&mut self.todo);
-        // An element's number is above that of the one it's in, so this lays out the outer ones first. The inner ones
-        // still have to be done: what's between the two may be as it was, and then the outer one's layout stops there.
-        todo.sort_unstable();
+        let todo = core::mem::take(&mut self.todo);
         if todo.first() == Some(&0) {
             self.local[0] = [0.0, 0.0, P::WIDTH as f32, P::HEIGHT as f32];
         }
+        // The inner ones still have to be done after an outer one: what's between the two may be as it was, and then the
+        // outer one's layout stops there.
         for i in todo {
             self.layout_in(i as usize);
         }
@@ -541,13 +575,13 @@ pub fn lines<P: Compiled>(text: &str, st: &St<P::Color>, most: i32, mut line: im
         } else if whole(width) > most
             && let Some((s, before, after)) = space.take()
         {
-            line(&text[start..s], whole(before));
+            line(text.get(start..s).unwrap_or_default(), whole(before));
             start = s + 1;
             pen -= after;
             width -= after;
         }
     }
-    line(&text[start..], whole(width));
+    line(text.get(start..).unwrap_or_default(), whole(width));
 }
 
 pub struct Children<P>(u8, PhantomData<P>);
@@ -582,6 +616,12 @@ impl<P: Compiled> TraversePartialTree for Page<P> {
 impl<P: Compiled> LayoutPartialTree for Page<P> {
     type CoreContainerStyle<'a> = S<P::Color>;
     type CustomIdent = String;
+    const HAS_PROPORTIONS: bool = false;
+    const HAS_LIMITS: bool = false;
+    const HAS_SIZE_KEYWORDS: bool = false;
+    const HAS_OUT_OF_FLOW: bool = false;
+    const CAN_WRAP: bool = false;
+    const GOES_BACKWARDS: bool = false;
     fn get_core_container_style(&self, n: NodeId) -> S<P::Color> {
         S(self.style(at(n)))
     }
@@ -608,13 +648,20 @@ impl<P: Compiled> LayoutPartialTree for Page<P> {
 
 impl<P: Compiled> CacheTree for Page<P> {
     fn cache_get(&self, n: NodeId, input: &LayoutInput) -> Option<LayoutOutput> {
-        self.caches[at(n)].get(&self.spill, input)
+        // No height is a share of the height around it here.
+        self.caches
+            .get(self.cached[at(n)] as usize)?
+            .get(&self.spill, input, || false)
     }
     fn cache_store(&mut self, n: NodeId, input: &LayoutInput, out: LayoutOutput) {
-        self.caches[at(n)].store(&mut self.spill, input, out);
+        if let Some(cache) = self.caches.get_mut(self.cached[at(n)] as usize) {
+            cache.store(&mut self.spill, input, out);
+        }
     }
     fn cache_clear(&mut self, n: NodeId) {
-        self.caches[at(n)].clear(&mut self.spill);
+        if let Some(cache) = self.caches.get_mut(self.cached[at(n)] as usize) {
+            cache.clear(&mut self.spill);
+        }
     }
 }
 

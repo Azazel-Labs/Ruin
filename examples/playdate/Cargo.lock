@@ -218,19 +218,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "gif"
-version = "0.14.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ee8cfcc411d9adbbaba82fb72661cc1bcca13e8bba98b364e62b2dba8f960159"
-dependencies = [
- "weezl",
-]
-
-[[package]]
 name = "glyphux"
-version = "0.17.0"
+version = "0.26.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4623c84501117ecb1810b5b1fa02a329e3f095840f50c907ade6e1b6ed8d5faf"
+checksum = "4dfccf0d38d134bffd78765ae138edda478753ac3f82dbabdb3ef1b42f7fac5d"
 dependencies = [
  "bytemuck",
  "ttf-parser",
@@ -238,16 +229,15 @@ dependencies = [
 
 [[package]]
 name = "glyphux-gpu"
-version = "0.17.0"
+version = "0.26.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41253f3622889a9ae84f2c8de1e810f9c17bc58dfe4138a6314a94543d68b913"
+checksum = "6657d79bf8a140bc020b9f2d9ac842c330730cc02c30d684f32a0b83369849e8"
 dependencies = [
  "bytemuck",
  "glyphux",
  "harfrust",
  "read-fonts",
  "unicode-bidi",
- "unicode-linebreak",
 ]
 
 [[package]]
@@ -330,8 +320,10 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 name = "menu"
 version = "0.0.0"
 dependencies = [
+ "ruin",
  "ruin-small",
  "ruin-small-bake",
+ "ruin-small-inspect",
 ]
 
 [[package]]
@@ -369,6 +361,18 @@ name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
+
+[[package]]
+name = "pixelsmelt"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e08ec2c641a363b28e82cd1737df4c02a45582dd0881fb33b4ccc1adebf73299"
+dependencies = [
+ "fdeflate",
+ "image-webp",
+ "png",
+ "ruzstd",
+]
 
 [[package]]
 name = "png"
@@ -440,7 +444,7 @@ dependencies = [
 
 [[package]]
 name = "ruin"
-version = "0.219.0"
+version = "0.222.0"
 dependencies = [
  "bytemuck",
  "image-webp",
@@ -453,32 +457,34 @@ dependencies = [
 
 [[package]]
 name = "ruin-css"
-version = "0.219.0"
+version = "0.222.0"
+dependencies = [
+ "unicode-segmentation",
+]
 
 [[package]]
 name = "ruin-layout"
-version = "0.219.0"
+version = "0.222.0"
 dependencies = [
  "brotli-decompressor",
  "bytemuck",
+ "fdeflate",
  "glyphux-gpu",
  "profiling",
  "ruin-css",
  "smallvec",
+ "unicode-bidi",
 ]
 
 [[package]]
 name = "ruin-paint"
-version = "0.219.0"
+version = "0.222.0"
 dependencies = [
- "gif",
- "image-webp",
- "png",
+ "pixelsmelt",
  "profiling",
  "ruin-css",
  "ruin-layout",
  "smallvec",
- "zune-jpeg",
 ]
 
 [[package]]
@@ -497,6 +503,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ruin-small-inspect"
+version = "0.0.0"
+dependencies = [
+ "ruin",
+ "ruin-small-bake",
+]
+
+[[package]]
 name = "ruin-small-std"
 version = "0.0.0"
 dependencies = [
@@ -510,6 +524,12 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+
+[[package]]
+name = "ruzstd"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69e4ce4a039f42bf25920b95667e4d789e98749ab11bbb8d2c2936f788421bb5"
 
 [[package]]
 name = "simd-adler32"
@@ -590,10 +610,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
-name = "unicode-linebreak"
-version = "0.1.5"
+name = "unicode-segmentation"
+version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3b09c83c3c29d37506a3e260c08c03743a6bb66a9cd432c6934ab501a190571f"
+checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
 
 [[package]]
 name = "version_check"
@@ -644,12 +664,6 @@ checksum = "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e"
 dependencies = [
  "unicode-ident",
 ]
-
-[[package]]
-name = "weezl"
-version = "0.1.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
 
 [[package]]
 name = "yoke"
@@ -720,18 +734,3 @@ name = "zlib-rs"
 version = "0.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7e4ed0bf7436019eef56a2c8f4a7a7b420b63852ef94040b93a82877682feb14"
-
-[[package]]
-name = "zune-core"
-version = "0.5.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7a0c9618cb48dd637f299644aee840956c4e0a4c758e53740bed4f0a780c595a"
-
-[[package]]
-name = "zune-jpeg"
-version = "0.5.19"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e39092388c778273591853da532df6a144145767ed5e4f7ab7c909e1bd59ca15"
-dependencies = [
- "zune-core",
-]

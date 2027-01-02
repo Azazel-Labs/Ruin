@@ -80,7 +80,7 @@ pub(crate) struct InspectorFrame {
 
 impl Inspector {
     pub(crate) fn is_animating(&self) -> bool {
-        self.doc.is_animating()
+        self.doc.is_animating() || self.panel.wants_frame()
     }
 
     fn in_window(&self) -> bool {
@@ -112,9 +112,9 @@ impl Inspector {
         }
     }
 
-    pub(crate) fn reset_selection(&mut self, page: &mut Document) {
-        // A reloaded document can reuse node indices; they do not name the same elements.
-        self.panel.observe(page);
+    /// `page` took the place of `old`: its files changed.
+    pub(crate) fn replace_page(&mut self, old: Option<&Document>, page: &mut Document) {
+        self.panel.replace_page(old, page);
     }
 
     /// Tells the panel what the renderer on another thread did with `page`'s update `frame`. Returns whether it has
@@ -150,7 +150,7 @@ impl Inspector {
         // The renderer is on another thread, so the costs are counted as the GPU would draw the frame afresh.
         let frame = PageFrame {
             scroll,
-            ..PageFrame::new(changed, scale)
+            ..PageFrame::new(scale).with_changed(changed)
         };
         self.panel.follow(&mut self.doc, page, frame);
         let in_window = self.in_window();

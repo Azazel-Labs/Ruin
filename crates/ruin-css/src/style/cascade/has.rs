@@ -2,6 +2,7 @@
 //! `:has()` finds from its anchors above it (or before it, for `:has(+ x)` and `:has(~ x)`), and so the styles of
 //! the anchors and of whatever their selectors style from them.
 use super::*;
+use crate::hash::Packed;
 use crate::style::selector::{Combinator, Compound, Has, has_leading};
 use siblings::SiblingRestyle;
 
@@ -25,7 +26,7 @@ pub(super) struct HasIndex {
 struct Anchor {
     tag: Option<Atom>,
     id: Option<Atom>,
-    classes: Vec<Atom>,
+    classes: Packed<Atom, 2>,
     /// The anchor's siblings its selector styles, with their subtrees when `deep`.
     siblings: SiblingRestyle,
     /// Whether its selector styles the anchor's descendants (`.card:has(img) h2`) as well as the anchor.

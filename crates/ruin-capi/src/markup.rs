@@ -1,29 +1,23 @@
-//! Reading and driving markup from a C host: values, attributes, text, scrolling and component themes.
+//! Reading and driving markup from a C host: values, attributes, text and scrolling.
 //! These calls share the document used by immediate mode. Change markup outside its owned root.
 
 use crate::document::{RuinDocument, RuinNode, handle_of};
-use crate::ffi::{Fail, RuinStatus, RuinStr, keep, put, utf8, with, with_status};
-use crate::immediate_widgets::finite;
+use crate::ffi::{Fail, RuinChange, RuinStatus, RuinStr, finite, keep, put, utf8, with, with_change, with_status};
 use ruin::dom::NodeKind;
-use std::ffi::c_char;
 
 /// Sets a field or control's value (including textarea, slider and select), returning whether it changed.
 /// Unlike changing a value attribute, this changes the live edited value. A non-value node is an error.
 ///
 /// # Safety
-/// `doc` is null or live and exclusively used; `text` is readable for `len` bytes (or `RUIN_NUL`).
+/// `doc` is null or live and exclusively used; `text` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_value(
-    doc: *mut RuinDocument,
-    node: RuinNode,
-    text: *const c_char,
-    len: usize,
-) -> bool {
+#[cfg_attr(abi, element(set))]
+pub unsafe extern "C" fn ruin_document_set_value(doc: *mut RuinDocument, node: RuinNode, text: RuinStr) -> RuinChange {
     // SAFETY: the caller provides a live handle and readable string.
     unsafe {
-        with(doc, false, |d| {
+        with_change(doc, |d| {
             let n = d.node(node)?;
-            let text = utf8(text, len, "value")?;
+            let text = utf8(text, "value")?;
             if d.doc.value(n).is_none() {
                 return Err(Fail::range("node has no editable value"));
             }
@@ -36,20 +30,15 @@ pub unsafe extern "C" fn ruin_document_set_value(
 /// pointer and length zero. The result lasts until the next call on the document.
 ///
 /// # Safety
-/// `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
+/// `doc` is null or live and exclusively used; `name` is readable.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, returns(optional))]
-pub unsafe extern "C" fn ruin_document_attr(
-    doc: *mut RuinDocument,
-    node: RuinNode,
-    name: *const c_char,
-    len: usize,
-) -> RuinStr {
+#[cfg_attr(abi, returns(optional), element(method = attribute))]
+pub unsafe extern "C" fn ruin_document_attr(doc: *mut RuinDocument, node: RuinNode, name: RuinStr) -> RuinStr {
     // SAFETY: the caller provides a live handle and readable string.
     unsafe {
         with(doc, RuinStr::EMPTY, |d| {
             let n = d.node(node)?;
-            let name = utf8(name, len, "attribute name")?;
+            let name = utf8(name, "attribute name")?;
             let element = d
                 .doc
                 .tree()
@@ -68,6 +57,7 @@ pub unsafe extern "C" fn ruin_document_attr(
 /// # Safety
 /// `doc` is null or a live document exclusively used during this call.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(get = text))]
 pub unsafe extern "C" fn ruin_document_text_content(doc: *mut RuinDocument, node: RuinNode) -> RuinStr {
     // SAFETY: the caller provides a live, exclusively used document.
     unsafe {
@@ -89,38 +79,17 @@ pub unsafe extern "C" fn ruin_document_text_content(doc: *mut RuinDocument, node
     }
 }
 
-/// Installs the shared component theme and a flavor: base, editor, editor-light, app, app-dark or hud.
-/// Markup using the component classes can share the immediate-mode UI's styling.
-///
-/// # Safety
-/// `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_set_theme(
-    doc: *mut RuinDocument,
-    name: *const c_char,
-    len: usize,
-) -> RuinStatus {
-    // SAFETY: the caller provides a live handle and readable string.
-    unsafe {
-        with_status(doc, |d| {
-            let name = utf8(name, len, "theme")?;
-            let flavor = ruin::im::Flavor::from_name(name).ok_or_else(|| Fail::range("unknown component theme"))?;
-            ruin::im::set_flavor(&mut d.doc, flavor);
-            Ok(())
-        })
-    }
-}
-
-/// Scrolls a laid-out container to a target-pixel offset, clamped to its scroll range. Returns whether it
-/// changed. Update before the first call and after any change, as with other document edits.
+/// Scrolls a laid-out container to a target-pixel offset, clamped to its scroll range. Update before the first call
+/// and after any change, as with other document edits.
 ///
 /// # Safety
 /// `doc` is null or a live document exclusively used during this call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_scroll_to(doc: *mut RuinDocument, node: RuinNode, x: f32, y: f32) -> bool {
+#[cfg_attr(abi, element(method))]
+pub unsafe extern "C" fn ruin_document_scroll_to(doc: *mut RuinDocument, node: RuinNode, x: f32, y: f32) -> RuinChange {
     // SAFETY: the caller provides a live, exclusively used document.
     unsafe {
-        with(doc, false, |d| {
+        with_change(doc, |d| {
             finite(x)?;
             finite(y)?;
             let n = d.node(node)?;
@@ -134,7 +103,7 @@ pub unsafe extern "C" fn ruin_document_scroll_to(doc: *mut RuinDocument, node: R
 /// # Safety
 /// `doc` is null or live and exclusively used; output pointers are null or writable floats.
 #[unsafe(no_mangle)]
-#[cfg_attr(abi, out(x, y), required(x, y))]
+#[cfg_attr(abi, out(x, y), required(x, y), element(get))]
 pub unsafe extern "C" fn ruin_document_scroll_offset(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -152,6 +121,25 @@ pub unsafe extern "C" fn ruin_document_scroll_offset(
             put(x, a * d.scale);
             put(y, b * d.scale);
             Ok(())
+        })
+    }
+}
+
+/// Whether a mouse pressed at a position of the last updated frame, in target pixels, moves the window the page is in, as
+/// on a title bar: the topmost element there has `window-drag: move`. A host with a window of its own asks this before
+/// it gives the page a press, and drags the window instead when it's so.
+///
+/// # Safety
+/// `doc` is null or a live document exclusively used during this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_document_window_drag_at(doc: *mut RuinDocument, x: f32, y: f32) -> bool {
+    // SAFETY: the caller provides a live, exclusively used document.
+    unsafe {
+        with(doc, false, |d| {
+            finite(x)?;
+            finite(y)?;
+            let (x, y) = d.css(x, y);
+            Ok(d.doc.window_drag_at(x, y))
         })
     }
 }

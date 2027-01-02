@@ -5,8 +5,10 @@
 //! write instead.
 
 use std::fmt::Write as _;
+use std::sync::{Arc, OnceLock};
 
 use crate::dom::json;
+use crate::dom::site::CodeSite;
 
 /// A byte range in a [`Source`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -36,41 +38,145 @@ impl Span {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct SourceId(pub u32);
 
-/// A file Ruin read: a page, a style sheet.
+/// A source's text: held once for all that keep it, and not at all when it's a constant in the program.
+#[derive(Clone)]
+pub enum SourceText {
+    BuiltIn(&'static str),
+    Held(Arc<str>),
+}
+
+impl std::ops::Deref for SourceText {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        match self {
+            SourceText::BuiltIn(text) => text,
+            SourceText::Held(text) => text,
+        }
+    }
+}
+
+impl std::fmt::Debug for SourceText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&**self, f)
+    }
+}
+
+impl<T: AsRef<str> + ?Sized> PartialEq<T> for SourceText {
+    fn eq(&self, other: &T) -> bool {
+        **self == *other.as_ref()
+    }
+}
+
+impl AsRef<str> for SourceText {
+    fn as_ref(&self) -> &str {
+        self
+    }
+}
+
+impl<T: Into<Arc<str>>> From<T> for SourceText {
+    fn from(text: T) -> SourceText {
+        SourceText::Held(text.into())
+    }
+}
+
+/// A file Ruin read: a page, a style sheet. Or what a node made by code is reported at ([`Source::is_code`]).
 #[derive(Clone, Debug)]
 pub struct Source {
     pub name: String,
-    pub text: String,
-    line_starts: Vec<u32>,
+    pub text: SourceText,
+    /// Where each line starts, once something asks which line a place is on.
+    line_starts: OnceLock<Vec<u32>>,
+    code: Option<Code>,
+}
+
+/// What a source that stands for code is.
+#[derive(Clone, Copy, Debug)]
+enum Code {
+    /// A place: every span in it is at this line and column.
+    At(u32, u32),
+    /// Code that didn't say where it is.
+    Somewhere,
 }
 
 impl Source {
-    pub fn new(name: impl Into<String>, text: impl Into<String>) -> Source {
-        let text = text.into();
-        let mut line_starts = vec![0];
-        line_starts.extend(text.match_indices('\n').map(|(i, _)| i as u32 + 1));
+    pub fn new(name: impl Into<String>, text: impl Into<SourceText>) -> Source {
         Source {
             name: name.into(),
-            text,
-            line_starts,
+            text: text.into(),
+            line_starts: OnceLock::new(),
+            code: None,
         }
+    }
+
+    fn line_starts(&self) -> &[u32] {
+        self.line_starts.get_or_init(|| {
+            let after = self.text.match_indices('\n').map(|(i, _)| i as u32 + 1);
+            std::iter::once(0).chain(after).collect()
+        })
+    }
+
+    /// The place `site` in code, which a node was made at: its text is that line of the file, or empty when that's not
+    /// known, and every span in it is at the site.
+    #[doc(hidden)]
+    pub fn of_site(site: &CodeSite, line: &str) -> Source {
+        Source {
+            code: Some(Code::At(site.line, site.column.max(1))),
+            ..Source::new(&*site.file, line)
+        }
+    }
+
+    /// Code that made a `<tag>` and didn't say where it is.
+    #[doc(hidden)]
+    pub fn of_code(tag: &str) -> Source {
+        Source {
+            code: Some(Code::Somewhere),
+            ..Source::new("made by code", format!("<{tag}>"))
+        }
+    }
+
+    /// Whether it stands for the code that made a node, rather than for a file: its text is the one line to show.
+    pub fn is_code(&self) -> bool {
+        self.code.is_some()
+    }
+
+    /// Whether it says where something is written: not for code that didn't say where it is.
+    pub fn is_placed(&self) -> bool {
+        !matches!(self.code, Some(Code::Somewhere))
     }
 
     /// One-based line and column (in characters) of a byte offset; of the character it's in, when it's inside one.
     pub fn line_col(&self, offset: u32) -> (u32, u32) {
+        match self.code {
+            Some(Code::At(line, column)) => return (line, column),
+            Some(Code::Somewhere) => return (1, 1),
+            None => {}
+        }
         let offset = self.text.floor_char_boundary(offset as usize) as u32;
-        let line = self.line_starts.partition_point(|&s| s <= offset) - 1;
-        let start = self.line_starts[line] as usize;
+        let line = self.line_starts().partition_point(|&s| s <= offset) - 1;
+        let start = self.line_starts()[line] as usize;
         let col = self.text[start..offset as usize].chars().count();
         (line as u32 + 1, col as u32 + 1)
     }
 
     /// The text of a one-based line, without its line ending.
     pub fn line(&self, line: u32) -> &str {
-        let i = (line as usize).saturating_sub(1).min(self.line_starts.len() - 1);
-        let start = self.line_starts[i] as usize;
-        let end = self.line_starts.get(i + 1).map_or(self.text.len(), |&e| e as usize);
+        if self.is_code() {
+            return &self.text;
+        }
+        let i = (line as usize).saturating_sub(1).min(self.line_starts().len() - 1);
+        let start = self.line_starts()[i] as usize;
+        let end = self.line_starts().get(i + 1).map_or(self.text.len(), |&e| e as usize);
         self.text[start..end].trim_end_matches(['\n', '\r'])
+    }
+
+    /// [`Source::line`], or nothing past the last.
+    #[doc(hidden)]
+    pub fn line_if_any(&self, line: u32) -> &str {
+        match self.is_code() || line as usize <= self.line_starts().len() {
+            true => self.line(line),
+            false => "",
+        }
     }
 }
 
@@ -81,13 +187,29 @@ pub struct Sources {
 }
 
 impl Sources {
-    pub fn add(&mut self, name: impl Into<String>, text: impl Into<String>) -> SourceId {
-        self.list.push(Source::new(name, text));
+    pub fn add(&mut self, name: impl Into<String>, text: impl Into<SourceText>) -> SourceId {
+        self.push(Source::new(name, text))
+    }
+
+    #[doc(hidden)]
+    pub fn push(&mut self, source: Source) -> SourceId {
+        self.list.push(source);
         SourceId(self.list.len() as u32 - 1)
+    }
+
+    #[doc(hidden)]
+    pub fn get_mut(&mut self, id: SourceId) -> &mut Source {
+        &mut self.list[id.0 as usize]
     }
 
     pub fn get(&self, id: SourceId) -> &Source {
         &self.list[id.0 as usize]
+    }
+
+    /// All of them, in the order they were read.
+    #[doc(hidden)]
+    pub fn iter(&self) -> impl Iterator<Item = (SourceId, &Source)> {
+        (0..).map(SourceId).zip(&self.list)
     }
 }
 
@@ -146,6 +268,9 @@ impl Diagnostic {
     }
 }
 
+/// How many characters of a line [`render_text`] shows.
+const LINE_SHOWN: usize = 200;
+
 /// Diagnostics as text, compiler style:
 ///
 /// ```text
@@ -168,16 +293,40 @@ pub fn render_text(diagnostics: &[Diagnostic], sources: &Sources) -> String {
             d.message
         );
         let text = src.line(line);
+        // A place in code whose file Ruin doesn't have.
+        if src.is_code() && text.is_empty() {
+            if let Some(help) = &d.help {
+                let _ = writeln!(out, "  help: {help}");
+            }
+            continue;
+        }
         let gutter = line.to_string().len();
-        let _ = writeln!(out, "  {line:>gutter$} | {text}");
         let start_char = col as usize - 1;
+        // A minified page is one line, and all of it with each of its diagnostics would be too much to read.
+        let skipped = if start_char > LINE_SHOWN / 2 && text.chars().nth(LINE_SHOWN).is_some() {
+            start_char - LINE_SHOWN / 2
+        } else {
+            0
+        };
+        let mut shown: String = text.chars().skip(skipped).take(LINE_SHOWN).collect();
+        if skipped > 0 {
+            shown.replace_range(..shown.chars().next().map_or(0, char::len_utf8), "…");
+        }
+        let cut = text.chars().nth(skipped + LINE_SHOWN).is_some();
+        let _ = writeln!(out, "  {line:>gutter$} | {shown}{}", if cut { "…" } else { "" });
         let (end_line, end_col) = src.line_col(d.span.end.max(d.span.start));
-        let len = if end_line == line {
+        let len = if src.is_code() {
+            // The word or the tag there.
+            let name = |c: char| c.is_alphanumeric() || matches!(c, '-' | '_');
+            1 + text.chars().skip(col as usize).take_while(|&c| name(c)).count()
+        } else if end_line == line {
             (end_col as usize).saturating_sub(col as usize).max(1)
         } else {
             text.chars().count().saturating_sub(start_char).max(1)
         };
-        let pad: String = text
+        let start_char = start_char - skipped;
+        let len = len.min(LINE_SHOWN.saturating_sub(start_char).max(1));
+        let pad: String = shown
             .chars()
             .take(start_char)
             .map(|c| if c == '\t' { '\t' } else { ' ' })
@@ -255,39 +404,4 @@ fn edit_distance(a: &str, b: &str) -> usize {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn line_col_counts_from_one() {
-        let s = Source::new("a", "ab\ncdé\nf");
-        assert_eq!(s.line_col(0), (1, 1));
-        assert_eq!(s.line_col(3), (2, 1));
-        assert_eq!(s.line_col(7), (2, 4));
-        // Inside the é, and past the end.
-        assert_eq!(s.line_col(6), (2, 3));
-        assert_eq!(s.line_col(99), (3, 2));
-        assert_eq!(s.line(2), "cdé");
-    }
-
-    #[test]
-    fn text_points_at_the_span() {
-        let mut sources = Sources::default();
-        let id = sources.add("page.css", "a {\n  colr: red;\n}");
-        let d = Diagnostic::warning("unknown-property", id, Span::new(6, 10), "`colr` isn't a CSS property")
-            .with_help("did you mean `color`?");
-        let text = render_text(&[d], &sources);
-        assert_eq!(
-            text,
-            "page.css:2:3: warning[unknown-property]: `colr` isn't a CSS property\n  2 |   colr: red;\n    |   ^^^^\n  help: did you mean `color`?\n"
-        );
-    }
-
-    #[test]
-    fn suggests_near_misses_only() {
-        let props = ["color", "background-color", "border"];
-        assert_eq!(suggest("colr", props), Some("color"));
-        assert_eq!(suggest("backgrond-color", props), Some("background-color"));
-        assert_eq!(suggest("zzz", props), None);
-    }
-}
+mod tests;

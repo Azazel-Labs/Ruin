@@ -10,12 +10,12 @@ pub(crate) fn calculate_flex_item(
     total_offset_main: &mut f32,
     total_offset_cross: f32,
     line_offset_cross: f32,
-    constants: &AlgoConstants,
+    constants: &AlgoConstants<impl LayoutPartialTree>,
+    noted: Option<&mut FlexLines>,
 ) {
     let container_size = constants.container_size;
     let node_inner_size = constants.node_inner_size;
     let direction = constants.dir;
-    let layout_direction = constants.layout_direction;
     let item_known_dimension_definiteness = item_known_dimension_definiteness(constants, item);
     let mut layout_output = tree.compute_child_layout(
         item.node,
@@ -33,8 +33,8 @@ pub(crate) fn calculate_flex_item(
     );
     let LayoutOutput { size, .. } = layout_output;
 
-    let is_rtl_row = direction.is_row() && layout_direction.is_rtl();
-    let is_rtl_column = direction.is_column() && layout_direction.is_rtl();
+    let is_rtl_row = direction.is_row() && constants.is_rtl();
+    let is_rtl_column = direction.is_column() && constants.is_rtl();
     let main_relative_inset = item.relative_inset.main(direction);
     let cross_relative_inset = item.relative_inset.cross(direction);
     let effective_line_offset_cross = if is_rtl_column { 0.0 } else { line_offset_cross };
@@ -51,16 +51,14 @@ pub(crate) fn calculate_flex_item(
         + item.margin.cross_start(direction)
         + cross_relative_inset;
 
-    let inner_baseline =
-        child_first_baseline(layout_output.baselines.first, size.height, item.overflow.y).unwrap_or(size.height);
-    if direction.is_row() {
-        let baseline_offset_cross =
-            total_offset_cross + item.offset_cross + effective_line_offset_cross + item.margin.cross_start(direction);
-        item.baseline = baseline_offset_cross + inner_baseline;
+    let inner = child_baselines(layout_output.baselines, size.height, item.overflow.y);
+    let top = if direction.is_row() {
+        total_offset_cross + item.offset_cross + effective_line_offset_cross + item.margin.cross_start(direction)
     } else {
-        let baseline_offset_main = *total_offset_main + item.offset_main + item.margin.main_start(direction);
-        item.baseline = baseline_offset_main + inner_baseline;
-    }
+        *total_offset_main + item.offset_main + item.margin.main_start(direction)
+    };
+    item.baseline = top + inner.first.unwrap_or(size.height);
+    item.last_baseline = top + inner.last.unwrap_or(size.height);
 
     let location = if direction.is_row() {
         Point {
@@ -73,25 +71,13 @@ pub(crate) fn calculate_flex_item(
             y: offset_main,
         }
     };
-    let scrollbar_size = Size {
-        width: if item.overflow.y == Overflow::Scroll {
-            item.scrollbar_width
-        } else {
-            0.0
-        },
-        height: if item.overflow.x == Overflow::Scroll {
-            item.scrollbar_width
-        } else {
-            0.0
-        },
-    };
 
     tree.set_unrounded_layout(
         item.node,
         &Layout {
             order: item.order,
             size,
-            scrollbar_size,
+            scrollbar_size: item.scrollbar_size,
             location,
             padding: item.padding,
             border: item.border,
@@ -101,15 +87,26 @@ pub(crate) fn calculate_flex_item(
 
     // Keep out-of-flow candidates from the item's subtree, translating anchors from
     // item-relative to container-relative coordinates
-    item.oof_candidates = layout_output.oof_candidates.take();
-    if !item.oof_candidates.is_empty() {
-        item.oof_candidates.translate(location);
+    if constants.has_out_of_flow() {
+        item.oof_candidates = layout_output.oof_candidates.take();
+        if !item.oof_candidates.is_empty() {
+            item.oof_candidates.translate(location);
+        }
     }
 
+    // The margin edge nearer where the line starts.
+    let near = if is_rtl_row {
+        *total_offset_main - item.offset_main
+    } else {
+        *total_offset_main + item.offset_main
+    };
     if is_rtl_row {
         *total_offset_main -= item.offset_main + item.margin.main_axis_sum(direction) + size.main(direction);
     } else {
         *total_offset_main += item.offset_main + item.margin.main_axis_sum(direction) + size.main(direction);
+    }
+    if let Some(noted) = noted {
+        noted.item(near, *total_offset_main);
     }
 }
 
@@ -119,25 +116,39 @@ pub(crate) fn calculate_layout_line(
     tree: &mut impl LayoutFlexboxContainer,
     line: &mut FlexLine<'_>,
     total_offset_cross: &mut f32,
-    constants: &AlgoConstants,
+    constants: &AlgoConstants<impl LayoutPartialTree>,
+    mut noted: Option<&mut FlexLines>,
 ) {
     let container_size = constants.container_size;
     let padding_border = constants.content_box_inset;
     let direction = constants.dir;
-    let layout_direction = constants.layout_direction;
-    let mut total_offset_main = if layout_direction.is_rtl() && direction.is_row() {
+    let mut total_offset_main = if constants.is_rtl() && direction.is_row() {
         container_size.width - padding_border.main_end(direction)
     } else {
         padding_border.main_start(direction)
     };
     let line_offset_cross = line.offset_cross;
 
-    let is_rtl_column = layout_direction.is_rtl() && direction.is_column();
+    let is_rtl_column = constants.is_rtl() && direction.is_column();
     if is_rtl_column {
         *total_offset_cross -= line_offset_cross + line.cross_size;
     }
+    if let Some(noted) = noted.as_deref_mut() {
+        let start = if is_rtl_column {
+            *total_offset_cross
+        } else {
+            *total_offset_cross + line_offset_cross
+        };
+        noted.start(
+            Line {
+                start,
+                end: start + line.cross_size,
+            },
+            line.items.len(),
+        );
+    }
 
-    if direction.is_reverse() {
+    if constants.is_reversed() {
         for item in line.items.iter_mut().rev() {
             calculate_flex_item(
                 tree,
@@ -146,6 +157,7 @@ pub(crate) fn calculate_layout_line(
                 *total_offset_cross,
                 line_offset_cross,
                 constants,
+                noted.as_deref_mut(),
             );
         }
     } else {
@@ -157,6 +169,7 @@ pub(crate) fn calculate_layout_line(
                 *total_offset_cross,
                 line_offset_cross,
                 constants,
+                noted.as_deref_mut(),
             );
         }
     }
@@ -171,28 +184,24 @@ pub(crate) fn calculate_layout_line(
 pub(crate) fn final_layout_pass(
     tree: &mut impl LayoutFlexboxContainer,
     flex_lines: &mut [FlexLine<'_>],
-    constants: &AlgoConstants,
-) -> Rect<f32> {
-    let mut total_offset_cross = if constants.is_column && constants.layout_direction.is_rtl() {
+    constants: &AlgoConstants<impl LayoutPartialTree>,
+    mut noted: Option<&mut FlexLines>,
+) {
+    let mut total_offset_cross = if constants.is_column && constants.is_rtl() {
         constants.container_size.width - constants.content_box_inset.cross_end(constants.dir)
     } else {
         constants.content_box_inset.cross_start(constants.dir)
     };
 
-    #[allow(unused_mut)]
-    let mut overflow_rect = Rect::ZERO;
-
-    if constants.is_wrap_reverse {
+    if constants.wraps_backwards() {
         for line in flex_lines.iter_mut().rev() {
-            calculate_layout_line(tree, line, &mut total_offset_cross, constants);
+            calculate_layout_line(tree, line, &mut total_offset_cross, constants, noted.as_deref_mut());
         }
     } else {
         for line in flex_lines.iter_mut() {
-            calculate_layout_line(tree, line, &mut total_offset_cross, constants);
+            calculate_layout_line(tree, line, &mut total_offset_cross, constants, noted.as_deref_mut());
         }
     }
-
-    overflow_rect
 }
 
 /// Collect out-of-flow candidates in document order: direct out-of-flow children (computing their
@@ -203,7 +212,7 @@ pub(crate) fn final_layout_pass(
 pub(crate) fn collect_oof_candidates(
     tree: &mut impl LayoutFlexboxContainer,
     node: NodeId,
-    constants: &AlgoConstants,
+    constants: &AlgoConstants<impl LayoutPartialTree>,
     flex_lines: &mut [FlexLine<'_>],
     candidates: &mut OofCandidates,
 ) {
@@ -221,10 +230,10 @@ pub(crate) fn collect_oof_candidates(
 
     let main_axis_is_horizontal = constants.is_row;
     let cross_axis_is_horizontal = !constants.is_row;
-    let main_is_rtl = main_axis_is_horizontal && constants.layout_direction.is_rtl();
-    let cross_is_rtl = cross_axis_is_horizontal && constants.layout_direction.is_rtl();
-    let main_axis_flex_start_reversed = dir.is_reverse() ^ main_is_rtl;
-    let cross_axis_flex_start_reversed = constants.is_wrap_reverse ^ cross_is_rtl;
+    let main_is_rtl = main_axis_is_horizontal && constants.is_rtl();
+    let cross_is_rtl = cross_axis_is_horizontal && constants.is_rtl();
+    let main_axis_flex_start_reversed = constants.is_reversed() ^ main_is_rtl;
+    let cross_axis_flex_start_reversed = constants.wraps_backwards() ^ cross_is_rtl;
 
     // The static-position area in each axis is the container's content box
     let main_area = Line {
@@ -255,6 +264,7 @@ pub(crate) fn collect_oof_candidates(
 
         let align_self = resolve_normal_alignment(child_style.align_self().unwrap_or(constants.align_items))
             .resolve_self_relative(child_style.direction(), constants.layout_direction, constants.is_column);
+        let top_layer = child_style.contain().intersects(crate::flow::style::Contain::TOP_LAYER);
         drop(child_style);
 
         // Main-axis static position (justify-content).
@@ -301,20 +311,26 @@ pub(crate) fn collect_oof_candidates(
 
         // Cross-axis static position (align-self).
         //
-        // `start`/`end` (and `baseline`, whose static-position fallback is `start`) are
-        // writing-mode relative: they flip for RTL but not for `wrap-reverse`.
+        // `start`/`end` (and `baseline`, whose static-position fallback is `start`, and `last baseline`,
+        // whose is `end`) are writing-mode relative: they flip for RTL but not for `wrap-reverse`.
         // `flex-start`/`flex-end` and the `stretch` fallback are flex-relative.
         let cross_edge_for = |keyword: AlignItemsKeyword| {
             let start_position = match keyword {
                 AlignItemsKeyword::Start | AlignItemsKeyword::Baseline => !cross_is_rtl,
-                AlignItemsKeyword::End => cross_is_rtl,
+                AlignItemsKeyword::End | AlignItemsKeyword::LastBaseline => cross_is_rtl,
                 _ => true,
             };
             match (keyword, cross_axis_flex_start_reversed) {
                 // Stretch alignment does not apply to absolutely positioned items
                 // See "Example 3" at https://www.w3.org/TR/css-flexbox-1/#abspos-items
                 // Note: Stretch should be FlexStart not Start when we support both
-                (AlignItemsKeyword::Start | AlignItemsKeyword::End | AlignItemsKeyword::Baseline, _) => {
+                (
+                    AlignItemsKeyword::Start
+                    | AlignItemsKeyword::End
+                    | AlignItemsKeyword::Baseline
+                    | AlignItemsKeyword::LastBaseline,
+                    _,
+                ) => {
                     if start_position {
                         AxisStaticEdge::Start
                     } else {
@@ -356,6 +372,7 @@ pub(crate) fn collect_oof_candidates(
             node: child,
             order: order as u32,
             position,
+            top_layer,
             static_position,
         });
     }

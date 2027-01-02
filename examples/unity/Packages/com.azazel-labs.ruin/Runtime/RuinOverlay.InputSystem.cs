@@ -24,6 +24,7 @@ namespace Ruin.Unity
             public Key key; // None for a character
             public bool down;
             public char character;
+            public string composed; // null but for what an input method composes
         }
 
         readonly List<Typed> typed = new List<Typed>();
@@ -60,6 +61,11 @@ namespace Ruin.Unity
                     typed.Add(new Typed { keyboard = keyboard, character = unit });
                 }
             }
+            else if (e.IsA<IMECompositionEvent>())
+            {
+                string text = ((IMECompositionEvent*)e.data)->compositionString.ToString();
+                typed.Add(new Typed { keyboard = keyboard, composed = text });
+            }
             else if (e.IsA<StateEvent>() || e.IsA<DeltaStateEvent>())
             {
                 foreach (KeyControl key in keyboard.allKeys)
@@ -95,10 +101,7 @@ namespace Ruin.Unity
                     ReadTouch(doc, touch, height);
                 }
             }
-            if (gamepad)
-            {
-                ReadPads(doc);
-            }
+            ReadPads(doc);
             ReadKeys(doc);
         }
 
@@ -146,10 +149,13 @@ namespace Ruin.Unity
         Gamepad shownPad;
         Document shownOn;
 
+        // The gamepad in the player's hands: the one used last, but for the page's own touch controls.
+        Gamepad CurrentPad => IsTouch(Gamepad.current) ? shownPad : Gamepad.current;
+
         // The page shows the buttons of the gamepad used last.
         void ShowPad(Document doc)
         {
-            var pad = Gamepad.current;
+            var pad = CurrentPad;
             if (pad != null && (!pad.added || !pad.enabled))
             {
                 pad = null;
@@ -168,13 +174,17 @@ namespace Ruin.Unity
         // Each pad's buttons, as the W3C standard mapping numbers them, and the sticks of the one used last.
         void ReadPads(Document doc)
         {
-            ShowPad(doc);
+            if (gamepad)
+            {
+                ShowPad(doc);
+            }
             foreach (var pad in Gamepad.all)
             {
-                if (!pad.enabled)
+                if (!pad.enabled || IsTouch(pad))
                 {
                     continue;
                 }
+                readPad = pad.deviceId;
                 PadButton(doc, 0, pad.buttonSouth);
                 PadButton(doc, 1, pad.buttonEast);
                 PadButton(doc, 2, pad.buttonWest);
@@ -193,8 +203,8 @@ namespace Ruin.Unity
                 PadButton(doc, 15, pad.dpad.right);
             }
             // The standard mapping's y is down; Unity's is up.
-            var current = Gamepad.current;
-            bool on = current != null && current.enabled;
+            var current = CurrentPad;
+            bool on = current != null && current.added && current.enabled && gamepad && HearsAll;
             Vector2 left = on ? current.leftStick.ReadValue() : Vector2.zero;
             Vector2 right = on ? current.rightStick.ReadValue() : Vector2.zero;
             Axis(doc, 0, left.x);
@@ -203,22 +213,31 @@ namespace Ruin.Unity
             Axis(doc, 3, -right.y);
         }
 
-        static void PadButton(Document doc, uint index, ButtonControl button)
+        int readPad;
+
+        void PadButton(Document doc, uint index, ButtonControl button)
         {
             if (button.wasPressedThisFrame)
             {
-                doc.PadButton(index, true);
+                ButtonIn(doc, readPad, index, RuinPress.Down);
             }
             if (button.wasReleasedThisFrame)
             {
-                doc.PadButton(index, false);
+                ButtonIn(doc, readPad, index, RuinPress.Up);
             }
         }
 
         void ReadKeys(Document doc)
         {
-            foreach (var t in typed)
+            for (int i = 0; i < typed.Count; i++)
             {
+                var t = typed[i];
+                if (t.composed != null)
+                {
+                    Compose(doc, t.composed);
+                    repeatAt = float.PositiveInfinity;
+                    continue;
+                }
                 if (t.key == Key.None)
                 {
                     SendCharacter(doc, t.character, mods);
@@ -226,7 +245,11 @@ namespace Ruin.Unity
                 }
                 uint mod = Modifier(t.key);
                 mods = t.down ? mods | mod : mods & ~mod;
-                SendKey(doc, t, false);
+                if (t.down && Composing)
+                {
+                    continue;
+                }
+                SendKey(doc, typed.Count - i, t, t.down ? RuinPress.Down : RuinPress.Up);
                 if (t.down && mod == 0)
                 {
                     repeating = t;
@@ -242,14 +265,18 @@ namespace Ruin.Unity
             if (Time.unscaledTime >= repeatAt)
             {
                 repeatAt = Time.unscaledTime + RepeatInterval;
-                SendKey(doc, repeating, true);
+                SendKey(doc, 0, repeating, RuinPress.Held);
             }
         }
 
-        void SendKey(Document doc, Typed t, bool repeat)
+        static void UseIme(bool on) => Keyboard.current?.SetIMEEnabled(on);
+
+        static void PlaceIme(Vector2 at) => Keyboard.current?.SetIMECursorPosition(at);
+
+        void SendKey(Document doc, int place, Typed t, RuinPress press)
         {
             bool shift = (mods & RuinNative.RUIN_MOD_SHIFT) != 0;
-            var (key, code) = RuinKeys.Name(RuinKeys.KeyCodeOf(t.key), shift);
+            var (key, code) = RuinKeys.Name(RuinKeys.KeyCodeOf(t.key), shift ? EventModifiers.Shift : EventModifiers.None);
             if (key == null)
             {
                 return;
@@ -260,7 +287,7 @@ namespace Ruin.Unity
             {
                 key = shift ? label.ToUpperInvariant() : label.ToLowerInvariant();
             }
-            SendKey(doc, key, code, t.down, repeat, mods);
+            SendKey(doc, place, key, code, press, mods);
         }
 
         static uint Modifier(Key key)
@@ -280,9 +307,7 @@ namespace Ruin.Unity
         }
 
         // Keys come from the Input System above, so IMGUI's own are left alone.
-        void ReadKey(Document doc, Event e)
-        {
-        }
+        bool ReadKey(Document doc, Event e, int place) => false;
     }
 }
 

@@ -1,12 +1,14 @@
 #include "BerthFilm.h"
 
 #include "Camera/PlayerCameraManager.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
+#include "ProfilingDebugging/CsvProfiler.h"
 #include "UnrealClient.h"
 
 #include "BerthDeck.h"
@@ -37,6 +39,7 @@ void UBerthFilm::OnWorldBeginPlay(UWorld& InWorld)
 	FParse::Value(FCommandLine::Get(), TEXT("BerthFilm="), Folder);
 	FParse::Value(FCommandLine::Get(), TEXT("BerthFrom="), From);
 	FParse::Value(FCommandLine::Get(), TEXT("BerthSeconds="), Seconds);
+	FParse::Value(FCommandLine::Get(), TEXT("BerthCsv="), CsvFrames);
 	bPad = !FParse::Param(FCommandLine::Get(), TEXT("BerthMouse"));
 	FString At;
 	if (FParse::Value(FCommandLine::Get(), TEXT("BerthShots="), At, false))
@@ -59,12 +62,24 @@ void UBerthFilm::OnWorldBeginPlay(UWorld& InWorld)
 void UBerthFilm::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+#if CSV_PROFILER
+	if (CsvFrames > 0 && Clock >= From)
+	{
+		// Some to settle, then the ones that count.
+		if (++Frame == 120) { FCsvProfiler::Get()->BeginCapture(CsvFrames, Folder, TEXT("frames.csv")); }
+		// One frame pass by pass, in the log.
+		if (Frame == 120 + CsvFrames + 20) { GEngine->Exec(GetWorld(), TEXT("ProfileGPU")); }
+		if (Frame > 120 + CsvFrames + 60 && !FCsvProfiler::Get()->IsCapturing()) { FPlatformMisc::RequestExit(false); }
+		return;
+	}
+#endif
 	Clock += DeltaTime;
 	APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	if (ABerthPilot* Me = Player ? Cast<ABerthPilot>(Player->GetPawn()) : nullptr)
 	{
 		Play(*Me, *Player, DeltaTime);
 	}
+	if (CsvFrames > 0) { return; }
 	const bool bShots = !Shots.IsEmpty();
 	if (Frame >= (bShots ? Shots.Num() : FMath::RoundToInt(Seconds * Rate)))
 	{
@@ -207,8 +222,8 @@ void UBerthFilm::Point(ABerthPilot& Me, const FString& Id, double At, bool bPres
 	{
 		const double In = Clock - KioskSince;
 		const double Step = 1.0 / Rate;
-		if (In >= At && In < At + Step) { Me.GetPointer()->Press(0, true); }
-		if (In >= At + 0.1 && In < At + 0.1 + Step) { Me.GetPointer()->Press(0, false); }
+		if (In >= At && In < At + Step) { Me.GetPointer()->Press(0, ERuinPress::Down); }
+		if (In >= At + 0.1 && In < At + 0.1 + Step) { Me.GetPointer()->Press(0, ERuinPress::Up); }
 	}
 }
 
@@ -228,8 +243,8 @@ void UBerthFilm::Work(ABerthPilot& Me, double In, float DeltaTime)
 	const FVector Eye = Kiosk->GetEye().GetLocation();
 	Me.GetPointer()->SetRay(Eye, At - Eye);
 	const auto Now = [&](double Time) { return In >= Time && In - DeltaTime < Time; };
-	if (Now(15.8) || Now(18.9)) { Me.GetPointer()->Press(0, true); }
-	if (Now(18.0) || Now(19.05)) { Me.GetPointer()->Press(0, false); }
+	if (Now(15.8) || Now(18.9)) { Me.GetPointer()->Press(0, ERuinPress::Down); }
+	if (Now(18.0) || Now(19.05)) { Me.GetPointer()->Press(0, ERuinPress::Up); }
 }
 
 TStatId UBerthFilm::GetStatId() const

@@ -10,11 +10,12 @@
 //! come to a number when parsed, so their expressions can only hold absolute lengths.
 
 mod functions;
+pub(crate) mod random;
 pub(crate) mod tree;
 
 use std::sync::{LazyLock, Mutex, OnceLock};
 
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 
 use crate::style::anchor::{self, AnchorFn, AnchorRef};
 use crate::style::token::{Tok, lowercase};
@@ -57,6 +58,9 @@ enum Op {
     /// Pops a value, a start and an end, and pushes where the value is from start to end: clamped to 0 to 1, or
     /// not (`no-clamp`).
     Progress(bool),
+    /// Pops a least, a most, a step if it has one, and how far from the first to the second to go, and pushes the
+    /// number a `random()` picks there.
+    Random(bool),
 }
 
 impl Op {
@@ -64,7 +68,14 @@ impl Op {
     fn nonlinear(&self) -> bool {
         matches!(
             self,
-            Op::Min(_) | Op::Max(_) | Op::Clamp | Op::Unary(_) | Op::Binary(_) | Op::Hypot(_) | Op::Progress(_)
+            Op::Min(_)
+                | Op::Max(_)
+                | Op::Clamp
+                | Op::Unary(_)
+                | Op::Binary(_)
+                | Op::Hypot(_)
+                | Op::Progress(_)
+                | Op::Random(_)
         )
     }
 }
@@ -171,6 +182,12 @@ fn eval_ops(ops: &[Op], leaf: &dyn Fn(Length) -> f32, anchor: &dyn Fn(AnchorRef)
             Op::Progress(clamp) => {
                 n -= 2;
                 stack[n - 1] = functions::progress(stack[n - 1], stack[n], stack[n + 1], clamp);
+            }
+            Op::Random(stepped) => {
+                let from = n - 3 - usize::from(stepped);
+                let step = stepped.then(|| stack[from + 2]);
+                stack[from] = random::pick(stack[from], stack[from + 1], step, stack[n - 1]);
+                n = from + 1;
             }
         }
     }
@@ -299,6 +316,25 @@ pub(crate) fn from_end(offset: Length) -> Option<Length> {
     simplify(ops)
 }
 
+/// What's left past a stretch `size` long from `start`: `100% - start - size`.
+pub(crate) fn left_after(start: Length, size: Length) -> Option<Length> {
+    let mut ops = Vec::new();
+    for length in [start, size] {
+        match length {
+            Length::Calc(c) => ops.extend_from_slice(&c.program().ops),
+            value => ops.push(Op::Len(value)),
+        }
+    }
+    ops.extend([
+        Op::Add,
+        Op::Num(-1.0),
+        Op::Mul,
+        Op::Len(Length::Percent(100.0)),
+        Op::Add,
+    ]);
+    simplify(ops)
+}
+
 const CHUNK: usize = 256;
 const CHUNKS: usize = 256;
 
@@ -306,7 +342,7 @@ const CHUNKS: usize = 256;
 static TABLE: [OnceLock<Box<[OnceLock<Program>]>>; CHUNKS] = [const { OnceLock::new() }; CHUNKS];
 
 /// What's in [`TABLE`], by the programs' ops written as bits.
-static INTERNED: LazyLock<Mutex<FastMap<Box<[u32]>, u32>>> = LazyLock::new(Mutex::default);
+static INTERNED: LazyLock<Mutex<SlimMap<Box<[u32]>, u32>>> = LazyLock::new(Mutex::default);
 
 /// What a value in an expression is. Percentages are lengths: where a math function is a number, an angle or a
 /// time, it can't have one.
@@ -335,19 +371,10 @@ pub(crate) enum Value {
 pub(crate) fn is_math(name: &str) -> bool {
     [
         "calc", "min", "max", "clamp", "round", "mod", "rem", "abs", "sign", "sin", "cos", "tan", "asin", "acos",
-        "atan", "atan2", "pow", "sqrt", "hypot", "log", "exp", "progress",
+        "atan", "atan2", "pow", "sqrt", "hypot", "log", "exp", "progress", "random",
     ]
     .iter()
     .any(|f| crate::style::token::name_eq(name, f))
-}
-
-/// Whether `text` calls `random()`, which is planned: a value with it is reported as planned, not invalid.
-pub(crate) fn uses_random(text: &str) -> bool {
-    let b = text.as_bytes();
-    (text.contains('\\') || b.windows(7).any(|w| w.eq_ignore_ascii_case(b"random(")))
-        && crate::style::token::tokenize(text)
-            .iter()
-            .any(|t| matches!(t.tok, Tok::Function(f) if crate::style::token::name_eq(f, "random")))
 }
 
 /// Parses a math function, next in `i`. `None` (with `i` anywhere) when it isn't one or doesn't parse.
@@ -533,6 +560,7 @@ fn intern(ops: Vec<Op>) -> Option<Length> {
             Op::Binary(f) => (26 + 256 * f.bits(), 0.0),
             Op::Hypot(k) => (27 + 256 * k as u32, 0.0),
             Op::Progress(clamp) => (28 + 256 * clamp as u32, 0.0),
+            Op::Random(stepped) => (29 + 256 * stepped as u32, 0.0),
         };
         key.extend([tag, v.to_bits()]);
     }
@@ -573,6 +601,101 @@ fn intern(ops: Vec<Op>) -> Option<Length> {
     Some(Length::Calc(Calc(id as u32)))
 }
 
+/// The length in `fit-content()`. Its unit and four bytes of value fit alongside the
+/// tag of [`Length`] in a `Size`, so a style's seven sizes still take eight bytes each.
+/// A calculation keeps its existing handle. A plain length needs no interned program.
+#[derive(Clone, Copy, PartialEq)]
+pub struct SizeLimit {
+    unit: u8,
+    value: [u8; 4],
+}
+
+impl From<Length> for SizeLimit {
+    fn from(length: Length) -> Self {
+        let (unit, bits) = if let Length::Calc(c) = length {
+            (UNITS, c.0)
+        } else {
+            let (u, v) = unit(length);
+            (u, v.to_bits())
+        };
+        Self {
+            unit: unit as u8,
+            value: bits.to_ne_bytes(),
+        }
+    }
+}
+
+impl SizeLimit {
+    /// The argument as a length, including percentages and calculations.
+    pub fn length(self) -> Length {
+        let unit = self.unit as usize;
+        if unit == UNITS {
+            Length::Calc(Calc(u32::from_ne_bytes(self.value)))
+        } else {
+            of_unit(unit, f32::from_ne_bytes(self.value))
+        }
+    }
+}
+
+impl std::fmt::Debug for SizeLimit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.length().fmt(f)
+    }
+}
+
+// A cooked page must carry the program of a calculation, never an index into this process's table.
+impl crate::cook::wire::Wire for SizeLimit {
+    fn write(&self, w: &mut crate::cook::wire::Writer<'_>) {
+        self.length().write(w);
+    }
+    fn read(r: &mut crate::cook::wire::Reader<'_>) -> Option<Self> {
+        Length::read(r).map(Self::from)
+    }
+}
+
+/// Its unit, then how many.
+impl crate::cook::wire::Wire for Length {
+    fn write(&self, w: &mut crate::cook::wire::Writer<'_>) {
+        if let Length::Calc(c) = self {
+            w.count(UNITS as u32);
+            return c.write(w);
+        }
+        let (u, v) = unit(*self);
+        w.count(u as u32);
+        v.write(w);
+    }
+    fn read(r: &mut crate::cook::wire::Reader<'_>) -> Option<Self> {
+        match r.count()? as usize {
+            UNITS => Some(Length::Calc(<_>::read(r)?)),
+            u if u < UNITS => Some(of_unit(u, <_>::read(r)?)),
+            _ => None,
+        }
+    }
+}
+
+/// As its program, interned again by whoever reads it.
+impl crate::cook::wire::Wire for Calc {
+    fn write(&self, w: &mut crate::cook::wire::Writer<'_>) {
+        let ops = &self.program().ops;
+        w.count(ops.len() as u32);
+        ops.iter().for_each(|op| op.write(w));
+    }
+    fn read(r: &mut crate::cook::wire::Reader<'_>) -> Option<Self> {
+        match intern(Vec::read(r)?) {
+            Some(Length::Calc(c)) => Some(c),
+            // The table is full, where the parser refuses the declaration.
+            _ => None,
+        }
+    }
+}
+
+crate::cook::wire::wire! {
+    enum Op {
+        Len(a), Num(a), Add, Sub, Mul, Div, Min(a), Max(a), Clamp, Anchor(a), Unary(a), Binary(a), Hypot(a), Progress(a),
+        Random(a)
+    }
+}
+
 #[derive(Default)]
 struct Parser {
     ops: Vec<Op>,
@@ -591,6 +714,7 @@ impl Parser {
             Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Binary(_) => self.depth -= 1,
             Op::Min(k) | Op::Max(k) | Op::Hypot(k) => self.depth -= k as usize - 1,
             Op::Clamp | Op::Progress(_) => self.depth -= 2,
+            Op::Random(stepped) => self.depth -= 2 + usize::from(stepped),
             Op::Unary(_) => {}
         }
         self.ops.push(op);
@@ -619,6 +743,7 @@ impl Parser {
                 });
                 ty
             }
+            "random" => self.random(&mut args)?,
             name => self.other(name, args)?,
         };
         self.nesting -= 1;

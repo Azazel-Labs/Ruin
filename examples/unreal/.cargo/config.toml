@@ -1,0 +1,9 @@
+# The plugin's Cargo.toml asks crates.io for Ruin, as an app does. Here, in Ruin's own repository, it's the one beside it
+# instead, so that a change to Ruin is tried in Unreal before it's released. The bundle that people download has no such file.
+[patch.crates-io]
+ruin = { path = "../../crates/ruin" }
+
+# To try a change to Ferreal too, name your checkout of it here, and don't commit that:
+# [patch."https://github.com/Azazel-Labs/Ferreal"]
+# ferreal = { path = "../../../Ferreal/ferreal" }
+# ferreal-build = { path = "../../../Ferreal/ferreal-build" }

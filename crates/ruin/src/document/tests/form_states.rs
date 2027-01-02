@@ -141,6 +141,16 @@ fn typing_moves_fields_between_valid_and_invalid_as_a_fresh_frame_does() {
     assert_eq!(d.value(short), Some("ab"));
     assert_eq!(width(&d, short), 60.0);
 
+    // What a console's keyboard hands over is what the user typed.
+    step(&mut d, |d| {
+        d.set_value(short, "xy");
+    });
+    assert_eq!(width(&d, short), 100.0);
+    step(&mut d, |d| {
+        d.commit_text(U, "ab", Submit::No);
+    });
+    assert_eq!(width(&d, short), 60.0);
+
     // Choosing a real option; then making controls valid so the form is.
     step(&mut d, |d| {
         d.set_value(sel, "Two");
@@ -247,11 +257,11 @@ fn checks_radio_groups_and_indeterminate_restyle_as_a_fresh_frame_does() {
         (25.0, 25.0)
     );
     step(&mut d, |d| {
-        assert!(d.set_checked(r2, true));
+        assert!(d.set_checked(r2, true).changed());
     });
     assert_eq!((width(&d, r1), d.element_rect(r1).unwrap().h), (20.0, 20.0));
     step(&mut d, |d| {
-        assert!(d.set_indeterminate(c, true));
+        assert!(d.set_indeterminate(c, true).changed());
     });
     assert_eq!(width(&d, c), 30.0);
     assert_eq!(d.indeterminate(c), Some(true));
@@ -347,12 +357,12 @@ fn children_text_targets_links_buttons_and_directions_restyle_as_a_fresh_frame_d
     });
     assert_eq!(width(&d, link), 40.0);
     step(&mut d, |d| {
-        assert!(d.set_target(Some(sec)));
+        assert!(d.set_target(Some(sec)).changed());
     });
     assert_eq!(d.element_rect(sec).unwrap().h, 30.0);
     step(&mut d, |d| {
-        assert!(d.set_target(Some(link)));
-        assert!(!d.set_target(Some(link)));
+        assert!(d.set_target(Some(link)).changed());
+        assert!(!d.set_target(Some(link)).changed());
     });
     assert_eq!(d.target(), Some(link));
     assert_eq!(

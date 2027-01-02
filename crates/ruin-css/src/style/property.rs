@@ -12,13 +12,15 @@ mod syntax;
 mod tests;
 mod value;
 
+use crate::sort::Sort as _;
 use std::sync::Arc;
 
 use crate::dom::NodeId;
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 
 pub(crate) use rule::rule;
 pub use syntax::{Component, Multiplier, SUPPORTED, Syntax, SyntaxError, Term};
+pub(crate) use value::string;
 pub use value::{Invalid, Item, Value};
 
 use crate::style::transition::Easing;
@@ -88,6 +90,16 @@ pub fn keyframe_value(
     }
 }
 
+/// The attribute that told [`keyframe_value`]'s value, if one did ([`crate::style::told`]).
+#[doc(hidden)]
+pub fn keyframe_told(text: &str, custom: &[(Arc<str>, Arc<str>)]) -> Option<Arc<str>> {
+    if crate::style::cascade::contains_var(text) {
+        let text = crate::style::cascade::substitute_in(text, custom, 0)?;
+        return crate::style::told::by(&text).map(Arc::from);
+    }
+    crate::style::told::by(text).map(Arc::from)
+}
+
 /// An `@property` rule of a sheet.
 #[derive(Clone, Debug)]
 pub struct Rule {
@@ -102,7 +114,7 @@ pub struct Rule {
 /// then source order), under the host's.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Registry {
-    by_name: FastMap<Arc<str>, Arc<Registration>>,
+    by_name: SlimMap<Arc<str>, Arc<Registration>>,
     /// In order of name, so what's worked out from them is the same from run to run.
     list: Vec<Arc<Registration>>,
 }
@@ -117,7 +129,7 @@ impl Registry {
         if host.is_empty() && sheets.iter().all(|s| s.properties.is_empty()) {
             return Arc::default();
         }
-        let mut winners: FastMap<Arc<str>, (_, Arc<Registration>)> = FastMap::default();
+        let mut winners: SlimMap<Arc<str>, (_, Arc<Registration>)> = SlimMap::default();
         for (si, sheet) in sheets.iter().enumerate() {
             for rule in &sheet.properties {
                 if !media.active(si, rule.media) {
@@ -130,14 +142,14 @@ impl Registry {
                 }
             }
         }
-        let mut by_name: FastMap<Arc<str>, Arc<Registration>> =
+        let mut by_name: SlimMap<Arc<str>, Arc<Registration>> =
             winners.into_iter().map(|(name, (_, r))| (name, r)).collect();
         // A host's registration wins over the sheets', as `CSS.registerProperty()` does.
         for r in host {
             by_name.insert(r.name.clone(), r.clone());
         }
         let mut list: Vec<_> = by_name.values().cloned().collect();
-        list.sort_by(|a, b| a.name.cmp(&b.name));
+        list.order_by(|a, b| a.name.cmp(&b.name));
         Arc::new(Registry { by_name, list })
     }
 
@@ -183,7 +195,7 @@ pub struct Sample {
 
 /// The samples of the elements (and generated boxes) with running transitions and animations of custom
 /// properties: what restyles give them, so the declarations that read them with `var()` follow.
-pub type Samples = Arc<FastMap<NodeId, Arc<[Sample]>>>;
+pub type Samples = Arc<crate::hash::FastMap<NodeId, Arc<[Sample]>>>;
 
 /// A transition of a registered property on one element.
 #[derive(Clone, Debug, PartialEq)]
@@ -196,6 +208,8 @@ pub struct Track {
     pub start: f64,
     pub duration: f32,
     pub easing: Easing,
+    /// The attribute that told either value, if one did: neither its value on the way gives a URL.
+    pub told: Option<Arc<str>>,
 }
 
 impl Track {

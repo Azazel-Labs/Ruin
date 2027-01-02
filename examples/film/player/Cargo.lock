@@ -278,15 +278,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "gif"
-version = "0.14.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ee8cfcc411d9adbbaba82fb72661cc1bcca13e8bba98b364e62b2dba8f960159"
-dependencies = [
- "weezl",
-]
-
-[[package]]
 name = "gl_generator"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -320,9 +311,9 @@ dependencies = [
 
 [[package]]
 name = "glyphux"
-version = "0.17.0"
+version = "0.26.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4623c84501117ecb1810b5b1fa02a329e3f095840f50c907ade6e1b6ed8d5faf"
+checksum = "4dfccf0d38d134bffd78765ae138edda478753ac3f82dbabdb3ef1b42f7fac5d"
 dependencies = [
  "bytemuck",
  "ttf-parser",
@@ -330,16 +321,15 @@ dependencies = [
 
 [[package]]
 name = "glyphux-gpu"
-version = "0.17.0"
+version = "0.26.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41253f3622889a9ae84f2c8de1e810f9c17bc58dfe4138a6314a94543d68b913"
+checksum = "6657d79bf8a140bc020b9f2d9ac842c330730cc02c30d684f32a0b83369849e8"
 dependencies = [
  "bytemuck",
  "glyphux",
  "harfrust",
  "read-fonts",
  "unicode-bidi",
- "unicode-linebreak",
 ]
 
 [[package]]
@@ -749,6 +739,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
+name = "pixelsmelt"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e08ec2c641a363b28e82cd1737df4c02a45582dd0881fb33b4ccc1adebf73299"
+dependencies = [
+ "fdeflate",
+ "image-webp",
+ "png",
+ "ruzstd",
+ "zune-jpeg",
+]
+
+[[package]]
 name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -872,7 +875,7 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "ruin"
-version = "0.219.0"
+version = "0.222.0"
 dependencies = [
  "bytemuck",
  "image-webp",
@@ -887,7 +890,10 @@ dependencies = [
 
 [[package]]
 name = "ruin-css"
-version = "0.219.0"
+version = "0.222.0"
+dependencies = [
+ "unicode-segmentation",
+]
 
 [[package]]
 name = "ruin-film-player"
@@ -901,33 +907,32 @@ dependencies = [
 
 [[package]]
 name = "ruin-layout"
-version = "0.219.0"
+version = "0.222.0"
 dependencies = [
  "brotli-decompressor",
  "bytemuck",
+ "fdeflate",
  "glyphux-gpu",
  "profiling",
  "ruin-css",
  "smallvec",
+ "unicode-bidi",
 ]
 
 [[package]]
 name = "ruin-paint"
-version = "0.219.0"
+version = "0.222.0"
 dependencies = [
- "gif",
- "image-webp",
- "png",
+ "pixelsmelt",
  "profiling",
  "ruin-css",
  "ruin-layout",
  "smallvec",
- "zune-jpeg",
 ]
 
 [[package]]
 name = "ruin-precompiled"
-version = "0.219.0"
+version = "0.222.0"
 dependencies = [
  "naga",
  "wgpu",
@@ -945,6 +950,12 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+
+[[package]]
+name = "ruzstd"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69e4ce4a039f42bf25920b95667e4d789e98749ab11bbb8d2c2936f788421bb5"
 
 [[package]]
 name = "scopeguard"
@@ -1120,10 +1131,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
-name = "unicode-linebreak"
-version = "0.1.5"
+name = "unicode-segmentation"
+version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3b09c83c3c29d37506a3e260c08c03743a6bb66a9cd432c6934ab501a190571f"
+checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
 
 [[package]]
 name = "unicode-width"
@@ -1213,12 +1224,6 @@ dependencies = [
  "js-sys",
  "wasm-bindgen",
 ]
-
-[[package]]
-name = "weezl"
-version = "0.1.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
 
 [[package]]
 name = "wgpu"

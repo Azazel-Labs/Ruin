@@ -11,6 +11,8 @@ pub struct DetailedGridInfo<S: CheapCloneStr = DefaultCheapStr> {
     pub columns: DetailedGridTracksInfo<S>,
     /// <https://drafts.csswg.org/css-grid-1/#grid-items>
     pub items: Vec<DetailedGridItemsInfo>,
+    /// How its items are stacked in its tracks, in lanes
+    pub stacks: Option<Box<DetailedStacks>>,
     /// Grid area edge lookup used to resolve the grid placements of absolutely positioned children
     pub(super) areas: GridAreasMap<S>,
 }
@@ -215,6 +217,9 @@ pub struct DetailedGridTracksInfo<S: CheapCloneStr = DefaultCheapStr> {
     /// Number of trailing implicit grid tracks
     pub positive_implicit_tracks: u16,
 
+    /// Whether the tracks are those of the grid this one is an item of (`subgrid`)
+    pub subgrid: bool,
+
     /// The start and end position of each track relative to the grid container's border box.
     /// These positions account for the container's border and padding, the `gap` property,
     /// content alignment (`align-content`/`justify-content`), and collapsed tracks.
@@ -277,6 +282,7 @@ impl<S: CheapCloneStr> DetailedGridTracksInfo<S> {
             negative_implicit_tracks: track_count.negative_implicit,
             explicit_tracks: track_count.explicit,
             positive_implicit_tracks: track_count.positive_implicit,
+            subgrid: false,
             positions,
             collapsed_tracks,
             empty_axis_line,
@@ -324,6 +330,16 @@ impl<S: CheapCloneStr> DetailedGridTracksInfo<S> {
             out.write_char(']')
         }
 
+        if self.subgrid {
+            // https://drafts.csswg.org/css-grid-2/#resolved-track-list-subgrid
+            out.write_str("subgrid")?;
+            for line in 0..=self.positions.len() {
+                out.write_char(' ')?;
+                write_line_names(out, self.names_for_line(line))?;
+            }
+            return Ok(());
+        }
+
         if self.positions.is_empty() {
             return out.write_str("none");
         }
@@ -362,6 +378,31 @@ impl<S: CheapCloneStr> DetailedGridTracksInfo<S> {
             .expect("writing to a String cannot fail");
         out
     }
+}
+
+/// How the items of a container laid out in lanes are stacked in its tracks. What's where is in the axis they stack in,
+/// relative to the container's border box
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct DetailedStacks {
+    /// The axis they stack in
+    pub axis: AbstractAxis,
+    /// The room between an item and the one before it
+    pub gap: f32,
+    /// From where the first ones start to where the longest track ends
+    pub extent: Line<f32>,
+    /// Item by item as in [`DetailedGridInfo::items`]
+    pub items: Vec<DetailedStackedItem>,
+}
+
+/// Where an item is in its tracks, in lanes
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct DetailedStackedItem {
+    /// Its margin box as it was placed, after the item before it
+    pub placed: Line<f32>,
+    /// Its margin box as it's aligned in its tracks, and in the room up to the next item
+    pub aligned: Rect<f32>,
 }
 
 /// Grid area information from the placement algorithm

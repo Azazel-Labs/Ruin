@@ -5,6 +5,8 @@ use std::fmt::Display;
 use std::rc::Rc;
 
 use crate::bind::Var;
+use crate::components::combo::{self, Combo};
+use crate::components::slider;
 use crate::components::{
     self as c, Component, DRAG_THRESHOLD, DragSpec, Made, PopupSide, SEARCH_FROM, contains_folded, place_popup,
 };
@@ -34,6 +36,18 @@ struct DragState {
 
 impl Ui {
     /// A switch showing `value`, which a click turns over.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// let snap = ui.var(true);
+    /// ui! { &mut ui, &mut doc, app; [snap]
+    ///     toggle("Snap to grid", snap)
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn toggle(&mut self, doc: &mut Document, parent: NodeId, label: &str, value: &Var<bool>) -> NodeId {
         let made = self.component(doc, parent, &c::TOGGLE);
@@ -48,6 +62,19 @@ impl Ui {
     /// A number field for `value`: dragged sideways, it scrubs the value by `spec.speed` a pixel (Shift ten times
     /// as fast, Alt a tenth); clicked, or Enter on it, it's a text field to type a value in, which Enter or
     /// leaving it sets and Escape drops.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// # use ruin::components::DragSpec;
+    /// let speed = ui.var(4.5);
+    /// ui! { &mut ui, &mut doc, app; [speed]
+    ///     drag("Speed", speed, DragSpec::default().range(0.0, 20.0).speed(0.1).decimals(1))
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn drag(
         &mut self,
@@ -93,6 +120,19 @@ impl Ui {
     }
 
     /// Three number fields side by side, x, y and z.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// # use ruin::components::DragSpec;
+    /// let position = ui.var([0.0, 1.8, -4.0]);
+    /// ui! { &mut ui, &mut doc, app; [position]
+    ///     vec3("Position", position, DragSpec::default())
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn vec3(
         &mut self,
@@ -198,8 +238,7 @@ impl Ui {
                 let dx = x - x0;
                 if s.moved.get() || dx.abs() > DRAG_THRESHOLD {
                     s.moved.set(true);
-                    let m = doc.modifiers(e.user);
-                    let v = spec.scrub(v0, dx, m.shift, m.alt);
+                    let v = spec.scrub(v0, dx, doc.modifiers(e.user));
                     if v != g() {
                         w(v);
                     }
@@ -269,6 +308,19 @@ impl Ui {
 
     /// A picker of `items`, setting `current` to the index of the one chosen. Past [`SEARCH_FROM`] items, its
     /// popup starts with a search box that filters them. Choosing one, a press outside or Escape closes it.
+    ///
+    /// ```
+    /// # use ruin::widgets::{Ui, ui};
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut ui = Ui::new(&mut doc);
+    /// # let app = ui.root();
+    /// let screen = ui.var(0usize);
+    /// let screens = ["Main screen", "TV", "Projector"];
+    /// ui! { &mut ui, &mut doc, app; [screen, screens]
+    ///     combo("Show on", screen, screens) // `screen` is the index of the one chosen
+    /// }
+    /// # ui.update(&mut doc);
+    /// ```
     #[track_caller]
     pub fn combo<S: AsRef<str>>(
         &mut self,
@@ -335,17 +387,12 @@ impl Ui {
             doc.set_attr(input, "placeholder", Some("Search"));
             let b = self.binds.input(doc, input, &filter);
             self.keep(b);
-            // Typing goes to the search box as the popup opens, and the search starts over each time.
-            let (o, f, shared) = (open.clone(), filter.clone(), self.shared.clone());
-            let mut was = open.peek();
+            // The search starts over each time.
+            let (o, f) = (open.clone(), filter.clone());
             self.effect(doc, move |_| {
-                let now = o.get();
-                if now && !was {
-                    shared.focus_next(User::FIRST, input, FocusFrom::Script, false);
-                } else if !now && was {
+                if !o.get() {
                     f.set(String::new());
                 }
-                was = now;
             });
         }
         for (i, name) in names.iter().enumerate() {
@@ -396,9 +443,26 @@ impl Ui {
         }
         let open = self.var(false);
         let o = open.clone();
-        self.bind_class(doc, popup, "open", move || o.get());
-        let o = open.clone();
-        self.on_click(handle, move |_| o.update(|open| *open = !*open));
+        let toggled = open.clone();
+        if let Some(combo) = Combo::of(doc, made.node) {
+            slider::name(doc, handle, label);
+            self.effect(doc, move |doc| combo.show(doc, toggled.get()));
+            let shared = self.shared.clone();
+            self.on(handle, move |_, e| {
+                if e.kind != EventKind::Activated || e.node != handle {
+                    return Reply::Unhandled;
+                }
+                let now = !o.peek();
+                o.set(now);
+                if now {
+                    shared.menu_focus(e.user, combo.enter(false));
+                }
+                Reply::Handled
+            });
+        } else {
+            self.bind_class(doc, popup, "open", move || toggled.get());
+            self.on_click(handle, move |_| o.update(|open| *open = !*open));
+        }
         let width = Cell::new(f32::NAN);
         self.popup(Popup {
             menu: false,
@@ -431,13 +495,17 @@ impl Ui {
         doc: &mut Document,
         parent: NodeId,
         label: &str,
-        selected: impl FnMut() -> bool + 'static,
+        mut selected: impl FnMut() -> bool + 'static,
         mut click: impl FnMut(&mut Document) + 'static,
     ) -> NodeId {
         let made = self.component(doc, parent, &c::OPTION);
         set_label(doc, &made, label);
         let node = made.node;
-        self.bind_class(doc, node, "on", selected);
+        self.effect(doc, move |doc| {
+            let on = selected();
+            doc.set_class(node, "on", on);
+            combo::choice(doc, node, on);
+        });
         let shared = self.shared.clone();
         self.on(node, move |doc, e| {
             if e.kind == EventKind::Activated && e.node == node {

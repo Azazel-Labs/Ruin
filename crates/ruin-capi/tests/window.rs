@@ -1,6 +1,7 @@
 //! The C API's help for a host's window (key names, wheel lines, the screen's density) and the canvas place's
 //! target, called as a C program calls them.
 
+#![cfg(feature = "gpu")]
 #![allow(unsafe_code)]
 
 use ruin_capi::density::*;
@@ -27,11 +28,92 @@ fn text(s: RuinStr) -> String {
 /// A document made from `html`, updated once at 400 by 240 pixels, scale 1.
 fn page(html: &str) -> *mut RuinDocument {
     // SAFETY: the HTML is `len` readable bytes.
-    let doc = unsafe { ruin_document_from_html(html.as_ptr().cast(), html.len()) };
+    let doc = unsafe { ruin_document_from_html(RuinStr::of(html)) };
     assert!(!doc.is_null(), "{}", text(ruin_last_error()));
     // SAFETY: `doc` is live.
     assert_eq!(unsafe { ruin_document_update(doc, 400, 240, 1.0) }, RUIN_DAMAGE_FULL);
     doc
+}
+
+#[test]
+fn keys_have_their_codes_by_place() {
+    let glfw = |k| text(ruin_key_code_glfw(k));
+    let sdl = |k| text(ruin_key_code_sdl(k));
+    let win32 = |k| text(ruin_key_code_win32(k));
+    // One key by each library's number for it: GLFW_KEY_*, SDL_SCANCODE_*, and the scan code with its extended bit.
+    for (code, g, s, w) in [
+        ("KeyA", 65, 4, 0x1E),
+        ("KeyC", 67, 6, 0x2E),
+        ("KeyP", 80, 19, 0x19),
+        ("KeyZ", 90, 29, 0x2C),
+        ("Digit1", 49, 30, 0x02),
+        ("Digit9", 57, 38, 0x0A),
+        ("Digit0", 48, 39, 0x0B),
+        ("Enter", 257, 40, 0x1C),
+        ("Escape", 256, 41, 0x01),
+        ("Backspace", 259, 42, 0x0E),
+        ("Tab", 258, 43, 0x0F),
+        ("Space", 32, 44, 0x39),
+        ("Minus", 45, 45, 0x0C),
+        ("Backslash", 92, 49, 0x2B),
+        ("Backquote", 96, 53, 0x29),
+        ("Slash", 47, 56, 0x35),
+        ("CapsLock", 280, 57, 0x3A),
+        ("F1", 290, 58, 0x3B),
+        ("F10", 299, 67, 0x44),
+        ("F11", 300, 68, 0x57),
+        ("F12", 301, 69, 0x58),
+        ("F13", 302, 104, 0x64),
+        ("F24", 313, 115, 0x76),
+        ("PrintScreen", 283, 70, 0x137),
+        ("Pause", 284, 72, 0x45),
+        ("Insert", 260, 73, 0x152),
+        ("Delete", 261, 76, 0x153),
+        ("Home", 268, 74, 0x147),
+        ("End", 269, 77, 0x14F),
+        ("PageUp", 266, 75, 0x149),
+        ("PageDown", 267, 78, 0x151),
+        ("ArrowRight", 262, 79, 0x14D),
+        ("ArrowLeft", 263, 80, 0x14B),
+        ("ArrowDown", 264, 81, 0x150),
+        ("ArrowUp", 265, 82, 0x148),
+        ("NumLock", 282, 83, 0x145),
+        ("NumpadDivide", 331, 84, 0x135),
+        ("NumpadEnter", 335, 88, 0x11C),
+        ("Numpad1", 321, 89, 0x4F),
+        ("Numpad9", 329, 97, 0x49),
+        ("Numpad0", 320, 98, 0x52),
+        ("NumpadDecimal", 330, 99, 0x53),
+        ("IntlBackslash", 162, 100, 0x56),
+        ("ContextMenu", 348, 101, 0x15D),
+        ("ControlLeft", 341, 224, 0x1D),
+        ("ShiftLeft", 340, 225, 0x2A),
+        ("AltLeft", 342, 226, 0x38),
+        ("MetaLeft", 343, 227, 0x15B),
+        ("ControlRight", 345, 228, 0x11D),
+        ("ShiftRight", 344, 229, 0x36),
+        ("AltRight", 346, 230, 0x138),
+        ("MetaRight", 347, 231, 0x15C),
+    ] {
+        assert_eq!((glfw(g), sdl(s), win32(w)), (code.into(), code.into(), code.into()));
+    }
+    assert_eq!(
+        win32(0xE04B),
+        "ArrowLeft",
+        "with the prefix a scan code is often written with"
+    );
+    for none in [
+        glfw(-1),
+        glfw(0),
+        glfw(314),
+        sdl(0),
+        sdl(999),
+        win32(0),
+        win32(0x1FF),
+        win32(0xE000),
+    ] {
+        assert_eq!(none, "");
+    }
 }
 
 #[test]
@@ -107,7 +189,7 @@ body { margin: 0; }
         };
         // SAFETY: `doc` is live and `r` writable.
         unsafe {
-            let node = ruin_document_element(doc, c"mark".as_ptr(), RUIN_NUL);
+            let node = ruin_document_element(doc, RuinStr::of("mark"));
             assert_eq!(ruin_document_element_rect(doc, node, &mut r), RUIN_OK);
         }
         r.y

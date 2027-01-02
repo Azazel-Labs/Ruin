@@ -19,16 +19,16 @@ fn trimming_follows_restyles_and_text_changes() {
     let [outer, inner, a, b, s] = ["outer", "inner", "a", "b", "s"].map(|id| doc.element_by_id(id).unwrap());
     let text = doc.tree().children(a).next().unwrap();
     step(&mut doc, |_| {});
-    step(&mut doc, |d| assert!(d.set_class(outer, "trim", true)));
-    step(&mut doc, |d| assert!(d.set_class(inner, "pad", true)));
-    step(&mut doc, |d| assert!(d.set_class(inner, "pad", false)));
-    step(&mut doc, |d| assert!(d.set_text(text, "Changed")));
-    step(&mut doc, |d| assert!(d.set_class(outer, "trim", false)));
-    step(&mut doc, |d| assert!(d.set_class(outer, "ink", true)));
-    step(&mut doc, |d| assert!(d.set_text(text, "xo")));
-    step(&mut doc, |d| assert!(d.set_class(b, "trim", true)));
-    step(&mut doc, |d| assert!(d.set_class(s, "trim", true)));
-    step(&mut doc, |d| assert!(d.set_class(outer, "ink", false)));
+    step(&mut doc, |d| assert!(d.set_class(outer, "trim", true).changed()));
+    step(&mut doc, |d| assert!(d.set_class(inner, "pad", true).changed()));
+    step(&mut doc, |d| assert!(d.set_class(inner, "pad", false).changed()));
+    step(&mut doc, |d| assert!(d.set_text(text, "Changed").changed()));
+    step(&mut doc, |d| assert!(d.set_class(outer, "trim", false).changed()));
+    step(&mut doc, |d| assert!(d.set_class(outer, "ink", true).changed()));
+    step(&mut doc, |d| assert!(d.set_text(text, "xo").changed()));
+    step(&mut doc, |d| assert!(d.set_class(b, "trim", true).changed()));
+    step(&mut doc, |d| assert!(d.set_class(s, "trim", true).changed()));
+    step(&mut doc, |d| assert!(d.set_class(outer, "ink", false).changed()));
 }
 
 #[test]

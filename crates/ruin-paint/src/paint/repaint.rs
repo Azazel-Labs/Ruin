@@ -1,6 +1,8 @@
 //! Changing a display list in place: patches, scrolling, and their work.
 
 use super::*;
+use ruin_css::sort::Starts as _;
+use ruin_css::style::computed::Display;
 
 /// Repaints in place the boxes of `nodes` and the text they style, and the texts at `texts` (indices into the
 /// layout's texts), after changes to their styles or their layout; of the boxes of `redrawn`, none of them in
@@ -29,15 +31,42 @@ pub fn patch(
     viewport: (f32, f32),
     media: &Media,
 ) -> Option<Vec<Range<usize>>> {
+    crate::jobs::with_room_for(styles.deepest, || {
+        patch_here(
+            list, index, nodes, recolored, moved, redrawn, texts, tree, atoms, styles, layout, engine, viewport, media,
+        )
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn patch_here(
+    list: &mut DisplayList,
+    index: &mut PaintIndex,
+    nodes: &[NodeId],
+    recolored: &[NodeId],
+    moved: &[NodeId],
+    redrawn: &[NodeId],
+    texts: &[usize],
+    tree: &Tree,
+    atoms: &Atoms,
+    styles: &Styles,
+    layout: &LayoutResult,
+    engine: &mut TextEngine,
+    viewport: (f32, f32),
+    media: &Media,
+) -> Option<Vec<Range<usize>>> {
     profiling::scope!("ruin patch paint");
-    let (canvas, propagated) = canvas_background(tree, atoms, styles);
+    let PageCanvas { color: canvas, by } = PageCanvas::of(tree, atoms, styles, media);
     // A splice is this patch's, if it makes one.
     (index.edit_ok, index.edit_whole, index.unspliced) = (false, false, None);
     // A scroll container scrolled into a chunk that draws other children: built again, from its reaches.
     index.fallback = if index.reaches_hold {
         Some(Fallback::ScrolledIntoNewChunk)
-    } else if propagated != index.propagated {
+    } else if by != index.canvas {
         Some(Fallback::CanvasOwnerChanged)
+    } else if canvas != list.canvas && media.view_transition.is_some() {
+        // The transition's picture of the page is filled with it.
+        Some(Fallback::ViewTransition)
     } else if index.boxes.len() != layout.boxes.len() {
         Some(Fallback::BoxCountChanged)
     } else if index.texts.len() != layout.texts.len() {
@@ -68,7 +97,7 @@ pub fn patch(
         layout,
         engine,
         viewport,
-        propagated,
+        canvas: by,
         cmds: std::mem::take(&mut index.scratch),
         index: None,
         lottie: std::mem::take(&mut index.lottie),
@@ -76,11 +105,16 @@ pub fn patch(
         readers: std::mem::take(&mut index.readers),
         svg_shapes: std::mem::take(&mut index.svg_shapes),
         svg_hit: None,
+        svg_used: 0,
+        svg_patterns: Default::default(),
+        svg_boxes: Default::default(),
         read_outside: std::cell::Cell::new(false),
         origin: (0.0, 0.0),
         space: NO_CMD,
         unit: NO_CMD,
+        plain: Plain::of(media, layout),
         plane: None,
+        showing: None,
     };
     let mut work = std::mem::take(&mut index.work);
     // A child's change may change what its parent's border lays under its edges: the parent is patched too.
@@ -93,6 +127,13 @@ pub fn patch(
     // with it from outside it: they're patched with it.
     let held_nodes = inline_held(tree, layout, styles, nodes);
     let nodes = held_nodes.as_deref().unwrap_or(nodes);
+    // A table draws the borders its cells share.
+    let table_nodes = tables::bordered_tables(tree, layout, nodes);
+    let nodes = table_nodes.as_deref().unwrap_or(nodes);
+    // What the root element draws of the page's canvas is another element's background, as big as the page.
+    let page = canvas_rect(layout.size, viewport);
+    let canvas_nodes = with_canvas(&by, page != index.canvas_rect, nodes);
+    let nodes = canvas_nodes.as_deref().unwrap_or(nodes);
     let changed = Changed {
         nodes,
         recolored,
@@ -101,7 +142,11 @@ pub fn patch(
         texts,
     };
     // A change that would draw other children of a scroll container than it does is a rebuild.
-    let mut result = if b.windows_hold(index, nodes, texts) {
+    let mut result = if by.ahead && by.root.is_some_and(|n| nodes.contains(&n)) {
+        // The canvas isn't in the box that's drawn again.
+        index.fallback = Some(Fallback::CanvasOwnerChanged);
+        None
+    } else if b.windows_hold(index, nodes, texts) {
         patch_with(&mut b, &mut work, list, index, changed, canvas)
             .map_err(|why| index.fallback = Some(why))
             .ok()
@@ -110,11 +155,12 @@ pub fn patch(
         None
     };
     if let Some(ranges) = &mut result {
+        index.canvas_rect = page;
         let mut tied = Vec::new();
         attach_tracks(list, index, tree, styles, layout, viewport, media, &mut tied);
         if !tied.is_empty() {
             ranges.extend(tied.into_iter().map(|c| c..c + 1));
-            ranges.sort_unstable_by_key(|r| r.start);
+            ranges.order_by_start();
             let mut merged: Vec<Range<usize>> = Vec::with_capacity(ranges.len());
             for r in ranges.drain(..) {
                 match merged.last_mut() {
@@ -170,7 +216,9 @@ fn seamed_parents(index: &mut PaintIndex, tree: &Tree, nodes: &[NodeId]) -> Opti
 fn inline_held(tree: &Tree, layout: &LayoutResult, styles: &Styles, nodes: &[NodeId]) -> Option<Vec<NodeId>> {
     let mut held = Vec::new();
     for &n in nodes {
-        if layout.box_index(n).is_none() && styles.get(n).is_some_and(|s| s.display.is_inline()) {
+        // One that has no box at all now may have been inline.
+        let boxless = |s: &ComputedStyle| s.display.is_inline() || s.display == Display::Contents;
+        if layout.box_index(n).is_none() && styles.get(n).is_some_and(boxless) {
             fade::held_boxes(tree, layout, n, &mut held);
         }
         if layout.fades_apart() {
@@ -245,7 +293,7 @@ fn scroll_in_place(
             };
             let start = bars.len();
             scrollbar_cmds(&mut bars, node, clip.rect, media, style);
-            if !same_bars(&list.cmds, at, bars.len() - start) {
+            if !same_bars(&list.cmds, at, &bars[start..]) {
                 index.work.bars = bars;
                 return Err(Fallback::ScrollbarsChanged);
             }
@@ -273,13 +321,17 @@ fn scroll_in_place(
         let bc = index.boxes[layout.box_index(node).ok_or(not)?];
         let i = bc.scroll().ok_or(not)?;
         let cmd = scroll_transform(media.scroll_offset(node));
-        if list.cmds[i] != cmd {
-            list.cmds[i] = cmd;
-            changed.push(i..i + 1);
+        // The lines in its gaps have one of their own.
+        let lines = styles.get(node).is_some_and(rules_scroll);
+        for i in lines.then(|| bc.content().start as usize).into_iter().chain([i]) {
+            if list.cmds[i] != cmd {
+                list.cmds[i] = cmd.clone();
+                changed.push(i..i + 1);
+            }
         }
         if let Some(at) = bc.bars() {
             let mut end = at;
-            while let Some(Cmd::Fill { .. }) = list.cmds.get(end) {
+            while !matches!(list.cmds[end], Cmd::PopClip) {
                 let cmd = drawn.next().ok_or(Fallback::ScrollbarsChanged)?;
                 if list.cmds[end] != cmd {
                     list.cmds[end] = cmd;
@@ -291,17 +343,18 @@ fn scroll_in_place(
     }
     drop(drawn);
     index.work.bars = bars;
-    changed.sort_unstable_by_key(|r| r.start);
+    changed.order_by_start();
     changed.dedup();
     Ok(changed)
 }
 
-/// Whether a scroll container's scrollbars, at `at` in `cmds`, are `n` commands long, as those that replace them
-/// are: fills, and the container's `PopClip` after them.
-pub(crate) fn same_bars(cmds: &[Cmd], at: usize, n: usize) -> bool {
-    cmds.get(at..at + n)
-        .is_some_and(|c| c.iter().all(|c| matches!(c, Cmd::Fill { .. })))
-        && matches!(cmds.get(at + n), Some(Cmd::PopClip))
+/// Whether a scroll container's scrollbars, at `at` in `cmds`, are as many commands as those that replace them, `new`,
+/// and of the same kinds, with the container's `PopClip` after them.
+pub(crate) fn same_bars(cmds: &[Cmd], at: usize, new: &[Cmd]) -> bool {
+    let kind = std::mem::discriminant::<Cmd>;
+    cmds.get(at..at + new.len())
+        .is_some_and(|old| old.iter().zip(new).all(|(old, new)| kind(old) == kind(new)))
+        && matches!(cmds.get(at + new.len()), Some(Cmd::PopClip))
 }
 
 /// Whether the nearest box `node` is in wasn't drawn, so nothing in it was. The boxes that keep it from being
@@ -320,6 +373,49 @@ pub(crate) struct Changed<'a> {
     pub(crate) moved: &'a [NodeId],
     pub(crate) redrawn: &'a [NodeId],
     pub(crate) texts: &'a [usize],
+}
+
+/// Queues what box `i`, `inner` in its group's coordinates, draws under its content now: its shadows, background and
+/// border. Returns how many commands they take, or `None` when it couldn't: more than before, or fewer, may not fit in
+/// the list.
+#[allow(clippy::too_many_arguments)]
+fn patch_decor(
+    b: &mut Builder<'_>,
+    list: &DisplayList,
+    index: &mut PaintIndex,
+    near: &mut resize::Near,
+    inner: &BoxLayout,
+    (i, style): (usize, &ComputedStyle),
+    edits: &mut Vec<Edit>,
+    resizes: &mut Vec<resize::Resize>,
+) -> Option<usize> {
+    let node = inner.node;
+    let at = b.cmds.len();
+    let (seamed, radius_len) = b.box_decor(inner, style);
+    if seamed {
+        index.seamed.push(node);
+    }
+    note(index, b.tree, b.styles, b.layout, node, style);
+    b.note_canvas(node, &mut index.scroll_bgs);
+    let bc = &index.boxes[i];
+    // A decor that takes more commands or fewer now (a background that shows on hover) is spliced in.
+    let decor_len = b.cmds.len() - at;
+    if decor_len != bc.decor.len() || radius_len != bc.radius_len as usize {
+        if !resize::fits(list, index, near, b.layout, b.tree, b.styles, i, &b.cmds[at..]) {
+            return None;
+        }
+        resizes.push(resize::Resize {
+            i: i as u32,
+            at: bc.decor.start,
+            was: bc.decor.len() as u32,
+            from: at as u32,
+            len: decor_len as u32,
+            radius_len: radius_len as u32,
+        });
+    } else {
+        edits.push(Edit::new(bc.decor.range(), at));
+    }
+    Some(decor_len)
 }
 
 /// [`patch`]'s work, with its builder.
@@ -381,8 +477,12 @@ pub(crate) fn patch_with(
     let mut origins = Origins::default();
     // Which of the nodes only moved or were only recolored, found by walking those lists along with them.
     let (mut in_moved, mut in_recolored) = (Sorted::default(), Sorted::default());
+    // Whether any mask or decoration's image on the page animates.
+    let images_move = b.running.kinds & const { kinds(&MASK) | kinds(&DECOR_IMAGES) } != 0;
+    let tables = layout.has_tables();
     for &node in nodes {
-        let only_moved = in_moved.contains(moved, node);
+        // Moved, the root element draws another part of the page's canvas.
+        let only_moved = in_moved.contains(moved, node) && b.canvas.root != Some(node);
         if last.is_some_and(|l| node < l) {
             from = 0;
         }
@@ -413,10 +513,39 @@ pub(crate) fn patch_with(
         if !bc.is_painted() && in_undrawn(b.tree, layout, index, node) {
             continue;
         }
+        // One drawn with its parent boxed whose parent has no box now (a floated or positioned span back in its
+        // line) is drawn again whole: the inline elements it's in now may fade it, and may later.
+        if bc.has(BoxCmds::BOXED_PARENT) && !b.parent_boxed(node) {
+            redraw::queue(redraws, index, layout, i)?;
+            continue;
+        }
+        // Restyled in its colors alone, it may take them in place, below.
+        let colors_alone = in_recolored.contains(recolored, node);
+        // Most of the boxes a theme or a resize changes: a card, with its background and border.
+        let plainly = if colors_alone {
+            b.plainly_recolored(list, &index.boxes[i], &layout.boxes[i], decor_colors)
+        } else if only_moved {
+            false
+        } else if tables && tables::clips_by_parts(layout, styles, index, i) {
+            // A table whose parts clip what's in them for it, or did, is drawn again whole, with them.
+            redraw::queue(redraws, index, layout, i)?;
+            continue;
+        } else {
+            b.plainly_patched(list, index, &mut origins, i, edits)
+        };
+        if plainly {
+            continue;
+        }
+        let bc = &index.boxes[i];
         let style = styles.get(node).ok_or(Fallback::Unstyled)?;
         let fades = b.fades(node) || fade::keeps_fade(style);
         let (opacity, faded) = b.drawn_fade(bc, node, style, fades);
-        let blend = style.mix_blend_mode;
+        let may_layer = b.may_layer(node);
+        let blend = if may_layer {
+            style.mix_blend_mode
+        } else {
+            BlendMode::Normal
+        };
         let layered = opacity < 1.0 || faded || blend != BlendMode::Normal;
         let painted = (style.opacity > 0.0 || fades) && !b.media.hides(node) && !b.media.host_draws(style);
         // One drawn now and not before, or the other way, or that starts or ends a fade's layer, is drawn again
@@ -429,12 +558,14 @@ pub(crate) fn patch_with(
             continue;
         }
         // Restyled in its colors alone, and where it was: its fills and borders take them in place.
-        if in_recolored.contains(recolored, node) && b.recolor_box(list, bc, &layout.boxes[i], style, decor_colors) {
+        if colors_alone && b.recolor_box(list, bc, &layout.boxes[i], style, decor_colors) {
             continue;
         }
         b.origin = origins.of(layout, bc.space);
-        let outer = b.local(&layout.boxes[i]);
-        let transform = b.placement(style, &outer);
+        let outer = b.local(&layout.boxes[i], style);
+        let sampled = b.sampled(node, style, (outer.rect.w, outer.rect.h));
+        let style = sampled.as_deref().unwrap_or(style);
+        let transform = b.placed_at(style, &layout.boxes[i], &outer);
         let projected = matches!(transform, Some(Placement::Projected(_)));
         // One turned away now is drawn no more, and a perspective its children are seen through (or were) is
         // theirs too: a rebuild, unless each is drawn again anyway (a 3D scene it holds, which moved with it).
@@ -473,17 +604,38 @@ pub(crate) fn patch_with(
             }
             _ => {}
         }
-        // Its style and box as they were, all else it draws is too, but for a clip path that animates.
+        // Its style and box as they were, all else it draws is too, but for a clip path, a mask, a background or a
+        // border image that animates.
         if only_moved {
+            // Most often nothing on the page animates one of those.
+            if b.running.kinds & const { kinds(&[Animatable::ClipPath]) | kinds(&MASK) | kinds(&DECOR_IMAGES) } == 0 {
+                continue;
+            }
             if b.track(node, Animatable::ClipPath).is_some() && !b.patch_clip_path(list, bc, &outer, style, edits) {
                 redraw::queue(redraws, index, layout, i)?;
+                continue;
+            }
+            if !images_move {
+                continue;
+            }
+            if b.tracks_any(node, &MASK) {
+                b.patch_mask(list, bc, &outer, style, edits)?;
+            }
+            if b.tracks_any(node, &DECOR_IMAGES) {
+                if bc.group().is_some() {
+                    b.origin = origins.of(layout, i as u32);
+                }
+                let inner = b.local(&layout.boxes[i], style);
+                if patch_decor(b, list, index, near, &inner, (i, style), edits, resizes).is_none() {
+                    redraw::queue(redraws, index, layout, i)?;
+                }
             }
             continue;
         }
         if let Some(l) = bc.layer() {
             // One that became isolated, or stopped being, is a pass more or less, and one blended another way
             // copies what's under it or stops: a rebuild.
-            let isolated = style.isolation == Isolation::Isolate || blend != BlendMode::Normal;
+            let isolated = may_layer && style.isolation == Isolation::Isolate || blend != BlendMode::Normal;
             let cmd = match list.cmds.get(l) {
                 Some(Cmd::PushLayer { blend: was, .. }) if isolated && *was == blend => {
                     Cmd::PushLayer { opacity, blend }
@@ -499,10 +651,20 @@ pub(crate) fn patch_with(
         }
         // One that changed what clips it is drawn again whole, but for a clip path that only changed its shape.
         if !b.patch_clip_path(list, bc, &outer, style, edits)
-            || bc.clip().is_some() != style.clips()
-            || bc
-                .clip()
-                .is_some_and(|c| list.cmds.get(c) != Some(&Cmd::PushClip(b.clip_shape(&outer, style))))
+            || bc.clip().is_some() != b.clips(&layout.boxes[i], style)
+            || bc.clip().is_some_and(|c| {
+                // Along shaped corners that move, it's clipped to where they are now.
+                let clip = b.overflow_clip(&outer, style);
+                match (list.cmds.get(c), &clip) {
+                    (Some(was), clip) if was == clip => false,
+                    (Some(Cmd::PushClipPath(_)), Cmd::PushClipPath(_)) => {
+                        edits.push(Edit::new(c..c + 1, b.cmds.len()));
+                        b.cmds.push(clip);
+                        false
+                    }
+                    _ => true,
+                }
+            })
         {
             redraw::queue(redraws, index, layout, i)?;
             continue;
@@ -515,16 +677,7 @@ pub(crate) fn patch_with(
             None if !scrolls(style) => {}
             _ => return Err(Fallback::ScrollerChanged),
         }
-        // A mask whose region or drawing changed shape is a rebuild; what it draws can change in place.
-        let at = b.cmds.len();
-        let masked = !matches!(style.mask, MaskValue::None) && b.box_mask(&outer, style);
-        match bc.mask() {
-            None if !masked => {}
-            Some(r) if masked && b.cmds.len() - at == r.len() && list.cmds.get(r.start) == b.cmds.get(at) => {
-                edits.push(Edit::new(r.clone(), at));
-            }
-            _ => return Err(Fallback::MaskChanged),
-        }
+        let masked = b.patch_mask(list, bc, &outer, style, edits)?;
         // A filter that came or went is a pass more or less: drawn again whole. One that changed is rewritten.
         match (bc.filter(), b.box_filter(node, style)) {
             (None, None) => {}
@@ -541,7 +694,7 @@ pub(crate) fn patch_with(
         }
         // A group moves to where it is now, and draws in its own coordinates.
         let group = transform.is_none() && !layered && bc.clip_path().is_none() && !masked && bc.filter().is_none();
-        if (group && groups(layout, &outer, style)) != bc.group().is_some() {
+        if (group && b.groups(&outer, style)) != bc.group().is_some() {
             redraw::queue(redraws, index, layout, i)?;
             continue;
         }
@@ -555,32 +708,11 @@ pub(crate) fn patch_with(
             }
             b.origin = o;
         }
-        let inner = b.local(&layout.boxes[i]);
-        let at = b.cmds.len();
-        let (seamed, radius_len) = b.box_decor(&inner, style);
-        if seamed {
-            index.seamed.push(node);
-        }
-        note(index, b.tree, b.styles, b.layout, node, style);
-        let bc = &index.boxes[i];
-        // A decor that takes more commands or fewer now (a background that shows on hover) is spliced in.
-        let decor_len = b.cmds.len() - at;
-        if decor_len != bc.decor.len() || radius_len != bc.radius_len as usize {
-            if !resize::fits(list, index, near, layout, b.tree, styles, i, &b.cmds[at..]) {
-                redraw::queue(redraws, index, layout, i)?;
-                continue;
-            }
-            resizes.push(resize::Resize {
-                i: i as u32,
-                at: bc.decor.start,
-                was: bc.decor.len() as u32,
-                from: at as u32,
-                len: decor_len as u32,
-                radius_len: radius_len as u32,
-            });
-        } else {
-            edits.push(Edit::new(bc.decor.range(), at));
-        }
+        let inner = b.local(&layout.boxes[i], style);
+        let Some(decor_len) = patch_decor(b, list, index, near, &inner, (i, style), edits, resizes) else {
+            redraw::queue(redraws, index, layout, i)?;
+            continue;
+        };
         let bc = &index.boxes[i];
         let at = b.cmds.len();
         b.content(&inner, style);
@@ -593,7 +725,7 @@ pub(crate) fn patch_with(
             let at = b.cmds.len();
             scrollbar_cmds(&mut b.cmds, node, inner.padding_box(), b.media, style);
             let n = b.cmds.len() - at;
-            if !same_bars(&list.cmds, bars, n) {
+            if !same_bars(&list.cmds, bars, &b.cmds[at..]) {
                 return Err(Fallback::ScrollbarsChanged);
             }
             edits.push(Edit::new(bars..bars + n, at));
@@ -622,10 +754,10 @@ pub(crate) fn patch_with(
         let g = if bc.group().is_none() { bc.space } else { i as u32 };
         b.origin = origins.of(layout, g);
         let at = b.cmds.len();
-        let inner = b.local(&layout.boxes[i]);
+        let inner = b.local(&layout.boxes[i], style);
         // An animation is drawn over what it drew, unchanged commands untouched (a list of spinners).
-        if b.lottie_fits(&inner, style, &list.cmds[bc.content().range()]) {
-            lotties.push((i, b.origin));
+        if let Some(fit) = b.lottie_fits(&inner, style, &list.cmds[bc.content().range()]) {
+            lotties.push((i, fit));
             continue;
         }
         b.content(&inner, style);
@@ -636,8 +768,13 @@ pub(crate) fn patch_with(
         edits.push(Edit::new(bc.content().range(), at));
     }
     // A text laid out again, and restyled too, is laid out again.
-    texts.sort_unstable_by_key(|&(t, laid_out)| (t, !laid_out));
-    texts.dedup_by_key(|t| t.0);
+    // They're near their places: a box's own line of text comes after the boxes before it.
+    sort_near(texts);
+    texts.dedup_by(|later, first| {
+        let same = later.0 == first.0;
+        first.1 |= same && later.1;
+        same
+    });
     // With nothing restyled, text drawn as one glyph run takes its new glyphs straight into its command.
     let lane = nodes.is_empty();
     for &mut (t, laid_out) in texts {
@@ -650,7 +787,8 @@ pub(crate) fn patch_with(
             && laid_out
             && !lit
             && !b.animated_stroke(&layout.texts[t as usize])
-            && lane_text(layout, index, list, t as usize, &mut origins, changed)
+            && b.inline_fraction(&layout.texts[t as usize]) == 0.0
+            && lane_text(b.engine, layout, index, list, t as usize, &mut origins, changed)
         {
             continue;
         }
@@ -708,6 +846,7 @@ pub(crate) fn patch_with(
             index.text_runs[runs.start as usize..runs.end as usize].copy_from_slice(&b.text_runs);
         } else if b.text_runs.iter().any(|r| match r {
             TextRun::Fragment { .. }
+            | TextRun::Area(_)
             | TextRun::TextShadow { .. }
             | TextRun::TextStroke { .. }
             | TextRun::Fade { .. } => true,
@@ -729,6 +868,16 @@ pub(crate) fn patch_with(
             redraw::queue(redraws, index, layout, r.i as usize)?;
         }
         redraw::plan(index, near, holders, layout, styles, redraws)?;
+    }
+    if let Some(view) = &b.media.view_transition {
+        // A box it shows isn't drawn with what holds it but with its picture, so neither is drawn again whole here.
+        // Nor does what drew nothing find its place by what holds it.
+        let shows = |b: &BoxLayout| view.takes(b.node) || view.pictures.contains_key(&b.node);
+        if (redraws.iter()).any(|r| r.drew_nothing() || r.boxes(layout).iter().any(shows))
+            || resizes.iter().any(|r| r.was == 0)
+        {
+            return Err(Fallback::ViewTransition);
+        }
     }
     list.canvas = canvas;
     list.size = layout.size;
@@ -802,16 +951,11 @@ pub(crate) fn patch_with(
             }
         }
     }
-    for &(i, origin) in lotties.iter() {
-        let b_layout = &layout.boxes[i];
-        let range = index.boxes[i].content().range();
+    for (i, fit) in lotties.iter() {
+        let range = index.boxes[*i].content().range();
         let start = range.start;
-        b.origin = origin;
-        let inner = b.local(b_layout);
-        let drawn = styles.get(b_layout.node).is_some_and(|style| {
-            b.lottie_redraw(&inner, style, &mut list.cmds[range], |k| {
-                changed.push(start + k..start + k + 1)
-            })
+        let drawn = b.lottie_redraw(layout.boxes[*i].node, fit, &mut list.cmds[range], |k| {
+            changed.push(start + k..start + k + 1)
         });
         debug_assert!(drawn, "an animation that fit didn't draw");
     }

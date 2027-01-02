@@ -2,7 +2,7 @@
 
     import ruin
 
-    page = ruin.Page("<p>{{count}}</p><button data-on-activated='more()'>More</button>")
+    page = ruin.Page("<p>{count}</p><button on:activated='{more()}'>More</button>")
     page["count"] = 0
 
     @page.handler
@@ -17,6 +17,7 @@ A page's values are ordinary ones: numbers, text, lists, dicts, dataclasses and 
 
 from __future__ import annotations
 
+import atexit
 import enum
 import heapq
 import inspect
@@ -27,8 +28,9 @@ import struct
 import threading
 import time
 import warnings
+import weakref
 import zlib
-from collections.abc import Callable, Mapping, Set
+from collections.abc import Callable, Iterator, Mapping, Set
 from dataclasses import dataclass
 from numbers import Real
 from typing import Any, TypeVar, overload
@@ -40,7 +42,10 @@ except ImportError as e:
         "Ruin's library isn't beside its Python package: run crates/ruin-app/bindings/python/build.py"
     ) from e
 
-__all__ = ["Error", "Image", "NoElement", "Page", "PageWarning", "Rect", "open", "version"]
+# A page that's there to the end goes after Python itself, when there's nothing left to give its functions back to.
+atexit.register(_native.ending)
+
+__all__ = ["Element", "Error", "Image", "NoElement", "Page", "PageWarning", "Rect", "open", "version"]
 
 _Value = _native.Value
 _F = TypeVar("_F", bound=Callable[..., Any])
@@ -51,7 +56,7 @@ class Error(Exception):
 
 
 class NoElement(Error, LookupError):
-    """The page has no element with that id."""
+    """The page has no element with that id, or no row with that key."""
 
 
 class PageWarning(UserWarning):
@@ -115,6 +120,8 @@ def _ask(method: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
         return method(*args, **kwargs)
     except _native.PageError.NoElement as e:
         raise NoElement(f"the page has no element with the id {e.id!r}") from None
+    except _native.PageError.NoRow as e:
+        raise NoElement(f"the list {e.list!r} has no row with the key {e.key!r}") from None
     except _native.PageError as e:
         raise Error(e.reason) from None
 
@@ -132,15 +139,19 @@ def _to_page(value: Any) -> _Value:
     if isinstance(value, Real):
         return _Value.NUMBER(float(value))
     if isinstance(value, Mapping):
-        return _Value.RECORD({str(k): _to_page(v) for k, v in value.items()})
-    if isinstance(value, tuple) and hasattr(value, "_fields"):
-        return _Value.RECORD({name: _to_page(getattr(value, name)) for name in value._fields})
-    if hasattr(value, "__iter__") and not isinstance(value, (bytes, bytearray, Set)):
-        return _Value.LIST([_to_page(v) for v in value])
-    names = _names(value)
-    if not names:
+        shown = _Value.RECORD({str(k): _to_page(v) for k, v in value.items()})
+    elif isinstance(value, tuple) and hasattr(value, "_fields"):
+        shown = _Value.RECORD({name: _to_page(getattr(value, name)) for name in value._fields})
+    elif hasattr(value, "__iter__") and not isinstance(value, (bytes, bytearray, Set)):
+        shown = _Value.LIST([_to_page(v) for v in value])
+        if isinstance(value, Iterator):
+            return shown  # It's used up now, so nobody can be given it.
+    elif names := _names(value):
+        shown = _Value.RECORD({name: _to_page(getattr(value, name)) for name in names})
+    else:
         raise TypeError(f"a page can't show a {type(value).__name__}")
-    return _Value.RECORD({name: _to_page(getattr(value, name)) for name in names})
+    shown.own = value
+    return shown
 
 
 def _names(value: Any) -> list[str]:
@@ -154,7 +165,10 @@ def _names(value: Any) -> list[str]:
 
 
 def _from_page(value: _Value) -> Any:
-    """A value of the page's as Python's own. Whole numbers are ints, so that they can index a list."""
+    """A value of the page's as Python's own: the object it was made of, when it's known. Whole numbers are ints, so that
+    they can index a list."""
+    if hasattr(value, "own"):
+        return value.own
     if value.is_number():
         number = value.value
         return int(number) if number.is_integer() else number
@@ -165,6 +179,42 @@ def _from_page(value: _Value) -> Any:
     if value.is_record():
         return {k: _from_page(v) for k, v in value.fields.items()}
     return value.value
+
+
+def _is_plain(value: _Value) -> bool:
+    return not (value.is_record() or value.is_list())
+
+
+def _field(value: _Value, path: str | None) -> _Value:
+    """The field `maker`, or `maker.name`, of a record. Without a path it's the value itself."""
+    if not path:
+        return value
+    fields = value.fields if value.is_record() else {}
+    if path in fields:
+        return fields[path]
+    first, dot, rest = path.partition(".")
+    return _field(fields[first], rest) if dot and first in fields else _Value.NOTHING()
+
+
+def _row_now(drawn: list[_Value], now: list[_Value], row: int, key: list[str]) -> int | None:
+    """Where what was drawn as this row is in the list now, or None when it's gone. `key` has the fields that the list's
+    `data-key` reads, which alone say which item is which. Without one, or with one that a function makes of the whole item
+    (an empty field), an object is itself, whatever changed in it. A plain value, or an object of a list that was made anew,
+    is found by what it shows."""
+    own = getattr(drawn[row], "own", None)
+    if own is not None and (not key or "" in key):
+        # The nearest, when it's there twice.
+        here = [i for i, item in enumerate(now) if getattr(item, "own", None) is own]
+        if here:
+            return min(here, key=lambda i: abs(i - row))
+        others = {id(item.own) for item in drawn if hasattr(item, "own")}
+        if any(id(item.own) in others for item in now if hasattr(item, "own")):
+            return None  # The list still has its own objects, so one that looks like it is another.
+    return _native.find_row(drawn, now, row, key)
+
+
+class _Gone(Exception):
+    """What was pressed isn't in its list any more."""
 
 
 def _arity(function: Callable[..., Any]) -> int | None:
@@ -182,15 +232,18 @@ def _arity(function: Callable[..., Any]) -> int | None:
 class _Function(_native.Function):
     """A function that the page's markup calls as it's shown. What it raises is kept for the page to raise."""
 
-    def __init__(self, function: Callable[..., Any], raised: list[Exception]) -> None:
+    def __init__(self, function: Callable[..., Any], page: Page) -> None:
         self._function = function
-        self._raised = raised
+        # Ruin's page has this, and Python can't see that far: kept from here, the page would never go.
+        self._page = weakref.ref(page)
 
-    def call(self, arguments: list[_Value]) -> _Value:
+    def call(self, arguments: list[_native.Argument]) -> _Value:
+        page = self._page()
+        assert page is not None, "only a page calls its functions"
         try:
-            return _to_page(self._function(*map(_from_page, arguments)))
+            return _to_page(self._function(*map(page._shown, arguments)))
         except Exception as e:
-            self._raised.append(e)
+            page._raised.append(e)
             raise _native.PageError.App(str(e)) from e
 
 
@@ -208,6 +261,112 @@ class _Frame(_native.Frame):
             self.raised = e
             return False
         return not self._page._closing
+
+
+class Element:
+    """An element of a page, by its name: `page.element("play")`, or `page.row("shop", "lamp")` for a row of a list.
+
+    Keep it for as long as you like. It's looked up each time it's used, so it still works when the element was taken away and
+    made anew. While the page has none, `exists` is false, and all else raises `NoElement`.
+    """
+
+    __slots__ = ("_element", "_name", "_page")
+
+    def __init__(self, page: Page, element: _native.Element, name: str) -> None:
+        # The page is kept too, as an element is of no use without it.
+        self._page = page
+        self._element = element
+        self._name = name
+
+    @property
+    def exists(self) -> bool:
+        """Whether the page has it now."""
+        return _ask(self._element.exists)
+
+    @property
+    def text(self) -> str:
+        """All the text in it. Setting it replaces all that was in it."""
+        return _ask(self._element.text)
+
+    @text.setter
+    def text(self, text: str) -> None:
+        _ask(self._element.set_text, text)
+
+    def append_html(self, html: str) -> None:
+        """Puts markup in it, after what's there."""
+        _ask(self._element.append_html, html)
+
+    def remove(self) -> None:
+        """Takes it out of the page, with what's in it."""
+        _ask(self._element.remove)
+
+    def attribute(self, name: str) -> str | None:
+        """An attribute, or `None` when it has none of that name."""
+        return _ask(self._element.attribute, name)
+
+    def set_attribute(self, name: str, value: str | None) -> bool:
+        """Sets an attribute, or takes it away with `None`. Returns whether that changed anything."""
+        return _ask(self._element.set_attribute, name, value)
+
+    def has_class(self, name: str) -> bool:
+        """Whether it has a class."""
+        return _ask(self._element.has_class, name)
+
+    def set_class(self, name: str, on: bool) -> bool:
+        """Gives it a class, or takes that away. Returns whether that changed anything."""
+        return _ask(self._element.set_class, name, on)
+
+    def set_style(self, property: str, value: str | None) -> bool:
+        """Sets a CSS property of its own, `"width"` to `"64%"`, or takes it away with `None`. Returns whether that changed
+        anything."""
+        return _ask(self._element.set_style, property, value)
+
+    @property
+    def value(self) -> str | None:
+        """What a text field, slider or select holds, and `None` for anything else.
+
+        One with `value="{name}"` follows `page["name"]`: set that instead.
+        """
+        return _ask(self._element.value)
+
+    @value.setter
+    def value(self, value: str) -> None:
+        _ask(self._element.set_value, value)
+
+    @property
+    def checked(self) -> bool | None:
+        """Whether a checkbox or radio button is checked, and `None` for anything else."""
+        return _ask(self._element.checked)
+
+    @checked.setter
+    def checked(self, on: bool) -> None:
+        _ask(self._element.set_checked, on)
+
+    @property
+    def is_focused(self) -> bool:
+        """Whether the focus is on it."""
+        return _ask(self._element.is_focused)
+
+    def focus(self) -> None:
+        """Puts the focus on it."""
+        _ask(self._element.focus)
+
+    def scroll_into_view(self) -> None:
+        """Scrolls what it's in so that it shows."""
+        _ask(self._element.scroll_into_view)
+
+    @property
+    def rect(self) -> Rect:
+        """Where it was when the page was last updated, in the target's pixels."""
+        r = _ask(self._element.rect)
+        return Rect(r.x, r.y, r.width, r.height)
+
+    def click(self) -> bool:
+        """Clicks the middle of it, and returns whether the page took that. `Page.update` calls what it asks for."""
+        return _ask(self._element.click)
+
+    def __repr__(self) -> str:
+        return f"<ruin.Element {self._name}>"
 
 
 class Page:
@@ -231,7 +390,9 @@ class Page:
     def _start(self, page: _native.Page) -> None:
         self._page = page
         self._values: dict[str, Any] = {}
+        # What Ruin has of them, and what it had when the page was last brought up to date, which is what a press is for.
         self._sent: dict[str, _Value] = {}
+        self._drawn = self._sent
         self._handlers: dict[str, Callable[..., Any]] = {}
         self._raised: list[Exception] = []
         self._timers: list[tuple[float, int, Callable[..., Any], tuple[Any, ...]]] = []
@@ -247,7 +408,7 @@ class Page:
         return self._values[name]
 
     def __setitem__(self, name: str, value: Any) -> None:
-        """Names a value for the markup, `{{name}}`, or gives it another."""
+        """Names a value for the markup, `{name}`, or gives it another."""
         sent = _to_page(value)
         _ask(self._page.set, name, sent)
         self._values[name] = value
@@ -263,7 +424,7 @@ class Page:
     @overload
     def function(self, name: str, /) -> Callable[[_F], _F]: ...
     def function(self, function: Any, /) -> Any:
-        """Names a function for what the markup shows, `{{money(gold)}}`: `@page.function`, or `@page.function("name")`.
+        """Names a function for what the markup shows, `{money(gold)}`: `@page.function`, or `@page.function("name")`.
 
         It's called again when an argument changes, so pass it all it goes by. It can't change the page.
         """
@@ -272,7 +433,7 @@ class Page:
         return self._name_function(function.__name__, function)
 
     def _name_function(self, name: str, function: _F) -> _F:
-        _ask(self._page.set_function, name, _arity(function), _Function(function, self._raised))
+        _ask(self._page.set_function, name, _arity(function), _Function(function, self))
         return function
 
     @overload
@@ -280,7 +441,7 @@ class Page:
     @overload
     def handler(self, name: str, /) -> Callable[[_F], _F]: ...
     def handler(self, function: Any, /) -> Any:
-        """Names a function for what the user does, `data-on-activated="buy(i)"`: `@page.handler`, or
+        """Names a function for what the user does, `on:activated="{buy(i)}"`: `@page.handler`, or
         `@page.handler("name")`. It may change anything."""
         if isinstance(function, str):
             return lambda f: self._name_handler(function, f)
@@ -310,7 +471,11 @@ class Page:
                 new = _from_page(value)
                 self._values[name] = float(new) if type(self._values[name]) is float and type(new) is int else new
             for call in taken.calls:
-                self._handlers[call.name](*map(_from_page, call.arguments))
+                try:
+                    given = [self._pressed(argument) for argument in call.arguments]
+                except _Gone:
+                    continue
+                self._handlers[call.name](*given)
             if (due := self._due(now)) is not None:
                 function, args = due
                 function(*args)
@@ -320,9 +485,38 @@ class Page:
             seen = _to_page(value)
             if seen != self._sent[name]:
                 _ask(self._page.set, name, seen)
-                self._sent[name] = seen
+            # Also when it looks the same: it may be made of other objects.
+            self._sent[name] = seen
+        self._drawn = dict(self._sent)
         _ask(self._page.flush)
         self._check()
+
+    def _shown(self, argument: _native.Argument) -> Any:
+        """What a function is given for an argument: your own object, where it's one."""
+        value, origin = argument.value, argument.origin
+        if origin is None or _is_plain(value):
+            return _from_page(value)
+        if origin.is_value():
+            return _from_page(_field(self._sent[origin.name], origin.field))
+        return _from_page(_field(self._sent[origin.list].items[origin.row], origin.field))
+
+    def _pressed(self, argument: _native.Argument) -> Any:
+        """What a handler is given for an argument. The program may have changed a list since it was drawn, and what was
+        pressed is what was drawn."""
+        value, origin = argument.value, argument.origin
+        if origin is None or origin.is_value() and _is_plain(value):
+            return _from_page(value)
+        if origin.is_value():
+            return _from_page(_field(_to_page(self._values[origin.name]), origin.field))
+        drawn = self._drawn[origin.list].items
+        if origin.is_item() and _is_plain(value := _field(drawn[origin.row], origin.field)):
+            return _from_page(value)
+        now = _to_page(self._values[origin.list])
+        items = now.items if now.is_list() else []
+        row = _row_now(drawn, items, origin.row, origin.key)
+        if row is None:
+            raise _Gone
+        return row if origin.is_row() else _from_page(_field(items[row], origin.field))
 
     def _due(self, now: float) -> tuple[Callable[..., Any], tuple[Any, ...]] | None:
         """The next function whose time has come. When none has, the window is woken for the one after."""
@@ -399,8 +593,15 @@ class Page:
 
     @property
     def is_animating(self) -> bool:
-        """Whether an animation or a transition is running, so that the page needs another update as time goes on."""
+        """Whether an animation, a transition or an animated picture plays, so that the page needs another update as time
+        goes on."""
         return _ask(self._page.is_animating)
+
+    @property
+    def next_frame_at(self) -> float | None:
+        """When the page next changes by itself, in seconds on its own clock: the current time while something moves with
+        every frame, the time of its next frame when only animated pictures play, and `None` when nothing does."""
+        return _ask(self._page.next_frame_at)
 
     def text(self, id: str) -> str:
         """The text inside the element whose `id` is `id`."""
@@ -410,6 +611,18 @@ class Page:
         """Where the element whose `id` is `id` is."""
         r = _ask(self._page.rect, id)
         return Rect(r.x, r.y, r.width, r.height)
+
+    def element(self, id: str) -> Element:
+        """The element whose `id` is `id`, to read, change and keep. It needn't be there yet."""
+        return Element(self, _ask(self._page.element, id), repr(id))
+
+    def row(self, list: str, key: str | float) -> Element:
+        """The row with this key in the list whose `id` is `list`, wherever it is now.
+
+        The key is what its `data-key` says: `{for item in shop key item.name}<li>` in `<ul id="shop">`.
+        """
+        shown = str(int(key)) if isinstance(key, float) and key.is_integer() else str(key)
+        return Element(self, _ask(self._page.row, list, shown), f"{shown!r} of {list!r}")
 
     # Its input. Each returns whether the page took it, and `update` calls what it asks for.
 
@@ -465,6 +678,15 @@ class Page:
     def pad_axis(self, index: int, value: float) -> bool:
         """A gamepad's stick moved, from -1 to 1: axes 0 and 1 are the left stick's."""
         return _ask(self._page.pad_axis, index, float(value))
+
+    def swipe(self, x: float, y: float) -> bool:
+        """A finger is at this place on a touch surface that isn't the screen, such as a TV remote's: from its middle, right
+        and down positive, 1 at half its shorter side. Tell each move, and then `swipe_end`."""
+        return _ask(self._page.swipe, float(x), float(y))
+
+    def swipe_end(self) -> bool:
+        """The finger is off the touch surface: a flick goes on by itself."""
+        return _ask(self._page.swipe_end)
 
 
 _open = open

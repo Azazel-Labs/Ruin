@@ -5,15 +5,19 @@ use crate::style::sheet::parse_sheet;
 use crate::style::values::{Color, ColorValue, Length, LengthAuto, Size};
 
 mod all;
+mod calls;
 mod contextual;
 mod environment;
 mod escapes;
 mod important;
+mod kinds;
 mod language;
 mod layers;
 mod logical;
 mod logical_props;
+mod moments;
 mod navigation;
+mod random;
 mod registered;
 mod revert;
 mod siblings;
@@ -21,7 +25,9 @@ mod supports;
 mod text_fill;
 mod text_stroke;
 mod tree_counting;
+mod web_bars;
 mod wide;
+mod wpt;
 
 #[test]
 fn empty_rule_index_keeps_standard_counters_for_inline_only_pages() {
@@ -555,6 +561,27 @@ fn inheritance_and_relative_font_sizes() {
     assert_eq!(d.styles.root.font_size, 20.0);
 }
 
+/// An error for a number joined to a unit quotes what the page wrote, and says what to write.
+#[test]
+fn a_unit_after_a_variable_says_what_to_write() {
+    for (value, instead) in [
+        ("var(--n)px", "`calc(var(--n) * 1px)`"),
+        ("VAR( --m, 3 )%", "`calc(VAR( --m, 3 ) * 1%)`"),
+    ] {
+        let d = doc(
+            "<p id='a'></p>",
+            &format!(":root {{ --n: 20 }} #a {{ width: {value} }}"),
+        );
+        let [e] = &d.diags[..] else { panic!("{:?}", d.diags) };
+        assert_eq!(e.message, format!("`{value}` isn't a valid value for `width`"));
+        assert!(e.help.as_ref().unwrap().contains(instead), "{e:?}");
+    }
+    // Nothing is joined here, so the error says what the value became.
+    let d = doc("<p id='a'></p>", ":root { --n: red } #a { width: var(--n) }");
+    assert_eq!(d.diags[0].message, "`red` isn't a valid value for `width`");
+    assert!(!d.diags[0].help.as_ref().unwrap().contains("calc"));
+}
+
 #[test]
 fn custom_properties_and_fallbacks() {
     let d = doc(
@@ -573,6 +600,47 @@ fn custom_properties_and_fallbacks() {
         Color::from_hex(0x00ff00),
         "inherits when its own var() fails"
     );
+}
+
+#[test]
+fn variables_that_multiply_stop() {
+    // Ten of the last in each: the ninth is a billion of the first.
+    let mut css = String::from(":root { --v0: 1px; ");
+    for i in 1..10 {
+        css.push_str(&format!("--v{i}: {}; ", format!("var(--v{}) ", i - 1).repeat(10)));
+    }
+    let d = doc(
+        r#"<div id="a"></div>"#,
+        &format!("{css} }} #a {{ width: 7px; height: 9px; width: var(--v9) }}"),
+    );
+    assert_eq!(d.by_id("a").width, Size::Auto, "invalid when it's computed");
+    let said: Vec<_> = d.diags.iter().map(|d| d.code).collect();
+    assert_eq!(said, ["value-too-long"], "and not that they aren't defined");
+    assert_eq!(d.by_id("a").height, Size::Length(Length::Px(9.0)));
+}
+
+#[test]
+fn elements_go_so_deep_and_no_deeper() {
+    let page = |deep: usize| {
+        // The page's root and body are two of them.
+        let html = format!(
+            "{}<b id='b'>x</b>{}",
+            "<div>".repeat(deep - 3),
+            "</div>".repeat(deep - 3)
+        );
+        let html = format!("<html><body>{html}</body></html>");
+        doc(&html, "")
+    };
+    let styled = |d: &Doc| d.styles.get(d.node("b")).is_some_and(|s| s.display != Display::None);
+    let warnings = |d: &Doc| d.diags.iter().filter(|d| d.code == "too-deep").count();
+    let d = page(MAX_DEPTH);
+    assert!(styled(&d));
+    assert_eq!(warnings(&d), 0);
+    let d = page(MAX_DEPTH + 1);
+    assert!(!styled(&d));
+    assert_eq!(warnings(&d), 1);
+    let two = "<div>".repeat(MAX_DEPTH + 1) + &"</div>".repeat(MAX_DEPTH + 1);
+    assert_eq!(warnings(&doc(&two.repeat(2), "")), 1, "once a page");
 }
 
 #[test]
@@ -818,3 +886,43 @@ fn restyled_pseudo_elements_match_a_fresh_cascade() {
 }
 
 mod discrete;
+
+/// Every element is tested against the rules with no id, class, tag or attribute to be found by: each one that Ruin's own
+/// sheet gains slows down every page.
+#[test]
+fn few_of_ruins_own_rules_are_tested_on_every_element() {
+    let d = doc("<p></p>", "");
+    assert!(d.index.universal.len() <= 4, "{}", d.index.universal.len());
+}
+
+#[test]
+fn a_rule_with_only_an_attribute_applies_in_cascade_order_to_elements_that_have_it() {
+    let mut d = doc(
+        "<p id='a' data-k='1'></p><p id='b' data-k='2' title=''></p><p id='c'></p>",
+        "[data-k] { width: 1px; height: 1px } p { width: 2px } [data-k='2'][title] { height: 3px } :not([data-k]) { height: 4px }",
+    );
+    assert!(d.diags.is_empty(), "{:?}", d.diags);
+    let px = |n: f32| Size::Length(Length::Px(n));
+    for (id, width, height) in [("a", 1.0, 1.0), ("b", 1.0, 3.0), ("c", 2.0, 4.0)] {
+        assert_eq!(
+            (&d.by_id(id).width, &d.by_id(id).height),
+            (&px(width), &px(height)),
+            "{id}"
+        );
+    }
+    assert_same_as_unshared(&mut d);
+}
+
+#[test]
+fn svg_pattern_strokes_warn_at_the_declaration_but_pattern_fills_and_gradient_strokes_do_not() {
+    let svg = r##"<svg><defs><pattern id="p" width="1" height="1"/><linearGradient id="g"/></defs>
+        <circle fill="url(#p)" stroke="url(#g)"/><rect stroke="url(#p) green"/><ellipse/></svg>"##;
+    for (css, warnings) in [("", 1), ("ellipse { stroke: url(#p) }", 2), ("rect {stroke:blue}", 0)] {
+        let d = doc(svg, css);
+        assert_eq!(d.diags.len(), warnings, "{css}: {:?}", d.diags);
+        for diag in &d.diags {
+            assert_eq!(diag.code, "unsupported-value");
+            assert!(diag.help.is_some());
+        }
+    }
+}

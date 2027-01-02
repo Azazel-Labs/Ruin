@@ -66,4 +66,4 @@ These are toolkit controls, not a claim of complete ARIA support:
 
 - Disabled items are skipped, consistent with Ruin's disabled buttons. APG describes disabled menu items as focusable.
 - Only horizontal menu bars with vertical popups are implemented. Shortcut labels are display text; the host routes application shortcuts.
-- Menu-specific accessibility roles and state exposure are not yet a complete accessibility integration.
+- Menus set no ARIA menu roles and no `aria-expanded`, so screen readers aren't told that they're menus.

@@ -9,38 +9,52 @@ mod custom;
 
 pub use anchored::Anchored;
 pub(crate) use anchors::Area;
+mod clamp;
+mod fits;
 mod tries;
 pub(crate) use tries::{Tries, tries_of};
+mod float_shapes;
 mod frames;
 mod inline;
 #[cfg(feature = "math")]
 mod math;
 mod multicol;
 mod ruby;
+mod subgrids;
 pub(crate) use custom::CustomBox;
+use float_shapes::FloatShapes;
+pub(crate) use float_shapes::ShapeSpec;
+pub use float_shapes::{ImageRows, OpaqueRows};
 #[cfg(feature = "math")]
 pub use math::Marks;
 #[cfg(feature = "math")]
 pub(crate) use math::{MathSpec, Stretched, Token};
-pub(crate) use multicol::{Col, Frag, Plan};
+pub(crate) use multicol::{Col, Frag, MOST_COLUMNS, Plan};
 pub(crate) use ruby::RubyRole;
 mod stretch;
+mod table;
+pub(crate) use table::{Part, SpanNames, TableBox, part_of};
 mod view;
 
-pub(crate) use inline::Objects;
+#[cfg(test)]
+pub(crate) use inline::KEEP_NOTHING;
+pub(crate) use inline::{Measured, Objects};
 pub(crate) use view::Measure;
 
 use crate::flow::{
     AlignContentKeyword, AlignItemsKeyword, AvailableSpace, Baselines, BlockContext, Cache, CacheSpill, CacheTree,
-    CollapsibleMarginSet, CompactLength, DetailedGridInfo, DetailedLayoutInfo, Layout, LayoutBlockContainer,
-    LayoutContainingBlock, LayoutFlexboxContainer, LayoutGridContainer, LayoutInput, LayoutOutput, LayoutPartialTree,
-    NodeId, Point, RunMode, Size, Style, TraversePartialTree, TraverseTree,
+    CollapsibleMarginSet, CompactLength, DetailedGridInfo, DetailedLayoutInfo, FlexLines, InheritedTracks, Layout,
+    LayoutBlockContainer, LayoutContainingBlock, LayoutFlexboxContainer, LayoutGridContainer, LayoutInput,
+    LayoutOutput, LayoutPartialTree, NodeId, Point, RunMode, Size, Style, SubgridTurn, TraversePartialTree,
+    TraverseTree,
 };
 
 use crate::style::values::{Calc, LengthCtx};
 
+use crate::hash::SlimMap;
 use crate::layout::Kind;
 use crate::layout::frame::Frame;
+use crate::layout::walk::phases::pulls;
 
 /// A box's bookkeeping; its style (in [`Boxes::styles`], by [`Boxes::style_of`]) and layout are at its index in
 /// [`Boxes::style_of`] and [`Boxes::layouts`], and its cache, if it has one, at [`Node::cache`] in
@@ -69,14 +83,18 @@ struct Node {
     envelope: Option<Envelope>,
     /// The narrowest it may be given and lay out as it last did at the width it was given, but for the widths
     /// of the boxes that stretch across it (all of them, see [`Boxes::stretches_from`]), or infinity when that's
-    /// not known; dropped with what it measured.
+    /// not known; dropped with what it measured. For a grid [`View::uniform_grid`] lays out, the fr share from which
+    /// all its items surely fit their columns, dropped alike (see [`View::fits_from`]).
     stretch_from: f32,
     /// Its [`Elastic`] record in [`Boxes::elastics`], or [`NONE`]: a block it holds for.
     elastic: u32,
     /// Whether to keep its records: set on a leaf once its content changes, as content that changed once
     /// likely changes again. (Most never do, and needn't pay for them.)
     watched: bool,
-    /// The [`Boxes::kept_answers_all`] call that last went up through it.
+    /// Whether each item of the grid it is was laid out once as its rows were sized (see [`View::alike_unstretched`]):
+    /// so it is again, until something in the grid changes (see [`Boxes::unstretch`]).
+    all_alike: bool,
+    /// The mark of the [`Boxes::kept_answers_all`] or [`Boxes::mark_dirty`] calls that last went up through it.
     kept: u32,
     /// The widths it was given since what it measured was last dropped.
     widths: Widths,
@@ -154,6 +172,7 @@ fn uniform_columns(style: &Style) -> Option<(Columns, usize)> {
                 }
                 count += n as usize * r.tracks.len();
             }
+            crate::flow::GridTemplateComponent::Subgrid(_) => return None,
         }
     }
     let t = first?;
@@ -224,6 +243,7 @@ fn uniform_item(style: &Style) -> bool {
     let i = style.inset;
     style.display != crate::flow::Display::None
         && !style.position.is_out_of_flow()
+        && !style.is_subgrid()
         && placed(&style.grid_row)
         && placed(&style.grid_column)
         && [m.left, m.right, m.top, m.bottom].iter().all(|&m| m == zero)
@@ -237,18 +257,20 @@ fn uniform_item(style: &Style) -> bool {
         && style.aspect_ratio.is_none()
         && stretch(style.align_self)
         && stretch(style.justify_self)
-        && !style.item_is_replaced
-        && !style.item_is_table
+        && !matches!(
+            style.item,
+            crate::flow::ItemKind::Replaced | crate::flow::ItemKind::Table
+        )
         && style.overflow.x == crate::flow::Overflow::Visible
         && style.overflow.y == crate::flow::Overflow::Visible
 }
 
 /// A grid item laid out at its column's width with its height left to its content, as the grid sized its row:
-/// that height, its first baseline, and whether nothing in it is positioned by the grid.
+/// that height, its first and last baselines, and whether nothing in it is positioned by the grid.
 #[derive(Clone, Copy, Debug)]
 struct Once {
     height: f32,
-    baseline: Option<f32>,
+    baselines: Baselines,
     in_flow: bool,
 }
 
@@ -345,6 +367,15 @@ impl Answer {
     }
 }
 
+/// Makes room in `list`, when it's full, for a quarter more than it has, where a push would double it: what
+/// [`Boxes::reserve`] set aside for a page is nearly enough, and a big page's boxes are megabytes.
+#[inline]
+pub(crate) fn grow<T>(list: &mut Vec<T>) {
+    if list.len() == list.capacity() {
+        list.reserve_exact((list.len() / 4).max(64));
+    }
+}
+
 /// The tree of boxes for `ruin::flow`, by index.
 pub(crate) struct Boxes {
     nodes: Vec<Node>,
@@ -355,15 +386,48 @@ pub(crate) struct Boxes {
     free_styles: Vec<u32>,
     /// The styles last given, most recent first ([`NONE`] for none): a new box's style is looked for among them.
     recent_styles: [u32; RECENT_STYLES],
+    /// Styles in use with a nonzero `order`. Without one, reading out a grid or flex box needn't check its items.
+    pub(super) ordered_styles: usize,
     /// By box: its style in `styles`.
     style_of: Vec<u32>,
     /// How many boxes are floated or clear floats (see [`floats_matter`]). While any are, a block in another's
     /// formatting context is laid out afresh each time it's asked, and no block is laid out from its
     /// [`Elastic`] record.
     floaters: usize,
+    /// How many boxes clamp the lines in them. While none does, no leaf asks what cuts its lines.
+    clampers: usize,
+    /// How many boxes have a margin that may pull them over another (see [`walk::phases::pulls`]).
+    pub(crate) pulls: usize,
     /// Where floats narrow a leaf's lines, as it's laid out: grown into once and kept.
     pub(crate) bands: Vec<crate::text::Band>,
+    /// The bottoms of a leaf's lines, kept for its room.
+    bottoms: Vec<f32>,
     caches: Vec<Cache>,
+    /// By inline box with others or a table in it, and by cell with a table in it: what it came out as each way it was
+    /// laid out to measure the text or the table it's in, so that measuring that again leaves it, and all in it, as it
+    /// is. Without, a few of them in each other would each double how often the next is laid out. Let go of with its
+    /// cache.
+    measured: SlimMap<usize, Vec<Measured>>,
+    /// By cell that was placed as it was known to come out, and not laid out: where its first and last lines are (see
+    /// [`Measured::lines`]). What's in it is where another layout put it.
+    known_lines: SlimMap<usize, [Option<f32>; 2]>,
+    /// How many times a text's inline boxes were sized.
+    objects_sized: usize,
+    /// How many times a table's cells were laid out or measured for how tall they are.
+    tables_sized: usize,
+    /// Whether what's laid out now is only measured: it's in an inline box of a text being measured or a cell of a table
+    /// being, and is laid out again when that text or table is laid out.
+    measuring: bool,
+    /// How many inline boxes and cells were given the size they came out as before (see `measured`) in boxes that were
+    /// laid out: what's in one is then as it was last laid out, maybe at another size, so those boxes are laid out again
+    /// before they're drawn.
+    skipped: usize,
+    /// The boxes whose `measured` grew past [`MEASURED`], cut back to that as the next layout starts.
+    grown: Vec<usize>,
+    /// How many boxes have been laid out for real, rather than measured, but for those in the lines of a text being
+    /// measured. When it grows as a box is measured, what's in that box isn't as the layouts kept for it say (see
+    /// [`Boxes::forget_layouts`]).
+    laid_out: usize,
     /// The measure entries past the few each cache holds, for all of them: grown into once and kept.
     spill: CacheSpill,
     layouts: Vec<Layout>,
@@ -381,16 +445,18 @@ pub(crate) struct Boxes {
     /// Every block's [`Elastic`] record, those let go of listed in `free_elastics`.
     elastics: Vec<Elastic>,
     free_elastics: Vec<u32>,
-    /// What each box of a fixed size was last laid out with (see [`Node::input`]), those let go of listed in
-    /// `free_inputs`.
-    inputs: Vec<LayoutInput>,
+    /// What each box of a fixed size was last laid out with (see [`Node::input`]), and whether a box in it was then
+    /// placed by one that holds it; those let go of listed in `free_inputs`.
+    inputs: Vec<(LayoutInput, bool)>,
     free_inputs: Vec<u32>,
     /// Boxes still to go through, for [`Boxes::shift_widths`].
     walk: Vec<NodeId>,
     /// Inline boxes as [`View::inline_layout`] sizes them, kept to size the next leaf's.
     objects: Objects,
-    /// Counts [`Boxes::kept_answers_all`] calls, to mark the boxes each goes up through.
+    /// The last mark given to the boxes [`Boxes::kept_answers_all`] or [`Boxes::mark_dirty`] goes up through.
     kept_call: u32,
+    /// The mark of the boxes [`Boxes::mark_dirty`] went through since the last layout, or 0 for none yet.
+    dirty_call: u32,
     /// By DOM node index: the math functions in the element's style that `ruin::flow` resolves through
     /// [`Boxes::resolve_calc`] by handle (see [`kept`]), and what their relative units are of.
     calcs: Vec<Calcs>,
@@ -406,10 +472,28 @@ pub(crate) struct Boxes {
     maths: Vec<Option<Box<math::MathBox>>>,
     /// By DOM node index: what the element's box is to custom layouts (see [`CustomBox`]).
     customs: Vec<CustomBox>,
+    /// The tables and their parts (see [`table`]), and whether the borders of those that share them are to be worked
+    /// out again.
+    tables: SlimMap<NodeId, TableBox>,
+    tables_stale: bool,
+    /// The borders of the tables whose cells share them.
+    collapsed: SlimMap<NodeId, std::sync::Arc<table::Collapsed>>,
+    /// What drawing each table and part of one goes by, from its last layout.
+    table_marks: SlimMap<NodeId, crate::layout::TableMark>,
+    /// How far down a table moved the content of each of its cells from where the cell laid it out.
+    shifts: SlimMap<NodeId, f32>,
+    /// The tables with cells aligned by their baselines.
+    baselines: SlimMap<NodeId, ()>,
     /// By DOM node index: what the element's style has of multi-column layout and breaks (see [`Frag`]).
     frags: Vec<Frag>,
+    /// The shapes lines go around beside floats (see [`ShapeSpec`]).
+    pub(crate) float_shapes: FloatShapes,
     /// Where each multi-column box laid out put its content (see [`Plan`]).
     plans: Vec<Plan>,
+    /// Where the lines and items of each flex box with lines in its gaps went.
+    flex_lines: SlimMap<NodeId, FlexLines>,
+    /// What each subgrid has from the grid it's an item of.
+    inherited_tracks: SlimMap<NodeId, subgrids::Given>,
     /// Boxes of a fixed size that something inside changed in, to lay out again on their own.
     relayout: Vec<NodeId>,
     /// While `track` is set, the boxes [`Boxes::compute`] laid out somewhere else or at another size.
@@ -420,6 +504,9 @@ pub(crate) struct Boxes {
     /// How many of those were laid out on their own, and kept their size.
     #[cfg(test)]
     pub(crate) alone: usize,
+    /// How many times a box was laid out or measured, past what's kept of it.
+    #[cfg(test)]
+    pub(crate) runs: usize,
     /// How many blocks were laid out at another width from their [`Elastic`] records.
     #[cfg(test)]
     pub(crate) stretched: usize,
@@ -461,10 +548,22 @@ impl Default for Boxes {
             style_refs: Vec::new(),
             free_styles: Vec::new(),
             recent_styles: [NONE; RECENT_STYLES],
+            ordered_styles: 0,
             style_of: Vec::new(),
             floaters: 0,
+            clampers: 0,
+            pulls: 0,
             bands: Vec::new(),
+            bottoms: Vec::new(),
             caches: Vec::new(),
+            measured: SlimMap::default(),
+            known_lines: SlimMap::default(),
+            objects_sized: 0,
+            tables_sized: 0,
+            measuring: false,
+            skipped: 0,
+            grown: Vec::new(),
+            laid_out: 0,
             spill: CacheSpill::new(),
             layouts: Vec::new(),
             kids: Vec::new(),
@@ -480,6 +579,7 @@ impl Default for Boxes {
             walk: Vec::new(),
             objects: Objects::default(),
             kept_call: 0,
+            dirty_call: 0,
             calcs: Vec::new(),
             anchors: anchors::Anchors::default(),
             rubies: Vec::new(),
@@ -487,14 +587,25 @@ impl Default for Boxes {
             #[cfg(feature = "math")]
             maths: Vec::new(),
             customs: Vec::new(),
+            tables: SlimMap::default(),
+            tables_stale: false,
+            collapsed: SlimMap::default(),
+            table_marks: SlimMap::default(),
+            shifts: SlimMap::default(),
+            baselines: SlimMap::default(),
             frags: Vec::new(),
+            float_shapes: FloatShapes::default(),
             plans: Vec::new(),
+            flex_lines: SlimMap::default(),
+            inherited_tracks: SlimMap::default(),
             relayout: Vec::new(),
             track: false,
             changed: Vec::new(),
             margin_moved: false,
             #[cfg(test)]
             alone: 0,
+            #[cfg(test)]
+            runs: 0,
             #[cfg(test)]
             stretched: 0,
             plain_grid: false,
@@ -609,9 +720,15 @@ impl Boxes {
         self.style_refs.clear();
         self.free_styles.clear();
         self.recent_styles = [NONE; RECENT_STYLES];
+        self.ordered_styles = 0;
         self.style_of.clear();
         self.floaters = 0;
+        self.clampers = 0;
+        self.pulls = 0;
         self.caches.clear();
+        self.measured.clear();
+        self.known_lines.clear();
+        self.grown.clear();
         self.spill.clear();
         self.layouts.clear();
         self.kids.clear();
@@ -636,8 +753,17 @@ impl Boxes {
         #[cfg(feature = "math")]
         self.maths.clear();
         self.customs.clear();
+        self.tables.clear();
+        self.tables_stale = false;
+        self.collapsed.clear();
+        self.table_marks.clear();
+        self.shifts.clear();
+        self.baselines.clear();
         self.frags.clear();
+        self.float_shapes.clear();
         self.plans.clear();
+        self.flex_lines.clear();
+        self.inherited_tracks.clear();
     }
 
     /// How many boxes there are, the document's included.
@@ -711,6 +837,8 @@ impl Boxes {
     /// A new node without children.
     pub(crate) fn leaf(&mut self, style: Style, kind: Kind) -> NodeId {
         self.floaters += usize::from(floats_matter(&style));
+        self.clampers += usize::from(style.clamp.is_some());
+        self.pulls += usize::from(pulls(&style));
         let s = self.intern(style);
         self.push_node(kind, s)
     }
@@ -718,7 +846,10 @@ impl Boxes {
     /// A new node with no children, styled as `like` is: no style is made or compared.
     pub(crate) fn leaf_like(&mut self, like: NodeId, kind: Kind) -> NodeId {
         let s = self.style_of[index(like)];
-        self.floaters += usize::from(floats_matter(&self.styles[s as usize]));
+        let style = &self.styles[s as usize];
+        self.floaters += usize::from(floats_matter(style));
+        self.clampers += usize::from(style.clamp.is_some());
+        self.pulls += usize::from(pulls(style));
         self.style_refs[s as usize] += 1;
         self.push_node(kind, s)
     }
@@ -745,6 +876,7 @@ impl Boxes {
                 n.stretch_from = f32::INFINITY;
                 n.elastic = NONE;
                 n.watched = false;
+                n.all_alike = false;
                 n.kept = 0;
                 n.widths = Widths::None;
                 n.input = NONE;
@@ -770,6 +902,7 @@ impl Boxes {
                 stretch_from: f32::INFINITY,
                 elastic: NONE,
                 watched: false,
+                all_alike: false,
                 kept: 0,
                 widths: Widths::None,
                 input: NONE,
@@ -780,8 +913,11 @@ impl Boxes {
                 inner: NONE,
             },
         };
+        grow(&mut self.nodes);
         self.nodes.push(node);
+        grow(&mut self.style_of);
         self.style_of.push(s);
+        grow(&mut self.layouts);
         self.layouts.push(Layout::new());
         id
     }
@@ -843,6 +979,7 @@ impl Boxes {
     }
 
     pub(crate) fn set_style(&mut self, n: NodeId, style: Style) {
+        self.regrow_tables(n, &style);
         self.floaters -= usize::from(floats_matter(self.style_at(n)));
         self.floaters += usize::from(floats_matter(&style));
         // Kept before the old is let go of, so that the same style stays where it is.
@@ -850,10 +987,28 @@ impl Boxes {
         if self.nodes[index(n)].page != NONE {
             self.restyle_page(n, s);
         } else {
-            let old = std::mem::replace(&mut self.style_of[index(n)], s);
-            self.release(old);
+            self.lay_out_as(n, s);
         }
         self.mark_dirty(n);
+    }
+
+    /// Has box `n` laid out with style `s`, which may turn which way its margins pull it.
+    pub(super) fn lay_out_as(&mut self, n: NodeId, s: u32) {
+        let old = std::mem::replace(&mut self.style_of[index(n)], s);
+        self.clampers += usize::from(self.styles[s as usize].clamp.is_some());
+        self.clampers -= usize::from(self.styles[old as usize].clamp.is_some());
+        self.pulls += usize::from(pulls(&self.styles[s as usize]));
+        self.pulls -= usize::from(pulls(&self.styles[old as usize]));
+        self.release(old);
+    }
+
+    /// Has box `n`, which nothing will reach again, no longer count among those that float or clear floats, clamp lines or
+    /// are pulled over another: while any does, layout keeps less, or a page is read out in more parts (see [`Boxes::floaters`]).
+    pub(crate) fn retire(&mut self, n: NodeId) {
+        let style = self.style_at(n);
+        if floats_matter(style) || style.clamp.is_some() || pulls(style) {
+            self.set_style(n, Style::default());
+        }
     }
 
     /// Where `style` is kept, for one more box: where it already is if it's among the recent styles, or in a
@@ -867,6 +1022,7 @@ impl Boxes {
                 return s;
             }
         }
+        self.ordered_styles += usize::from(style.order != 0);
         let s = match self.free_styles.pop() {
             Some(s) => {
                 self.styles[s as usize] = style;
@@ -889,26 +1045,35 @@ impl Boxes {
         let refs = &mut self.style_refs[s as usize];
         *refs -= 1;
         if *refs == 0 {
+            self.ordered_styles -= usize::from(self.styles[s as usize].order != 0);
             self.free_styles.push(s);
         }
     }
 
     /// Box `n`'s style: in the frame it lays its content out in while it's doing that, else in the one it's laid
     /// out in.
+    #[inline]
     fn style_at(&self, n: NodeId) -> &Style {
         if !self.inside.is_empty() {
-            let inner = self.nodes[index(n)].inner;
-            if inner != NONE && self.inside.contains(&n) {
-                return &self.styles[inner as usize];
-            }
+            return self.style_inside(n);
         }
         &self.styles[self.style_of[index(n)] as usize]
     }
 
-    /// How many `ruin::flow` caches the boxes took, and how many boxes hold others.
+    /// [`Boxes::style_at`] while a box lays its content out in a frame other than its own.
+    fn style_inside(&self, n: NodeId) -> &Style {
+        let inner = self.nodes[index(n)].inner;
+        if inner != NONE && self.inside.contains(&n) {
+            return &self.styles[inner as usize];
+        }
+        &self.styles[self.style_of[index(n)] as usize]
+    }
+
+    /// How many `ruin::flow` caches the boxes took, and how many boxes hold others, but for lines of one box alone.
     #[cfg(test)]
     pub(crate) fn caches_taken(&self) -> (usize, usize) {
-        (self.caches.len(), self.nodes.iter().filter(|n| n.len > 0).count())
+        let holds = |n: &&Node| n.len > u32::from(matches!(n.kind, Kind::Text(_)));
+        (self.caches.len(), self.nodes.iter().filter(holds).count())
     }
 
     /// How many different styles the boxes have between them.
@@ -928,6 +1093,29 @@ impl Boxes {
 
     pub(crate) fn parent(&self, n: NodeId) -> Option<NodeId> {
         self.nodes[index(n)].parent
+    }
+
+    /// Whether what box `n` is in, up to where a width in pixels is given, is a flex or grid container: how wide such
+    /// a one's items are at most goes into its layout as it is, not just up to the room there is.
+    pub(crate) fn in_flex_or_grid(&self, n: NodeId) -> bool {
+        let mut at = n;
+        while let Some(up) = self.parent(at) {
+            if self.out_of_flow(at) {
+                return false;
+            }
+            let style = self.style(up);
+            if matches!(
+                style.display,
+                crate::flow::Display::Flex | crate::flow::Display::Grid | crate::flow::Display::GridLanes
+            ) {
+                return true;
+            }
+            if style.size.width.into_raw().tag() == CompactLength::LENGTH_TAG {
+                return false;
+            }
+            at = up;
+        }
+        false
     }
 
     /// The out-of-flow boxes `n` is the containing block of, in document order, as its last layout found them.
@@ -966,6 +1154,11 @@ impl Boxes {
     /// Whether `n` is out of flow: `position: absolute` or `fixed`.
     pub(crate) fn out_of_flow(&self, n: NodeId) -> bool {
         self.style_at(n).position.is_out_of_flow()
+    }
+
+    /// Whether box `n` is in the top layer, which the page alone holds.
+    pub(crate) fn top_layer(&self, n: NodeId) -> bool {
+        self.style_at(n).contain.intersects(crate::flow::Contain::TOP_LAYER)
     }
 
     /// Box `n` is an empty field's text box whose line's baseline is `above` from the top of its content box, or
@@ -1008,6 +1201,11 @@ impl Boxes {
             Uniform::No => &node.detailed,
             _ => &NO_DETAIL,
         }
+    }
+
+    /// Where flex box `n`'s lines and items went, if it has lines in its gaps.
+    pub(crate) fn flex_lines(&self, n: NodeId) -> Option<&FlexLines> {
+        self.flex_lines.get(&n)
     }
 
     /// The width of grid `n`'s columns, when [`View::uniform_grid`] laid it out last and they're fr shares.
@@ -1053,7 +1251,8 @@ impl Boxes {
     /// What box `i`'s `ruin::flow` cache has for `input`.
     #[inline]
     pub(crate) fn cached(&self, i: usize, input: &LayoutInput) -> Option<LayoutOutput> {
-        self.cache(i).and_then(|c| c.get(&self.spill, input))
+        self.cache(i)
+            .and_then(|c| c.get(&self.spill, input, || self.by_parents_height(NodeId::from(i))))
     }
 
     /// Keeps `output` for `input` in box `i`'s `ruin::flow` cache, which it takes now if it has none.
@@ -1062,6 +1261,7 @@ impl Boxes {
         let mut c = self.nodes[i].cache;
         if c == NONE {
             c = self.caches.len() as u32;
+            grow(&mut self.caches);
             self.caches.push(Cache::new());
             self.nodes[i].cache = c;
         }
@@ -1071,9 +1271,17 @@ impl Boxes {
     /// Empties box `i`'s `ruin::flow` cache: one it hasn't taken is empty already.
     #[inline]
     pub(crate) fn clear_cache(&mut self, i: usize) -> crate::flow::ClearState {
+        let measured = !self.measured.is_empty() && self.measured.remove(&i).is_some();
+        if !self.inherited_tracks.is_empty() {
+            self.forget_before(i);
+        }
         match self.nodes[i].cache {
+            NONE if measured => crate::flow::ClearState::Cleared,
             NONE => crate::flow::ClearState::AlreadyEmpty,
-            c => self.caches[c as usize].clear(&mut self.spill),
+            c => match self.caches[c as usize].clear(&mut self.spill) {
+                crate::flow::ClearState::AlreadyEmpty if measured => crate::flow::ClearState::Cleared,
+                state => state,
+            },
         }
     }
 
@@ -1100,6 +1308,18 @@ impl Boxes {
         self.unstretch_up(n);
     }
 
+    /// Whether box `n` is as tall as its style says, however many lines its text has.
+    pub(crate) fn height_hides_lines(&self, n: NodeId) -> bool {
+        let s = self.style_at(n);
+        !s.size.height.is_auto() || !s.min_size.height.is_auto() || !s.max_size.height.is_auto()
+    }
+
+    /// Whether box `n` is in a line of text, or in a box that is.
+    pub(crate) fn in_line(&self, n: NodeId) -> bool {
+        std::iter::successors(self.nodes[index(n)].parent, |&p| self.nodes[index(p)].parent)
+            .any(|p| matches!(self.nodes[index(p)].kind, Kind::Text(_) | Kind::TextBox(..)))
+    }
+
     /// What new text in leaf `n` may measure as and leave its records' answers as they are.
     pub(crate) fn envelope(&self, n: NodeId) -> Option<Envelope> {
         self.nodes[index(n)].envelope
@@ -1117,19 +1337,24 @@ impl Boxes {
         self.unstretch_up(n);
     }
 
-    /// [`Boxes::kept_answers`] for each of `leaves`, going up from each only as far as a box a leaf before it went
-    /// through: the boxes above it were gone through then. (Siblings, such as the cells of a table, share all
-    /// but their first few.)
-    pub(crate) fn kept_answers_all(&mut self, leaves: impl IntoIterator<Item = NodeId>) {
-        // Each box gone through is marked with the call; a count that comes round again starts the marks over.
+    /// A mark no box has: a count that comes round again starts the marks over.
+    fn next_call(&mut self) -> u32 {
         self.kept_call = self.kept_call.wrapping_add(1);
         if self.kept_call == 0 {
             for node in &mut self.nodes {
                 node.kept = 0;
             }
-            self.kept_call = 1;
+            (self.kept_call, self.dirty_call) = (1, 0);
         }
-        let call = self.kept_call;
+        self.kept_call
+    }
+
+    /// [`Boxes::kept_answers`] for each of `leaves`, going up from each only as far as a box a leaf before it went
+    /// through: the boxes above it were gone through then. (Siblings, such as the cells of a table, share all
+    /// but their first few.)
+    pub(crate) fn kept_answers_all(&mut self, leaves: impl IntoIterator<Item = NodeId>) {
+        // Each box gone through is marked with the call.
+        let call = self.next_call();
         for n in leaves {
             self.clear_cache(index(n));
             let mut next = Some(n);

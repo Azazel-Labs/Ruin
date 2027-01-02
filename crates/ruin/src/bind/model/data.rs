@@ -42,6 +42,41 @@ impl Data {
         }
     }
 
+    /// The field at `path`: its name, or `value.price` for a field of a field. A field with the whole of it as its name
+    /// goes first, as a host may give it so.
+    pub(in crate::bind) fn at(&self, path: &str) -> Option<&Data> {
+        self.get(path).or_else(|| {
+            let (first, rest) = path.split_once('.')?;
+            self.get(first)?.at(rest)
+        })
+    }
+
+    // An explicit null selects a fallback. For a required read it counts
+    // as supplied and displays as empty text. Only an absent key warns.
+    pub(super) fn present(&self, field: Option<&str>, required: bool) -> Option<Value> {
+        let value = field.map_or(Some(self), |path| self.at(path))?;
+        (required || !matches!(value, Data::Null)).then(|| value.shown())
+    }
+
+    pub(super) fn writable(&self, path: Option<&str>) -> bool {
+        let d = path.map_or(Some(self), |p| self.at(p));
+        matches!(d, Some(Data::Null | Data::Bool(_) | Data::Num(_) | Data::Str(_)))
+    }
+
+    pub(super) fn at_mut(&mut self, path: &str) -> Option<&mut Data> {
+        let Data::Map(fields) = self else { return None };
+        if let Some(i) = fields.iter().position(|(n, _)| n == path) {
+            return Some(&mut fields[i].1);
+        }
+        let (first, rest) = path.split_once('.')?;
+        fields.iter_mut().find(|(n, _)| n == first)?.1.at_mut(rest)
+    }
+
+    /// What's at `path`, and the value itself for an empty one.
+    fn part(&self, path: &str) -> Option<&Data> {
+        if path.is_empty() { Some(self) } else { self.at(path) }
+    }
+
     /// Sets field `name` of a record, or of [`Data::Null`], which becomes one. False for anything else.
     pub fn set(&mut self, name: &str, value: Data) -> bool {
         if *self == Data::Null {
@@ -55,15 +90,17 @@ impl Data {
         true
     }
 
-    /// What an expression sees: a list is how many records it has, as a list's name is, and a record or nothing is
+    /// What an expression sees: a list is how many records it has, as a list's name is, a record is true, and nothing is
     /// no text.
-    pub(super) fn shown(&self) -> Value {
+    pub(in crate::bind) fn shown(&self) -> Value {
         match self {
             Data::Bool(b) => Value::Bool(*b),
             Data::Num(n) => Value::Num(*n),
             Data::Str(s) => Value::from(s.as_str()),
             Data::List(l) => Value::Num(l.len() as f64),
-            Data::Null | Data::Map(_) => Value::from(""),
+            Data::Null => Value::from(""),
+            // So that `{if enemy}` is whether there is one.
+            Data::Map(_) => Value::Bool(true),
         }
     }
 
@@ -83,7 +120,7 @@ impl Data {
 
 impl Record for Data {
     fn field(&self, name: &str) -> Option<Value> {
-        self.get(name).map(Data::shown)
+        self.at(name).map(Data::shown)
     }
 
     fn value(&self) -> Value {
@@ -92,6 +129,10 @@ impl Record for Data {
 }
 
 impl List for Var<Data> {
+    fn stamp(&self) -> (u32, u64) {
+        Var::stamp(self)
+    }
+
     fn len(&self) -> usize {
         self.with(|d| match d {
             Data::List(l) => l.len(),
@@ -99,26 +140,22 @@ impl List for Var<Data> {
         })
     }
 
-    fn item(&self, i: usize, field: Option<&str>) -> Value {
+    fn item(&self, i: usize, field: Option<&str>, required: bool) -> Option<Value> {
         self.with(|d| match d {
-            Data::List(l) => l.get(i).and_then(|r| match field {
-                Some(f) => r.field(f),
-                None => Some(r.value()),
-            }),
+            Data::List(l) => l.get(i)?.present(field, required),
             _ => None,
         })
-        .unwrap_or_else(|| Value::from(""))
     }
 
-    fn data(&self, i: usize, field: Option<&str>) -> Data {
+    fn data(&self, i: usize, field: Option<&str>) -> Option<Data> {
         let whole = |d: &Data| {
             let Data::List(l) = d else { return None };
             match field {
-                Some(f) => l.get(i)?.get(f).cloned(),
+                Some(f) => l.get(i)?.at(f).cloned(),
                 None => l.get(i).cloned(),
             }
         };
-        self.with(whole).unwrap_or_default()
+        self.with(whole)
     }
 }
 
@@ -165,5 +202,52 @@ impl From<String> for Data {
 impl From<Vec<Data>> for Data {
     fn from(l: Vec<Data>) -> Data {
         Data::List(l)
+    }
+}
+
+/// Where what was row `row` of the list `drawn` is in the list as it is `now`. `None` when it's gone. `key` has the fields
+/// that the list's `data-key` reads ([`Origin::key`](super::Origin::key)): with some, they alone say which item is which.
+#[doc(hidden)]
+pub fn find_row<K: AsRef<str>>(drawn: &[Data], now: &[Data], row: usize, key: &[K]) -> Option<usize> {
+    let was = drawn.get(row)?;
+    let is_it = |d: &Data| {
+        if key.is_empty() {
+            return same(d, was);
+        }
+        key.iter().all(|k| match (d.part(k.as_ref()), was.part(k.as_ref())) {
+            (Some(a), Some(b)) => same(a, b),
+            (a, b) => a.is_none() && b.is_none(),
+        })
+    };
+    // The nearest, when several are alike.
+    let beside = |by| [row.checked_sub(by), Some(row + by)].into_iter().flatten();
+    let found = (0..=row.max(now.len())).find_map(|by| beside(by).find(|&i| now.get(i).is_some_and(is_it)));
+    if found.is_some() || !key.is_empty() {
+        return found;
+    }
+    // It changed where it is, unless what's there now is another.
+    let there = now.get(row)?;
+    (!drawn.iter().any(|d| same(d, there)) && resembles(there, was)).then_some(row)
+}
+
+/// Whether a record that's in the place of another can be the same one, changed: at least half of its fields are as they
+/// were. A cheaper lamp is, and a bell isn't. A value with no fields can be.
+fn resembles(a: &Data, b: &Data) -> bool {
+    let (Data::Map(a), Data::Map(b)) = (a, b) else {
+        return true;
+    };
+    let kept = a.iter().zip(b).filter(|((n, a), (m, b))| n == m && same(a, b)).count();
+    kept * 2 >= a.len()
+}
+
+/// Whether two values are the same, one that isn't a number (NaN) being itself.
+fn same(a: &Data, b: &Data) -> bool {
+    match (a, b) {
+        (Data::Num(a), Data::Num(b)) => a == b || a.is_nan() && b.is_nan(),
+        (Data::List(a), Data::List(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b)),
+        (Data::Map(a), Data::Map(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|((n, a), (m, b))| n == m && same(a, b))
+        }
+        _ => a == b,
     }
 }

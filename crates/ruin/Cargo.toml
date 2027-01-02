@@ -7,11 +7,12 @@ license.workspace = true
 rust-version.workspace = true
 homepage.workspace = true
 repository.workspace = true
+documentation = "https://docs.rs/ruin"
 # The repository's, with its links made whole by scripts/publish.py.
 readme = "../../README.md"
 # Tests aren't built from crates.io, so they aren't published, nor are the fonts only ruin-layout and the tests read.
 exclude = ["tests/", "src/**/tests/", "src/**/tests.rs", "src/**/*_tests.rs", "src/**/tests_*.rs", "src/**/*_test.rs",
-           "fonts/InterVariable*.ttf", "fonts/InterSubset*", "fonts/features/"]
+           "fonts/InterVariable*.ttf", "fonts/InterSubset*", "fonts/features/", "fonts/vertical/"]
 keywords = ["ui", "gui", "gamedev", "css", "wgpu"]
 categories = ["gui", "game-development", "rendering"]
 autotests = false
@@ -21,16 +22,29 @@ autobins = false
 [features]
 # The document, the CPU renderer, threads and math by default: an engine with a renderer of its own (a console's, a
 # commercial engine's) compiles no GPU or windowing code.
-default = ["threads", "system-clipboard", "math"]
+default = ["threads", "system-clipboard", "math", "word-breaks", "jpeg", "lottie"]
 # MathML: `<math>` in a page laid out and drawn as a formula, with the STIX Two Math font built in (400 KB). Without
 # it, neither is in what you ship, and `<math>` is a diagnostic.
 math = ["ruin-layout/math", "ruin-paint/math"]
+# JPEG images. Without it, what reads them isn't in what you ship, and one that a page shows is a diagnostic.
+jpeg = ["ruin-paint/jpeg"]
+# Lottie animations, which `<lottie>` plays. Without it, what draws them isn't in what you ship, and
+# `Document::set_animation` fails, saying so.
+lottie = ["ruin-paint/lottie"]
+# Lines of Thai, Lao, Khmer and Burmese break between words. These scripts write no spaces between them, so it takes a
+# small neural network for each and a list of Thai compounds (about 160 KB). Without it, they break only at spaces and where the text
+# says (`<wbr>`), and a page with such text says so in a diagnostic.
+word-breaks = ["ruin-layout/word-breaks"]
 # Big batches of work (a thousand texts changing at once, a first layout) split across rayon's global thread pool.
 # Without it, they run on the thread that updates the document, unless you give it a job system of your own
 # (`Document::set_jobs`).
 threads = ["ruin-layout/threads", "ruin-paint/threads"]
 # The GPU renderer, on wgpu: `ruin::gpu`.
 wgpu = ["dep:wgpu", "ruin-precompiled?/wgpu"]
+# The renderer draws in browsers with WebGL 2 too, for those without WebGPU. It brings wgpu's own OpenGL side, which a
+# WebGPU page doesn't need, so make a second build with it, and have the page load the one its browser can use. It does
+# nothing outside a browser: OpenGL is there without it.
+webgl = ["wgpu", "wgpu?/webgl"]
 # The same renderer on wgpu 30, for an app whose engine makes its devices with it, as Bevy 0.20 does. `ruin::gpu` takes
 # one version's devices: with `wgpu` on too, by this crate or another, it's the newer one's.
 wgpu-30 = ["dep:wgpu-30", "ruin-precompiled?/wgpu-30"]
@@ -44,12 +58,15 @@ precompiled-linear = ["precompiled", "ruin-precompiled?/linear"]
 # A window that shows a page and reloads it live: `ruin::window`. Draws with the GPU renderer, and with Ruin's CPU
 # renderer where there's no GPU or only a CPU standing in for one (WARP, lavapipe, llvmpipe).
 window = ["wgpu", "window-software", "gamepads", "dep:objc2-quartz-core"]
+# A page in a winit window of your own: `ruin::winit` gives the page what the window hears, and the window the page's
+# cursor and input method. `window` and `window-software` have it.
+winit = ["dep:winit"]
 # The window reads gamepads (`ruin::window::Gamepads`), with gilrs, on Windows, macOS and Linux with glibc. `window` has
 # it; add it to `window-software` for a device with one. Building it on Linux takes libudev's headers (Debian's
 # libudev-dev, Fedora's systemd-devel). It does nothing without a window feature, nor on other systems.
 gamepads = ["dep:gilrs"]
 # A window drawn only by the CPU renderer, with no GPU dependency: no gamepads either, unless `gamepads` is on.
-window-software = ["screen", "dep:softbuffer", "dep:winit", "dep:arboard", "dep:jni", "dep:objc2", "dep:objc2-ui-kit", "dep:clipboard-rs", "dep:windows", "dep:objc2-app-kit", "dep:zbus"]
+window-software = ["screen", "settings", "winit", "dep:softbuffer", "dep:arboard", "dep:jni", "dep:objc2", "dep:objc2-ui-kit", "dep:clipboard-rs"]
 # The window's page straight on the screen where Linux has no window system (an installer, a kiosk, a Raspberry Pi's
 # screen): `ruin::window::Kms`. With one running it opens a window as ever. Building it takes the headers of libinput,
 # libudev, libseat and libxkbcommon (Debian's libinput-dev, libudev-dev, libseat-dev and libxkbcommon-dev), and running
@@ -72,6 +89,9 @@ android-game-activity = ["winit?/android-game-activity"]
 surface = ["dep:softbuffer", "dep:raw-window-handle"]
 # The density of the screen a native window is on (`ruin::screen`), for hosts that make their own windows.
 screen = ["dep:windows-sys"]
+# What the user set in the system (less motion, more contrast, the text size, the accent color, light or dark), for a page in
+# a window of the host's own, such as a game engine's: `Document::follow_user_settings`. The window has it.
+settings = ["dep:windows", "dep:objc2-app-kit"]
 # Screen readers: the page's accessibility tree (`Document::access_tree`) given to the platform's accessibility API
 # (UI Automation, NSAccessibility, AT-SPI) through AccessKit, in Ruin's window, and as AccessKit's tree updates for
 # hosts of your own (`ruin::AccessTree::to_accesskit`).
@@ -80,6 +100,9 @@ access = ["dep:accesskit", "dep:accesskit_winit", "dep:winit"]
 im = ["components"]
 # Data binding: a page's text, classes and attributes kept in step with values in Rust (`ruin::bind`).
 bind = []
+# A struct of your own as its page's values and handlers, by name: `#[derive(Bind)]`, `#[calls]` and
+# `ruin::bind::PageOf`.
+derive = ["bind", "dep:ruin-macros"]
 # Script blocks in any language: `<script type="...">` run by runtimes the host registers, reloaded live
 # (`ruin::script`), which can give the page's markup its values.
 script = ["bind"]
@@ -89,7 +112,7 @@ script = ["bind"]
 components = ["dep:ruin-macros"]
 # Experimental: the browser component, which shows web pages written for browsers (`ruin::components::browser`).
 # Its API may change in any release.
-browser = ["components"]
+browser = ["components", "ruin-css/web"]
 # The browser component reads `http:` and `https:` pages (`ruin::components::browser::Web`), with ureq.
 web = ["browser", "dep:ureq"]
 # Retained widgets: a tree built once that follows values in Rust, with events that bubble, and the ui! macro
@@ -104,6 +127,13 @@ inspect = ["ruin-css/inspect"]
 reflector = ["widgets", "event-trace", "inspect"]
 # The window host's Ctrl+Shift+W overlay, compiled out when this feature is omitted.
 inspector = ["reflector"]
+# Remote inspection, for development builds: a page on another device answers `ruin inspect` on your computer over TCP
+# or a link of your own (`ruin::remote`). It listens only once the app says so. Whoever is on the link can read the page:
+# leave it out of what ships.
+remote = ["inspect", "event-trace"]
+# A page shown somewhere else as it runs: in OBS, a Twitch extension or a second screen's browser, or by another Ruin
+# over a network (`ruin::cast`). What goes over is the page and its changes. Nothing listens until the app says so.
+cast = []
 # Tracy, the profiler, shows Ruin's work: its stages on the CPU, its passes on the GPU (where they're timed: see
 # `ruin::gpu::Renderer::set_gpu_timing`) and the window's frames. Compiles Tracy's client (C++), so leave it out of
 # what ships. The program listens for a viewer on this machine alone (127.0.0.1). Other profilers need no feature
@@ -114,7 +144,7 @@ tracy = ["tracy-lan", "tracy-client?/only-localhost"]
 tracy-lan = ["dep:tracy-client", "profiling/profile-with-tracy"]
 # The `ruin` command (`cargo install ruin --features cli`): render pages to PNG, check them, record clips, dump their
 # layout, serve the playground. Add `inspector` for the window's inspector.
-cli = ["threads", "wgpu", "window", "system-clipboard", "math", "im", "widgets", "web", "dep:katex-rs"]
+cli = ["threads", "cast", "wgpu", "window", "system-clipboard", "math", "word-breaks", "jpeg", "lottie", "im", "widgets", "web", "dep:katex-rs"]
 
 [dependencies]
 ruin-css.workspace = true
@@ -175,7 +205,7 @@ clipboard-rs = { workspace = true, optional = true }
 ruin-precompiled = { workspace = true, optional = true }
 # What the user set in Windows: the accent color, the text size, whether things move. wgpu has it already.
 windows = { workspace = true, optional = true }
-windows-sys = { version = "0.52", optional = true, features = [
+windows-sys = { version = "0.101", optional = true, features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_System_Registry",
@@ -186,21 +216,26 @@ windows-sys = { version = "0.52", optional = true, features = [
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { workspace = true, optional = true }
 
-# The same on a Linux desktop, which tells it by D-Bus. accesskit has it already, with the feature `access`; without
-# that it's about 50 crates and 1 MB more.
+# Linux with no window system. A Linux desktop's settings take no crate: settings/portal.rs speaks D-Bus itself.
 [target.'cfg(target_os = "linux")'.dependencies]
 drm = { workspace = true, optional = true }
 input = { workspace = true, optional = true }
 libseat = { workspace = true, optional = true }
 xkbcommon = { workspace = true, optional = true }
 rustix = { workspace = true, optional = true }
-zbus = { workspace = true, optional = true }
 
+# Every feature but linux-console-kms: docs.rs doesn't have libseat, and its build fails without it, as in 0.219.0 and
+# 0.220.0. scripts/docs_rs.py checks that none is missing here, and builds the docs with only what docs.rs has.
 [package.metadata.docs.rs]
-all-features = true
+features = ["math", "word-breaks", "jpeg", "lottie", "threads", "wgpu", "webgl", "wgpu-30", "precompiled", "precompiled-linear",
+    "window", "winit", "gamepads", "window-software", "system-clipboard", "terminal", "android-native-activity",
+    "android-game-activity", "surface", "screen", "settings", "access", "im", "bind", "derive", "script", "components",
+    "browser", "web", "widgets", "event-trace", "inspect", "reflector", "inspector", "remote", "cast", "tracy",
+    "tracy-lan", "cli"]
 
 # The workspace's lints, but unsafe code is denied rather than forbidden: `screen` asks Windows for the screen's
-# density, and allows it there alone. Every unsafe block says why it's sound.
+# density, and `gpu::stand_in` loads the WARP that came with a program. They allow it there alone. Every unsafe block says
+# why it's sound.
 [lints.rust]
 rust_2018_idioms = { level = "warn", priority = -1 }
 unsafe_code = "deny"
@@ -218,6 +253,29 @@ required-features = ["cli"]
 doc = false
 
 [[example]]
+name = "hello_html"
+path = "examples/hello/html.rs"
+required-features = ["window", "derive"]
+
+[[example]]
+name = "hello_im"
+path = "examples/hello/im.rs"
+required-features = ["window", "im"]
+
+[[example]]
+name = "hello_widgets"
+path = "examples/hello/widgets.rs"
+required-features = ["window", "widgets"]
+
+[[example]]
+name = "armory"
+path = "examples/document/armory.rs"
+
+[[example]]
+name = "document_long_page"
+path = "examples/document/long_page.rs"
+
+[[example]]
 name = "fx_lightning"
 path = "examples/fx/lightning.rs"
 required-features = ["wgpu"]
@@ -232,6 +290,11 @@ name = "document_threads"
 path = "tests/document/threads.rs"
 
 [[example]]
+name = "cast_overlay"
+path = "examples/cast/overlay.rs"
+required-features = ["cast"]
+
+[[example]]
 name = "window_game"
 path = "examples/window/game.rs"
 required-features = ["window"]
@@ -240,6 +303,16 @@ required-features = ["window"]
 name = "window_gamepads"
 path = "examples/window/gamepads.rs"
 required-features = ["window"]
+
+[[example]]
+name = "window_title_bar"
+path = "examples/window/title_bar.rs"
+required-features = ["window"]
+
+[[example]]
+name = "gpu_world"
+path = "examples/gpu/world.rs"
+required-features = ["wgpu"]
 
 [[example]]
 name = "gpu_engine_canvas"
@@ -259,7 +332,7 @@ required-features = ["im", "wgpu"]
 [[example]]
 name = "bind_shop"
 path = "examples/bind/shop.rs"
-required-features = ["bind"]
+required-features = ["derive"]
 test = true
 
 [[example]]

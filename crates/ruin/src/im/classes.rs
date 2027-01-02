@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 
 use crate::im::NO_CLASSES;
 
@@ -10,7 +10,7 @@ use crate::im::NO_CLASSES;
 /// one no widget has any more is let go of (a page may make them up as it goes, one per row).
 #[derive(Default)]
 pub(crate) struct ClassSets {
-    pub(crate) by_text: FastMap<Arc<str>, u32>,
+    pub(crate) by_text: SlimMap<Arc<str>, u32>,
     /// By entry: its text (`None` once let go of) and how many slots have it.
     pub(crate) entries: Vec<(Option<Arc<str>>, u32)>,
     /// Entries let go of, to use again.

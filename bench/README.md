@@ -15,9 +15,18 @@ is timed on the CPU the way an app would run it:
 Every library uploads the same way, on the same device: written into a wgpu staging belt with the copies into
 its GPU buffers recorded, as their wgpu renderers do, and submitted after the timed frame
 ([`src/upload.rs`](src/upload.rs)). The immediate mode libraries upload their whole frame, as they must; Ruin
-uploads what changed. Without a GPU adapter no library uploads, and the run says so.
+uploads what changed. Without a GPU adapter no library uploads, and the run says so. A software driver makes the
+copies on threads of its own while the next frame is timed, so on Linux the workflow keeps the bench to a thread of
+each of two cores ([`history/two-cores.sh`](history/two-cores.sh)): sharing a core, short frames took twice as long.
 
 This is a workspace of its own, so these libraries never become dependencies of Ruin's crates.
+
+## Frame preparation
+
+The CPU time to prepare a frame and hand it to the GPU is measured separately from the time to
+[finish drawing it](#completed-rendering-and-the-software-fallback).
+
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;measure=median_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/frames-dark.svg"><img alt="Median CPU time to prepare a frame for Ruin, Dear ImGui and egui across Linux releases in seven scenes. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/frames.svg"></picture></a>
 
 | Scene | What changes each frame |
 |---|---|
@@ -41,7 +50,15 @@ Some scenes measure Ruin against itself and run only when asked for by key (`--s
 scales with hover, focus and breakpoint variants, nested components, custom properties, layers, `@media`,
 `@container`, `@supports` and `@keyframes`, and some browser-only parts Ruin reports). `parse-sheet` parses it
 alone; `parse-frame` goes from nothing to the first frame of a small panel that links it; `parse-many` opens and
-updates 30 such panels, as an app that builds many documents does.
+updates 30 such panels, as an app that builds many documents does. Four compare a table with a grid of the same cells,
+200 rows of 8 numbers: `table-start` and `grid-start` go from nothing to the first frame, `table-cell` and `grid-cell`
+change one cell's number every frame. `gizmos` is a level editor's viewport ([`src/gizmos.rs`](src/gizmos.rs)), drawn again each
+frame while one of its handles is dragged: 300 handles, 20 gizmos that move, rotate and scale, 50 radii, a grid and 1,000 lines.
+`layers` is a clock over 200 see-through cards, each drawn into a layer of its own, where the clock and one card's number
+change every frame: what a host does before it draws, up to asking which layers it may keep. `hover-recorded` is Hover while its frames are recorded, as the inspector's Record
+does: what it takes over `hover` is what recording costs (with `--stages`, `costs` and `record`). `document` scrolls a
+document of 1,000 sections of text whose sections have `content-visibility: auto`, and `open-document` goes from nothing
+to its first frame; `document-whole` and `open-document-whole` do the same without it.
 
 ## Running it
 
@@ -75,7 +92,10 @@ Every release is measured and kept: see [history/README.md](history/README.md) a
 
 `--stages` runs each scene again with a clock read between its stages, and reports each stage's mean time per
 frame and the thread it runs on, instead of the usual tables (`--json FILE` writes the rows). It's a separate
-run, since reading the clock costs a little; the medians to compare stay the ones without it.
+run, since reading the clock costs a little; the medians to compare stay the ones without it. The means leave out the
+slowest 1% of frames; the log names the slowest six of each scene, with where in the run each was and its own stages. On
+Linux it also says how long each one's thread ran and how long it waited for a processor, so that a frame the machine held
+up is told from one that had more to do.
 
 - **Ruin**, on its window's two threads. The page thread: `change` (the scene's own DOM changes), then
   `style`, `animate`, `layout`, `paint` and `update` (the rest of `Document::update`), from
@@ -102,6 +122,18 @@ reported as unavailable, with why, instead of failing the build. See
 [history/README.md](history/README.md#how-a-release-gets-measured).
 
 ## Completed rendering and the software fallback
+
+The **CPU mode** chart shows median time through completion at 1× on Linux x64. Ruin and ThorVG draw on the CPU.
+Dear ImGui and egui use wgpu on lavapipe, and RmlUi uses GL3 on llvmpipe. The CPU runs those graphics
+drivers too. These times describe the whole rendering path on that runner. Each multiplier divides the latest
+median by the fastest median in the same row. **1× is fastest.** The line below each time shows how that
+library’s frame time changed from its first result. A dash means the runner has no result for that scene.
+
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median completed frame times by Ruin release for Ruin, Dear ImGui, egui, RmlUi and ThorVG at 1× on Linux. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
+
+Look up a release at [1×](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-1x&measure=complete_us#detail-title)
+or [2×](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-2x&measure=complete_us#detail-title)
+in the history page's **Version** list.
 
 Egui runs UI construction, layout and tessellation on the CPU, then passes meshes to a renderer. Its official
 wgpu backend normally uses a GPU; it is not a native CPU widget rasterizer. See the
@@ -130,12 +162,22 @@ The separate completed-frame suite runs actual renderers:
 
 The scene is 1280x720 logical pixels (resize alternates 960/1280 wide), using the same Inter font at 14 points.
 It draws 128 native buttons in an eight-column grid, or a virtualized 10,000-row list in a 660-pixel viewport.
-Scenes cover settled event-driven idle, forced redraw, pointer hover, all button labels changing, scrolling and
+Scenes cover settled event-driven idle, forced redraw, pointer hover, changing button labels, scrolling and
 resize, and 100 Lottie spinners turning (`spinners`, the same `assets/spinner.json` in Ruin and ThorVG; egui and
 Dear ImGui stroke the same arcs). The libraries retain their own layout, text rasterization, AA and control implementations; this is a
 shared-task comparison, not pixel-identical rendering between libraries. BMP captures make those differences
 reviewable. Neither screenshot similarity nor these workloads proves parity for every desktop application.
 Editing/IME, selection, menus, trees, charts and startup-to-first-pixel need additional scenarios.
+
+Three scenes vary how many numbers change each frame. Every runner starts with the same grid of 128 buttons
+and writes the same six digits to the same positions on each frame. The other buttons keep their original
+labels. Formatting the new values counts toward the time.
+
+| Scene | Buttons updated |
+|---|---|
+| `counter` | The top left button |
+| `column` | The first button in each of the 16 rows |
+| `numbers` | All 128 buttons |
 
 Three scenes of pictures compare Ruin with itself, as drawing pictures is nearly all graphics card and what's in question
 is how Ruin's shaders reach them. Each fills the window, and every frame draws it whole, as while something moves across:
@@ -164,10 +206,8 @@ presentation, compositor copies and v-sync are excluded for every backend. Threa
 worker threads may use more cores than native Ruin; record the adapter and measure total process CPU separately before drawing power
 or CPU-budget conclusions. Native allocations inside drivers are not counted by the Rust allocator.
 
-Local functional checks never sample a clock:
-
-Every completed-frame runner rejects timing runs without the `CI` environment. Do not set it locally to
-bypass the cloud-only timing policy. Allocation-only `--smoke`/`--memory` checks remain available locally.
+Every completed-frame runner rejects timing runs without the `CI` environment or `--local`, which `local.py` passes. Do
+not set `CI` locally to bypass that. Local functional checks never sample a clock:
 
 ```sh
 cargo run -- --software --library ruin-cpu --smoke --out rendered-cpu
@@ -190,6 +230,34 @@ the current hosted-runner job does not supply that hardware. Use `--frames` to s
 120, after 30 warmup frames). Local `--smoke` runs only four warmup and four checked frames with no timing
 output. Do not mix the old preparation-only numbers, native CPU results, software GPU-driver results and
 hardware completed-frame results into one speed ratio.
+
+### GPU mode
+
+**Coming soon.** We haven’t built the [profiling PC](history/README.md#a-machine-of-your-own) yet.
+The plan is Linux x64 on an Intel Core i5-14400F with an NVIDIA GeForce GTX 1650 (4 GB), 16 GB DDR4
+and a 512 GB NVMe SSD in a 5.6 L all-aluminum case.
+
+We’ll run the same scenes at 1× and 2× scale. The clock starts with the update and stops when the
+GPU finishes drawing offscreen. The README will show the 1× medians. The existing `--rendered` test
+uses wgpu for Ruin, Dear ImGui and egui. [RmlUi](rmlui/README.md) needs a run on the card with its
+GL3 renderer. [ThorVG](thorvg/README.md) needs a GPU runner first. Its current runner only draws on the CPU.
+
+### Comparing pages on screen
+
+This is a separate test we plan to build. Start with one local HTML and CSS page that Ruin and Chrome
+can both draw. Use the same Inter font, 1280 × 720 viewport, scale, refresh rate and input sequence on
+the same machine. Check the captures and the active graphics device before comparing times.
+
+- **Linux browsers** will use that page in Chrome, Firefox and [WebKitGTK](https://webkitgtk.org/).
+- **Linux desktop apps** will do the same work with [Flutter widgets and Impeller](https://docs.flutter.dev/perf/impeller#linux)
+  and a [Dioxus desktop WebView](https://dioxuslabs.com/learn/0.7/getting_started/). Keep the same visible controls and updates.
+- **Safari** needs its own run alongside Ruin [on a Mac](https://developer.apple.com/documentation/safari-developer-tools/macos-enabling-webdriver).
+
+For a click, measure until the button visibly changes color. Report the median and 95th percentile in
+milliseconds. For scrolling, report the percentage of refreshes that miss an expected update. Observe the
+display the same way for every app, for example with a high-speed camera. Use tools such as
+[Chrome’s frame trace](https://developer.chrome.com/docs/devtools/performance/reference#frames) to explain
+missed frames. Keep these results separate from the offscreen times above, which exclude presentation.
 
 ## Exporting unpublished sources for a cloud run
 

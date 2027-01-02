@@ -1,23 +1,30 @@
-//! Font files as the shaper reads them: TrueType and OpenType as they are, WOFF2 decompressed and its tables
+//! Font files as the shaper reads them: TrueType and OpenType as they are, WOFF unpacked, WOFF2 decompressed and its tables
 //! rebuilt (<https://www.w3.org/TR/WOFF2/>).
 
+use ruin_css::sort::Sort as _;
 use std::borrow::Cow;
 use std::io::Read;
 
+mod woff1;
+
 /// A font file's TrueType or OpenType bytes: `bytes` themselves for a `.ttf`, `.otf` or `.ttc`, decoded for a
-/// WOFF2 file. Why not, for anything else (WOFF 1 included) or a broken WOFF2 file.
+/// WOFF or WOFF2 file. Returns an error for other formats and broken web fonts.
 pub fn font_file(bytes: &[u8]) -> Result<Cow<'_, [u8]>, String> {
     match bytes.get(..4) {
         Some([0, 1, 0, 0] | b"OTTO" | b"true" | b"ttcf") => Ok(Cow::Borrowed(bytes)),
-        Some(b"wOF2") => decode(bytes)
+        Some(b"wOF2") => match decode(bytes) {
+            Some(Ok(font)) => Ok(Cow::Owned(font)),
+            Some(Err(why)) => Err(format!("a broken WOFF2 file: {why}")),
+            None => Err("a broken WOFF2 file".to_string()),
+        },
+        Some(b"wOFF") => woff1::decode(bytes)
             .map(Cow::Owned)
-            .ok_or_else(|| "a broken WOFF2 file".to_string()),
-        Some(b"wOFF") => Err("WOFF 1 files aren't read: use WOFF2, TrueType or OpenType".to_string()),
-        _ => Err("not a font file (TrueType, OpenType or WOFF2)".to_string()),
+            .ok_or_else(|| "a broken WOFF 1 file".to_string()),
+        _ => Err("not a font file (TrueType, OpenType, WOFF or WOFF2)".to_string()),
     }
 }
 
-/// The most a WOFF2 file may decompress to: far more than any real font, so a hostile file can't take the
+/// The most a web font may decompress to: far more than any real font, so a hostile file can't take the
 /// memory.
 const MOST_BYTES: usize = 256 << 20;
 
@@ -94,19 +101,48 @@ struct Entry {
     transformed: bool,
 }
 
-fn decode(file: &[u8]) -> Option<Vec<u8>> {
+/// Whether a file's blocks follow each other as the standard has them, each on four bytes, with nothing between them nor
+/// after the last: its tables, which end at `tables_end`, then its metadata and private data where it has them. `blocks`
+/// are those two, each its offset and length.
+fn blocks_fit(file: usize, tables_end: usize, blocks: [(u32, u32); 2]) -> bool {
+    let mut end = tables_end.next_multiple_of(4);
+    for (offset, length) in blocks {
+        if offset == 0 {
+            continue;
+        }
+        if offset as usize != end {
+            return false;
+        }
+        match end.checked_add(length as usize).filter(|&e| e <= file) {
+            Some(e) => end = e.next_multiple_of(4),
+            None => return false,
+        }
+    }
+    end == file.next_multiple_of(4)
+}
+
+/// The font in a WOFF2 file, or why the standard says to refuse it. `None` for one that ends early or makes no sense.
+fn decode(file: &[u8]) -> Option<Result<Vec<u8>, &'static str>> {
     let mut r = Reader(file);
     r.bytes(4)?;
     let flavor = r.u32()?;
     if flavor == u32::from_be_bytes(*b"ttcf") {
         return None;
     }
-    let _length = r.u32()?;
+    if r.u32()? as usize != file.len() {
+        return Some(Err("it isn't as long as it says"));
+    }
     let count = r.u16()?;
+    if count == 0 || count > u16::MAX / 16 {
+        return None;
+    }
     r.u16()?;
     let _sfnt_size = r.u32()?;
     let compressed = r.u32()? as usize;
-    r.bytes(4 + 4 * 5)?;
+    r.bytes(4)?;
+    let metadata = (r.u32()?, r.u32()?);
+    r.u32()?;
+    let private = (r.u32()?, r.u32()?);
     let mut entries = Vec::with_capacity(usize::from(count));
     for _ in 0..count {
         let flags = r.u8()?;
@@ -136,13 +172,18 @@ fn decode(file: &[u8]) -> Option<Vec<u8>> {
     if total > MOST_BYTES {
         return None;
     }
-    let mut data = Vec::with_capacity(total);
-    brotli_decompressor::Decompressor::new(r.bytes(compressed)?, 4096)
-        .take(total as u64)
+    let tables = r.bytes(compressed)?;
+    if !blocks_fit(file.len(), file.len() - r.0.len(), [metadata, private]) {
+        return Some(Err("its parts overlap, or have something between them"));
+    }
+    let mut data = Vec::with_capacity(total + 1);
+    // One byte more than there should be, to see whether there is one.
+    brotli_decompressor::Decompressor::new(tables, 4096)
+        .take(total as u64 + 1)
         .read_to_end(&mut data)
         .ok()?;
     if data.len() != total {
-        return None;
+        return Some(Err("its tables aren't as long as it says"));
     }
     // Each table's bytes as stored.
     let mut at = 0;
@@ -161,6 +202,11 @@ fn decode(file: &[u8]) -> Option<Vec<u8>> {
     let mut loca_format = None;
     if let Some(g) = find(b"glyf").filter(|&g| entries[g].transformed) {
         let (glyf, loca, mins, format) = glyf(stored[g])?;
+        // loca is made of glyf alone, and its length is known.
+        let l = &entries[find(b"loca")?];
+        if !l.transformed || l.stored != 0 || l.length as usize != loca.len() {
+            return Some(Err("its `loca` table isn't what its glyphs make it"));
+        }
         tables.push((*b"glyf", glyf));
         tables.push((*b"loca", loca));
         x_mins = mins;
@@ -192,7 +238,7 @@ fn decode(file: &[u8]) -> Option<Vec<u8>> {
         }
         tables.push((e.tag, bytes));
     }
-    Some(sfnt(flavor, tables))
+    Some(Ok(sfnt(flavor, tables)))
 }
 
 /// A rebuilt glyf table, with loca, each glyph's `xMin` and loca's format (0 for short).
@@ -419,6 +465,10 @@ fn simple_points(pts: &[(i32, i32, bool)], overlap: bool, out: &mut Vec<u8>) -> 
 fn hmtx(t: &[u8], metrics: u16, x_mins: &[i16]) -> Option<Vec<u8>> {
     let mut r = Reader(t);
     let flags = r.u8()?;
+    // One or both of the two bits, as otherwise nothing is left out. The rest are for standards to come.
+    if !(1..=3).contains(&flags) {
+        return None;
+    }
     let (metrics, glyphs) = (usize::from(metrics), x_mins.len());
     if metrics == 0 || metrics > glyphs {
         return None;
@@ -445,17 +495,21 @@ fn hmtx(t: &[u8], metrics: u16, x_mins: &[i16]) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// An sfnt of `tables`, sorted by tag, each on four bytes, with their checksums and head's adjustment.
-fn sfnt(flavor: u32, mut tables: Vec<([u8; 4], Vec<u8>)>) -> Vec<u8> {
-    tables.sort_by_key(|t| t.0);
-    let n = tables.len() as u16;
-    let pow = if n == 0 { 0 } else { 15 - n.leading_zeros() as u16 };
+/// The sfnt offset table. Both web formats omit these search fields.
+fn sfnt_header(out: &mut Vec<u8>, flavor: u32, n: u16) {
+    let pow = 15 - n.leading_zeros() as u16;
     let range = (1u16 << pow) * 16;
-    let mut out = Vec::new();
     out.extend_from_slice(&flavor.to_be_bytes());
     for v in [n, range, pow, n * 16 - range] {
         out.extend_from_slice(&v.to_be_bytes());
     }
+}
+
+/// An sfnt of `tables`, sorted by tag, each on four bytes, with their checksums and head's adjustment.
+fn sfnt(flavor: u32, mut tables: Vec<([u8; 4], Vec<u8>)>) -> Vec<u8> {
+    tables.order_by_key(|t| t.0);
+    let mut out = Vec::new();
+    sfnt_header(&mut out, flavor, tables.len() as u16);
     let mut offset = 12 + 16 * tables.len();
     for (tag, bytes) in &tables {
         out.extend_from_slice(tag);

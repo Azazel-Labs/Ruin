@@ -25,11 +25,18 @@ body { overflow: visible; }
 @keyframes every { 0% { translate: 900px -480px; rotate: 26deg; scale: 1; opacity: 1; animation-timing-function: cubic-bezier(.3, .4, .5, 1) } 16.67%, 90.48% { translate: 0 0; rotate: 0deg; scale: 1; opacity: 1; animation-timing-function: ease-in } 100% { translate: 0 105px; scale: .35 .2; opacity: 0 } }
 @keyframes head { 0% { translate: 800px -480px; rotate: 26deg; opacity: 1; animation-timing-function: cubic-bezier(.3, .4, .5, 1) } 33.33%, 77.78% { translate: 0 0; rotate: 0deg; scale: 1; opacity: 1; animation-timing-function: ease-in } 100% { translate: -160px 130px; scale: .35 .2; opacity: 0 } }
 
-/* == 4-territory == The dots go on. The grips and the browser's boxes wait further out. */
+/* == 3-rules == The rules fly in from further away, and so does the button walk. */
+@keyframes filed { 0% { translate: -1160px -460px; rotate: -24deg; opacity: 1; animation-timing-function: cubic-bezier(.3, .4, .4, 1); } 55% { translate: 0 -64px; rotate: 4deg; scale: 1; opacity: 1; animation-timing-function: cubic-bezier(.6, 0, .8, .5); } 95% { translate: 0 20px; rotate: 0deg; scale: .4; opacity: 1; } 100% { translate: 0 20px; scale: .3; opacity: 0; } }
+@keyframes comes { 0% { translate: -600px 250px; scale: 1 1 } 30.47% { translate: -600px 250px; scale: 1 1; animation-timing-function: linear } 41.41% { translate: 120px 250px; scale: 1 1 } 42.97% { translate: 120px 250px; scale: 1 1 } 52.34% { translate: 120px 250px; scale: 1 1; animation-timing-function: ease-in-out } 53.28% { translate: 120px 250px; scale: 1.1 .84; animation-timing-function: cubic-bezier(.2, .6, .5, 1) } 55.55% { translate: 185px 180px; scale: .96 1.06; animation-timing-function: cubic-bezier(.5, 0, .8, .5) } 57.81% { translate: 250px 250px; scale: 1 1 } 58.59% { translate: 250px 250px; scale: 1.1 .85 } 60% { translate: 250px 250px; scale: 1 1 } 100% { translate: 250px 250px; scale: 1 1 } }
+
+/* == 4-territory == The dots go on. The grips and the standard's boxes wait further out. */
 .stage::before { content: ""; position: absolute; inset: 0 -320px; background: radial-gradient(circle, #cfc5b2 2.5px, transparent 3px) 0 0 / 40px 40px; }
 @keyframes gl { 0%, 75% { translate: -590px 0; animation-timing-function: cubic-bezier(.2, .8, .3, 1) } 77.08%, 78.75% { translate: 0 0; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 82.08%, 88.33% { translate: 180px 0; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 91.67%, 100% { translate: 277px 0 } }
 @keyframes gr { 0%, 75% { translate: 590px 0; animation-timing-function: cubic-bezier(.2, .8, .3, 1) } 77.08%, 78.75% { translate: 0 0; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 82.08%, 88.33% { translate: -180px 0; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 91.67%, 100% { translate: -277px 0 } }
 @keyframes down { 0% { translate: 1360px 0; animation-timing-function: cubic-bezier(.3, 0, .5, 1); } 18%, 84% { translate: 0 0; animation-timing-function: cubic-bezier(.6, 0, .9, .5); } 100% { translate: 0 -720px; } }
+
+/* == 4-box == The neighbor waits further out. */
+@keyframes nb { 0% { translate: 1650px 0; scale: 1.2 1.2; rotate: 0deg } 42.5% { translate: 892px 0; scale: 1.2 1.2; rotate: 0deg } 45% { translate: 886px 0; scale: 1.02 1.3; rotate: -6deg; animation-timing-function: ease-out } 53.75% { translate: 940px 0; scale: 1.24 1.14; rotate: 4deg } 61.25%, 100% { translate: 930px 0; scale: 1.2 1.2; rotate: 0deg } }
 
 /* == 5-queue == The wall and the floor go on. */
 .wall { left: -384px; width: 2048px; }
@@ -44,9 +51,16 @@ body { overflow: visible; }
 .cr { width: 800px; }
 .cr b { right: 364px; }
 
+/* == 7-homes == Who listens and who draws come from further away, and go there. */
+@keyframes walkin { from { translate: -1120px 0; } }
+@keyframes walkout { to { translate: -1120px 0; } }
+
 /* == 9-ruler == So does the squared paper. */
 .lines { inset: 0 -320px; }
 .big { width: 1700px; }
+
+/* == 9-cut == The other universes leave all the way. */
+@keyframes far { to { translate: calc(var(--x) * 1.5) var(--y); } }
 
 /* == 10-quads == So do the pixels. */
 .field, .awake, .work { inset: 0 -312px; }
@@ -58,12 +72,42 @@ body { overflow: visible; }
 @keyframes off { to { translate: -1650px 0; } }
 @keyframes come { from { translate: 1650px 0; } }
 
+/* == 18-wait == The pictures that come later wait further out, and so does who draws them. */
+@keyframes two { 0% { translate: -500px 411px; scale: 1 1 } 78.75% { translate: -500px 411px; scale: 1 1; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 86.25% { translate: 640px 411px; scale: 1 1 } 93.75% { translate: 640px 411px; scale: 1 1; animation-timing-function: ease-in-out } 94.5% { translate: 640px 411px; scale: 1.1 .84; animation-timing-function: cubic-bezier(.2, .6, .5, 1) } 95.69% { translate: 800px 240px; scale: .96 1.06; animation-timing-function: cubic-bezier(.5, 0, .8, .5) } 96.88% { translate: 961px 300px; scale: 1 1 } 97.5% { translate: 961px 300px; scale: 1.1 .85 } 98.62% { translate: 961px 300px; scale: 1 1 } 98.75% { translate: 961px 300px; scale: 1 1; opacity: 1 } 99% { translate: 961px 300px; scale: 1 1; opacity: 0 } 100% { translate: 961px 300px; scale: 1 1; opacity: 0 } }
+@keyframes three-1 { 0% { translate: -500px 411px; scale: 1 1 } 57.94% { translate: -500px 411px; scale: 1 1; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 63.52% { translate: 450px 411px; scale: 1 1 } 66.95% { translate: 450px 411px; scale: 1 1; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 69.53% { translate: 640px 411px; scale: 1 1 } 72.96% { translate: 640px 411px; scale: 1 1 } 96.57% { translate: 640px 411px; scale: 1 1; animation-timing-function: ease-in-out } 97.08% { translate: 640px 411px; scale: 1.1 .84; animation-timing-function: cubic-bezier(.2, .6, .5, 1) } 97.9% { translate: 800px 240px; scale: .96 1.06; animation-timing-function: cubic-bezier(.5, 0, .8, .5) } 98.71% { translate: 961px 300px; scale: 1 1 } 99.14% { translate: 961px 300px; scale: 1.1 .85 } 99.91% { translate: 961px 300px; scale: 1 1 } 100% { translate: 961px 300px; scale: 1 1; opacity: 1 } }
+@keyframes four-1 { 0% { translate: -500px 411px; scale: 1 1 } 64.54% { translate: -500px 411px; scale: 1 1; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 68.34% { translate: 450px 411px; scale: 1 1 } 87.7% { translate: 450px 411px; scale: 1 1; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 89.98% { translate: 640px 411px; scale: 1 1 } 96.81% { translate: 640px 411px; scale: 1 1; animation-timing-function: ease-in-out } 97.27% { translate: 640px 411px; scale: 1.1 .84; animation-timing-function: cubic-bezier(.2, .6, .5, 1) } 97.99% { translate: 800px 240px; scale: .96 1.06; animation-timing-function: cubic-bezier(.5, 0, .8, .5) } 98.71% { translate: 961px 300px; scale: 1 1 } 99.09% { translate: 961px 300px; scale: 1.1 .85 } 99.77% { translate: 961px 300px; scale: 1 1 } 99.85% { translate: 961px 300px; scale: 1 1; opacity: 1 } 100% { translate: 961px 300px; scale: 1 1; opacity: 0 } }
+@keyframes comes { from { translate: -640px 0; } }
+
 /* == 19-hush == The floor goes on, and the pointer waits further out. */
 .floor { left: -340px; width: 1960px; }
 @keyframes tip { 0%, 38.32% { translate: 1640px 640px; } 41.12% { translate: 1230px 600px; } 43.23% { translate: 1230px 600px; } 46.04% { translate: 1090px 640px; } 48.14% { translate: 1090px 640px; } 50.95% { translate: 940px 590px; } 53.06% { translate: 940px 590px; animation-timing-function: ease-in-out; } 58.01%, 87.11% { translate: 690px 480px; } 94.17%, 100% { translate: 760px 780px; } }
 
+/* == 19-back == The hand waits further out. */
+@keyframes hand { 0%, 20% { translate: 1660px 380px; animation-timing-function: cubic-bezier(.2, .8, .3, 1) } 31.67%, 33.33% { translate: 1186px 530px; scale: 1 } 35% { translate: 1186px 534px; scale: .86 } 38.33% { translate: 1186px 530px; scale: 1 } 45%, 100% { translate: 1186px 530px } }
+
+/* == 19-door == The queue starts further out, and is as far as ever once it's on the stage. */
+.who { animation: queue 5.7s linear calc(var(--at) - .7s) both; }
+@keyframes queue { 0% { translate: -644px 0; } 100% { translate: 1180px 0; } }
+
+/* == 19-focus == The key comes from further away. */
+@keyframes enter { 0% { translate: 1640px 250px; scale: 1; animation-timing-function: cubic-bezier(.3, .6, .4, 1) } 25%, 48.08% { translate: 1122px 250px; scale: 1; animation-timing-function: cubic-bezier(.4, 0, .6, 1) } 57.69% { translate: 700px 60px; scale: 1.05; animation-timing-function: cubic-bezier(.4, 0, .8, .6) } 67.31% { translate: 272px 200px; scale: .5 } 71.15% { translate: 272px 200px; scale: 0 } 100% { translate: 272px 200px; scale: 0 } }
+
+/* == 19-event == So does the game. */
+@keyframes reader { from { translate: 1640px 440px; } to { translate: 1030px 440px; } }
+
 /* == 20-again == The dots go on. */
 .stage::before { content: ""; position: absolute; inset: 0 -320px; background: radial-gradient(circle, #cfc5b2 2.5px, transparent 3px) 0 0 / 40px 40px; }
+
+/* == 20-asked == The pointer waits further out. */
+@keyframes press2 { 0% { translate: 560px 220px; } 60% { translate: 0 0; scale: 1; } 72% { translate: 0 4px; scale: .84; } 88%, 100% { translate: 0 0; scale: 1; } }
+
+/* == 16-world == So does the floor, and the dark around the last look at the room. */
+.floor { left: -320px; right: -320px; }
+.last::before { content: ""; position: absolute; inset: 0 -320px; background: #0b1016; }
+
+/* == 20-why == So do they here, and the last one fills the screen. */
+@keyframes wide { to { transform: scale(7.4); } }
+@keyframes away { to { translate: calc(var(--x) * 1.8) var(--y); } }
 
 /* == 21-migrate == The sky, the hills and the last card go on, and the flock flies out of sight. */
 .sky { inset: 0 -320px; }

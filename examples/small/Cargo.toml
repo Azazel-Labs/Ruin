@@ -2,7 +2,7 @@
 # uses these by path.
 [workspace]
 resolver = "3"
-members = ["core", "bake", "std"]
+members = ["core", "bake", "inspect", "std"]
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

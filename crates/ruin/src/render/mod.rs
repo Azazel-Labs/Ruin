@@ -12,7 +12,7 @@
 //! budget ([`RenderCore::set_image_budget`]). A host's own texture is drawn from as it is. Opacity layers, masks and
 //! rounded canvases draw into textures of their own and composite back.
 //!
-//! It owns no GPU objects. A backend (Ruin's wgpu renderer, or one for an engine's own renderer) owns seven
+//! It owns no GPU objects. A backend (Ruin's wgpu renderer, or one for an engine's own renderer) owns nine
 //! buffers, two atlas textures, the pictures' textures and the passes', and after each call that changes the draw data:
 //!
 //! 1. makes each [`Buffer`] at least [`RenderCore::capacity`] bytes, replacing a smaller one (its contents are
@@ -56,6 +56,10 @@
 //!   will do until an image is written), both read unfiltered.
 //! - Group 1: two 2D float textures read unfiltered, a layer's and a mask's: what [`PassItem::Layer`] and
 //!   [`PassItem::Masked`] composite, and a 1 by 1 texture for each otherwise.
+//! - Group 2: binding 0 is the 2D float texture of the picture that [`PassItem::Textured`] draws (an array of them in
+//!   [`SHADER_BINDLESS`]), and binding 1 a sampler that filters linearly and clamps at the edges.
+//!
+//! [`Buffer::Effects`] and [`Buffer::EffectGlobals`] are for the pipeline that draws effects, [`ruin::fx::SHADER`].
 //!
 //! The root pass is loaded, or cleared to a backdrop of the host's own (its canvas color, [`RenderCore::canvas`],
 //! is its first instance); the others are cleared to transparent.
@@ -71,12 +75,18 @@ mod fallback;
 mod filter;
 mod filter_animation;
 pub mod hdr;
+pub(crate) mod heat;
 mod host_animation;
 mod image_batches;
+mod letters;
 mod lights;
+mod moves;
 mod occlusion;
 mod overlay;
+#[doc(hidden)]
+pub mod parts;
 mod passes;
+mod passes3d;
 mod patch;
 mod path;
 mod plain;
@@ -89,16 +99,21 @@ mod report;
 mod reuse;
 mod saves;
 pub mod shaders;
+mod sheet;
+mod shown;
 mod stats;
 mod strip;
 mod textures;
 mod tracks;
 mod view3d;
+mod world;
+mod world_panel;
 
 pub use atlas::*;
 pub use buffers::*;
 use build::*;
 use clip_animation::*;
+pub(crate) use costs::CostCounter;
 pub use costs::*;
 use exact::*;
 pub use fallback::*;
@@ -108,43 +123,53 @@ use host_animation::*;
 pub use image_batches::{ImageBatches, TextureBatches, TextureSource};
 pub use lights::LIGHTS_WIDTH;
 pub(crate) use lights::Lights;
+use moves::*;
 pub use occlusion::Culled;
 pub use overlay::*;
 pub use passes::*;
+pub use passes3d::*;
 use plain::*;
 use programs::Programs;
 pub use recorder::*;
+#[cfg(feature = "remote")]
+pub(crate) use recorder::{read_report, write_report};
 use records::*;
 pub use render_core::*;
 pub use report::*;
+#[cfg(any(feature = "wgpu", feature = "wgpu-30"))]
+pub(crate) use reuse::BUSY;
 use reuse::Reuse;
 pub use saves::SavedCapture;
 pub(crate) use saves::Saves;
+use shown::TextLimits;
 pub use stats::*;
 pub use textures::{ImageStats, TEXTURES_AT_ONCE, TextureInfo, TextureWrite};
 pub(crate) use textures::{Sources, Textures};
 pub use view3d::*;
+pub use world::*;
+pub use world_panel::*;
 
-use crate::hash::{FastHasher, FastMap};
+use crate::hash::{FastHasher, FastSet, SlimMap};
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
 use std::sync::Arc;
 
 use crate::paint::cpu::{
-    Emojis, GlyphMask, MaskScratch, Xf, blur_mask, clip_key, clip_mask_with, glyph_mask, host_shape, image_sampling,
-    level_sampling, path_mask_with, round_px, snap_glyph, snap_glyph_at, snap_glyph_x, snap_glyph_y, snap_path,
+    Emoji, EmojiAt, Emojis, GlyphMask, MaskScratch, Motion, Seen, WORLD_EM, WORLD_LEVELS, Xf, blur_mask, clip_key,
+    clip_mask_with, field_at, glyph_mask_with, host_shape, image_sampling, level_sampling, path_mask_with, round_px,
+    sampling_scales, snap_glyph, snap_glyph_at, snap_glyph_x, snap_glyph_y, snap_path,
 };
 use crate::paint::image::Image;
 use crate::paint::vector::{self, MaskKey};
 use crate::paint::{
-    Brush, ClipPath, Cmd, Dash, DisplayList, GlyphPos, ImageFilter, NodeId, Paint, RRect, Rgba8, Splice, Spread, Stop,
-    Tile, fit,
+    Brush, ClipPath, Cmd, Dash, DisplayList, DrawnIn, GlyphPos, ImageFilter, NodeId, Paint, RRect, Rgba8, Splice,
+    Spread, Stop, Tile, fit, room, with_spare,
 };
 use crate::style::computed::BlendMode;
 use crate::style::corner;
 use crate::style::transition::{AnimatedValue, Easing, StepPosition, Track};
 use crate::style::values::Color;
-use crate::text::{FontId, GlyphSource};
+use crate::text::{FontId, GlyphSource, Shown, TextFields};
 
 /// The paint shader, in WGSL: one pipeline draws everything. Translate it with a shader compiler (naga, Tint)
 /// for a backend that doesn't take WGSL.
@@ -185,6 +210,30 @@ pub const SHADER_BINDLESS_LINEAR: &str = concat!(
 /// The paint math alone, without bindings or entry points: [`SHADER`] is it and the wgpu renderer's bindings.
 /// It reads its records through `ruin_*` accessors that whoever binds them defines (see paint_wgpu.wgsl).
 pub const SHADER_CORE: &str = concat!(include_str!("paint.wgsl"), include_str!("paths.wgsl"));
+/// The math that draws a page straight into a 3D scene (`Document::set_in_world`), after [`SHADER_CORE`]: it answers
+/// `ruin_xform` and `ruin_clip` itself, and reads its records through `ruin_xform_record`, `ruin_clip_record`, `ruin_world`
+/// ([`WorldView::record`]) and `ruin_world_depths` instead (docs/world.md). A scene is linear light, so `ruin_linear_blend`
+/// says so.
+pub const WORLD_CORE: &str = include_str!("world.wgsl");
+/// [`SHADER_CORE`] and [`WORLD_CORE`] with the wgpu renderer's bindings.
+pub const WORLD_SHADER: &str = concat!(
+    include_str!("paint.wgsl"),
+    include_str!("paths.wgsl"),
+    include_str!("world.wgsl"),
+    include_str!("world_wgpu.wgsl"),
+    include_str!("picture_one.wgsl"),
+    include_str!("blend_linear.wgsl")
+);
+/// [`WORLD_SHADER`] for a GPU that binds many pictures' textures at once, as [`SHADER_BINDLESS`] is.
+pub const WORLD_SHADER_BINDLESS: &str = concat!(
+    "enable wgpu_binding_array;\n",
+    include_str!("paint.wgsl"),
+    include_str!("paths.wgsl"),
+    include_str!("world.wgsl"),
+    include_str!("world_wgpu.wgsl"),
+    include_str!("picture_many.wgsl"),
+    include_str!("blend_linear.wgsl")
+);
 
 /// The bytes of one instance in [`Buffer::Instances`].
 pub const INSTANCE_STRIDE: u64 = size_of::<Hot>() as u64;
@@ -295,6 +344,8 @@ const IMAGE_STRAIGHT: u32 = 2048;
 const IMAGE_LINEAR: u32 = 4096;
 const IMAGE_OPAQUE: u32 = 8192;
 const IMAGE_GRAY: u32 = 16384;
+/// A color glyph on a page in a 3D scene, its levels side by side in its texture ([`Emojis::in_world`]).
+const IMAGE_LEVELS: u32 = 32768;
 /// Side of the glyph atlas texture to start with, one layer of it: it grows a layer at a time, up to its budget (see
 /// [`RenderCore::set_atlas_budget`]), and to a bigger side for a mask that needs one.
 const ATLAS_SIZE: u32 = 2048;

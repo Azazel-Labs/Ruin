@@ -1,6 +1,16 @@
 //! The kinds of widget, each with its component and the name problems call it by.
 
-use crate::components::{self as c, Component};
+use crate::components::{self as c, Component, Parts};
+
+/// An element of the page's own, made by its tag rather than from the markup here.
+const ELEMENT: Component = Component {
+    name: "element",
+    markup: "<div></div>",
+    parts: Parts {
+        body: Some(&[]),
+        ..c::NONE
+    },
+};
 
 macro_rules! kinds {
     ($($kind:ident => $component:expr, $name:literal;)*) => {
@@ -48,6 +58,7 @@ kinds! {
     Grid => c::GRID, "grid";
     Group => c::GROUP, "group";
     Window => c::WINDOW, "window";
+    Modal => c::MODAL, "modal";
     Collapse => c::COLLAPSE, "collapsing";
     Tree => c::TREE, "tree node";
     Plot => c::PLOT, "plot";
@@ -86,6 +97,7 @@ kinds! {
     DockFlyoutBar => c::DOCK_FLYOUT_BAR, "dock flyout bar";
     App => c::APP, "app";
     Props => c::PROPS, "property grid";
+    PropsBar => c::PROPS_BAR, "property bar";
     Prop => c::PROP, "property";
     PropGroup => c::PROP_GROUP, "property group";
     PropHead => c::PROP_HEAD, "property";
@@ -102,6 +114,8 @@ kinds! {
     ToolSeparator => c::TOOL_SEPARATOR, "tool separator";
     StatusBar => c::STATUS_BAR, "status bar";
     Tooltip => c::TOOLTIP, "tooltip";
+    Toasts => c::TOASTS, "toasts";
+    Toast => c::TOAST, "toast";
     Log => c::LOG, "log";
     LogLine => c::LOG_LINE, "log line";
     Color => c::COLOR, "color";
@@ -114,6 +128,7 @@ kinds! {
     TableBody => c::TABLE_BODY, "table body";
     TableRow => c::TABLE_ROW, "table row";
     TableCell => c::TABLE_CELL, "table cell";
+    Element => ELEMENT, "element";
 }
 
 impl Kind {

@@ -1,9 +1,11 @@
 //! Document-scoped class handles and the single mutation path shared with string-based edits.
 
+use crate::Change;
+use crate::atomic::AtomicU64;
 use crate::document::Document;
 use crate::dom::{Atom, Attr, NodeId, Span};
 use crate::style::Feature;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
 static NEXT_SCOPE: AtomicU64 = AtomicU64::new(1);
 
@@ -77,12 +79,14 @@ impl Document {
         Ok(self.tree.element(node).expect("checked element").has_class(class.atom))
     }
 
-    /// Adds or removes a registered class. Returns whether the classes changed. Both class selectors and
+    /// Adds or removes a registered class. Both class selectors and
     /// selectors that read the `class` attribute are invalidated, including those affecting descendants.
     /// The handle must come from this document; invalid input leaves the tree and pending damage unchanged.
-    pub fn set_class_id(&mut self, node: NodeId, class: ClassId, on: bool) -> Result<bool, ClassError> {
-        self.check_class_node(node, class)?;
-        Ok(self.set_class_atom(node, class.atom, on))
+    pub fn set_class_id(&mut self, node: NodeId, class: ClassId, on: bool) -> Change<ClassError> {
+        match self.check_class_node(node, class) {
+            Ok(()) => Change::when(self.set_class_atom(node, class.atom, on)),
+            Err(why) => Change::Failed(why),
+        }
     }
 
     fn check_class(&self, class: ClassId) -> Result<(), ClassError> {

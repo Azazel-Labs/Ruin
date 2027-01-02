@@ -26,12 +26,12 @@ page["shop"] = [Item("Lamp", 12), Item("Map", 40)]
 
 
 @page.function
-def money(gold):  # {{money(gold)}} shows what this returns.
+def money(gold):  # {money(gold)} shows what this returns.
     return f"{gold} g"
 
 
 @page.handler
-def buy(i):  # data-on-activated="buy(i)" calls this.
+def buy(i):  # on:activated="{buy(i)}" calls this.
     item = page["shop"].pop(i)
     page["gold"] -= item.price
 

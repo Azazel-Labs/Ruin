@@ -16,6 +16,11 @@ categories = ["gui", "game-development"]
 [features]
 # On-demand cascade reports: ruin's feature `inspect`.
 inspect = []
+# What only pages written for browsers have, such as rules for `::-webkit-scrollbar`: ruin's feature `browser`.
+web = []
 
 [lints]
 workspace = true
+
+[dependencies]
+unicode-segmentation.workspace = true

@@ -100,7 +100,7 @@ input {
     <div class="fxclip"><div class="fx fxlayer"></div></div>
     <div>Clipping + filtered opacity layer</div>
     <div>Engine render target as an image</div>
-    <img src="engine://preview" style="width:192px;height:144px;border-radius:14px;opacity:0.85">
+    <img src="engine://preview" style="display:block;width:192px;height:144px;border-radius:14px;opacity:0.85">
     <div style="display:flex">
       <img src="engine://preview" style="width:60px;height:45px">
       <img src="atlas://tile" style="width:60px;height:45px">

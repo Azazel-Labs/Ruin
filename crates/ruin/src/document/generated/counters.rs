@@ -1,6 +1,6 @@
 //! Counter instances follow tree scopes; values survive descendant edits to their instance.
 //! A discovery pass resolves automatic reversed starts without rescanning counter subtrees.
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 use crate::style::counters::{Operations, Reference};
 use std::sync::Arc;
 #[derive(Clone)]
@@ -18,11 +18,25 @@ struct Initial {
     last: i64,
     finished: bool,
 }
+/// What a box adds to the `list-item` counter when it says nothing of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Counted {
+    Nothing,
+    /// One, as a list item.
+    ListItem,
+}
+
+ruin_css::when!(Counted: ListItem else Nothing);
+
+/// The counter that numbers lists.
+const LIST_ITEM: &str = "list-item";
+
 #[derive(Default)]
 pub(super) struct Counters {
-    names: FastMap<Arc<str>, Vec<Instance>>,
+    names: SlimMap<Arc<str>, Vec<Instance>>,
     scopes: Vec<Vec<(Arc<str>, usize)>>,
-    shadows: Vec<Vec<(Arc<str>, usize)>>,
+    /// The `list-item` that a box at each depth reset inside of another list's, which ends with that box.
+    lists: Vec<Option<(Arc<str>, usize)>>,
     initial: Vec<Initial>,
     seeds: Option<Vec<i32>>,
     next: usize,
@@ -55,7 +69,7 @@ impl Counters {
             }
         }
         self.scopes.resize_with(depth + 1, Vec::new);
-        self.shadows.resize_with(depth + 1, Vec::new);
+        self.lists.resize(depth + 1, None);
     }
     fn discard(&mut self, name: &Arc<str>, id: usize) {
         if let Some(values) = self.names.get_mut(name) {
@@ -67,11 +81,12 @@ impl Counters {
             }
         }
     }
+    /// Goes on to the next box at `depth`: it has its preceding sibling's counters, or its parent's when it's the first,
+    /// at the values the boxes in that one left them at. But a list counts its own items, as HTML has it, so one directly in
+    /// another ends with its box, and the other goes on where it was.
     pub fn enter(&mut self, depth: usize) {
         self.trim(depth);
-        // Parent instances win over same-name resets on preceding siblings. Only newly named
-        // sibling counters carry forward. Containment treats the boundary as a new root.
-        for (name, id) in std::mem::take(&mut self.shadows[depth]) {
+        if let Some((name, id)) = self.lists[depth].take() {
             self.discard(&name, id);
         }
     }
@@ -91,8 +106,8 @@ impl Counters {
             values.pop();
         }
         self.scopes[depth].push((name.clone(), id));
-        if values.last().is_some_and(|v| barrier.is_none_or(|b| v.depth > b)) {
-            self.shadows[depth].push((name.clone(), id));
+        if &**name == LIST_ITEM && values.last().is_some_and(|v| barrier.is_none_or(|b| v.depth > b)) {
+            self.lists[depth] = Some((name.clone(), id));
         }
         values.push(Instance {
             id,
@@ -111,7 +126,7 @@ impl Counters {
             self.create(name, depth, Some(0), barrier, false);
         }
     }
-    pub fn apply(&mut self, ops: Option<&Operations>, depth: usize, barrier: Option<usize>, list_item: bool) {
+    pub fn apply(&mut self, ops: Option<&Operations>, depth: usize, barrier: Option<usize>, of: Counted) {
         let empty = Operations::default();
         let ops = ops.unwrap_or(&empty);
         for op in ops.reset.iter() {
@@ -123,9 +138,9 @@ impl Counters {
                 matches!(op.start, crate::style::counters::Start::Reversed(_)),
             );
         }
-        let mut trace: FastMap<usize, (i64, Option<i32>)> = FastMap::default();
-        let implicit = if list_item && !ops.increment.iter().any(|op| &*op.name == "list-item") {
-            let name: Arc<str> = "list-item".into();
+        let mut trace: SlimMap<usize, (i64, Option<i32>)> = SlimMap::default();
+        let implicit = if of == Counted::ListItem && !ops.increment.iter().any(|op| &*op.name == LIST_ITEM) {
+            let name: Arc<str> = LIST_ITEM.into();
             self.ensure(&name, depth, barrier);
             let reversed = self.names.get(&name).unwrap().last().unwrap().reversed;
             Some(crate::style::counters::Change {
@@ -166,12 +181,13 @@ impl Counters {
             initial.finished = set.is_some();
         }
     }
-    pub fn read(&mut self, reference: &Reference, depth: usize, emit: bool) -> String {
-        // Reading an unknown counter instantiates zero; containment does not hide outer reads.
+    /// What reading `reference` does to the counters, its text left out: reading an unknown counter instantiates
+    /// zero; containment does not hide outer reads.
+    pub fn touch(&mut self, reference: &Reference, depth: usize) {
         self.ensure(&reference.name, depth, None);
-        if !emit {
-            return String::new();
-        }
+    }
+    pub fn read(&mut self, reference: &Reference, depth: usize) -> String {
+        self.touch(reference, depth);
         let values = self.names.get(&reference.name).unwrap();
         if let Some(separator) = &reference.separator {
             values

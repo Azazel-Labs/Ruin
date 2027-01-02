@@ -2,12 +2,13 @@
 //! program covers, the program in the stops. Nothing goes in the atlas, so a path stays sharp at any zoom and
 //! through perspective, and one that changes (a morph) rewrites its program where it was when it fits.
 
+use ruin_css::sort::Sort as _;
 use std::collections::HashMap;
 
 use super::stats::{clip_holds, moved_by};
 use super::*;
 use crate::paint::edges;
-use crate::paint::vector::{self, Path, PathStyle, Transform};
+use crate::paint::vector::{Path, PathStyle, Transform};
 
 /// The room a program is given past its length, as a share of it, for a patched path to be rewritten in place.
 const PROGRAM_SLACK: usize = 4;
@@ -37,7 +38,8 @@ impl Build {
         let units = self.units();
         self.mark_motion_paths();
         let snap = !matches!(units, edges::Units::Drawn);
-        let covered = || edges::covers(path, &xf, bounds) || edges::sparse(path, transform, style, bounds);
+        let covered =
+            || edges::covers(path, transform, style, &xf, bounds) || edges::sparse(path, transform, style, bounds);
         if !snap && self.index < self.edges_from && !covered() {
             self.path_texels += (bounds[2] - bounds[0]) * (bounds[3] - bounds[1]);
             if self.path_texels > self.path_budget {
@@ -57,9 +59,11 @@ impl Build {
             let [lo, hi] = edges::PROGRAM_SCALES;
             self.keep_scales(lo, hi);
         }
-        let Some(prog) = self.programs.get(path, transform, style, unit) else {
+        let cut = self.cut_of(path, transform, style, brush, &units, unit);
+        let Some(cut) = self.programs.get(cut) else {
             return false;
         };
+        let prog = &cut.program;
         if prog.is_empty() {
             // Always one instance, so a path that comes to draw something is patched in place.
             self.push_spare(1);
@@ -78,26 +82,12 @@ impl Build {
         let (at, room) = self.program(&prog.stops);
         inst.aux0[0] = at as f32;
         inst.aux0[1] = room as f32;
-        let pieces = match brush {
-            // A gradient's pieces read the program everywhere: where it covers tiles whole, a plain fill can't
-            // carry the gradient, and the gradient is the same at a pixel in any piece.
-            _ if xf.persp.is_some() => None,
-            b => {
-                // A straight line's fill is antialiased by the pixel along each axis: only through a transform that
-                // keeps its sides level and upright.
-                let [_, tb, tc, ..] = vector::concat(&xf.fwd, transform);
-                // One the clock scales may turn too.
-                let solid = matches!(b, Brush::Solid(_));
-                let level = tb == 0.0 && tc == 0.0 && !matches!(units, edges::Units::Motion(_));
-                program_pieces(&prog, unit, solid, solid && level)
-            }
-        };
-        let Some(pieces) = pieces else {
+        let Some(pieces) = &cut.pieces else {
             self.push(inst, prog.bounds);
             return true;
         };
         let first = self.placed();
-        for piece in &pieces {
+        for piece in pieces {
             let [x0, y0, x1, y1] = piece.rect;
             let rect = [x0, y0, x1 - x0, y1 - y0];
             if let Some((r, joins)) = piece.line {
@@ -167,18 +157,29 @@ impl Build {
             let rects: Vec<Bounds> = pieces(&grid, whole, false)?.iter().map(|p| p.rect).collect();
             (rects.iter().map(|&r| shaded(r)).sum::<f32>() < shaded(whole)).then_some(rects)
         });
-        let mut pieces = tiled.unwrap_or_else(|| vec![whole]);
-        // Cut again where the clips round their corners, so the pieces inside them test none.
-        let cut: Vec<Bounds> = pieces
-            .iter()
-            .flat_map(|&r| self.clip_cuts(r).unwrap_or_else(|| vec![r]))
-            .collect();
-        if cut.len() <= MAX_CLIP_PIECES {
-            pieces = cut;
-        }
-        if pieces == [whole] {
-            return false;
-        }
+        // Cut around rounded clips. Without a clip or with too many pieces already,
+        // keep the tiling as it is. A whole mask then needs no list of pieces.
+        let pieces = match tiled {
+            None if self.clip == 0 => return false,
+            None => match self.clip_cuts(whole) {
+                Some(cut) if cut.len() <= MAX_CLIP_PIECES => cut,
+                _ => return false,
+            },
+            Some(pieces) if self.clip == 0 || pieces.len() > MAX_CLIP_PIECES => pieces,
+            Some(pieces) => {
+                let mut cut = Vec::new();
+                for &r in &pieces {
+                    match self.clip_cuts(r) {
+                        Some(parts) => cut.extend(parts),
+                        None => cut.push(r),
+                    }
+                    if cut.len() > MAX_CLIP_PIECES {
+                        break;
+                    }
+                }
+                if cut.len() <= MAX_CLIP_PIECES { cut } else { pieces }
+            }
+        };
         // A patch writes them over the room a fresh frame gave it, or draws it whole in the first instance there:
         // through a transform, the pieces' records over pieces' (or their spares'), not a whole mask's bare glyph.
         if let Some(p) = &self.patch {
@@ -257,7 +258,7 @@ impl Build {
         }
         let lines = |v: &mut Vec<f32>, lo: f32, hi: f32| {
             v.retain(|&l| l >= lo && l <= hi);
-            v.sort_by(f32::total_cmp);
+            v.order_by(f32::total_cmp);
             v.dedup();
         };
         lines(&mut xs, b[0], b[2]);
@@ -494,7 +495,7 @@ fn slivers(g: &edges::TileGrid, ink: &edges::StrokeInk, bounds: [f32; 4]) -> Opt
                 }
             }
         }
-        row_runs.sort_by(|p, q| p[1].total_cmp(&q[1]).then(p[0].total_cmp(&q[0])));
+        row_runs.order_by(|p, q| p[1].total_cmp(&q[1]).then(p[0].total_cmp(&q[0])));
         for &r in &row_runs {
             match above.remove(&key(r[0], r[2], r[1])) {
                 Some(i) => {
@@ -575,9 +576,8 @@ pub(crate) fn pieces(g: &edges::TileGrid, bounds: [f32; 4], fills: bool) -> Opti
         // The pieces still growing down: first and last column, kind, first row.
         let mut open: Vec<(usize, usize, bool, usize)> = Vec::new();
         let mut done: Vec<(usize, usize, bool, usize, usize)> = Vec::new();
-        let mut runs = Vec::new();
+        let mut next = Vec::new();
         for row in 0..=g.rows {
-            runs.clear();
             if row < g.rows {
                 let mut col = 0;
                 while col < g.cols {
@@ -587,26 +587,22 @@ pub(crate) fn pieces(g: &edges::TileGrid, bounds: [f32; 4], fills: bool) -> Opti
                         col += 1;
                     }
                     if let Some(fill) = k {
-                        runs.push((start, col, fill));
+                        let first = match open.iter().position(|o| (o.0, o.1, o.2) == (start, col, fill)) {
+                            Some(i) => open.swap_remove(i).3,
+                            None => row,
+                        };
+                        next.push((start, col, fill, first));
                     }
                 }
             }
-            let mut next = Vec::with_capacity(runs.len());
-            for &(c0, c1, fill) in &runs {
-                let r0 = match open.iter().position(|o| (o.0, o.1, o.2) == (c0, c1, fill)) {
-                    Some(i) => open.swap_remove(i).3,
-                    None => row,
-                };
-                next.push((c0, c1, fill, r0));
-            }
             done.extend(open.drain(..).map(|(c0, c1, fill, r0)| (c0, c1, fill, r0, row)));
-            open = next;
+            std::mem::swap(&mut open, &mut next);
             if done.len() > MAX_PIECES {
                 return None;
             }
         }
         // The program's piece first: a patch finds where the program was from the first instance.
-        done.sort_by_key(|p| p.2);
+        done.order_by_key(|p| p.2);
         Some(
             done.into_iter()
                 .filter_map(|(c0, c1, fill, r0, r1)| {

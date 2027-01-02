@@ -32,6 +32,13 @@ impl<T> Pool<T> {
             self.0.borrow_mut().push(vec);
         }
     }
+
+    /// Lets go of every spare vector. A thread's pools go with it, but a small device's are there for good
+    /// (`examples/small`), and one that runs a program inside its firmware wants the memory back.
+    #[allow(dead_code)]
+    pub(crate) fn empty(&self) {
+        self.0.take();
+    }
 }
 
 /// Gives `vec` back to `pool`, unless the thread is shutting down and its pools are gone.
@@ -78,41 +85,4 @@ impl<T: 'static> DerefMut for Scratch<T> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Pool, Scratch};
-
-    thread_local! { static NUMBERS: Pool<u32> = const { Pool::new() }; }
-
-    #[test]
-    fn a_vector_given_back_is_taken_again_with_its_buffer() {
-        let mut a = Scratch::take(&NUMBERS);
-        a.extend(0..100);
-        let ptr = a.as_ptr();
-        // Nested layouts each take their own.
-        let mut b = Scratch::take(&NUMBERS);
-        b.push(1);
-        assert_ne!(b.as_ptr(), ptr);
-        drop(b);
-        drop(a);
-        let c = Scratch::take(&NUMBERS);
-        assert!(c.is_empty());
-        assert_eq!(c.as_ptr(), ptr, "the last given back is the first taken");
-        assert!(c.capacity() >= 100);
-    }
-
-    #[test]
-    fn a_vector_too_big_to_keep_is_let_go_of() {
-        let mut a = Scratch::take(&NUMBERS);
-        a.resize(super::KEPT_BYTES / size_of::<u32>() + 1, 0);
-        drop(a);
-        let b = Scratch::take(&NUMBERS);
-        assert_eq!(b.capacity(), 0, "nothing kept");
-        drop(b);
-        // One that fits is kept.
-        let mut c = Scratch::take(&NUMBERS);
-        c.resize(super::KEPT_BYTES / size_of::<u32>(), 0);
-        let ptr = c.as_ptr();
-        drop(c);
-        assert_eq!(Scratch::take(&NUMBERS).as_ptr(), ptr);
-    }
-}
+mod tests;

@@ -4,7 +4,8 @@
     python3 scripts/careful/upgrade.py --old CHECKOUT
 
 It lays the last release's samples over this checkout, as it's meant for a checkout of its own on CI: the `ruin` command and
-its samples, the Bevy, macroquad, Rhai, Godot, installer, terminal and Android ones, the C examples and the C# tests. cargo-semver-checks
+its samples, the Bevy, macroquad, Rhai, Rune, Godot, installer, handheld, e-reader, terminal, Cloud Phone, Android and TV
+ones, the C examples and the C# tests. cargo-semver-checks
 (scripts/breaking.py) compares signatures; this finds what it can't: a type that's no longer inferred, a trait that's
 ambiguous now, a C function that's gone. What stops building must be something a `breaking` note tells people of.
 Without such a note it stops the release. With one, the careful review reads whether the note is enough to fix it.
@@ -26,10 +27,16 @@ def builds(root):
         ("Bevy", "examples/bevy", [*CARGO, "--all-targets"]),
         ("macroquad", "examples/macroquad", [*CARGO, "--all-targets"]),
         ("Rhai", "examples/rhai", [*CARGO, "--all-targets"]),
+        ("Rune", "examples/rune", [*CARGO, "--all-targets"]),
         ("Godot", "examples/godot", [*CARGO, "--all-targets"]),
         ("The installer", "examples/installer", [*CARGO, "--all-targets"]),
+        ("The handhelds' launcher", "examples/handheld", [*CARGO, "--all-targets"]),
+        ("Linux phones", "examples/linux-phone", [*CARGO, "--all-targets"]),
+        ("The e-readers' app", "examples/ereader", [*CARGO, "--all-targets"]),
         ("The terminal", "examples/terminal", [*CARGO, "--all-targets"]),
+        ("Cloud Phone", "examples/cloud-phone", [*CARGO, "--target", "wasm32-unknown-unknown"]),
         ("Android", "examples/android", [*CARGO, "--target", "aarch64-linux-android"]),
+        ("The TV app", "examples/tv", [*CARGO, "--target", "aarch64-linux-android"]),
     ]
     library = "target/release/libruin_capi.a"
     for path in sorted(glob.glob(f"{root}/examples/c/*.c")):
@@ -60,6 +67,14 @@ def main():
     # A sample's new files would be built with its old ones otherwise.
     shutil.rmtree(os.path.join(new, "examples"))
     subprocess.run(["git", "checkout", "--quiet", last, "--", *there], cwd=new, check=True)
+    # The engine integrations ask crates.io for the last release's Ruin. Someone who upgrades asks for this one, which
+    # their .cargo/config.toml then takes from this checkout.
+    now = common.changes.Repo(new).version()
+    for path in glob.glob(f"{new}/examples/**/Cargo.toml", recursive=True):
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(common.changes.required(text, last[1:], now))
     library = ["cargo", "build", "--release", "--locked", "-p", "ruin-capi"]
     subprocess.run(library, cwd=new, check=True)
     old_library = False

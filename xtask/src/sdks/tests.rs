@@ -90,6 +90,8 @@ fn versions_in_files_are_found() {
         ("unity", "6000."),
         ("unreal", "5."),
         ("mgba", "0."),
+        ("melonds", "1."),
+        ("openharmony-ability", "1."),
     ] {
         let version = tool(name).unwrap().wanted(root()).unwrap();
         assert!(version.starts_with(part), "{name} {version}");
@@ -103,7 +105,11 @@ fn the_workflows_use_the_same_versions() {
     let bindgen = format!("wasm-bindgen@{}", wanted("wasm-bindgen"));
     for file in ["ci.yml", "careful.yml", "pages.yml"] {
         let text = read(&format!(".github/workflows/{file}"));
-        for line in text.lines().filter(|l| l.contains("wasm-bindgen@")) {
+        // (One that's read from the commit's own Cargo.lock is the commit's.)
+        for line in text
+            .lines()
+            .filter(|l| l.contains("wasm-bindgen@") && !l.contains("wasm-bindgen@${{"))
+        {
             assert!(line.contains(&bindgen), "{file} has {line}, not {bindgen}");
         }
     }
@@ -117,20 +123,23 @@ fn the_workflows_use_the_same_versions() {
 }
 
 /// A new sample with a folder of its own is a platform in the list, or is named here as needing only Rust (and `lua`
-/// an interpreter, which its README names).
+/// and `luax` an interpreter, which their READMEs name).
 #[test]
 fn every_sample_with_a_folder_is_in_the_list() {
     let only_rust = [
         "audio-plugin",
+        "backend3d",
         "binding",
         "c",
         "film",
         "fonts",
         "lua",
+        "luax",
         "lumina",
         "novel",
         "python",
         "rhai",
+        "rune",
         "rust",
         "small",
     ];
@@ -152,9 +161,13 @@ fn every_target_the_samples_name_is_in_the_list() {
             "examples/epaper/board/.cargo/config.toml",
             "riscv32imc-unknown-none-elf",
         ),
+        ("examples/pico/board/.cargo/config.toml", "thumbv6m-none-eabi"),
+        ("examples/flipper/board/.cargo/config.toml", "thumbv7em-none-eabihf"),
         ("examples/apple-watch/README.md", "aarch64-apple-watchos"),
         ("examples/wear/README.md", "armv7-linux-androideabi"),
         ("examples/ios/README.md", "aarch64-apple-ios-sim"),
+        ("examples/harmony/README.md", "aarch64-unknown-linux-ohos"),
+        ("examples/tv/README.md", "aarch64-apple-tvos-sim"),
     ] {
         assert!(read(sample).contains(target), "{sample}");
         assert!(matches!(tool(target).unwrap().how, How::Rust(RustPart::Target)));

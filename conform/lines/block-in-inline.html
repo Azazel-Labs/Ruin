@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>A block inside an inline element breaks the line around it</title>
+<style>
+body { margin: 0; width: 800px; font: 20px/1 Ahem; }
+.p { display: inline-block; width: 10px; height: 10px; background: teal; }
+button, input, textarea, select { font: 20px/1 Ahem; }
+</style>
+</head>
+<body>
+<div id="a"><span>XX<div id="a1">XX</div>XX<i class="p" id="a2"></i></span></div>
+<div id="c"><b><div id="c1">X</div></b></div>
+<div id="d" style="text-align:center">X<span><div id="d1" style="width:40px">X</div></span><i class="p" id="d2"></i></div>
+</body>
+</html>

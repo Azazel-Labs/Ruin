@@ -15,10 +15,14 @@ use ruin::render::{Buffer, GLOBALS_STRIDE, PassItem, RenderCore, Shading};
 use crate::shader::{Kind, SHADERS};
 use pictures::Pictures;
 use programs::{Made, Program};
+use views::Views;
 
 mod backdrop;
 pub mod pictures;
 pub mod programs;
+pub mod samples;
+pub mod views;
+pub mod world;
 
 /// The usage of every render target, the root's and the layers': the same bits give the same framebuffer
 /// format, so a pipeline draws into all of them. Copies from and to them are what backdrop filters take (and the
@@ -53,7 +57,8 @@ struct Pen {
     list: i64,
     /// The offset of the pass's globals.
     globals: u64,
-    program: Option<Kind>,
+    /// The shader of the program that's bound.
+    program: Option<Rid>,
     /// The layer and mask textures the program's group 1 binds.
     layers: Option<(Rid, Rid)>,
     /// The picture's texture bound at group 2.
@@ -91,13 +96,15 @@ pub struct Gpu {
     empty: Rid,
     root: Option<Target>,
     targets: Vec<Target>,
-    /// Each program's group 0, made again when a buffer or atlas is. Each has its own, as a set binds just what its
-    /// shader reads.
-    sets: [Option<Rid>; SHADERS.len()],
-    /// Group 1 (layer, mask) of the paint programs, by the program and the textures it binds.
-    layer_sets: Vec<((Kind, Rid, Rid), Rid)>,
+    /// Group 0 by the shader it's for, made again when a buffer or atlas is. Each has its own, as a set binds just what
+    /// its shader reads.
+    sets: Vec<(Rid, Rid)>,
+    /// Group 1 (layer, mask) of the paint programs, by the shader it's for and the textures it binds.
+    layer_sets: Vec<((Rid, Rid, Rid), Rid)>,
     /// Pictures' own textures, and the game's that pages draw from.
     pub pictures: Pictures,
+    /// The 3D views, drawn into some of them.
+    pub views: Views,
     max_texture: u32,
     /// The texture that shows the root target in Godot's canvas.
     pub texture: Gd<Texture2Drd>,
@@ -110,6 +117,11 @@ pub struct Gpu {
     drawn: bool,
     /// Whether the picture in the root target has the scene in it.
     drew_scene: bool,
+    /// The page is drawn into the 3D scene ([`Gpu::draw_in_world`]) and not into the root target, which is a pixel big.
+    pub in_world: bool,
+    world: world::World,
+    /// The format of every target's framebuffer.
+    format: i64,
     /// Says the programs aren't made yet, as while the driver compiles them: for tests.
     pub waiting: bool,
     /// The scene blit's binding of the scene's texture.
@@ -147,15 +159,19 @@ impl Gpu {
             empty,
             root: None,
             targets: Vec::new(),
-            sets: [None; SHADERS.len()],
+            sets: Vec::new(),
             layer_sets: Vec::new(),
             pictures: Pictures::default(),
+            views: Views::default(),
             max_texture,
             texture: Texture2Drd::new_gd(),
             skipped_hosts: 0,
             scene: None,
             drawn: false,
             drew_scene: false,
+            in_world: false,
+            world: Default::default(),
+            format,
             waiting: false,
             scene_set: None,
         })
@@ -192,6 +208,7 @@ impl Gpu {
     /// Uploads what the core wrote since last time, for a page of `size` pixels, which `changed` when it shows something
     /// else than before. It needs no program, and has nothing to do for a page at rest.
     pub fn upload(&mut self, core: &mut RenderCore, size: (u32, u32), changed: bool) {
+        let size = if self.in_world { (1, 1) } else { size };
         let waiting = core.writes().next().is_some()
             || core.atlas_writes().next().is_some()
             || core.image_writes().next().is_some()
@@ -220,11 +237,11 @@ impl Gpu {
         Ok(programs::has_first(&self.made) && self.has_what_draws(core))
     }
 
-    /// Waits for every program: for tests.
-    #[cfg_attr(not(feature = "selftest"), allow(dead_code))]
+    /// Waits for every program, those of 3D views too once there's been one: for tests.
+    #[cfg(feature = "selftest")]
     pub fn wait(&mut self) -> Result<(), String> {
         self.made = programs::wait()?;
-        Ok(())
+        views::programs::wait()
     }
 
     /// Whether the programs `core`'s items draw with are made.
@@ -341,8 +358,8 @@ impl Gpu {
 
     /// Frees each program's group 0. Those that bound something freed went with it.
     fn free_sets(&mut self) {
-        for set in &mut self.sets {
-            if let Some(set) = set.take().filter(|&s| self.rd.uniform_set_is_valid(s)) {
+        for (_, set) in std::mem::take(&mut self.sets) {
+            if self.rd.uniform_set_is_valid(set) {
                 self.rd.free_rid(set);
             }
         }
@@ -431,12 +448,14 @@ impl Gpu {
 
     /// Group 0 of a paint program: every buffer the paint shader reads and both atlases (Godot takes those of them the
     /// program reads). Of the effects': its globals and shapes.
-    fn set0(&mut self, kind: Kind) -> Rid {
-        if let Some(set) = self.sets[kind as usize].filter(|&s| self.rd.uniform_set_is_valid(s)) {
+    fn set0(&mut self, shader: Rid, effects: bool) -> Rid {
+        if let Some(&(_, set)) = self.sets.iter().find(|(of, _)| *of == shader)
+            && self.rd.uniform_set_is_valid(set)
+        {
             return set;
         }
         let mut uniforms = Array::new();
-        if kind == Kind::Effects {
+        if effects {
             let globals = self.buffers[Buffer::EffectGlobals as usize].0;
             let shapes = self.buffers[Buffer::Effects as usize].0;
             uniforms.push(&uniform(UniformType::STORAGE_BUFFER, 0, globals));
@@ -454,25 +473,26 @@ impl Gpu {
             uniforms.push(&uniform(UniformType::TEXTURE, 3, self.atlas.0));
             uniforms.push(&uniform(UniformType::TEXTURE, 6, self.images.0));
         }
-        let shader = self.program(kind).shader;
         let set = self.rd.uniform_set_create(&uniforms, shader, 0);
-        self.sets[kind as usize] = Some(set);
+        self.sets.retain(|(of, _)| *of != shader);
+        self.sets.push((shader, set));
         set
     }
 
     /// Group 1 of a paint program: a layer texture and a mask texture.
-    fn layer_set(&mut self, kind: Kind, (layer, mask): (Rid, Rid)) -> Rid {
-        let key = (kind, layer, mask);
+    fn layer_set(&mut self, shader: Rid, (layer, mask): (Rid, Rid)) -> Rid {
+        let key = (shader, layer, mask);
         if let Some(&(_, set)) = self.layer_sets.iter().find(|(k, _)| *k == key)
             && self.rd.uniform_set_is_valid(set)
         {
             return set;
         }
-        self.layer_sets.retain(|(k, _)| *k != key);
+        // Godot frees a set with what it binds: the scene's frame, when it's resized.
+        let rd = &mut self.rd;
+        self.layer_sets.retain(|&(_, set)| rd.uniform_set_is_valid(set));
         let mut uniforms = Array::new();
         uniforms.push(&uniform(UniformType::TEXTURE, 0, layer));
         uniforms.push(&uniform(UniformType::TEXTURE, 1, mask));
-        let shader = self.program(kind).shader;
         let set = self.rd.uniform_set_create(&uniforms, shader, 1);
         self.layer_sets.push((key, set));
         set
@@ -564,7 +584,7 @@ impl Gpu {
         self.drew_scene = self.scene.is_some();
         self.skipped_hosts = 0;
         let root_size = self.root.as_ref().map_or((1, 1), |r| r.size);
-        for t in (0..=self.targets.len()).rev() {
+        for t in (usize::from(self.in_world)..=self.targets.len()).rev() {
             let framebuffer = self.target(t).framebuffer;
             let mut pen = self.begin(framebuffer, true);
             if t == 0 {
@@ -624,7 +644,7 @@ impl Gpu {
                             let Some([x, y, w, h]) = keep_to(place.scissor, t, root_size) else {
                                 continue;
                             };
-                            self.bind(&mut pen, Kind::Effects);
+                            self.bind(&mut pen, self.program(Kind::Effects), true);
                             let (rd, list) = (&mut self.rd, pen.list);
                             rd.draw_list_set_push_constant(
                                 list,
@@ -656,18 +676,34 @@ impl Gpu {
         }
     }
 
-    /// Binds the program of `kind` and its group 0, unless they are.
-    fn bind(&mut self, pen: &mut Pen, kind: Kind) {
-        if pen.program == Some(kind) {
-            return;
+    /// Binds `program` and its group 0, unless they are, which it returns whether they weren't.
+    fn bind(&mut self, pen: &mut Pen, program: Program, effects: bool) -> bool {
+        if pen.program == Some(program.shader) {
+            return false;
         }
-        let pipeline = self.program(kind).pipeline;
-        let set = self.set0(kind);
-        self.rd.draw_list_bind_render_pipeline(pen.list, pipeline);
-        self.rd.draw_list_bind_uniform_set(pen.list, set, 0);
-        pen.program = Some(kind);
+        self.rd.draw_list_bind_render_pipeline(pen.list, program.pipeline);
+        if program.records {
+            let set = self.set0(program.shader, effects);
+            self.rd.draw_list_bind_uniform_set(pen.list, set, 0);
+        }
+        pen.program = Some(program.shader);
         pen.layers = None;
         pen.picture = None;
+        true
+    }
+
+    /// Binds the textures that the bound `program` reads, unless they are: a layer's and its mask's, and a picture's.
+    fn bind_textures(&mut self, pen: &mut Pen, program: Program, layers: (Rid, Rid), picture: Rid) {
+        if program.layers && pen.layers != Some(layers) {
+            let set = self.layer_set(program.shader, layers);
+            self.rd.draw_list_bind_uniform_set(pen.list, set, 1);
+            pen.layers = Some(layers);
+        }
+        if program.pictures && pen.picture != Some(picture) {
+            let set = self.picture_set(program.shader, picture);
+            self.rd.draw_list_bind_uniform_set(pen.list, set, 2);
+            pen.picture = Some(picture);
+        }
     }
 
     /// Draws the instances in `range`, each run with its program, those with a picture of its own from `picture`.
@@ -690,18 +726,9 @@ impl Gpu {
         if run.is_empty() {
             return;
         }
-        let kind = Kind::of(shading);
-        self.bind(pen, kind);
-        if pen.layers != Some(layers) && self.program(kind).layers {
-            let set = self.layer_set(kind, layers);
-            self.rd.draw_list_bind_uniform_set(pen.list, set, 1);
-            pen.layers = Some(layers);
-        }
-        if pen.picture != Some(picture) && self.program(kind).pictures {
-            let set = self.picture_set(kind, picture);
-            self.rd.draw_list_bind_uniform_set(pen.list, set, 2);
-            pen.picture = Some(picture);
-        }
+        let program = self.program(Kind::of(shading));
+        self.bind(pen, program, false);
+        self.bind_textures(pen, program, layers, picture);
         // Only a plain run has no hollow to go around, so it needs a quad's vertices and not the ring's.
         let vertices = if shading == Shading::Plain { 0..4 } else { 4..14 };
         self.rd
@@ -732,13 +759,14 @@ impl Gpu {
 impl Drop for Gpu {
     fn drop(&mut self) {
         let mut rids: Vec<Rid> = self.layer_sets.drain(..).map(|(_, s)| s).collect();
-        rids.extend(self.sets.iter_mut().filter_map(Option::take));
+        rids.extend(self.sets.drain(..).map(|(_, s)| s));
         rids.extend(self.scene_set.take().map(|(_, set)| set));
         for rid in rids {
             if self.rd.uniform_set_is_valid(rid) {
                 self.rd.free_rid(rid);
             }
         }
+        self.free_world();
         self.free_pictures();
         let targets: Vec<Target> = self.targets.drain(..).chain(self.root.take()).collect();
         for t in targets {

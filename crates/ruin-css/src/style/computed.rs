@@ -3,42 +3,71 @@
 mod background;
 mod blend;
 mod changes;
+mod clamp;
 mod color_adjust;
+mod content;
 mod custom_layout;
 mod decor;
+mod float_shape;
+mod font_details;
 mod font_features;
 mod image;
+mod language;
 mod look;
 mod mask;
 mod math;
 mod multicol;
+mod overflow;
+mod overlay;
+mod rebase;
 mod ruby;
+mod rules;
+mod skipping;
 mod snap;
 mod svg;
+mod table;
 mod text_box;
+mod text_fit;
 mod text_spacing;
 mod transforms;
 mod user_select;
+mod web_bars;
+mod will_change;
+mod window_drag;
 mod writing;
 pub use background::{BackgroundLayers, BgAttachment, BgBox, BgClip};
 pub use blend::BlendMode;
-pub use changes::{affects_layout, holds_fixed, may_fade, stacks};
+pub use changes::{affects_layout, drawn_whole, holds_absolute, holds_fixed, may_fade, stacks};
+pub use clamp::{BlockEllipsis, ClampTo, Continue, LineClamp};
 pub use color_adjust::{ColorAdjust, ColorSchemes, DEFAULT_ACCENT, ForcedColorAdjust};
+pub use content::{Content, ContentPart, Generated, ScrollParts};
 pub use custom_layout::CustomLayoutUse;
 pub use decor::*;
+pub use float_shape::{FloatShape, ShapeBox, ShapeOutside};
+pub use font_details::{
+    AdjustMetric, AlternateNames, FontDetails, FontPalette, FontSizeAdjust, FontSynthesis, FontVariations, PaletteMix,
+    StyleSynthesis,
+};
 pub use font_features::*;
-pub use image::{ImageOrientation, ImageRendering, ObjectFit};
+pub use image::{BoxRendering, ImageOrientation, ImageRendering, ObjectFit};
+pub use language::Language;
 pub use look::HostLook;
-pub use mask::{MaskBox, MaskComposite, MaskLayer, MaskMode};
+pub use mask::{MaskBox, MaskComposite, MaskImage, MaskLayer, MaskLayers, MaskMode};
 pub use math::{Math, MathShift, MathStyle};
 pub use multicol::{Break, BreakInside, ColumnFill, Columns};
+pub use overflow::{Overflow, OverscrollBehavior, TouchAction};
+pub use overlay::Overlay;
 pub use ruby::{Ruby, RubyAlign, RubyMerge, RubyPosition};
-pub use snap::{ScrollSnap, SnapAlign, SnapAxis};
+pub use rules::{GapRule, GapRules, RuleAxis, RuleBreak, RuleInset, RuleItems, RuleList, RuleRepeat, RuleValues};
+pub use skipping::{ContentVisibility, IntrinsicSize, Skipping, Skips};
+pub use snap::{MarkerGroup, ScrollSnap, SnapAlign, SnapAxis, scroll_sides};
 pub use svg::{
-    BasicShape, ClipPathValue, DominantBaseline, FillRule, Geometry, LineCap, LineJoin, MaskType, MaskValue,
-    PaintLayer, PaintOrder, ShapeRadius, SvgFill, SvgGeometry, SvgPaint, TextAnchor,
+    BasicShape, ClipPathValue, ClipRect, DominantBaseline, FillRule, Geometry, GeometryBox, LineCap, LineJoin,
+    MaskType, PaintLayer, PaintOrder, ShapeRadius, SvgFill, SvgGeometry, SvgPaint, TextAnchor,
 };
+pub use table::{CaptionSide, TableStyle};
 pub use text_box::{TextBox, TextBoxEdge, TextBoxTrim, TextEdge};
+pub use text_fit::{FitLines, FitMode, TextFit};
 pub use text_spacing::{
     Hyphens, LineBreak, OverflowWrap, TabSize, TextAlignLast, TextJustify, TextSpacing, TextWrapStyle, WhiteSpace,
     WhiteSpaceCollapse, WordBreak,
@@ -48,10 +77,14 @@ pub use transforms::{
     TransformBox,
 };
 pub use user_select::UserSelect;
+pub use web_bars::{BarBox, BarState, WebBars};
+pub use will_change::WillChange;
+pub use window_drag::WindowDrag;
 pub use writing::{TextCombine, TextOrientation, WritingMode};
 
 use crate::style::anchor::{AnchorName, AnchorScope, PositionArea, PositionVisibility, TryOption, TryOrder};
-use crate::style::corner;
+use crate::style::bend::Bend;
+use crate::style::corner::{self, CornerShape, CornerShapes};
 use crate::style::values::{
     BgImage, BgRepeat, BgSize, Color, ColorValue, FilterFn, FontUnits, GridAreas, GridLine, Length, LengthAuto,
     LengthCtx, Root, Shadow, Size, Track, TrackSize, TransformFn,
@@ -75,6 +108,11 @@ pub enum Display {
     InlineFlex,
     /// An inline box that lays out its children as `grid` does.
     InlineGrid,
+    /// `grid-lanes`: a grid with tracks in one axis, columns or rows, in each of which its children stack one after
+    /// another, each going to the shortest.
+    GridLanes,
+    /// An inline box that lays out its children as `grid-lanes` does.
+    InlineGridLanes,
     /// A block flow box with a native marker and implicit list-item counter.
     ListItem,
     ListItemFlowRoot,
@@ -91,19 +129,52 @@ pub enum Display {
     Math,
     /// `math` or `inline math`: a formula in a line of text, on its baseline.
     InlineMath,
-    /// `layout(<name>)`: a block that lays its children out with the layout an app defined as `name` (see
+    /// `-ruin-layout(<name>)`: a block that lays its children out with the layout an app defined as `name` (see
     /// `ruin::layout::custom`), named by [`ComputedStyle::layout_name`]. Each child is an item, as a flex
     /// container's are. Until a layout of that name is defined it lays them out as `flow-root` does.
     Layout,
+    /// `table`: a block that lays its rows' cells out in columns, as wide as they need.
+    Table,
+    /// `inline-table`: a table in a line of text, on its first row's baseline.
+    InlineTable,
+    TableRow,
+    /// `table-cell`: laid out inside as a `flow-root` is.
+    TableCell,
+    /// `table-row-group`, as `tbody` is.
+    TableRowGroup,
+    /// `table-header-group`, as `thead` is: the first is the table's first rows wherever it's written.
+    TableHeaderGroup,
+    /// `table-footer-group`, as `tfoot` is: the first is the table's last rows wherever it's written.
+    TableFooterGroup,
+    TableColumn,
+    TableColumnGroup,
+    /// `table-caption`: over or under its table (`caption-side`), laid out inside as a `flow-root` is.
+    TableCaption,
+    /// `contents`: no box of its own. What's in it is laid out as if it were in the element around it, and still
+    /// inherits from it.
+    Contents,
 }
 
 impl Display {
+    /// Whether it's of a ruby or a formula, or a part of one.
+    pub fn is_ruby_or_math(self) -> bool {
+        matches!(
+            self,
+            Display::Ruby | Display::RubyText | Display::Math | Display::InlineMath
+        )
+    }
+
     pub fn is_list_item(self) -> bool {
         matches!(
             self,
             Self::ListItem | Self::ListItemFlowRoot | Self::InlineListItem | Self::InlineListItemFlowRoot
         )
     }
+    /// Whether an element with it has a box, or text of its own in one: neither `none` nor `contents`.
+    pub fn has_box(self) -> bool {
+        !matches!(self, Display::None | Display::Contents)
+    }
+
     pub fn is_inline(self) -> bool {
         matches!(self, Self::Inline | Self::InlineListItem)
     }
@@ -115,9 +186,26 @@ impl Display {
             Display::InlineBlock
                 | Display::InlineFlex
                 | Display::InlineGrid
+                | Display::InlineGridLanes
                 | Display::InlineListItemFlowRoot
                 | Display::Ruby
                 | Display::InlineMath
+                | Display::InlineTable
+        )
+    }
+
+    /// Whether it's a part of a table (`table-row`, `table-cell`, `table-caption` and the rest), and not a table itself.
+    pub fn is_table_part(self) -> bool {
+        matches!(
+            self,
+            Display::TableRow
+                | Display::TableCell
+                | Display::TableRowGroup
+                | Display::TableHeaderGroup
+                | Display::TableFooterGroup
+                | Display::TableColumn
+                | Display::TableColumnGroup
+                | Display::TableCaption
         )
     }
 
@@ -127,23 +215,38 @@ impl Display {
             Display::InlineBlock => Display::FlowRoot,
             Display::InlineFlex => Display::Flex,
             Display::InlineGrid => Display::Grid,
+            Display::InlineGridLanes => Display::GridLanes,
             Display::ListItem => Display::Block,
             Display::ListItemFlowRoot | Display::InlineListItemFlowRoot => Display::FlowRoot,
             Display::InlineListItem => Display::Inline,
             Display::RubyText => Display::FlowRoot,
             Display::InlineMath => Display::Math,
+            Display::InlineTable => Display::Table,
+            Display::TableCell | Display::TableCaption => Display::FlowRoot,
             d => d,
         }
     }
 
+    /// Whether it's a table, a row or a row group, which hold cells (or what they need for their children to be in one).
+    pub fn holds_cells(self) -> bool {
+        matches!(
+            self.inner(),
+            Display::Table
+                | Display::TableRow
+                | Display::TableRowGroup
+                | Display::TableHeaderGroup
+                | Display::TableFooterGroup
+        )
+    }
+
     /// Whether it lays its children out as lines of text, with its inline children in them: a block (or the
-    /// block an inline box is inside), an inline element, a ruby, whose bases are text, or an element of a formula,
-    /// whose text is an operator's or a word's.
+    /// block an inline box is inside), an inline element, a ruby, whose bases are text, an element of a formula,
+    /// whose text is an operator's or a word's, or a table, a row or a row group, which puts text in cells.
     pub fn lays_out_text(self) -> bool {
         matches!(
             self.inner(),
             Display::Block | Display::FlowRoot | Display::Inline | Display::Ruby | Display::Math
-        )
+        ) || self.holds_cells()
     }
 }
 
@@ -158,12 +261,15 @@ pub enum Position {
     Absolute,
     /// Out of flow, placed against the viewport, unless an ancestor's transform, filter or containment holds it.
     Fixed,
+    /// Out of flow as `absolute` is, but placed against the box it's in, positioned or not: a box of Ruin's own that
+    /// shows what was taken out of it. No CSS says it.
+    Held,
 }
 
 impl Position {
     /// Whether the box is taken out of flow: `absolute` or `fixed`.
     pub fn out_of_flow(self) -> bool {
-        matches!(self, Position::Absolute | Position::Fixed)
+        matches!(self, Position::Absolute | Position::Fixed | Position::Held)
     }
 
     /// Whether the box is positioned: anything but `static`.
@@ -212,25 +318,17 @@ pub enum Clear {
     Both,
 }
 
-/// An axis's `overflow`. `Scroll` and `Auto` both scroll; with classic scrollbars (see
-/// `Document::set_scrollbar_width`), `Scroll` keeps room for its bar and `Auto` doesn't (a browser keeps room
-/// for an `auto` bar once the content overflows).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Overflow {
-    Visible,
-    /// Cuts what overflows this way, and only this way: the box isn't a scroll container, so beside a `visible`
-    /// axis the other isn't cut.
-    Clip,
-    Hidden,
-    Scroll,
+/// `scrollbar-gutter`: whether a box that scrolls down its lines, or hides what overflows that way, keeps room at
+/// their end for a classic scrollbar (see `Document::set_scrollbar_width`) when it has none. Bars drawn over the
+/// content, as Ruin's are unless told otherwise, take no room, so it changes nothing with them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ScrollbarGutter {
+    /// Only an `overflow: scroll` one keeps it.
+    #[default]
     Auto,
-}
-
-impl Overflow {
-    /// Whether the axis scrolls: `scroll` or `auto`.
-    pub fn scrolls(self) -> bool {
-        matches!(self, Overflow::Scroll | Overflow::Auto)
-    }
+    Stable,
+    /// As `Stable`, with as much room at the start of its lines.
+    StableBothEdges,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -266,7 +364,7 @@ pub enum ContentAlign {
     SpaceEvenly,
 }
 
-/// `align-items` and `align-self`.
+/// `align-items`, `justify-items`, `align-self` and `justify-self`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemAlign {
     Start,
@@ -279,11 +377,16 @@ pub enum ItemAlign {
     FlexStart,
     FlexEnd,
     Center,
+    /// `baseline`, or `first baseline`.
     Baseline,
+    /// `last baseline`.
+    LastBaseline,
     Stretch,
     /// `anchor-center`, in `justify-self` and `align-self`: an absolutely positioned box centered on its default
     /// anchor (see docs/anchor.md); `center` anywhere else.
     AnchorCenter,
+    /// Explicit `normal` on `align-self` or `justify-self`. Only `auto` takes the container's item alignment.
+    Normal,
 }
 
 /// What an item that overflows its container does with a positional alignment (`end`, `center`, ...): `safe`
@@ -316,6 +419,10 @@ pub enum GridAutoFlow {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BorderStyle {
     None,
+    /// As `None`, but in a table whose cells share borders it wins over the other borders on its edge. Only a
+    /// declaration has it: a computed style has `None`, and [`TableStyle::hidden_borders`] says which sides
+    /// were `hidden`.
+    Hidden,
     Solid,
     Dashed,
     /// Round dots as wide as the border, about a dot apart.
@@ -332,10 +439,19 @@ pub enum BorderStyle {
     Outset,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum FontStyle {
     Normal,
     Italic,
+    /// Leaning by an angle in degrees, to the right when it's above 0.
+    Oblique(f32),
+}
+
+crate::when!(FontStyle: Italic else Normal);
+
+impl FontStyle {
+    /// How far `oblique` leans when it isn't told, and `italic` in a font that only leans.
+    pub const OBLIQUE: f32 = 14.0;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -370,6 +486,34 @@ pub enum TextDirection {
     Rtl,
 }
 
+/// `unicode-bidi`: how the text in an inline element is put in order with the text around it, where some of it reads
+/// from the right. Not inherited.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UnicodeBidi {
+    #[default]
+    Normal,
+    /// In the element's `direction`, as part of the text around it.
+    Embed,
+    /// In the element's `direction`, apart from the text around it, which goes around it as around an image.
+    Isolate,
+    /// Every letter in the element's `direction`, whichever way it's usually read.
+    BidiOverride,
+    /// `isolate` and `bidi-override`.
+    IsolateOverride,
+    /// Apart from the text around it, in the direction of its first letter that has one.
+    Plaintext,
+}
+
+/// `baseline-source`: which line of a box in a line of text, such as an inline-block, sits on that line's baseline.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BaselineSource {
+    /// An inline-block's last, and any other's first.
+    #[default]
+    Auto,
+    First,
+    Last,
+}
+
 /// `vertical-align`: where an inline element, inline box or image sits up and down in its line, against its
 /// parent's baseline and font. Not inherited, but what's in the element moves with it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -396,68 +540,6 @@ pub enum VerticalAlign {
     Percent(f32),
 }
 
-/// A part of `content`: a string, an attribute lookup, a quotation instruction, or a counter reference.
-#[derive(Clone, Debug, PartialEq)]
-pub enum ContentPart {
-    Quote(crate::style::quotes::Quote),
-    Counter(crate::style::counters::Reference),
-    Text(Arc<str>),
-    /// `attr(name)`: the attribute's value, or nothing without one.
-    Attr(Arc<str>),
-}
-
-/// `content`: what an element's `::before` or `::after` holds. With `normal` or `none` it isn't made.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub enum Content {
-    #[default]
-    Normal,
-    None,
-    /// Its parts, one after the other (`""` is none, an empty box).
-    Parts(Arc<[ContentPart]>),
-}
-
-/// Generated `::before`, `::after` and `::marker` styles. A before/after list item holds its own
-/// marker here too. Kept in the originating style so that restyling it updates all generated boxes.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Generated {
-    pub before: Option<ComputedStyle>,
-    pub after: Option<ComputedStyle>,
-    pub marker: Option<ComputedStyle>,
-}
-
-/// `text-fit`: whether a block's lines grow or shrink to fill their width once broken, which, and how far.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct TextFit {
-    pub mode: FitMode,
-    pub lines: FitLines,
-    /// The most a line grows (`grow`), or the least it shrinks to (`shrink`), as a factor: `None` for no limit.
-    pub limit: Option<f32>,
-}
-
-/// `text-fit`'s first keyword.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum FitMode {
-    #[default]
-    None,
-    Grow,
-    Shrink,
-}
-
-/// `text-fit`'s second keyword: which lines are scaled.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum FitLines {
-    /// Every line by one factor, the smallest any takes.
-    #[default]
-    Consistent,
-    /// Each line by its own, but the last and those ending in a forced break.
-    PerLine,
-    /// Each line by its own.
-    PerLineAll,
-    /// The whole text by one factor, wrapped again at each size, the largest that fits the box's width and
-    /// height: Ruin's own `box`, not CSS's.
-    Box,
-}
-
 /// `text-transform`: the case text is drawn in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextTransform {
@@ -471,11 +553,12 @@ pub enum TextTransform {
 }
 
 impl TextTransform {
-    /// Pushes `c`, which isn't whitespace, to `out` in this case. `in_word` says whether a letter or digit came
-    /// since the last whitespace, which `Capitalize` needs; it's updated, and whitespace should clear it.
+    /// Pushes `c`, which isn't whitespace that collapses, to `out` in this case. `in_word` says whether a letter or digit
+    /// came since the last whitespace, which `Capitalize` needs; it's updated, and whitespace should clear it.
     pub fn push(self, c: char, in_word: &mut bool, out: &mut String) {
         let first = !*in_word;
-        *in_word |= c.is_alphanumeric();
+        // A no-break space ends a word as well.
+        *in_word = (*in_word || c.is_alphanumeric()) && !c.is_whitespace();
         match self {
             TextTransform::None | TextTransform::MathAuto => out.push(c),
             TextTransform::Uppercase => out.extend(c.to_uppercase()),
@@ -497,6 +580,8 @@ pub enum TextOverflow {
 pub enum Visibility {
     Visible,
     Hidden,
+    /// As `Hidden`, but a table's row, row group, column or column group takes no room either.
+    Collapse,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -541,59 +626,51 @@ pub enum ScrollbarWidth {
     None,
 }
 
-/// `overscroll-behavior`, along one axis: what a scroll container does with a scroll it can't take, being at
-/// its edge. `auto` passes it on to the scroll container around it (scroll chaining), and past the page's to the
-/// host; `contain` and `none` keep it, so nothing behind moves. Ruin draws no bounce or glow at an edge, so the
-/// two differ only for a host that draws its own.
+/// `-ruin-spatial` and `-ruin-spatial-navigation-contain`, in one byte.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum OverscrollBehavior {
-    #[default]
-    Auto,
-    Contain,
-    None,
-}
+pub struct Spatial(u8);
 
-impl OverscrollBehavior {
-    /// Whether a scroll goes on past it to what's around it.
-    pub fn chains(self) -> bool {
-        self == OverscrollBehavior::Auto
+impl Spatial {
+    const PAGE: u8 = 1;
+    const IN_PAGE: u8 = 2;
+    const CONTAINS: u8 = 4;
+
+    /// Whether an element around it has `-ruin-spatial: page`: on a page in a 3D scene, what's moved off its plane stands
+    /// off it, with no `perspective` needed.
+    pub fn in_page(self) -> bool {
+        self.0 & Self::IN_PAGE != 0
     }
-}
 
-/// `touch-action`: what a touch that starts on the element may do by itself. A drag it doesn't allow (or a
-/// pinch) is the page's pointer drag instead, as a game's on-screen stick or a drawing canvas wants. An element's
-/// own value narrows what its ancestors allow, up to the scroll container the touch would move.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TouchAction {
-    /// A sideways drag scrolls.
-    pub pan_x: bool,
-    /// An up-and-down drag scrolls.
-    pub pan_y: bool,
-    /// Two fingers pinch to zoom (the host's to do).
-    pub pinch_zoom: bool,
-}
+    /// `-ruin-spatial-navigation-contain: contain` (not inherited): whether arrows, the d-pad and the stick look inside it
+    /// first for where to move a focus that's in it.
+    pub fn contains_navigation(self) -> bool {
+        self.0 & Self::CONTAINS != 0
+    }
 
-impl TouchAction {
-    /// `auto`: everything.
-    pub const AUTO: TouchAction = TouchAction {
-        pan_x: true,
-        pan_y: true,
-        pinch_zoom: true,
-    };
-    /// `none`: nothing.
-    pub const NONE: TouchAction = TouchAction {
-        pan_x: false,
-        pan_y: false,
-        pinch_zoom: false,
-    };
+    /// What an element in one with this has before its own rules.
+    pub(crate) fn inherited(self) -> Spatial {
+        Spatial(if self.0 & (Self::PAGE | Self::IN_PAGE) != 0 {
+            Self::IN_PAGE
+        } else {
+            0
+        })
+    }
 
-    /// What both allow.
-    pub fn and(self, other: TouchAction) -> TouchAction {
-        TouchAction {
-            pan_x: self.pan_x && other.pan_x,
-            pan_y: self.pan_y && other.pan_y,
-            pinch_zoom: self.pinch_zoom && other.pinch_zoom,
-        }
+    /// `-ruin-spatial: page` (not inherited), or `none`.
+    pub(crate) fn set_page(&mut self, page: bool) {
+        self.set(Self::PAGE, page);
+    }
+
+    pub(crate) fn is_page(self) -> bool {
+        self.0 & Self::PAGE != 0
+    }
+
+    pub(crate) fn set_contains_navigation(&mut self, contain: bool) {
+        self.set(Self::CONTAINS, contain);
+    }
+
+    fn set(&mut self, bit: u8, on: bool) {
+        self.0 = if on { self.0 | bit } else { self.0 & !bit };
     }
 }
 
@@ -602,7 +679,7 @@ pub type Sides<T> = [T; 4];
 /// Top-left, top-right, bottom-right, bottom-left.
 pub type Corners<T> = [T; 4];
 
-/// The line height `normal` is taken as where the font isn't known: for `lh` and `rlh`.
+/// The line height `normal` is taken as where the font isn't known, for `lh` and `rlh`.
 pub const NORMAL_LINE_HEIGHT: f32 = 1.2;
 
 /// Custom properties (`--name`) and their values as text, in the order they were set: the last of a name wins.
@@ -610,6 +687,7 @@ pub type CustomProperties = Arc<[(Arc<str>, Arc<str>)]>;
 
 /// An element's computed style.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct ComputedStyle {
     // Box.
     pub display: Display,
@@ -624,6 +702,9 @@ pub struct ComputedStyle {
     pub max_width: Size,
     pub max_height: Size,
     pub aspect_ratio: Option<f32>,
+    /// `aspect-ratio: auto <ratio>`: a picture has its own proportions, if it has any, and `aspect_ratio` is of the
+    /// content box whatever `box-sizing` says.
+    pub aspect_ratio_auto: bool,
     pub box_sizing: BoxSizing,
     pub float: Float,
     pub clear: Clear,
@@ -637,13 +718,14 @@ pub struct ComputedStyle {
     pub overflow_y: Overflow,
     /// Not inherited: it's the container's, for the lines in it.
     pub text_overflow: TextOverflow,
-    /// `line-clamp` (and `-webkit-line-clamp`): the most lines of its text a block keeps, the last ending in
-    /// `…` when more were cut; `None` for all. Not inherited.
-    pub line_clamp: Option<u16>,
+    /// `max-lines` and `continue`: what the box is clamped to (see [`ComputedStyle::clamped_to`]). Not inherited.
+    pub line_clamp: LineClamp,
     pub margin: Sides<LengthAuto>,
     pub padding: Sides<Length>,
-    pub row_gap: Length,
-    /// `None` for `normal`: no gap between flex or grid tracks, `1em` between columns.
+    /// `None` for `normal`: no gap, or in a subgrid's rows the parent grid's.
+    pub row_gap: Option<Length>,
+    /// `None` for `normal`: no gap between flex or grid tracks (in a subgrid's columns the parent grid's), `1em`
+    /// between columns.
     pub column_gap: Option<Length>,
     // Flex.
     pub flex_direction: FlexDirection,
@@ -690,6 +772,8 @@ pub struct ComputedStyle {
     /// Their radii down, a percentage of the box's height, once one was given apart from its radius across (after a
     /// `/`, or as a longhand's second value); `None` while each is as written across.
     pub border_radius_down: Option<Arc<Corners<Length>>>,
+    /// `corner-shape`: each corner's curve; `None` while all are `round`. See [`ComputedStyle::corner_shapes`].
+    pub corner_shape: Option<Arc<CornerShapes>>,
     pub box_shadow: Arc<[Shadow]>,
     /// The outline: a ring `outline_offset` outside the border box, taking no room. `auto` is solid.
     pub outline_width: Length,
@@ -706,12 +790,15 @@ pub struct ComputedStyle {
     pub backdrop_filter: Arc<[FilterFn]>,
     /// `effect`: the registered effects drawn over the element, in order; `None` for none.
     pub effect: Option<Arc<[Arc<str>]>>,
-    /// The custom layout of `display: layout(<name>)`, and the one the element is an item of; `None` for
+    /// The custom layout of `display: -ruin-layout(<name>)`, and the one the element is an item of; `None` for
     /// neither (not inherited). See [`ComputedStyle::layout_name`].
     pub custom_layout: Option<Arc<CustomLayoutUse>>,
     /// `appearance: host(<name>)`: the look the app draws the element in; `None` for one Ruin draws (not
     /// inherited). See [`ComputedStyle::look`].
     pub host_look: Option<Arc<HostLook>>,
+    /// `-ruin-host-bend`: how the panel an app shows the page on goes around its reader; `None` for `auto`, which is as the
+    /// app says (not inherited; the root element's is the page's).
+    pub host_bend: Option<Bend>,
     /// Empty for `none`.
     pub transform: Arc<[TransformFn]>,
     /// `translate`, `rotate` and `scale`; `None` when all three are `none`. See [`ComputedStyle::transforms`].
@@ -720,13 +807,20 @@ pub struct ComputedStyle {
     pub motion: Option<Arc<MotionPath>>,
     /// CSS Anchor Positioning's properties; `None` when all are initial. See [`Anchoring`].
     pub anchoring: Option<Arc<Anchoring>>,
+    /// CSS View Transitions' names; `None` when they're initial. See [`ComputedStyle::view_transition_name`].
+    pub view_transition: Option<Arc<crate::style::view_transition::ViewTransitionNames>>,
     /// CSS Scroll Snap's properties; `None` when all are initial. See [`ComputedStyle::snap`].
     pub scroll_snap: Option<Arc<ScrollSnap>>,
+    /// `content-visibility`, `contain-intrinsic-size` and `overflow-anchor`; `None` when all are initial. See
+    /// [`ComputedStyle::skipping`].
+    pub skipping: Option<Arc<Skipping>>,
     /// CSS Scroll-driven Animations' named timelines; `None` when all are initial. See [`ComputedStyle::timelines`].
     pub timelines: Option<Arc<crate::style::animation::Timelines>>,
-    /// CSS Multi-column Layout's and CSS Fragmentation's properties; `None` when all are initial. See
-    /// [`ComputedStyle::columns`].
+    /// CSS Multi-column Layout's, CSS Fragmentation's and CSS Gap Decorations' properties; `None` when all are
+    /// initial. See [`ComputedStyle::columns`] and [`ComputedStyle::gap_rules`].
     pub multicol: Option<Arc<Columns>>,
+    /// CSS Shapes' properties; `None` when all are initial. See [`ComputedStyle::float_shape`].
+    pub shape: Option<Arc<FloatShape>>,
     pub transform_origin: (Length, Length),
     /// `perspective`: the length in front of the box its transformed children are seen from; `None` for `none`.
     pub perspective: Option<Length>,
@@ -735,10 +829,11 @@ pub struct ComputedStyle {
     pub backface_visibility: BackfaceVisibility,
     pub transform_style: TransformStyle,
     pub clip_path: ClipPathValue,
-    pub mask: MaskValue,
+    /// `mask-image`'s layers, the first on top; `None` for `none`.
+    pub mask_image: Option<Arc<[MaskImage]>>,
     pub mask_type: MaskType,
     /// `mask-position` and the rest: `None` when all are initial (see [`ComputedStyle::mask_layer`]).
-    pub mask_layer: Option<Arc<MaskLayer>>,
+    pub mask_layers: Option<Arc<MaskLayers>>,
     /// `border-image-*`; `None` while they're all initial (none is drawn).
     pub border_image: Option<Arc<crate::style::border_image::BorderImage>>,
     /// `transition-*`; `None` while they're all initial (nothing transitions).
@@ -773,14 +868,16 @@ pub struct ComputedStyle {
     pub measured: Option<Arc<FontUnits>>,
     /// Pixels.
     pub font_size: f32,
-    /// While a transition or animation of `font-size` gives the element a size of the time (in `font_size`):
-    /// what it has without one, which a transition heads for (not inherited).
-    pub font_size_base: Option<f32>,
+    /// What it has itself of what a transition or animation gives it for now, where there's one (not inherited; see
+    /// [`crate::style::shown`]).
+    pub own: Option<Arc<crate::style::shown::Own>>,
     pub font_weight: u16,
     pub font_style: FontStyle,
     pub line_height: LineHeight,
     pub text_align: TextAlign,
     pub direction: TextDirection,
+    /// `unicode-bidi` (not inherited).
+    pub unicode_bidi: UnicodeBidi,
     /// `writing-mode` (inherited): applied before the declarations that resolve against it, as `direction` is.
     pub writing_mode: WritingMode,
     pub text_orientation: TextOrientation,
@@ -790,7 +887,9 @@ pub struct ComputedStyle {
     pub overflow_wrap: OverflowWrap,
     pub word_break: WordBreak,
     pub text_transform: TextTransform,
-    pub font_feature_settings: FontFeatureSettings,
+    /// `font-feature-settings`, `font-width`, `font-optical-sizing`, `font-variation-settings` and `font-synthesis`;
+    /// `None` when all are initial. See [`ComputedStyle::font_details`].
+    pub font_details: Option<Arc<FontDetails>>,
     pub font_kerning: FontKerning,
     pub font_variant_ligatures: FontVariantLigatures,
     pub font_variant_caps: FontVariantCaps,
@@ -811,6 +910,8 @@ pub struct ComputedStyle {
     pub spacing: Option<Arc<TextSpacing>>,
     /// Where an inline element sits up and down in its line (not inherited).
     pub vertical_align: VerticalAlign,
+    /// Which of its own lines an inline box sits on its line by (not inherited).
+    pub baseline_source: BaselineSource,
     /// The element's own `text-decoration-line` (not inherited; see `decorations`).
     pub text_decoration_line: DecorationLines,
     /// The element's own `text-decoration-color` (not inherited).
@@ -827,6 +928,9 @@ pub struct ComputedStyle {
     pub object_fit: ObjectFit,
     pub object_position: (Length, Length),
     pub image_rendering: ImageRendering,
+    /// `-ruin-box-rendering: crisp-edges`, as how many device pixels a CSS pixel has where it's drawn: the edges of the
+    /// element's box are on whole ones. 0 where they're where layout has them (`auto`).
+    pub crisp_edges: f32,
     pub image_orientation: ImageOrientation,
     /// `image-tint` (not inherited): the color an element's images (its `img`, background and border images) are
     /// multiplied by; `None` for `none`.
@@ -840,16 +944,30 @@ pub struct ComputedStyle {
     /// Explicit inherit for the otherwise non-inherited directional routes, up/right/down/left.
     pub navigation_inherit: u8,
     pub user_select: UserSelect,
+    /// `window-drag` (inherited).
+    pub window_drag: WindowDrag,
     /// `ruby-position`, `ruby-align` and `ruby-merge` (inherited).
     pub ruby: Ruby,
+    /// The table properties, once one is set: [`ComputedStyle::table`] has them.
+    pub table_style: Option<Arc<TableStyle>>,
     /// `math-style`, `math-shift` and `math-depth` (inherited).
     pub math: Math,
     /// `text-box-trim` (not inherited) and `text-box-edge` (inherited).
     pub text_box: TextBox,
+    /// What `will-change` makes of the box ahead of time (not inherited).
+    pub will_change: WillChange,
     /// The element's own `touch-action` (not inherited).
     pub touch_action: TouchAction,
+    /// `field-sizing: content`: a text field or a textarea is as big as its text (not inherited).
+    pub field_fits: bool,
+    /// The element's own `scrollbar-gutter` (not inherited).
+    pub scrollbar_gutter: ScrollbarGutter,
+    /// `-ruin-spatial` and `-ruin-spatial-navigation-contain`.
+    pub spatial: Spatial,
     /// The element's own `scrollbar-width` (not inherited).
     pub scrollbar_width: ScrollbarWidth,
+    /// Whether it's over the page, and where among what's there (not inherited): see [`Overlay`].
+    pub overlay: Overlay,
     /// `overscroll-behavior-x` and `-y` (not inherited; `-inline` and `-block` are whichever the writing mode makes
     /// its inline and block axes).
     pub overscroll: [OverscrollBehavior; 2],
@@ -861,7 +979,8 @@ pub struct ComputedStyle {
     pub svg: Arc<SvgPaint>,
     /// An svg shape's `cx`, `cy`, `r`, `rx`, `ry`, `x` and `y`, not inherited; `None` where all are initial.
     pub svg_geometry: Option<Arc<SvgGeometry>>,
-    /// Custom properties (`--name`), inherited.
+    /// Custom properties (`--name`), inherited. Read one with [`ComputedStyle::custom_property`]: here, a value that an
+    /// `attr()` gave has a comment before it that says so.
     pub custom: Arc<[(Arc<str>, Arc<str>)]>,
     /// While transitions or animations of custom properties give the element values of the time (in `custom`):
     /// what it has without them, which transitions head for (not inherited).
@@ -1012,6 +1131,7 @@ impl ComputedStyle {
             max_width: Size::None,
             max_height: Size::None,
             aspect_ratio: None,
+            aspect_ratio_auto: false,
             box_sizing: BoxSizing::ContentBox,
             float: Float::None,
             clear: Clear::None,
@@ -1021,10 +1141,10 @@ impl ComputedStyle {
             overflow_x: Overflow::Visible,
             overflow_y: Overflow::Visible,
             text_overflow: TextOverflow::Clip,
-            line_clamp: None,
+            line_clamp: LineClamp::default(),
             margin: [LengthAuto::Length(zero); 4],
             padding: [zero; 4],
-            row_gap: zero,
+            row_gap: None,
             column_gap: None,
             flex_direction: FlexDirection::Row,
             flex_wrap: FlexWrap::NoWrap,
@@ -1058,6 +1178,7 @@ impl ComputedStyle {
             border_color: [ColorValue::CurrentColor; 4],
             border_radius: [zero; 4],
             border_radius_down: None,
+            corner_shape: None,
             box_shadow: Arc::from([]),
             outline_width: Length::Px(3.0),
             outline_style: BorderStyle::None,
@@ -1071,22 +1192,26 @@ impl ComputedStyle {
             effect: None,
             custom_layout: None,
             host_look: None,
+            host_bend: None,
             transform: Arc::from([]),
             individual_transforms: None,
             motion: None,
             anchoring: None,
+            view_transition: None,
             scroll_snap: None,
+            skipping: None,
             timelines: None,
             multicol: None,
+            shape: None,
             transform_origin: (Length::Percent(50.0), Length::Percent(50.0)),
             perspective: None,
             perspective_origin: (Length::Percent(50.0), Length::Percent(50.0)),
             backface_visibility: BackfaceVisibility::Visible,
             transform_style: TransformStyle::Flat,
             clip_path: ClipPathValue::None,
-            mask: MaskValue::None,
+            mask_image: None,
             mask_type: MaskType::Luminance,
-            mask_layer: None,
+            mask_layers: None,
             border_image: None,
             transitions: None,
             animations: None,
@@ -1103,12 +1228,13 @@ impl ComputedStyle {
             font_family: Arc::from([Arc::from("sans-serif")]),
             measured: None,
             font_size: 16.0,
-            font_size_base: None,
+            own: None,
             font_weight: 400,
             font_style: FontStyle::Normal,
             line_height: LineHeight::Normal,
             text_align: TextAlign::Start,
             direction: TextDirection::Ltr,
+            unicode_bidi: UnicodeBidi::Normal,
             writing_mode: WritingMode::HorizontalTb,
             text_orientation: TextOrientation::Mixed,
             text_combine: TextCombine::None,
@@ -1116,7 +1242,7 @@ impl ComputedStyle {
             overflow_wrap: OverflowWrap::Normal,
             word_break: WordBreak::Normal,
             text_transform: TextTransform::None,
-            font_feature_settings: None,
+            font_details: None,
             font_kerning: FontKerning::Auto,
             font_variant_ligatures: FontVariantLigatures(0),
             font_variant_caps: FontVariantCaps(0),
@@ -1129,6 +1255,7 @@ impl ComputedStyle {
             text_shadow_set: false,
             letter_spacing: 0.0,
             vertical_align: VerticalAlign::Baseline,
+            baseline_source: BaselineSource::Auto,
             text_decoration_line: DecorationLines::default(),
             text_decoration_color: ColorValue::CurrentColor,
             text_decoration_style: DecorationStyle::Solid,
@@ -1138,6 +1265,7 @@ impl ComputedStyle {
             object_fit: ObjectFit::Fill,
             object_position: (Length::Percent(50.0), Length::Percent(50.0)),
             image_rendering: ImageRendering::Auto,
+            crisp_edges: 0.0,
             image_orientation: ImageOrientation::FromImage,
             image_tint: None,
             visibility: Visibility::Visible,
@@ -1146,12 +1274,19 @@ impl ComputedStyle {
             navigation: None,
             navigation_inherit: 0,
             user_select: UserSelect::Text,
+            window_drag: WindowDrag::None,
+            will_change: WillChange::default(),
+            field_fits: false,
+            scrollbar_gutter: ScrollbarGutter::Auto,
             ruby: Ruby::default(),
+            table_style: None,
             math: Math::default(),
             spacing: None,
             text_box: TextBox::default(),
             touch_action: TouchAction::AUTO,
+            spatial: Spatial::default(),
             scrollbar_width: ScrollbarWidth::Auto,
+            overlay: Overlay::NONE,
             overscroll: [OverscrollBehavior::Auto; 2],
             scrollbar_color: None,
             color_adjust: None,
@@ -1174,6 +1309,7 @@ impl ComputedStyle {
     /// A child's starting point: the inherited properties from `parent`, the rest initial.
     pub fn inherit(parent: &ComputedStyle) -> ComputedStyle {
         ComputedStyle {
+            spatial: parent.spatial.inherited(),
             color: parent.color,
             text_fill_color: parent.text_fill_color,
             text_stroke_color: parent.text_stroke_color,
@@ -1181,7 +1317,7 @@ impl ComputedStyle {
             font_family: parent.font_family.clone(),
             measured: parent.measured.clone(),
             font_size: parent.font_size,
-            font_size_base: None,
+            own: None,
             font_weight: parent.font_weight,
             font_style: parent.font_style,
             line_height: parent.line_height,
@@ -1194,7 +1330,7 @@ impl ComputedStyle {
             overflow_wrap: parent.overflow_wrap,
             word_break: parent.word_break,
             text_transform: parent.text_transform,
-            font_feature_settings: parent.font_feature_settings.clone(),
+            font_details: parent.font_details.clone(),
             font_kerning: parent.font_kerning,
             font_variant_ligatures: parent.font_variant_ligatures,
             font_variant_caps: parent.font_variant_caps,
@@ -1208,12 +1344,15 @@ impl ComputedStyle {
             decorations: parent.decorations.clone(),
             text_decor: parent.text_decor.clone(),
             image_rendering: parent.image_rendering,
+            crisp_edges: parent.crisp_edges,
             image_orientation: parent.image_orientation,
             visibility: parent.visibility,
             cursor: parent.cursor.clone(),
             pointer_events: parent.pointer_events,
             user_select: parent.user_select,
+            window_drag: parent.window_drag,
             ruby: parent.ruby,
+            table_style: table::inherited(&parent.table_style),
             math: parent.math.inherited(),
             spacing: parent.spacing.clone(),
             text_box: parent.text_box.inherited(),
@@ -1232,47 +1371,20 @@ impl ComputedStyle {
         }
     }
 
-    /// Computes `overflow-x` and `overflow-y` together, as CSS has it: beside an axis that's `hidden` or scrolls,
-    /// `visible` is `auto` and `clip` is `hidden`, so a list that scrolls down scrolls sideways too when a row is
-    /// too wide.
-    pub fn finish_overflow(&mut self) {
-        let contains = |o: Overflow| !matches!(o, Overflow::Visible | Overflow::Clip);
-        let beside = |o: Overflow| match o {
-            Overflow::Visible => Overflow::Auto,
-            Overflow::Clip => Overflow::Hidden,
-            o => o,
-        };
-        if contains(self.overflow_x) || contains(self.overflow_y) {
-            (self.overflow_x, self.overflow_y) = (beside(self.overflow_x), beside(self.overflow_y));
-        }
-    }
-
-    /// Whether the box clips what overflows its padding box: overflow other than visible, or paint containment.
-    pub fn clips(&self) -> bool {
-        let [x, y] = self.clip_axes();
-        x || y
-    }
-
-    /// Whether the box clips what overflows its padding box across, and down: `overflow: clip` can cut one way
-    /// alone.
-    pub fn clip_axes(&self) -> [bool; 2] {
-        [self.overflow_x, self.overflow_y].map(|o| o != Overflow::Visible || self.contain.paint)
-    }
-
     /// The used border width of a side: zero when its style is `none`.
     pub fn border_px(&self, side: usize, ctx: &LengthCtx) -> f32 {
         if self.border_style[side] == BorderStyle::None {
             0.0
         } else {
-            self.border_width[side].to_px(ctx).unwrap_or(0.0).max(0.0)
+            self.whole_line(self.border_width[side].to_px(ctx).unwrap_or(0.0).max(0.0))
         }
     }
 
-    /// The line height in pixels, as `lh` has it: [`NORMAL_LINE_HEIGHT`] for `normal`, which style doesn't
-    /// know the font's own of.
+    /// The line height in pixels, as `lh` has it: the font's own for `normal`, or [`NORMAL_LINE_HEIGHT`] when that isn't
+    /// known.
     #[inline]
     pub fn lh(&self) -> f32 {
-        self.line_height_px(NORMAL_LINE_HEIGHT)
+        self.line_height_px(self.measured.as_ref().map_or(NORMAL_LINE_HEIGHT, |u| u.line))
     }
 
     /// The line height in pixels, given the font's own line height (in em) for `normal`.
@@ -1306,6 +1418,21 @@ impl ComputedStyle {
         }
     }
 
+    /// The corners' shapes, clockwise from the top left.
+    #[inline]
+    pub fn corner_shapes(&self) -> CornerShapes {
+        self.corner_shape.as_deref().copied().unwrap_or_default()
+    }
+
+    /// Sets corner `k`'s shape.
+    pub fn set_corner_shape(&mut self, k: usize, shape: CornerShape) {
+        let mut all = self.corner_shapes();
+        if all[k] != shape {
+            all[k] = shape;
+            self.corner_shape = all.iter().any(|s| !s.is_round()).then(|| Arc::new(all));
+        }
+    }
+
     /// The corners' radii of a box `w` by `h`, as given: before those that overlap are reduced ([`corner::fit`]).
     #[inline]
     pub fn corners(&self, (w, h): (f32, f32), ctx: &LengthCtx) -> Corners<f32> {
@@ -1319,6 +1446,7 @@ impl ComputedStyle {
     }
 
     /// The relative-length context of this element.
+    #[inline]
     pub fn length_ctx(&self, root: Root, viewport: (f32, f32)) -> LengthCtx {
         LengthCtx {
             font_size: self.font_size,
@@ -1342,6 +1470,10 @@ impl ComputedStyle {
     }
 
     pub fn custom_property(&self, name: &str) -> Option<&str> {
-        self.custom.iter().rev().find(|(n, _)| &**n == name).map(|(_, v)| &**v)
+        self.custom
+            .iter()
+            .rev()
+            .find(|(n, _)| &**n == name)
+            .map(|(_, v)| super::told::plain(v))
     }
 }

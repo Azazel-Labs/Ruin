@@ -1,10 +1,10 @@
 //! Prefix results for general sibling matching, scoped to one cascade over immutable selectors and tree.
 use super::*;
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 
 #[derive(Debug, Default)]
 pub(super) struct Cache {
-    prefixes: FastMap<([u32; 3], usize, usize, NodeId), bool>,
+    prefixes: SlimMap<([u32; 3], usize, usize, NodeId), bool>,
     #[cfg(test)]
     pub visits: usize,
 }
@@ -15,6 +15,7 @@ pub(crate) fn matches_indexed(sel: &Selector, tree: &Tree, node: NodeId, ma: &Ma
     match_from(sel, 0, tree, node, ma, Some(key))
 }
 
+#[inline(never)]
 pub(super) fn previous(tree: &Tree, node: NodeId) -> Option<NodeId> {
     let mut cur = tree.node(node).prev_sibling();
     while let Some(n) = cur {
@@ -26,6 +27,7 @@ pub(super) fn previous(tree: &Tree, node: NodeId) -> Option<NodeId> {
     None
 }
 
+#[inline(never)]
 pub(super) fn preceding(
     sel: &Selector,
     idx: usize,

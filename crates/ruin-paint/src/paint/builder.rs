@@ -1,6 +1,7 @@
 //! Building a display list from a layout: the builder, and what a build keeps for the next.
 
 use super::*;
+use ruin_css::sort::Sort as _;
 
 /// No media.
 pub(crate) static NO_MEDIA: std::sync::LazyLock<Media> = std::sync::LazyLock::new(Media::default);
@@ -20,15 +21,15 @@ pub(crate) struct Builder<'a> {
     /// Working memory for laying out svg text.
     pub(crate) svg_text: svg::TextScratch,
     /// Svg elements' parsed attributes.
-    pub(crate) svg: FastMap<NodeId, svg::Parsed>,
+    pub(crate) svg: SlimMap<NodeId, svg::Parsed>,
     /// Which build this is, for dropping what a rebuild didn't use from `svg`.
     pub(crate) svg_gen: u32,
     pub(crate) styles: &'a Styles,
     pub(crate) layout: &'a LayoutResult,
     pub(crate) engine: &'a mut TextEngine,
     pub(crate) viewport: (f32, f32),
-    /// The element whose background became the canvas, so it is not painted twice.
-    pub(crate) propagated: Option<NodeId>,
+    /// Whose background the page's canvas took, so that it isn't drawn twice, and who draws it there.
+    pub(crate) canvas: DrawnBy,
     pub(crate) cmds: Vec<Cmd>,
     /// Where each box's and text's commands went, when building a whole list.
     pub(crate) index: Option<PaintIndex>,
@@ -47,11 +48,17 @@ pub(crate) struct Builder<'a> {
     /// The boxes whose drawing reads an element outside their own svg (a used symbol, a clip path, a gradient).
     pub(crate) readers: Vec<NodeId>,
     /// Each svg's shapes, for hit testing: see [`PaintIndex::svg_shapes`].
-    pub(crate) svg_shapes: FastMap<NodeId, Vec<(u32, NodeId)>>,
+    pub(crate) svg_shapes: SlimMap<NodeId, Vec<(u32, NodeId)>>,
     /// While an svg draws, where its drawing starts in `cmds`, and the element its shapes are hit as when it's
     /// not themselves (the outermost `use` they're drawn through); `None` while a mask draws, whose shapes aren't
     /// hit.
     pub(crate) svg_hit: Option<(usize, Option<NodeId>)>,
+    /// How many elements the svg being drawn has drawn through its `use` elements.
+    pub(crate) svg_used: u32,
+    /// The pattern definitions being drawn, by reference depth. References to an ancestor are invalid.
+    pub(crate) svg_patterns: [Option<NodeId>; svg::MAX_USES as usize],
+    /// The bounds of svg elements, as they were first asked for.
+    pub(crate) svg_boxes: svg::Boxes,
     /// Set when an svg lookup found its element outside the svg it searched first.
     pub(crate) read_outside: std::cell::Cell<bool>,
     /// Where the coordinates being drawn in start, on the page: the origin of the group being drawn (see
@@ -61,8 +68,12 @@ pub(crate) struct Builder<'a> {
     pub(crate) space: u32,
     /// The scroll container's child being drawn, in the index's units, or [`NO_CMD`] outside any.
     pub(crate) unit: u32,
+    /// What's drawn the short way ([`Builder::plainly_boxed`]).
+    pub(crate) plain: Plain,
     /// The box being drawn as a plane of a 3D scene, the scene placing it (see [`Builder::scene`]).
     pub(crate) plane: Option<u32>,
+    /// While a view transition draws, the element its picture is being drawn of.
+    pub(crate) showing: Option<NodeId>,
 }
 
 /// Glyphs a patch may leave in no run before the list is built again instead, at least; or as many as are in
@@ -103,15 +114,7 @@ pub fn build_indexed(
     media: &Media,
 ) -> (DisplayList, PaintIndex) {
     profiling::scope!("ruin paint");
-    let mut list = DisplayList {
-        size: (0.0, 0.0),
-        canvas: Color::TRANSPARENT,
-        cmds: Vec::new(),
-        glyphs: Vec::new(),
-        time: 0.0,
-        tracks: Vec::new(),
-        animated: Vec::new(),
-    };
+    let mut list = DisplayList::default();
     let mut index = PaintIndex::default();
     rebuild(
         &mut list, &mut index, tree, atoms, styles, layout, engine, viewport, media,
@@ -133,24 +136,83 @@ pub fn rebuild(
     viewport: (f32, f32),
     media: &Media,
 ) {
+    crate::jobs::with_room_for(styles.deepest, || {
+        rebuild_here(list, index, tree, atoms, styles, layout, engine, viewport, media)
+    })
+}
+
+/// The two command buffers take turns. Once the previous build says how many commands
+/// to expect, reserve one growth margin. Use half before topping it up so a growing
+/// page can add a few commands without reallocating the buffer every frame.
+fn command_room(cmds: &mut Vec<Cmd>, made: usize, added: usize) {
+    let target = with_spare::<Cmd>(made);
+    // When a page fills in (a virtual list's first rows, for example) the new
+    // boxes and texts alone may need that margin. Keep the usual room beyond it.
+    if added > target - made {
+        room(cmds, target);
+    } else {
+        cmds.clear();
+        if cmds.capacity() < made.midpoint(target) {
+            cmds.reserve_exact(target);
+        }
+    }
+}
+
+#[test]
+fn a_rebuild_reserves_one_margin_and_a_growing_page_keeps_it() {
+    let mut cmds = Vec::new();
+    let made = 500;
+    for _ in 0..3 {
+        command_room(&mut cmds, made, 0);
+        assert_eq!(cmds.capacity(), with_spare::<Cmd>(made));
+        cmds.resize(made, Cmd::PopClip);
+    }
+    let mut growths = 0;
+    for n in made..made + 200 {
+        let old = cmds.capacity();
+        command_room(&mut cmds, n, 1);
+        growths += usize::from(old != cmds.capacity());
+        assert!(cmds.capacity() >= n.midpoint(with_spare::<Cmd>(n)));
+        cmds.resize(n + 1, Cmd::PopClip);
+    }
+    assert!(growths < 10, "{growths} allocations while growing by 200");
+    let mut filling = Vec::new();
+    command_room(&mut filling, 9, 150);
+    assert!(filling.capacity() > with_spare::<Cmd>(9));
+}
+
+#[allow(clippy::too_many_arguments)]
+fn rebuild_here(
+    list: &mut DisplayList,
+    index: &mut PaintIndex,
+    tree: &Tree,
+    atoms: &Atoms,
+    styles: &Styles,
+    layout: &LayoutResult,
+    engine: &mut TextEngine,
+    viewport: (f32, f32),
+    media: &Media,
+) {
     profiling::scope!("ruin repaint all");
-    let (canvas, propagated) = canvas_background(tree, atoms, styles);
+    let canvas = PageCanvas::of(tree, atoms, styles, media);
     let lottie = std::mem::take(&mut index.lottie);
     index.builds += 1;
+    index.shows_view = media.view_transition.is_some();
     let mut index_now = std::mem::take(index);
     // The old list and where its texts are become the previous build's, and their emptied buffers this one's.
     let mut prev = std::mem::take(&mut index_now.prev);
     let mut cmds = std::mem::replace(&mut prev.cmds, std::mem::take(&mut list.cmds));
-    cmds.clear();
     // About as many commands as the last build made, or for a first, up to about two per box (its background and
     // border, or a group's push and pop) and one per text: room made once, not grown into by copying, and what a
     // first build leaves unused given back after (see [`fit`]).
     let made = prev.cmds.len();
-    cmds.reserve(if made > 0 {
-        made + made / 8
+    if made == 0 {
+        room(&mut cmds, 2 * layout.boxes.len() + layout.texts.len());
     } else {
-        2 * layout.boxes.len() + layout.texts.len()
-    });
+        let added = layout.boxes.len().saturating_sub(index_now.boxes.len())
+            + layout.texts.len().saturating_sub(index_now.texts.len());
+        command_room(&mut cmds, made, added);
+    }
     let mut glyphs = std::mem::replace(&mut prev.glyphs, std::mem::take(&mut list.glyphs));
     glyphs.clear();
     // About as many glyphs as the last build drew, or for a first, as many as the texts have: on a page that culls
@@ -190,16 +252,13 @@ pub fn rebuild(
     }
     older.clear();
     index_now.drawn_texts = older;
-    if index_now.text_space.len() == n && index_now.glyph_room.len() == n {
+    if index_now.text_space.len() == n {
         for &t in &prev.drawn_texts {
             index_now.text_space[t as usize] = (NO_CMD, false);
-            index_now.glyph_room[t as usize] = 0;
         }
     } else {
         index_now.text_space.clear();
         index_now.text_space.resize(n, (NO_CMD, false));
-        index_now.glyph_room.clear();
-        index_now.glyph_room.resize(n, 0);
     }
     if index_now.boxes.len() == layout.boxes.len() {
         for &i in &index_now.drawn_boxes {
@@ -245,7 +304,7 @@ pub fn rebuild(
     index_now.text_runs.reserve(runs);
     index_now.node_texts.reserve(nodes);
     let text_runs = std::mem::take(&mut index_now.work.text_runs);
-    index_now.propagated = propagated;
+    (index_now.canvas, index_now.canvas_rect) = (canvas.by, canvas_rect(layout.size, viewport));
     let svg_cache = std::mem::take(&mut index_now.svg);
     let svg_text = std::mem::take(&mut index_now.svg_text);
     let svg_gen = index_now.svg_gen.wrapping_add(1);
@@ -272,7 +331,7 @@ pub fn rebuild(
         layout,
         engine,
         viewport,
-        propagated,
+        canvas: canvas.by,
         cmds,
         index: Some(index_now),
         lottie,
@@ -280,17 +339,22 @@ pub fn rebuild(
         readers,
         svg_shapes,
         svg_hit: None,
+        svg_used: 0,
+        svg_patterns: Default::default(),
+        svg_boxes: Default::default(),
         read_outside: std::cell::Cell::new(false),
         origin: (0.0, 0.0),
         space: NO_CMD,
         unit: NO_CMD,
+        plain: Plain::of(media, layout),
         plane: None,
+        showing: None,
     };
-    for &item in layout.root() {
-        b.item(item);
-    }
+    let ahead = b.canvas_ahead();
+    b.page();
     page_bar_cmds(&mut b.cmds, root_element(tree), styles, media);
     *index = b.index.take().unwrap_or_default();
+    index.canvas_ahead = ahead;
     // What wasn't moved from the old list is emptied to fill again, and its buffers kept for the next build.
     let mut prev = b.prev.take().unwrap_or_default();
     recycle_paths(&mut b.lottie, &mut prev.cmds);
@@ -303,9 +367,9 @@ pub fn rebuild(
     index.prev = prev;
     index.work.text_runs = std::mem::take(&mut b.text_runs);
     index.work.running = std::mem::take(&mut b.running.keys);
-    index.node_texts.sort_unstable();
+    sort_near(&mut index.node_texts);
     index.node_texts.dedup();
-    index.scenes.sort_unstable_by_key(|s| s.node);
+    index.scenes.order_by_key(|s| s.node);
     index.scene_boxes.sort_unstable();
     index.scene_boxes.dedup();
     index.lottie = b.lottie;
@@ -315,41 +379,43 @@ pub fn rebuild(
     b.svg.retain(|_, p| p.seen == svg_gen);
     (index.svg, index.svg_gen) = (b.svg, svg_gen);
     list.size = layout.size;
-    list.canvas = canvas;
+    list.canvas = canvas.color;
+    list.in_world = media.in_world;
+    list.text_fields = media.text_fields;
     list.cmds = b.cmds;
     list.glyphs = b.glyphs;
-    fit(&mut list.cmds);
     if first {
-        fit(&mut list.glyphs);
-        fit(&mut index.text_runs);
-        fit(&mut index.node_texts);
+        fit_guess(&mut list.cmds);
+        fit_guess(&mut list.glyphs);
+        fit_guess(&mut index.text_runs);
+        fit_guess(&mut index.node_texts);
+    } else {
+        fit(&mut list.cmds);
     }
     // A new list: every command's tie is new.
     list.animated.clear();
     attach_tracks(list, index, tree, styles, layout, viewport, media, &mut Vec::new());
 }
 
-/// CSS propagates the root's background to the canvas, or the body's when the root has none. A page may leave out its
-/// `html` tag, which a browser would put around the body.
-pub(crate) fn canvas_background(tree: &Tree, atoms: &Atoms, styles: &Styles) -> (Color, Option<NodeId>) {
-    let tag = |n: NodeId, name: &str| tree.element(n).is_some_and(|e| Some(e.tag) == atoms.get(name));
-    let child = |of: NodeId, name: &str| tree.children(of).find(|&n| tag(n, name));
-    let bg = |n: NodeId| {
-        styles
-            .get(n)
-            .map(|s| s.background_color.resolve(s.color))
-            .filter(|c| !c.is_transparent())
-    };
-    let html = child(tree.root(), "html");
-    if let Some(html) = html
-        && let Some(c) = bg(html)
-    {
-        return (c, Some(html));
+/// Sorts `items`, most of which are near their places, as they're drawn in close to the order of the document: each
+/// out of place is moved back to its own. When that comes to more than a full sort would, the rest is sorted so.
+pub(super) fn sort_near<T: Ord + Copy>(items: &mut [T]) {
+    let mut moves = 8 * items.len();
+    for i in 1..items.len() {
+        let item = items[i];
+        let mut at = i;
+        while at > 0 && item < items[at - 1] {
+            items[at] = items[at - 1];
+            at -= 1;
+            if moves == 0 {
+                items[at] = item;
+                return items.sort_unstable();
+            }
+            moves -= 1;
+        }
+        items[at] = item;
     }
-    if let Some(body) = child(html.unwrap_or(tree.root()), "body")
-        && let Some(c) = bg(body)
-    {
-        return (c, Some(body));
-    }
-    (Color::TRANSPARENT, None)
 }
+
+#[cfg(test)]
+mod tests;

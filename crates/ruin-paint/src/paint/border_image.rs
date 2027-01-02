@@ -3,6 +3,9 @@
 
 use super::*;
 use crate::style::border_image::{BorderImage, ImageRepeat, ImageWidth, Outset, Slice};
+use crate::style::transition::AnimatedValue;
+use crate::style::transition::image::{ImageValue, SoleImage};
+use std::borrow::Cow;
 
 /// One piece of a border image: the part of its image (x, y, width, height in the sprite's pixels), where it's
 /// drawn, and the sides of that (top, right, bottom, left) another piece meets edge to edge.
@@ -32,24 +35,32 @@ pub(crate) fn outsets(bi: &BorderImage, border: [f32; 4], ctx: &LengthCtx) -> [f
     .map(|v| v.max(0.0))
 }
 
-/// The pieces a border image draws around `border_box` from an image `size` big, `border` its border widths, each
-/// given to `emit`.
+/// The pieces a border image draws around `border_box` from an image `size` big with `density` of its own pixels for
+/// each CSS pixel, which slices are in, `border` its border widths, each given to `emit`.
 pub(crate) fn pieces(
     bi: &BorderImage,
     size: (u32, u32),
+    density: f32,
     border_box: Rect,
     border: [f32; 4],
     ctx: &LengthCtx,
-    emit: impl FnMut(Piece),
+    mut emit: impl FnMut(Piece),
 ) {
-    split(bi, [size.0 as f32, size.1 as f32], true, border_box, border, ctx, emit);
+    let size = [size.0 as f32 / density, size.1 as f32 / density];
+    split(bi, size, Some(density), border_box, border, ctx, |p| {
+        emit(Piece {
+            part: p.part.map(|v| (v * density).round()),
+            ..p
+        });
+    });
 }
 
-/// Procedural sources keep fractional slices.
+/// The pieces of an image `size` CSS pixels big, cut between its pixels, `density` of them for each. Procedural sources
+/// have none, and keep fractional slices.
 fn split(
     bi: &BorderImage,
     size: [f32; 2],
-    natural: bool,
+    density: Option<f32>,
     border_box: Rect,
     border: [f32; 4],
     ctx: &LengthCtx,
@@ -63,7 +74,7 @@ fn split(
         border_box.h + o[0] + o[2],
     );
     let [iw, ih] = size;
-    // The cuts, in the image's pixels: a side's past the image is all of it.
+    // The cuts, in CSS pixels of the image: a side's past the image is all of it.
     let cut = map4([0, 1, 2, 3], |k| {
         let len = if k % 2 == 0 { ih } else { iw };
         let v = match bi.slice[k] {
@@ -71,7 +82,7 @@ fn split(
             Slice::Percent(p) => p * len / 100.0,
         };
         let v = v.clamp(0.0, len);
-        if natural { v.round() } else { v }
+        density.map_or(v, |d| (v * d).round() / d)
     });
     let mut width = map4([0, 1, 2, 3], |k| match bi.width[k] {
         ImageWidth::Number(n) => n * border[k],
@@ -224,33 +235,106 @@ impl Axis {
 }
 
 impl Builder<'_> {
-    /// An element's border image around `border_box`, if it has one whose image is loaded: `true` when it's drawn
+    /// Element `node`'s border image around `border_box`, if it has one whose image is loaded: `true` when it's drawn
     /// (and its border isn't).
     pub(crate) fn border_image(
         &mut self,
+        node: NodeId,
         style: &ComputedStyle,
         ctx: &LengthCtx,
         border_box: Rect,
         border: [f32; 4],
     ) -> bool {
+        if let Some(now) = self.border_source_now(node) {
+            // Its source alone animates: how it's cut and placed is the style's.
+            let initial;
+            let bi = match style.border_image.as_deref() {
+                Some(bi) => bi,
+                None => {
+                    initial = BorderImage::initial();
+                    &initial
+                }
+            };
+            let images = now.images();
+            // Pictures that aren't loaded draw nothing; with none that is, the border's own style shows.
+            let drawn = images.iter().any(|i| match &i.image {
+                ImageValue::Gradient(_) => true,
+                ImageValue::Url(src, _) => self.border_sprite(src, style).is_some(),
+            });
+            if !drawn {
+                return false;
+            }
+            let o = outsets(bi, border, ctx);
+            let bounds = Rect::new(
+                border_box.x - o[3],
+                border_box.y - o[0],
+                border_box.w + o[1] + o[3],
+                border_box.h + o[0] + o[2],
+            );
+            self.faded(images, bounds, |b, image, share| match image {
+                ImageValue::Gradient(g) => {
+                    let of = |[w, h]: [f32; 2]| Cow::Owned(g.resolve(w, h, share));
+                    b.gradient_border(bi, of, style, ctx, border_box, border);
+                }
+                ImageValue::Url(src, density) if share >= 1.0 => {
+                    b.picture_border(bi, (src, *density), style, ctx, border_box, border);
+                }
+                ImageValue::Url(src, density) => {
+                    b.cmds.push(Cmd::PushOpacity { opacity: share });
+                    b.picture_border(bi, (src, *density), style, ctx, border_box, border);
+                    b.cmds.push(Cmd::PopOpacity);
+                }
+            });
+            return true;
+        }
         let Some(bi) = style.border_image.as_deref().filter(|b| b.shows()) else {
             return false;
         };
-        if let Some(BgImage::Gradient(g)) = &bi.source {
-            self.gradient_border(bi, g, style, ctx, border_box, border);
-            return true;
+        match &bi.source {
+            Some(BgImage::Gradient(g)) => {
+                self.gradient_border(bi, |_| Cow::Borrowed(g), style, ctx, border_box, border);
+                true
+            }
+            source => match source.as_ref().and_then(BgImage::picture) {
+                Some(picture) => self.picture_border(bi, picture, style, ctx, border_box, border),
+                None => false,
+            },
         }
-        // A vector image isn't cut into a border's pieces (yet): the box draws as if it weren't loaded.
-        let Some(sprite) = bi
-            .url()
-            .and_then(|u| self.media.sprite(u, style.image_orientation))
+    }
+
+    /// Element `node`'s `border-image-source` at the clock's time, when it animates.
+    fn border_source_now(&self, node: NodeId) -> Option<Arc<SoleImage>> {
+        let k = self.track(node, Animatable::BorderImageSource)?;
+        match self.media.tracks[k].at(self.media.time) {
+            AnimatedValue::SoleImage(v) => Some(v),
+            _ => None,
+        }
+    }
+
+    /// The picture `src` names, if it's loaded. A vector image isn't cut into a border's pieces (yet): the box draws as if
+    /// it weren't loaded.
+    fn border_sprite(&self, src: &str, style: &ComputedStyle) -> Option<Sprite> {
+        self.media
+            .sprite(src, style.image_orientation)
             .filter(|s| s.picture.is_none())
-        else {
+    }
+
+    /// Draws the picture `src` names, with `density` of its own pixels for each CSS pixel. `false` when it isn't loaded.
+    fn picture_border(
+        &mut self,
+        bi: &BorderImage,
+        (src, density): (&str, f32),
+        style: &ComputedStyle,
+        ctx: &LengthCtx,
+        border_box: Rect,
+        border: [f32; 4],
+    ) -> bool {
+        let Some(sprite) = self.border_sprite(src, style) else {
             return false;
         };
         let (tint, filter) = (tint(style), ImageFilter::of(style.image_rendering));
         let cmds = &mut self.cmds;
-        pieces(bi, sprite.size(), border_box, border, ctx, |p| {
+        pieces(bi, sprite.size(), density, border_box, border, ctx, |p| {
             if let Some(part) = sprite.part(p.part.map(|v| v as u32)) {
                 cmds.push(Cmd::Image {
                     image: part.image,
@@ -268,10 +352,11 @@ impl Builder<'_> {
 }
 
 impl Builder<'_> {
-    fn gradient_border(
+    /// Draws the gradient that `of` gives for the border image area's size.
+    fn gradient_border<'g>(
         &mut self,
         bi: &BorderImage,
-        g: &Gradient,
+        of: impl FnOnce([f32; 2]) -> Cow<'g, Gradient>,
         style: &ComputedStyle,
         ctx: &LengthCtx,
         border_box: Rect,
@@ -291,7 +376,7 @@ impl Builder<'_> {
         // Resolve in source coordinates, then map gradient parameters into each destination slice.
         // Shape coverage stays in a common coordinate system so shared edges agree exactly.
         let mut source = gradient(
-            g,
+            &of(size),
             Rect::new(0.0, 0.0, size[0], size[1]),
             style.color,
             ctx,
@@ -312,7 +397,7 @@ impl Builder<'_> {
                 }
             }
         }
-        split(bi, size, false, border_box, border, ctx, |p| {
+        split(bi, size, None, border_box, border, ctx, |p| {
             let [sx, sy, sw, sh] = p.part;
             let scale = [p.tile.size[0] / sw, p.tile.size[1] / sh];
             let offset = [p.tile.origin[0] - sx * scale[0], p.tile.origin[1] - sy * scale[1]];

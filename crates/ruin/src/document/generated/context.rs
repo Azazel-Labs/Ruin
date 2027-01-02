@@ -1,7 +1,8 @@
 //! A sparse generated-content program: only counter/quote owners and their ancestors participate.
 //! Structural changes rebuild its order; unrelated paint/text changes reuse its resolved strings.
+use crate::document::generated::counters::Counted;
 use crate::dom::{Atoms, NodeId, Tree};
-use crate::hash::{FastMap, FastSet};
+use crate::hash::{FastSet, SlimMap};
 use crate::style::{
     Styles,
     computed::{ComputedStyle, Content, ContentPart, Display},
@@ -11,10 +12,16 @@ use std::sync::Arc;
 
 #[derive(Default)]
 pub(crate) struct State {
+    /// The elements that style a `::first-letter`, in or out of the page's text (see `letters::sync`).
+    pub letters: Vec<NodeId>,
+    /// Those that style a `::first-line` (see `lines::sync`).
+    pub lines: Vec<NodeId>,
     owners: Vec<NodeId>,
     nodes: Vec<(NodeId, Snapshot)>,
     steps: Vec<(usize, bool)>,
-    texts: FastMap<(NodeId, usize), String>,
+    texts: SlimMap<(NodeId, usize), String>,
+    /// What a screen reader says in place of those that give it.
+    alternatives: SlimMap<(NodeId, usize), String>,
     #[cfg(test)]
     pub evaluations: usize,
     #[cfg(test)]
@@ -30,12 +37,24 @@ struct Part {
 }
 struct Snapshot {
     hidden: bool,
+    /// Whether it has no box, so that its counters aren't its own to change, and those in it are the element's around it.
+    unboxed: bool,
     list_item: bool,
     contained: bool,
     language: Option<String>,
     operations: Option<Arc<crate::style::counters::Operations>>,
-    parts: [Option<Part>; 5],
+    /// Its `::before`, `::after`, `::marker`, the markers of the first two, its `::scroll-marker`, and from
+    /// [`BUTTONS`] on its `::scroll-button()`s.
+    parts: [Option<Part>; PARTS],
 }
+
+/// The first of the scroll buttons among an element's parts.
+pub(super) const BUTTONS: usize = 6;
+const PARTS: usize = BUTTONS + 4;
+/// A `::backdrop`, which is always empty, so it has no place among them.
+pub(super) const BACKDROP: usize = PARTS;
+/// Its marker's place among them.
+pub(super) const MARKER: usize = 5;
 fn attribute<'a>(tree: &'a Tree, atoms: &Atoms, node: NodeId, name: &str) -> Option<&'a str> {
     tree.element(node)?.attr(atoms.get(name)?).map(|a| a.value.as_str())
 }
@@ -46,7 +65,9 @@ fn parts(styles: &Styles, node: NodeId, which: usize) -> Option<(&ComputedStyle,
         1 => generated.after.as_ref()?,
         2 => generated.marker.as_ref()?,
         3 => generated.before.as_ref()?.generated.as_ref()?.marker.as_ref()?,
-        _ => generated.after.as_ref()?.generated.as_ref()?.marker.as_ref()?,
+        4 => generated.after.as_ref()?.generated.as_ref()?.marker.as_ref()?,
+        5 => generated.scroll.as_ref()?.marker.as_ref()?,
+        _ => generated.scroll.as_ref()?.buttons[which - BUTTONS].as_ref()?,
     };
     let Content::Parts(parts) = &style.content else {
         return None;
@@ -58,14 +79,21 @@ fn parts(styles: &Styles, node: NodeId, which: usize) -> Option<(&ComputedStyle,
             .any(|p| matches!(p, ContentPart::Quote(_) | ContentPart::Counter(_))))
     .then_some((style, parts))
 }
+/// The language `node` says it's in: its `lang`, or for what's outermost, the page's own.
+fn language<'a>(tree: &'a Tree, atoms: &Atoms, node: NodeId) -> Option<&'a str> {
+    let outermost = || tree.node(node).parent() == Some(tree.root());
+    attribute(tree, atoms, node, "lang").or_else(|| tree.language().filter(|_| outermost()))
+}
+
 impl Snapshot {
     fn read(tree: &Tree, atoms: &Atoms, styles: &Styles, node: NodeId) -> Self {
         let style = styles.get(node);
         Self {
             list_item: style.is_some_and(|s| s.display.is_list_item()),
             hidden: style.is_some_and(|s| s.display == Display::None),
+            unboxed: style.is_some_and(|s| s.display == Display::Contents),
             contained: style.is_some_and(|s| s.containment().style),
-            language: attribute(tree, atoms, node, "lang").map(str::to_owned),
+            language: language(tree, atoms, node).map(str::to_owned),
             operations: style.and_then(|s| s.counters.clone()),
             parts: std::array::from_fn(|which| {
                 parts(styles, node, which).map(|(style, content)| Part {
@@ -96,12 +124,13 @@ impl Snapshot {
         if self.list_item != style.is_some_and(|s| s.display.is_list_item())
             || self.operations.as_deref() != style.and_then(|s| s.counters.as_deref())
             || self.hidden != style.is_some_and(|s| s.display == Display::None)
+            || self.unboxed != style.is_some_and(|s| s.display == Display::Contents)
             || self.contained != style.is_some_and(|s| s.containment().style)
-            || self.language.as_deref() != attribute(tree, atoms, node, "lang")
+            || self.language.as_deref() != language(tree, atoms, node)
         {
             return false;
         }
-        (0..5).all(|which| match (&self.parts[which], parts(styles, node, which)) {
+        (0..PARTS).all(|which| match (&self.parts[which], parts(styles, node, which)) {
             (None, None) => true,
             (Some(old), Some((style, content))) => {
                 old.list_item == style.display.is_list_item()
@@ -124,12 +153,21 @@ impl State {
         self.nodes.clear();
         self.steps.clear();
         self.texts.clear();
+        self.alternatives.clear();
+    }
+    /// Whether nothing generated depends on more than the styles just made.
+    pub(crate) fn is_idle(&self) -> bool {
+        self.owners.is_empty() && self.letters.is_empty() && self.lines.is_empty()
     }
     pub(crate) fn owners(&self) -> &[NodeId] {
         &self.owners
     }
     pub(crate) fn text(&self, node: NodeId, which: usize) -> Option<&str> {
         self.texts.get(&(node, which)).map(String::as_str)
+    }
+    /// What a screen reader says in place of the text of part `which` of `node`, if it gives that and it has counters.
+    pub(super) fn alternative(&self, node: NodeId, which: usize) -> Option<&str> {
+        self.alternatives.get(&(node, which)).map(String::as_str)
     }
     pub(crate) fn sync(&mut self, tree: &Tree, atoms: &Atoms, styles: &Styles, structural: bool) {
         let mut owners: Vec<_> = styles.context_owners().filter(|&n| tree.get(n).is_some()).collect();
@@ -186,7 +224,12 @@ impl State {
         let auto = self.nodes.iter().any(|(_, n)| {
             n.operations
                 .iter()
-                .chain(n.parts.iter().flatten().filter_map(|p| p.operations.as_ref()))
+                .chain(
+                    n.parts[..BUTTONS]
+                        .iter()
+                        .flatten()
+                        .filter_map(|p| p.operations.as_ref()),
+                )
                 .any(|o| o.reset.iter().any(|r| r.start.value().is_none()))
         });
         let counters = self.evaluate(super::counters::Counters::default(), !auto);
@@ -196,18 +239,31 @@ impl State {
     }
     fn evaluate(&mut self, mut counters: super::counters::Counters, emit: bool) -> super::counters::Counters {
         self.texts.clear();
+        self.alternatives.clear();
         let mut depth = 0usize;
         // Language, hidden state, saved quote depth and the nearest counter containment boundary.
         let mut stack: Vec<(&str, bool, Option<usize>, Option<usize>)> = Vec::new();
+        // How many of those have no box: their children are as deep as they are.
+        let mut unboxed = 0;
         for &(index, enter) in &self.steps {
             let (node, input) = &self.nodes[index];
-            let level = if enter { stack.len() } else { stack.len() - 1 };
+            if input.unboxed && enter {
+                unboxed += 1;
+            }
+            let level = if enter { stack.len() } else { stack.len() - 1 } - unboxed;
             let (language, hidden, restore, barrier) = if enter {
                 let parent = stack.last().copied().unwrap_or(("", false, None, None));
                 let hidden = parent.1 || input.hidden;
-                counters.enter(level);
-                if !hidden {
-                    counters.apply(input.operations.as_deref(), level, parent.3, input.list_item);
+                if !input.unboxed {
+                    counters.enter(level);
+                }
+                if !hidden && !input.unboxed {
+                    counters.apply(
+                        input.operations.as_deref(),
+                        level,
+                        parent.3,
+                        Counted::when(input.list_item),
+                    );
                 }
                 let state = (
                     input.language.as_deref().unwrap_or(parent.0),
@@ -220,7 +276,24 @@ impl State {
             } else {
                 stack.pop().expect("paired context traversal")
             };
-            for &which in if enter { &[2, 0][..] } else { &[1][..] } {
+            // A scroll button reads the counters its element has, and changes none.
+            let buttons = if enter { &input.parts[BUTTONS..] } else { &[] };
+            for (which, part) in (BUTTONS..).zip(buttons) {
+                if let Some(part) = part {
+                    let text = if hidden {
+                        String::new()
+                    } else {
+                        counters.enter(level + 1);
+                        render(part, language, &mut depth.clone(), &mut counters, level + 1, emit)
+                    };
+                    if emit {
+                        self.alternatives
+                            .extend(alternative(part, (*node, which), &mut counters, level + 1));
+                        self.texts.insert((*node, which), text);
+                    }
+                }
+            }
+            for &which in if enter { &[5, 2, 0][..] } else { &[1][..] } {
                 if let Some(part) = &input.parts[which] {
                     counters.enter(level + 1);
                     let text = if hidden {
@@ -229,14 +302,19 @@ impl State {
                         }
                         String::new()
                     } else {
-                        counters.apply(part.operations.as_deref(), level + 1, barrier, part.list_item);
+                        counters.apply(
+                            part.operations.as_deref(),
+                            level + 1,
+                            barrier,
+                            Counted::when(part.list_item),
+                        );
                         let saved = part.contained.then_some(depth);
                         let part_barrier = if part.contained { Some(level + 1) } else { barrier };
                         if which < 2
                             && let Some(marker) = &input.parts[which + 3]
                         {
                             counters.enter(level + 2);
-                            counters.apply(marker.operations.as_deref(), level + 2, part_barrier, false);
+                            counters.apply(marker.operations.as_deref(), level + 2, part_barrier, Counted::Nothing);
                             let text = render(marker, language, &mut depth, &mut counters, level + 2, emit);
                             if emit {
                                 self.texts.insert((*node, which + 3), text);
@@ -251,12 +329,18 @@ impl State {
                         render(part, language, &mut depth, &mut counters, level + 1, emit)
                     };
                     if emit {
+                        self.alternatives
+                            .extend(alternative(part, (*node, which), &mut counters, level + 1));
                         self.texts.insert((*node, which), text);
                     }
                 }
             }
             if !enter {
-                counters.trim(level);
+                if input.unboxed {
+                    unboxed -= 1;
+                } else {
+                    counters.trim(level);
+                }
                 if let Some(before) = restore {
                     depth = before;
                 }
@@ -264,6 +348,23 @@ impl State {
         }
         counters
     }
+}
+
+/// The text after the `/` in `part`'s `content`, for its place `at`, if it has any.
+fn alternative<K>(part: &Part, at: K, counters: &mut super::counters::Counters, level: usize) -> Option<(K, String)> {
+    let from = part.content.iter().position(|p| *p == ContentPart::Alt)?;
+    let mut out = String::new();
+    for item in &part.content[from + 1..] {
+        match item {
+            ContentPart::Text(text) => out.push_str(text),
+            ContentPart::Attr(name) => {
+                out.push_str((part.attributes.iter().find(|(n, _)| n == name)).map_or("", |(_, v)| v));
+            }
+            ContentPart::Counter(reference) => out.push_str(&counters.read(reference, level)),
+            ContentPart::Quote(_) | ContentPart::Image(_) | ContentPart::Alt => {}
+        }
+    }
+    Some((at, out))
 }
 
 fn render(
@@ -284,10 +385,17 @@ fn render(
             }
             ContentPart::Attr(name) => {
                 if emit && let Some((_, value)) = part.attributes.iter().find(|(n, _)| n == name) {
-                    out.push_str(value)
+                    super::push_attribute(&mut out, value);
                 }
             }
-            ContentPart::Counter(reference) => out.push_str(&counters.read(reference, level, emit)),
+            ContentPart::Image(_) => {
+                if emit {
+                    out.push(super::IMAGE);
+                }
+            }
+            ContentPart::Alt => break,
+            ContentPart::Counter(reference) if emit => out.push_str(&counters.read(reference, level)),
+            ContentPart::Counter(reference) => counters.touch(reference, level),
             ContentPart::Quote(kind) => match kind {
                 Quote::Open | Quote::NoOpen => {
                     if emit && *kind == Quote::Open {

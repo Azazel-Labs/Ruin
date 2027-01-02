@@ -3,6 +3,10 @@
 use super::*;
 use crate::style::transition::{AnimatedValue, filter::FilterValue, shadow};
 
+/// The most CSS pixels a letter and its blur may take, across, for its shadow to be a mask of its own: past it, the
+/// run's shadow is a filter over its letters, which is worked out where it shows, however big they are.
+pub(crate) const MOST_MASK: f32 = 512.0;
+
 impl Builder<'_> {
     fn shadow_count(&self, node: NodeId, style: &ComputedStyle) -> usize {
         self.text_shadow_track(node).map_or(style.text_shadow.len(), |k| {
@@ -16,6 +20,7 @@ impl Builder<'_> {
         style: &ComputedStyle,
         slot: usize,
         first_cmd: usize,
+        size: f32,
     ) -> Option<(Color, [f32; 2], f32, bool)> {
         if let Some(k) = self.text_shadow_track(node) {
             let track = lower(&self.media.tracks[k], slot, [1.0, 0.0, 0.0, 1.0]);
@@ -25,7 +30,7 @@ impl Builder<'_> {
             self.text_runs.push(TextRun::TextShadow {
                 node,
                 command: (self.cmds.len() - first_cmd) as u32,
-                slot,
+                slot: slot as u32,
             });
             self.cmds.push(Cmd::PushFilter(computed_filter_steps(values)));
             Some((Color::rgba(1.0, 1.0, 1.0, 1.0), [0.0; 2], 0.0, true))
@@ -36,27 +41,38 @@ impl Builder<'_> {
                 return None;
             }
             let ctx = self.ctx(style);
-            Some((
+            let (offset, sigma) = ([px(s.x, &ctx), px(s.y, &ctx)], px(s.blur, &ctx).max(0.0) / 2.0);
+            if size + 6.0 * sigma <= MOST_MASK {
+                return Some((color, offset, sigma, false));
+            }
+            // The letters are where their shadow goes: a filter's own offset isn't turned with the text.
+            self.cmds.push(Cmd::PushFilter(Arc::from([FilterStep::ShadowOnly {
+                offset: [0.0; 2],
+                sigma,
                 color,
-                [px(s.x, &ctx), px(s.y, &ctx)],
-                px(s.blur, &ctx).max(0.0) / 2.0,
-                false,
-            ))
+            }])));
+            Some((Color::rgba(1.0, 1.0, 1.0, 1.0), offset, 0.0, true))
         }
     }
-    /// The shadows of text `t`, under all of it: each glyph run's shadows, the last first since the first is on
-    /// top, drawn even where the text's color is transparent.
-    pub(crate) fn text_shadows(&mut self, t: &TextLayout, first_cmd: usize, fades: &mut Fades) {
+    /// The shadows of text `t`, or of these of its `glyphs`, under all of it: each glyph run's shadows, the last first
+    /// since the first is on top, drawn even where the text's color is transparent.
+    pub(crate) fn text_shadows(
+        &mut self,
+        t: &TextLayout,
+        glyphs: Option<&[Range<usize>]>,
+        cuts: &[Cut],
+        first_cmd: usize,
+        fades: &mut Fades,
+    ) {
         let p = &t.paragraph;
         let (ox, oy) = self.text_at(t);
         let styles = self.styles;
         let (media, tree, animated) = (self.media, self.tree, self.animates(Animatable::TextShadow));
         let style_of = |s: u32| {
-            let run = t.content.run_styles.get(s as usize)?;
-            styles.get(run.node).filter(|st| {
+            let node = t.node_of(s)?;
+            styles.get(node).filter(|st| {
                 st.visibility == Visibility::Visible
-                    && (!st.text_shadow.is_empty()
-                        || animated && media.text_shadow_track(tree, styles, run.node).is_some())
+                    && (!st.text_shadow.is_empty() || animated && media.text_shadow_track(tree, styles, node).is_some())
             })
         };
         if !t
@@ -68,12 +84,11 @@ impl Builder<'_> {
         {
             return;
         }
-        let cuts = std::mem::take(&mut self.cuts);
         let mut line = 0;
         let mut shift = p.lines.first().map_or(0.0, |l| t.shift(l));
-        for (i, j) in glyph_runs(p) {
+        for (i, j) in glyph_runs_of(p, glyphs) {
             let first = p.glyphs[i];
-            let Some(style) = style_of(first.style) else {
+            let (Some(style), Some(node)) = (style_of(first.style), t.node_of(first.style)) else {
                 continue;
             };
             let skew = if t.content.run_styles[first.style as usize].synthetic_italic {
@@ -81,11 +96,11 @@ impl Builder<'_> {
             } else {
                 0.0
             };
-            let node = t.content.run_styles[first.style as usize].node;
             self.fade_to(t, fades, Some(node), first_cmd);
             let from = (line, shift);
+            let size = first.size * self.engine.drawn(first.font).1;
             for slot in (0..self.shadow_count(node, style)).rev() {
-                let Some((color, offset, blur, filtered)) = self.shadow_slot(node, style, slot, first_cmd) else {
+                let Some((color, offset, blur, filtered)) = self.shadow_slot(node, style, slot, first_cmd, size) else {
                     continue;
                 };
                 (line, shift) = from;
@@ -94,7 +109,7 @@ impl Builder<'_> {
                         line += 1;
                         shift = t.shift(&p.lines[line]);
                     }
-                    (!Cut::hides(&cuts, line, i + k)).then_some(GlyphPos {
+                    (!Cut::hides(cuts, line, i + k)).then_some(GlyphPos {
                         glyph: g.glyph,
                         x: g.x + shift,
                         y: g.y,
@@ -103,38 +118,44 @@ impl Builder<'_> {
                 let origin = [ox + offset[0], oy + offset[1]];
                 self.push_glyphs(first.font, first.size, color, [skew, blur], origin, positions);
                 if let Some(Cmd::Glyphs { mask, .. }) = self.cmds.last_mut() {
-                    *mask = true;
+                    // Big ones are drawn as the text is, from their fields and pictures: the filter colors them.
+                    *mask = !filtered || size <= MOST_MASK;
                 }
                 if filtered {
                     self.cmds.push(Cmd::PopFilter);
                 }
             }
         }
-        for c in &cuts {
-            let Some(style) = style_of(c.style) else {
+        for c in cuts {
+            let ends = p.lines[c.line].glyphs.end;
+            if glyphs.is_some_and(|g| !g.iter().any(|r| r.contains(&(ends - 1)))) {
+                continue;
+            }
+            let (Some(style), Some(node)) = (style_of(c.style), t.node_of(c.style)) else {
                 continue;
             };
-            let node = t.content.run_styles[c.style as usize].node;
             self.fade_to(t, fades, Some(node), first_cmd);
             let skew = self.skew(t, c.style);
             let Some(&crate::text::Glyph { font, size, .. }) = c.ellipsis.glyphs.first() else {
                 continue;
             };
+            let drawn = size * self.engine.drawn(font).1;
             for slot in (0..self.shadow_count(node, style)).rev() {
-                let Some((color, offset, blur, filtered)) = self.shadow_slot(node, style, slot, first_cmd) else {
+                let Some((color, offset, blur, filtered)) = self.shadow_slot(node, style, slot, first_cmd, drawn)
+                else {
                     continue;
                 };
                 let origin = [ox + offset[0], oy + offset[1]];
                 self.push_glyphs(font, size, color, [skew, blur], origin, c.glyphs());
                 if let Some(Cmd::Glyphs { mask, .. }) = self.cmds.last_mut() {
-                    *mask = true;
+                    // Big ones are drawn as the text is, from their fields and pictures: the filter colors them.
+                    *mask = !filtered || drawn <= MOST_MASK;
                 }
                 if filtered {
                     self.cmds.push(Cmd::PopFilter);
                 }
             }
         }
-        self.cuts = cuts;
     }
 }
 
@@ -183,11 +204,11 @@ pub(crate) fn attach(
     if !media.tracks.iter().any(|t| t.property == Animatable::TextShadow) {
         return;
     }
-    let mut lowered = FastMap::default();
+    let mut lowered = SlimMap::default();
     // Blur passes use device axes. Rotate/shear the text's offsets into those axes, leaving the
     // scalar device scale to the renderer. Translation is already in the glyph source.
     let mut transforms = vec![vector::IDENTITY];
-    let mut orientations = FastMap::default();
+    let mut orientations = SlimMap::default();
     for (at, cmd) in list.cmds.iter().enumerate() {
         match cmd {
             Cmd::PushTransform(m) => transforms.push(vector::concat(transforms.last().expect("root transform"), m)),
@@ -229,7 +250,7 @@ pub(crate) fn attach(
                 .entry((k, slot, orientation.map(f32::to_bits)))
                 .or_insert_with(|| {
                     let at = list.tracks.len() as u32;
-                    list.tracks.push(lower(&media.tracks[k], slot, orientation));
+                    list.tracks.push(lower(&media.tracks[k], slot as usize, orientation));
                     at
                 });
             bindings.push((command as u32, at));

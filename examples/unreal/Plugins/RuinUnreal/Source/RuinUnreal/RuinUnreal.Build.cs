@@ -15,9 +15,30 @@ public class RuinUnreal : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "SlateCore", "RuinRender" });
-		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "Json", "JsonUtilities", "MovieScene", "RenderCore", "RHI" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "ApplicationCore", "Slate", "Json", "JsonUtilities", "MovieScene", "RenderCore", "Renderer", "RHI" });
+		if (Target.bBuildEditor)
+		{
+			// The cook asks it for each platform's packaging settings.
+			PrivateDependencyModuleNames.Add("TargetPlatform");
+		}
+
+		// Ruin's C API, whose functions are in the Rust library: beside it in the plugin people download, or in Ruin's repository.
+		string Api = Path.Combine(ModuleDirectory, "..", "..", "Rust", "ruin-capi", "include");
+		if (!Directory.Exists(Api))
+		{
+			Api = Path.Combine(ModuleDirectory, "..", "..", "..", "..", "..", "..", "crates", "ruin-capi", "include");
+		}
+		PrivateIncludePaths.Add(Path.GetFullPath(Api));
 
 		BuildRust(Target, Path.Combine(ModuleDirectory, "..", "..", "Rust"), "ruin_unreal", "unreal");
+		// The license of the emoji font in it, beside the game's program. The plugin people download has the font's crate in
+		// Rust, and Ruin's repository has it with the others.
+		string EmojiLicense = Path.Combine(ModuleDirectory, "..", "..", "Rust", "ruin-emoji", "OFL.txt");
+		if (!File.Exists(EmojiLicense))
+		{
+			EmojiLicense = Path.Combine(ModuleDirectory, "..", "..", "..", "..", "..", "..", "crates", "ruin-emoji", "OFL.txt");
+		}
+		RuntimeDependencies.Add("$(BinaryOutputDir)/NotoColorEmoji-OFL.txt", Path.GetFullPath(EmojiLicense), StagedFileType.NonUFS);
 	}
 
 	#region Rust
@@ -93,7 +114,7 @@ public class RuinUnreal : ModuleRules
 			string Arguments = string.Format(
 				"build --manifest-path \"{0}\" --lib --profile {1} --target {2} --target-dir \"{3}\"",
 				Path.Combine(CrateDir, "Cargo.toml"), Profile, Triple, TargetDir);
-			Arguments += " --no-default-features" + (bInspector ? " --features inspector" : "");
+			Arguments += " --no-default-features --features emoji" + (bInspector ? ",inspector" : "");
 			CargoResult Result = RunCargo(CrateDir, Arguments, Metadata);
 			bool bBuilt = Result == CargoResult.Built;
 			string Failed = ReportFailure(!bBuilt);

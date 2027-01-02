@@ -69,7 +69,7 @@ fn logical_selectors_follow_ancestor_attributes_states_and_sibling_edits() {
 
 const COMPLEX_HTML: &str = r#"<head><style>
 .item {width:30px;height:20px;color:blue;background:white}
-:is(.on + .item) {width:70px} .item:not(:not([ready] ~ .item)) {height:30px}
+:is(.on + .item) {width:70px} .item:not(:not([data-ready] ~ .item)) {height:30px}
 :is(#lead:hover + .item)::before {content:'hover';color:red}
 span:where(#lead:checked ~ .item span) {color:red}
 :where(:is(#lead + .item) ~ .item) > span {font-size:22px}
@@ -93,7 +93,7 @@ fn complex_logical_mutations_and_splices_match_fresh_frames() {
                 d.set_class(a, "on", true);
             }
             2 => {
-                d.set_attr(a, "ready", Some(""));
+                d.set_attr(a, "data-ready", Some(""));
             }
             3 => {
                 d.set_state(a, ElementState::HOVER, true);
@@ -129,7 +129,7 @@ fn complex_logical_mutations_and_splices_match_fresh_frames() {
                 d.set_attr(a, "id", Some("lead"));
             }
             14 => {
-                d.set_attr(a, "ready", None);
+                d.set_attr(a, "data-ready", None);
             }
             15 => {
                 d.set_class(a, "on", false);

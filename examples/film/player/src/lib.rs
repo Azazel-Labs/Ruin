@@ -1,6 +1,8 @@
 //! "The secret life of a button" as one WebAssembly file: its scenes, which Ruin lays out and draws as they play, its
 //! sounds, which are worked out in code, and the player's controls, which are a page of Ruin's too.
 //!
+//! The website's page has a smaller one, and fetches the rest as the film goes on (`store`).
+//!
 //! What's here builds anywhere, and is what the tests run. The browser's side is in `web`, and `pack.mjs` puts it all
 //! in one HTML file.
 
@@ -13,10 +15,13 @@ pub mod film;
 #[cfg(target_arch = "wasm32")]
 mod gpu;
 pub mod layout;
+pub mod pace;
 pub mod sound;
+pub mod store;
 pub mod voice;
 #[cfg(target_arch = "wasm32")]
 mod web;
+pub mod words;
 
 use ruin::paint::cpu::Renderer;
 use ruin::style::values::Color;

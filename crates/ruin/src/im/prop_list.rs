@@ -5,7 +5,7 @@ use crate::components::icons;
 use crate::document::NodeId;
 
 use crate::im::props::Act;
-use crate::im::{Kind, Prop, Response, Ui};
+use crate::im::{Kind, Prop, Response, Selected, Ui};
 
 /// What a list's rows edit.
 pub(crate) trait Items {
@@ -76,6 +76,97 @@ where
             .as_mut()
             .is_some_and(|rows| ui.app_code(|ui| rows(ui, &mut self.items[at])))
     }
+}
+
+/// What the user asked of a list that isn't Ruin's to change: see [`prop_list_edits`].
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ListEdit {
+    Insert(usize),
+    Duplicate(usize),
+    Remove(usize),
+    /// `to` is counted without the item.
+    Move {
+        from: usize,
+        to: usize,
+    },
+    Clear,
+    Reset,
+}
+
+type BuildItem<'a> = &'a mut (dyn FnMut(&mut Ui<'_>, usize) + 'a);
+
+/// A list whose items the host keeps, and changes itself.
+struct Asked<'a> {
+    count: usize,
+    value: BuildItem<'a>,
+    rows: Option<BuildItem<'a>>,
+    edit: Option<ListEdit>,
+}
+
+impl Asked<'_> {
+    /// One a frame: what's asked for after it was of the list as it is, which the first changes.
+    fn ask(&mut self, edit: ListEdit) {
+        self.edit.get_or_insert(edit);
+    }
+}
+
+impl Items for Asked<'_> {
+    fn count(&mut self) -> usize {
+        self.count
+    }
+    fn insert(&mut self, at: usize) {
+        self.ask(ListEdit::Insert(at));
+    }
+    fn duplicate(&mut self, at: usize) {
+        self.ask(ListEdit::Duplicate(at));
+    }
+    fn remove(&mut self, at: usize) {
+        self.ask(ListEdit::Remove(at));
+    }
+    fn shift(&mut self, from: usize, to: usize) {
+        self.ask(ListEdit::Move { from, to });
+    }
+    fn clear(&mut self) {
+        self.ask(ListEdit::Clear);
+    }
+    fn reset(&mut self) {
+        self.ask(ListEdit::Reset);
+    }
+    fn has_rows(&mut self, _: usize) -> bool {
+        self.rows.is_some()
+    }
+    fn value(&mut self, ui: &mut Ui<'_>, at: usize, _: Option<&Act>) -> bool {
+        ui.app_code(|ui| (self.value)(ui, at));
+        false
+    }
+    fn rows(&mut self, ui: &mut Ui<'_>, at: usize) -> bool {
+        if let Some(rows) = &mut self.rows {
+            ui.app_code(|ui| rows(ui, at));
+        }
+        false
+    }
+}
+
+/// [`Ui::prop_list`], or with `rows` [`Ui::prop_list_nodes`], for `count` items that a host keeps, as the C API's do: it
+/// says what the user asked for in place of doing it.
+#[doc(hidden)]
+#[track_caller]
+pub fn prop_list_edits<'a>(
+    ui: &mut Ui<'_>,
+    prop: Prop<'_>,
+    count: usize,
+    value: BuildItem<'a>,
+    rows: Option<BuildItem<'a>>,
+) -> Option<ListEdit> {
+    let mut items = Asked {
+        count,
+        value,
+        rows,
+        edit: None,
+    };
+    ui.list_of(prop, &mut items);
+    items.edit
 }
 
 impl Ui<'_> {
@@ -151,13 +242,13 @@ impl Ui<'_> {
                 }
                 let n = items.count();
                 let r = ui.text(format_args!("{n} {}", if n == 1 { "item" } else { "items" }));
-                let add = ui.icon(icons::PLUS).tool("##add", false);
+                let add = ui.icon(icons::PLUS).tool("##add", Selected::No);
                 ui.tooltip(&add, "Add one");
                 if add.clicked() {
                     items.insert(n);
                     added = true;
                 }
-                let clear = ui.icon(icons::TRASH).tool("##clear", false);
+                let clear = ui.icon(icons::TRASH).tool("##clear", Selected::No);
                 ui.tooltip(&clear, "Remove all");
                 if clear.clicked() && n > 0 {
                     items.clear();

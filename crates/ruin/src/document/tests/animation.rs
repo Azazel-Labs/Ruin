@@ -311,6 +311,7 @@ fn animation_events_report_where_animations_got_to() {
     </style></head><body><div id="a"></div><div id="b"></div><div id="c"></div><div id="d"></div>
     <input id="f"></body></html>"#;
     let mut doc = Document::from_html("events.html", html);
+    doc.set_event_log(false);
     let id = |doc: &Document, s| doc.element_by_id(s).unwrap();
     let (a, b, c, d) = (id(&doc, "a"), id(&doc, "b"), id(&doc, "c"), id(&doc, "d"));
     doc.update(viewport());

@@ -1,6 +1,7 @@
 //! Tracks and effects: what moves with the clock, written each frame.
 
 use super::*;
+use crate::Change;
 
 fn has_bindings(list: &DisplayList) -> bool {
     list.animated.windows(2).any(|w| w[0].0 == w[1].0)
@@ -42,6 +43,8 @@ impl RenderCore {
         self.track_bindings.clone_from(&list.animated);
         self.track_base = list.time;
         self.track_time = list.time;
+        // Counted from now: a splice after this writes the time again.
+        self.time = 0;
         self.track_records.clear();
         if list.tracks.is_empty() {
             return 0;
@@ -106,7 +109,8 @@ impl RenderCore {
     /// (the shader evaluates colors and opacities; transforms and rounded clips' corners are worked out here, once each). A host calls it
     /// each frame a transition runs, when the display list didn't change (prepare and patch take the time from
     /// the list).
-    pub fn set_time(&mut self, seconds: f64) {
+    pub fn set_time(&mut self, seconds: f64) -> Change {
+        let change = Change::when(seconds != self.track_time);
         self.uploaded = 0;
         self.advance(seconds);
         // An animated filter may move what it draws (a drop shadow's offset).
@@ -120,6 +124,7 @@ impl RenderCore {
         } else {
             (self.path, self.fallback, self.update_bytes) = (RenderPath::Time, None, self.uploaded);
         }
+        change
     }
 
     /// Makes the effects' shapes for `seconds` and queues their write, unless they're made for it already and

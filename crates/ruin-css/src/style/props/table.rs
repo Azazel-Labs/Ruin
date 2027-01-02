@@ -1,13 +1,14 @@
 //! The property table: every property Ruin knows, its syntax and milestone, and the ones it never will.
 
 use super::*;
+use crate::hash::Names;
 
 /// A property Ruin knows.
 pub struct PropSpec {
     pub name: &'static str,
     pub group: &'static str,
     /// Property-specific values, in CSS value-definition style. Every supported property also accepts
-    /// `inherit`, `initial`, `unset`, `revert` (origin rollback) and `revert-layer`.
+    /// `inherit`, `initial`, `unset`, `revert` (origin rollback), `revert-layer` and `revert-rule`.
     pub syntax: &'static str,
     pub inherited: bool,
     pub status: Status,
@@ -33,31 +34,59 @@ const fn inh(name: &'static str, group: &'static str, syntax: &'static str) -> P
 pub(crate) const LEN: &str = "<length> | <percentage>";
 /// A corner's radius, or its two: across, then down.
 pub(crate) const RADIUS: &str = "[<length> | <percentage>]{1,2}";
+pub(crate) const CORNER_SHAPE: &str =
+    "round | squircle | square | bevel | scoop | notch | superellipse(<number> | infinity | -infinity)";
+pub(crate) const CORNER_SHAPES: &str =
+    "[round | squircle | square | bevel | scoop | notch | superellipse(<number> | infinity | -infinity)]{1,4}";
+pub(crate) const CORNER_SHAPE_PAIR: &str =
+    "[round | squircle | square | bevel | scoop | notch | superellipse(<number> | infinity | -infinity)]{1,2}";
 pub(crate) const LEN_AUTO: &str = "<length> | <percentage> | auto";
+pub(crate) const PREFERRED_SIZE: &str = "<length> | <percentage> | auto | min-content | max-content | fit-content | fit-content(<length-percentage>) | stretch";
 pub(crate) const SIZE: &str = "<length> | <percentage> | auto | min-content | max-content | fit-content | stretch";
 pub(crate) const MAX_SIZE: &str = "<length> | <percentage> | none | min-content | max-content | fit-content | stretch";
-pub(crate) const CONTENT: &str = "[safe | unsafe]? <start | end | flex-start | flex-end | center | left | right> | stretch | \
-     space-between | space-around | space-evenly | normal";
-pub(crate) const ITEMS: &str = "[safe | unsafe]? <start | end | self-start | self-end | flex-start | flex-end | center | left | \
-     right> | baseline | stretch | normal";
+pub(crate) const CONTENT: &str = "[safe | unsafe]? <start | end | flow-start | flow-end | flex-start | flex-end | center | left | \
+     right> | stretch | space-between | space-around | space-evenly | normal";
+pub(crate) const ALIGN_CONTENT: &str = "[safe | unsafe]? <start | end | flow-start | flow-end | flex-start | flex-end | \
+     center> | [first | last]? baseline | stretch | space-between | space-around | space-evenly | normal";
+pub(crate) const ALIGN_ITEMS: &str = "[safe | unsafe]? <start | end | self-start | self-end | flow-start | flow-end | \
+     flex-start | flex-end | center> | [first | last]? baseline | stretch | normal";
+pub(crate) const JUSTIFY_ITEMS: &str = "[safe | unsafe]? <start | end | self-start | self-end | flow-start | flow-end | flex-start | \
+     flex-end | center | left | right> | [first | last]? baseline | stretch | normal";
+
+/// One axis of `contain-intrinsic-size`.
+pub(crate) const INTRINSIC: &str = "auto? [none | <length>]";
 
 pub(crate) const BREAK: &str =
     "auto | avoid | avoid-column | column | always | all | avoid-page | page | left | right | recto | verso";
 pub(crate) const LINE_WIDTH: &str = "thin | medium | thick | <length>";
 pub(crate) const BORDER: &str = "[thin | medium | thick | <length>] || <border-style> || <color>";
-pub(crate) const BORDER_STYLE: &str = "none | solid | dashed | dotted | double | groove | ridge | inset | outset";
+pub(crate) const BORDER_STYLE: &str =
+    "none | hidden | solid | dashed | dotted | double | groove | ridge | inset | outset";
 pub(crate) const AUTO_TRACKS: &str = "<track-size>+ where <track-size> = <length> | <percentage> | <flex> | auto | min-content | max-content | minmax(<min>, <max>) | fit-content(<length>)";
-pub(crate) const TRACKS: &str = "none | [<line-names>? <track>]+ <line-names>? where <track> = <length> | <percentage> | <flex> | auto | min-content | max-content | minmax(<min>, <max>) | fit-content(<length>) | repeat(<count> | auto-fill | auto-fit, [<line-names>? <track>]+ <line-names>?), and <line-names> = [<custom-ident>*]";
+pub(crate) const TRACKS: &str = "none | [<line-names>? <track>]+ <line-names>? where <track> = <length> | <percentage> | <flex> | auto | min-content | max-content | minmax(<min>, <max>) | fit-content(<length>) | repeat(<count> | auto-fill | auto-fit, [<line-names>? <track>]+ <line-names>?), and <line-names> = [<custom-ident>*]; or subgrid [<line-names> | repeat(<count> | auto-fill, <line-names>+)]*";
 pub(crate) const LINE: &str = "auto | <integer> <custom-ident>? | <custom-ident> | span [<integer> || <custom-ident>]";
+
+/// A list of values for the gaps of an axis, one after another.
+const RULES: &str = "<rules># where <rules> = <rule> | repeat([<integer [1,∞]> | auto], <rule>#), and <rule> = [thin | medium | thick | <length>] || <border-style> || <color>";
+const RULE_WIDTHS: &str = "<widths># where <widths> = <width> | repeat([<integer [1,∞]> | auto], <width>#), and <width> = thin | medium | thick | <length>";
+const RULE_STYLES: &str =
+    "<styles># where <styles> = <border-style> | repeat([<integer [1,∞]> | auto], <border-style>#)";
+const RULE_COLORS: &str = "<colors># where <colors> = <color> | repeat([<integer [1,∞]> | auto], <color>#)";
+const RULE_INSET: &str = "<length> | <percentage> | overlap-join";
+const RULE_INSETS: &str = "<inset>{1,2} [/ <inset>{1,2}]? where <inset> = <length> | <percentage> | overlap-join";
 
 /// Every property Ruin knows, supported or planned.
 pub const PROPERTIES: &[PropSpec] = &[
-    p("all", "cascade", "initial | inherit | unset | revert | revert-layer"),
+    p(
+        "all",
+        "cascade",
+        "initial | inherit | unset | revert | revert-layer | revert-rule",
+    ),
     // Box.
     p(
         "display",
         "box",
-        "none | block | flow-root | flex | grid | inline | inline-block | inline-flex | inline-grid | ruby | ruby-text | [block | inline]? math | [block | inline]? [flow | flow-root]? list-item | layout(<custom-ident>)",
+        "none | block | flow-root | flex | grid | inline | inline-block | inline-flex | inline-grid | [block | inline]? table | inline-table | table-row | table-cell | table-row-group | table-header-group | table-footer-group | table-column | table-column-group | table-caption | ruby | ruby-text | [block | inline]? math | [block | inline]? [flow | flow-root]? list-item | -ruin-layout(<custom-ident>) | -webkit-box | -webkit-inline-box",
     ),
     p("position", "box", "static | relative | absolute | fixed"),
     p("z-index", "box", "auto | <integer>"),
@@ -66,14 +95,14 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("right", "box", LEN_AUTO),
     p("bottom", "box", LEN_AUTO),
     p("left", "box", LEN_AUTO),
-    p("width", "box", SIZE),
-    p("height", "box", SIZE),
+    p("width", "box", PREFERRED_SIZE),
+    p("height", "box", PREFERRED_SIZE),
     p("min-width", "box", SIZE),
     p("min-height", "box", SIZE),
     p("max-width", "box", MAX_SIZE),
     p("max-height", "box", MAX_SIZE),
-    p("inline-size", "box", SIZE),
-    p("block-size", "box", SIZE),
+    p("inline-size", "box", PREFERRED_SIZE),
+    p("block-size", "box", PREFERRED_SIZE),
     p("min-inline-size", "box", SIZE),
     p("min-block-size", "box", SIZE),
     p("max-inline-size", "box", MAX_SIZE),
@@ -84,22 +113,44 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("inset-block-end", "box", LEN_AUTO),
     p("inset-inline-start", "box", LEN_AUTO),
     p("inset-inline-end", "box", LEN_AUTO),
-    p("aspect-ratio", "box", "auto | <number> | <number> / <number>"),
+    p("aspect-ratio", "box", "auto || <number [0,∞]> [/ <number [0,∞]>]?"),
     p("box-sizing", "box", "content-box | border-box"),
+    p("field-sizing", "box", "fixed | content"),
     p("float", "box", "none | left | right"),
     p("clear", "box", "none | left | right | both"),
+    p(
+        "shape-outside",
+        "box",
+        "none | <basic-shape> || [margin-box | border-box | padding-box | content-box] | <gradient> | url()",
+    ),
+    p("shape-margin", "box", "<length-percentage [0,∞]>"),
+    p("shape-image-threshold", "box", "<number> | <percentage>"),
     p(
         "contain",
         "box",
         "none | strict | content | [[size | inline-size] || layout || paint || style]",
     ),
-    p("container-type", "box", "normal | size | inline-size"),
+    p("content-visibility", "box", "visible | auto | hidden"),
+    p("contain-intrinsic-size", "box", "[auto? [none | <length>]]{1,2}"),
+    p("contain-intrinsic-width", "box", INTRINSIC),
+    p("contain-intrinsic-height", "box", INTRINSIC),
+    p("contain-intrinsic-inline-size", "box", INTRINSIC),
+    p("contain-intrinsic-block-size", "box", INTRINSIC),
+    p("overflow-anchor", "box", "auto | none"),
+    p(
+        "container-type",
+        "box",
+        "normal | [[size | inline-size] || scroll-state]",
+    ),
     p("container-name", "box", "none | <custom-ident>+"),
     p("container", "box", "<'container-name'> [ / <'container-type'> ]?"),
     p("overflow", "box", "[visible | hidden | clip | scroll | auto]{1,2}"),
     p("overflow-x", "box", "visible | hidden | clip | scroll | auto"),
     p("overflow-y", "box", "visible | hidden | clip | scroll | auto"),
+    p("overflow-inline", "box", "visible | hidden | clip | scroll | auto"),
+    p("overflow-block", "box", "visible | hidden | clip | scroll | auto"),
     p("scrollbar-width", "box", "auto | thin | none"),
+    p("scrollbar-gutter", "box", "auto | stable && both-edges?"),
     p(
         "scroll-snap-type",
         "box",
@@ -108,6 +159,13 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("scroll-snap-align", "box", "[none | start | end | center]{1,2}"),
     p("scroll-snap-stop", "box", "normal | always"),
     p("scroll-behavior", "box", "auto | smooth"),
+    p(
+        "scroll-marker-group",
+        "box",
+        "none | [[before | after] || [links | tabs]]",
+    ),
+    p("scroll-target-group", "box", "none | auto"),
+    p("scroll-initial-target", "box", "none | nearest"),
     p("scroll-padding", "box", "[auto | <length-percentage>]{1,4}"),
     p("scroll-padding-top", "box", LEN_AUTO),
     p("scroll-padding-right", "box", LEN_AUTO),
@@ -162,20 +220,16 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("gap", "spacing", "<row-gap> <column-gap>?"),
     p("row-gap", "spacing", "normal | <length> | <percentage>"),
     p("column-gap", "spacing", "normal | <length> | <percentage>"),
+    // Their names before flex boxes had them.
+    p("grid-gap", "spacing", "<row-gap> <column-gap>?"),
+    p("grid-row-gap", "spacing", "normal | <length> | <percentage>"),
+    p("grid-column-gap", "spacing", "normal | <length> | <percentage>"),
     // Multi-column layout and breaks.
     p("columns", "multicol", "<column-width> || <column-count>"),
     p("column-count", "multicol", "auto | <integer [1,∞]>"),
     p("column-width", "multicol", "auto | <length [0,∞]>"),
     p("column-fill", "multicol", "balance | auto | balance-all"),
     p("column-span", "multicol", "none | all"),
-    p(
-        "column-rule",
-        "multicol",
-        "<column-rule-width> || <column-rule-style> || <color>",
-    ),
-    p("column-rule-width", "multicol", LINE_WIDTH),
-    p("column-rule-style", "multicol", BORDER_STYLE),
-    p("column-rule-color", "multicol", "<color>"),
     p("break-before", "multicol", BREAK),
     p("break-after", "multicol", BREAK),
     p("break-inside", "multicol", "auto | avoid | avoid-column | avoid-page"),
@@ -184,6 +238,77 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("page-break-inside", "multicol", "auto | avoid"),
     inh("orphans", "multicol", "<integer [1,∞]>"),
     inh("widows", "multicol", "<integer [1,∞]>"),
+    // Lines in the gaps of grids, flex boxes and columns.
+    p("column-rule", "gaps", RULES),
+    p("column-rule-width", "gaps", RULE_WIDTHS),
+    p("column-rule-style", "gaps", RULE_STYLES),
+    p("column-rule-color", "gaps", RULE_COLORS),
+    p("column-rule-break", "gaps", "normal | none | intersection"),
+    p(
+        "column-rule-visibility-items",
+        "gaps",
+        "normal | all | around | between",
+    ),
+    p("column-rule-inset", "gaps", RULE_INSETS),
+    p(
+        "column-rule-inset-cap",
+        "gaps",
+        "[<length> | <percentage> | overlap-join]{1,2}",
+    ),
+    p("column-rule-inset-cap-start", "gaps", RULE_INSET),
+    p("column-rule-inset-cap-end", "gaps", RULE_INSET),
+    p(
+        "column-rule-inset-junction",
+        "gaps",
+        "[<length> | <percentage> | overlap-join]{1,2}",
+    ),
+    p("column-rule-inset-junction-start", "gaps", RULE_INSET),
+    p("column-rule-inset-junction-end", "gaps", RULE_INSET),
+    p("column-rule-inset-start", "gaps", RULE_INSET),
+    p("column-rule-inset-end", "gaps", RULE_INSET),
+    p("row-rule", "gaps", RULES),
+    p("row-rule-width", "gaps", RULE_WIDTHS),
+    p("row-rule-style", "gaps", RULE_STYLES),
+    p("row-rule-color", "gaps", RULE_COLORS),
+    p("row-rule-break", "gaps", "normal | none | intersection"),
+    p("row-rule-visibility-items", "gaps", "normal | all | around | between"),
+    p("row-rule-inset", "gaps", RULE_INSETS),
+    p(
+        "row-rule-inset-cap",
+        "gaps",
+        "[<length> | <percentage> | overlap-join]{1,2}",
+    ),
+    p("row-rule-inset-cap-start", "gaps", RULE_INSET),
+    p("row-rule-inset-cap-end", "gaps", RULE_INSET),
+    p(
+        "row-rule-inset-junction",
+        "gaps",
+        "[<length> | <percentage> | overlap-join]{1,2}",
+    ),
+    p("row-rule-inset-junction-start", "gaps", RULE_INSET),
+    p("row-rule-inset-junction-end", "gaps", RULE_INSET),
+    p("row-rule-inset-start", "gaps", RULE_INSET),
+    p("row-rule-inset-end", "gaps", RULE_INSET),
+    p("rule", "gaps", RULES),
+    p("rule-width", "gaps", RULE_WIDTHS),
+    p("rule-style", "gaps", RULE_STYLES),
+    p("rule-color", "gaps", RULE_COLORS),
+    p("rule-break", "gaps", "normal | none | intersection"),
+    p("rule-visibility-items", "gaps", "normal | all | around | between"),
+    p("rule-inset", "gaps", RULE_INSETS),
+    p(
+        "rule-inset-cap",
+        "gaps",
+        "[<length> | <percentage> | overlap-join]{1,2}",
+    ),
+    p(
+        "rule-inset-junction",
+        "gaps",
+        "[<length> | <percentage> | overlap-join]{1,2}",
+    ),
+    p("rule-inset-start", "gaps", RULE_INSET),
+    p("rule-inset-end", "gaps", RULE_INSET),
+    p("rule-overlap", "gaps", "row-over-column | column-over-row"),
     // Flex.
     p(
         "flex",
@@ -200,16 +325,16 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "flex-basis",
         "flex",
-        "content | <length> | <percentage> | auto | min-content | max-content | fit-content | stretch",
+        "content | <length> | <percentage> | auto | min-content | max-content | fit-content | fit-content(<length-percentage>) | stretch",
     ),
     p("justify-content", "flex", CONTENT),
-    p("align-content", "flex", CONTENT),
-    p("align-items", "flex", ITEMS),
+    p("align-content", "flex", ALIGN_CONTENT),
+    p("align-items", "flex", ALIGN_ITEMS),
     p(
         "align-self",
         "flex",
-        "auto | [safe | unsafe]? <start | end | self-start | self-end | flex-start | flex-end | center> | baseline | \
-         stretch | anchor-center",
+        "auto | normal | [safe | unsafe]? <start | end | self-start | self-end | flow-start | flow-end | flex-start | flex-end | \
+         center> | [first | last]? baseline | stretch | anchor-center",
     ),
     p("place-content", "flex", "<align-content> <justify-content>?"),
     p("place-items", "flex", "<align-items> <justify-items>?"),
@@ -229,6 +354,12 @@ pub const PROPERTIES: &[PropSpec] = &[
         "grid",
         "none | <rows> / <columns> | [<line-names>? <string> <track-size>? <line-names>?]+ [/ <columns>]?",
     ),
+    p(
+        "grid",
+        "grid",
+        "<'grid-template'> | <rows> / [auto-flow && dense?] <'grid-auto-columns'>? | [auto-flow && dense?] \
+         <'grid-auto-rows'>? / <columns>",
+    ),
     p("grid-area", "grid", "<line> [/ <line>]{0,3}"),
     p("grid-column", "grid", "<line> [/ <line>]?"),
     p("grid-row", "grid", "<line> [/ <line>]?"),
@@ -236,13 +367,18 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("grid-column-end", "grid", LINE),
     p("grid-row-start", "grid", LINE),
     p("grid-row-end", "grid", LINE),
-    p("grid-auto-flow", "grid", "row | column | row dense | column dense"),
-    p("justify-items", "grid", ITEMS),
+    p("grid-auto-flow", "grid", "[row | column] || dense"),
+    p(
+        "fit-tolerance",
+        "grid",
+        "normal | <length [0,∞]> | <percentage [0,∞]> | infinite",
+    ),
+    p("justify-items", "grid", JUSTIFY_ITEMS),
     p(
         "justify-self",
         "grid",
-        "auto | [safe | unsafe]? <start | end | self-start | self-end | center | left | right> | baseline | stretch \
-         | anchor-center",
+        "auto | normal | [safe | unsafe]? <start | end | self-start | self-end | center | left | right> | [first | last]? \
+         baseline | stretch | anchor-center",
     ),
     // Paint.
     p(
@@ -252,7 +388,11 @@ pub const PROPERTIES: &[PropSpec] = &[
          <color> or only one | none",
     ),
     p("background-color", "paint", "<color>"),
-    p("background-image", "paint", "[<gradient> | url()]# | none"),
+    p(
+        "background-image",
+        "paint",
+        "[<gradient> | url() | image-set()]# | none",
+    ),
     p(
         "background-position",
         "paint",
@@ -341,6 +481,23 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("border-top-right-radius", "paint", RADIUS),
     p("border-bottom-right-radius", "paint", RADIUS),
     p("border-bottom-left-radius", "paint", RADIUS),
+    p("corner-shape", "paint", CORNER_SHAPES),
+    p("corner-top-left-shape", "paint", CORNER_SHAPE),
+    p("corner-top-right-shape", "paint", CORNER_SHAPE),
+    p("corner-bottom-right-shape", "paint", CORNER_SHAPE),
+    p("corner-bottom-left-shape", "paint", CORNER_SHAPE),
+    p("corner-start-start-shape", "paint", CORNER_SHAPE),
+    p("corner-start-end-shape", "paint", CORNER_SHAPE),
+    p("corner-end-end-shape", "paint", CORNER_SHAPE),
+    p("corner-end-start-shape", "paint", CORNER_SHAPE),
+    p("corner-top-shape", "paint", CORNER_SHAPE_PAIR),
+    p("corner-right-shape", "paint", CORNER_SHAPE_PAIR),
+    p("corner-bottom-shape", "paint", CORNER_SHAPE_PAIR),
+    p("corner-left-shape", "paint", CORNER_SHAPE_PAIR),
+    p("corner-block-start-shape", "paint", CORNER_SHAPE_PAIR),
+    p("corner-block-end-shape", "paint", CORNER_SHAPE_PAIR),
+    p("corner-inline-start-shape", "paint", CORNER_SHAPE_PAIR),
+    p("corner-inline-end-shape", "paint", CORNER_SHAPE_PAIR),
     p("border-block", "paint", BORDER),
     p("border-inline", "paint", BORDER),
     p("border-block-start", "paint", BORDER),
@@ -412,16 +569,21 @@ pub const PROPERTIES: &[PropSpec] = &[
         "box",
         "<'position-try-order'>? <'position-try-fallbacks'>",
     ),
+    p("view-transition-name", "paint", "none | match-element | <custom-ident>"),
+    p("view-transition-class", "paint", "none | <custom-ident>+"),
     p(
         "mix-blend-mode",
         "paint",
-        "normal | multiply | screen | overlay | darken | lighten | color-dodge | color-burn | hard-light | soft-light | difference | exclusion | hue | saturation | color | luminosity",
+        "plus-lighter | normal | multiply | screen | overlay | darken | lighten | color-dodge | color-burn | hard-light | soft-light | difference | exclusion | hue | saturation | color | luminosity",
     ),
     p("filter", "paint", "none | <filter-function>+"),
     // Both filter lists share the Animatable registry and Filter Effects interpolation.
     p("backdrop-filter", "paint", "none | <filter-function>+"),
     p("effect", "paint", "none | <custom-ident>#"),
     p("appearance", "paint", "auto | host(<custom-ident>)"),
+    // How far the panel an app shows the page on goes around its reader. The app bends it: a page in a window is flat.
+    p("-ruin-host-bend", "paint", "auto | [[x | y | dome] && <angle>]"),
+    p("-ruin-bend", "paint", "auto | [[x | y | dome] && <angle>]"),
     p(
         "transform",
         "paint",
@@ -441,9 +603,10 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "transform-origin",
         "paint",
-        "[left | center | right | <length>] [top | center | bottom | <length>]?",
+        "[left | center | right | <length-percentage>] [top | center | bottom | <length-percentage>]?",
     ),
     p("perspective", "paint", "none | <length>"),
+    p("-ruin-spatial", "paint", "none | page"),
     p(
         "perspective-origin",
         "paint",
@@ -473,42 +636,39 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "clip-path",
         "paint",
-        "none | url(#id) | inset() | circle() | ellipse() | polygon() | path()",
+        "none | url(#id) | <basic-shape> || <geometry-box>: inset(), xywh(), rect(), circle(), ellipse(), polygon(), path() or shape(), in the margin-, border-, half-border-, padding-, content-, fill-, stroke- or view-box, or that box alone",
+    ),
+    p(
+        "clip",
+        "paint",
+        "auto | rect(<top>, <right>, <bottom>, <left>): each a <length> or auto, of a box that's absolute or fixed",
     ),
     p(
         "mask",
         "paint",
-        "<image> || <position> [/ <size>]? || <repeat> || <box> [<box> | no-clip]? || <composite> || <mode>, one layer",
+        "<image> || <position> [/ <size>]? || <repeat> || <box> [<box> | no-clip]? || <composite> || <mode>, for each layer",
     ),
-    p("mask-image", "paint", "none | url(#id) | <gradient>"),
+    p("mask-image", "paint", "[none | url(#id) of a mask | <image>]#"),
     p("mask-type", "paint", "luminance | alpha"),
-    p("mask-position", "paint", "<bg-position> (one layer)"),
-    p(
-        "mask-size",
-        "paint",
-        "[<length> | auto]{1,2} | cover | contain (one layer)",
-    ),
+    p("mask-position", "paint", "<bg-position>#"),
+    p("mask-size", "paint", "[[<length> | auto]{1,2} | cover | contain]#"),
     p(
         "mask-repeat",
         "paint",
-        "repeat-x | repeat-y | [repeat | no-repeat | round | space]{1,2} (one layer)",
+        "[repeat-x | repeat-y | [repeat | no-repeat | round | space]{1,2}]#",
     ),
     p(
         "mask-origin",
         "paint",
-        "border-box | padding-box | content-box | fill-box | stroke-box | view-box",
+        "[border-box | padding-box | content-box | fill-box | stroke-box | view-box]#",
     ),
     p(
         "mask-clip",
         "paint",
-        "border-box | padding-box | content-box | fill-box | stroke-box | view-box | no-clip",
+        "[border-box | padding-box | content-box | fill-box | stroke-box | view-box | no-clip]#",
     ),
-    p("mask-mode", "paint", "match-source | alpha | luminance"),
-    p(
-        "mask-composite",
-        "paint",
-        "add | subtract | intersect | exclude (one layer: nothing under it to join)",
-    ),
+    p("mask-mode", "paint", "[match-source | alpha | luminance]#"),
+    p("mask-composite", "paint", "[add | subtract | intersect | exclude]#"),
     // Text.
     inh("color", "text", "<color>"),
     inh(
@@ -526,11 +686,46 @@ pub const PROPERTIES: &[PropSpec] = &[
         "text",
         "normal | bold | bolder | lighter | <number 1-1000>",
     ),
-    inh("font-style", "text", "normal | italic | oblique"),
+    inh(
+        "font-style",
+        "text",
+        "normal | italic | oblique <angle [-90deg,90deg]>?",
+    ),
+    inh(
+        "font-width",
+        "text",
+        "normal | <percentage [0,∞]> | ultra-condensed | extra-condensed | condensed | semi-condensed | semi-expanded | expanded | extra-expanded | ultra-expanded",
+    ),
+    inh("font-stretch", "text", "<'font-width'>"),
+    inh(
+        "font-size-adjust",
+        "text",
+        "none | [ex-height | cap-height | ch-width | ic-width | ic-height]? [from-font | <number [0,∞]>]",
+    ),
+    inh("font-optical-sizing", "text", "auto | none"),
+    inh(
+        "font-palette",
+        "text",
+        "normal | light | dark | <dashed-ident> | palette-mix([in <color space> [<hue> hue]?,]? [<'font-palette'> && <percentage [0,100]>?]#)",
+    ),
+    inh(
+        "font-variation-settings",
+        "text",
+        "normal | [<string (4 printable ASCII characters)> <number>]#",
+    ),
+    inh(
+        "font-synthesis",
+        "text",
+        "none | [weight || [style | oblique-only] || small-caps || position]",
+    ),
+    inh("font-synthesis-weight", "text", "auto | none"),
+    inh("font-synthesis-style", "text", "auto | none | oblique-only"),
+    inh("font-synthesis-small-caps", "text", "auto | none"),
+    inh("font-synthesis-position", "text", "auto | none"),
     inh(
         "font",
         "text",
-        "[<font-style> || <font-weight> || small-caps || normal]? <font-size>[/<line-height>]? <font-family>",
+        "[<font-style> || <font-weight> || small-caps || <font-width keyword> || normal]? <font-size>[/<line-height>]? <font-family>",
     ),
     inh("line-height", "text", "normal | <number> | <length> | <percentage>"),
     inh(
@@ -545,6 +740,11 @@ pub const PROPERTIES: &[PropSpec] = &[
     ),
     inh("text-justify", "text", "auto | none | inter-word | inter-character"),
     inh("direction", "text", "ltr | rtl"),
+    p(
+        "unicode-bidi",
+        "text",
+        "normal | embed | isolate | bidi-override | isolate-override | plaintext",
+    ),
     inh(
         "writing-mode",
         "text",
@@ -568,20 +768,35 @@ pub const PROPERTIES: &[PropSpec] = &[
     inh("text-wrap-style", "text", "auto | balance | pretty | stable"),
     inh("tab-size", "text", "<number [0,∞]> | <length [0,∞]>"),
     // Percentages aren't: a leaf's runs are built before its block's width is known.
-    inh("text-indent", "text", "<length> && each-line?"),
+    inh("text-indent", "text", "<length-percentage> && each-line?"),
     // `auto` is `manual`: there are no hyphenation dictionaries.
     inh("hyphens", "text", "none | manual | auto"),
     inh("hyphenate-character", "text", "auto | <string>"),
     inh("hyphenate-limit-chars", "text", "[ auto | <integer [1,∞]> ]{1,3}"),
-    // `loose`, `normal` and `strict` break as `auto` does.
     inh("line-break", "text", "auto | loose | normal | strict | anywhere"),
     inh("overflow-wrap", "text", "normal | break-word | anywhere"),
     inh("word-wrap", "text", "normal | break-word | anywhere"),
-    inh("word-break", "text", "normal | keep-all | break-all | break-word"),
+    inh(
+        "word-break",
+        "text",
+        "normal | keep-all | break-all | break-word | manual",
+    ),
     inh("text-shadow", "text", "none | [<color>? <x> <y> <blur>?]#"),
     p("text-overflow", "text", "clip | ellipsis"),
-    p("line-clamp", "text", "none | <integer [1,∞]>"),
+    p(
+        "line-clamp",
+        "text",
+        "none | [<'max-lines'> || <'block-ellipsis'>] -webkit-legacy?",
+    ),
+    p("max-lines", "text", "<integer [1,∞]> || auto"),
+    inh("block-ellipsis", "text", "no-ellipsis | ellipsis | <string>"),
+    p("continue", "text", "normal | collapse | -webkit-legacy"),
     p("-webkit-line-clamp", "text", "none | <integer [1,∞]>"),
+    p(
+        "-webkit-box-orient",
+        "flex",
+        "horizontal | vertical | inline-axis | block-axis",
+    ),
     inh(
         "text-fit",
         "text",
@@ -592,8 +807,10 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "vertical-align",
         "text",
-        "baseline | sub | super | text-top | text-bottom | middle | top | bottom | <length> | <percentage>",
+        "[first | last] || <baseline | sub | super | text-top | text-bottom | middle | top | bottom | <length> | \
+         <percentage>>",
     ),
+    p("baseline-source", "text", "auto | first | last"),
     inh(
         "text-transform",
         "text",
@@ -604,6 +821,7 @@ pub const PROPERTIES: &[PropSpec] = &[
         "text",
         "normal | [<string (4 printable ASCII characters)> [on | off | <integer [0,∞]>]?]#",
     ),
+    inh("font-language-override", "text", "normal | <string>"),
     inh("font-kerning", "text", "auto | normal | none"),
     inh(
         "font-variant-ligatures",
@@ -621,11 +839,15 @@ pub const PROPERTIES: &[PropSpec] = &[
         "text",
         "normal | [[jis78 | jis83 | jis90 | jis04 | simplified | traditional] || [full-width | proportional-width] || ruby]",
     ),
-    inh("font-variant-alternates", "text", "normal | historical-forms"),
+    inh(
+        "font-variant-alternates",
+        "text",
+        "normal | [historical-forms || stylistic(<name>) || styleset(<name>#) || character-variant(<name>#) || swash(<name>) || ornaments(<name>) || annotation(<name>)]",
+    ),
     inh(
         "font-variant",
         "text",
-        "normal | none | [[common-ligatures | no-common-ligatures] || [discretionary-ligatures | no-discretionary-ligatures] || [historical-ligatures | no-historical-ligatures] || [contextual | no-contextual] || [small-caps | all-small-caps | petite-caps | all-petite-caps | unicase | titling-caps] || [sub | super] || [lining-nums | oldstyle-nums] || [proportional-nums | tabular-nums] || [diagonal-fractions | stacked-fractions] || ordinal || slashed-zero || [jis78 | jis83 | jis90 | jis04 | simplified | traditional] || [full-width | proportional-width] || ruby || historical-forms]",
+        "normal | none | [[common-ligatures | no-common-ligatures] || [discretionary-ligatures | no-discretionary-ligatures] || [historical-ligatures | no-historical-ligatures] || [contextual | no-contextual] || [small-caps | all-small-caps | petite-caps | all-petite-caps | unicase | titling-caps] || [sub | super] || [lining-nums | oldstyle-nums] || [proportional-nums | tabular-nums] || [diagonal-fractions | stacked-fractions] || ordinal || slashed-zero || [jis78 | jis83 | jis90 | jis04 | simplified | traditional] || [full-width | proportional-width] || ruby || historical-forms || stylistic(<name>) || styleset(<name>#) || character-variant(<name>#) || swash(<name>) || ornaments(<name>) || annotation(<name>)]",
     ),
     inh(
         "font-variant-numeric",
@@ -635,7 +857,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "content",
         "text",
-        "normal | none | [<string> | attr(<name>) | open-quote | close-quote | no-open-quote | no-close-quote | counter(<name> [, <style>]?) | counters(<name>, <string> [, <style>]?)]+",
+        "normal | none | [<string> | attr(<name>) | <image> | open-quote | close-quote | no-open-quote | no-close-quote | counter(<name> [, <style>]?) | counters(<name>, <string> [, <style>]?)]+ [/ [<string> | attr(<name>)]+]?",
     ),
     p(
         "counter-reset",
@@ -650,7 +872,7 @@ pub const PROPERTIES: &[PropSpec] = &[
         "none | <counter-style-name> | <string> | symbols([cyclic | numeric | alphabetic | symbolic | fixed]? <string>+)",
     ),
     inh("list-style-position", "lists", "inside | outside"),
-    inh("list-style-image", "lists", "none | <url> | <gradient>"),
+    inh("list-style-image", "lists", "none | <url> | <gradient> | image-set()"),
     inh(
         "list-style",
         "lists",
@@ -665,6 +887,12 @@ pub const PROPERTIES: &[PropSpec] = &[
     ),
     inh("ruby-align", "ruby", "start | center | space-between | space-around"),
     inh("ruby-merge", "ruby", "separate | merge | auto"),
+    // Tables.
+    p("table-layout", "tables", "auto | fixed"),
+    inh("border-collapse", "tables", "separate | collapse"),
+    inh("border-spacing", "tables", "<length [0,∞]>{1,2}"),
+    inh("caption-side", "tables", "top | bottom"),
+    inh("empty-cells", "tables", "show | hide"),
     // Math.
     inh("math-style", "math", "normal | compact"),
     inh("math-shift", "math", "normal | compact"),
@@ -727,6 +955,7 @@ pub const PROPERTIES: &[PropSpec] = &[
         "auto | smooth | high-quality | pixelated | crisp-edges",
     ),
     inh("image-orientation", "paint", "from-image | none"),
+    inh("-ruin-box-rendering", "paint", "auto | crisp-edges"),
     p("image-tint", "paint", "none | <color>"),
     inh(
         "color-scheme",
@@ -741,7 +970,11 @@ pub const PROPERTIES: &[PropSpec] = &[
         "paint",
         "<'border-image-source'> || <'border-image-slice'> [/ <'border-image-width'> | / <'border-image-width'>? / <'border-image-outset'>]? || <'border-image-repeat'>",
     ),
-    p("border-image-source", "paint", "none | <url> | <gradient>"),
+    p(
+        "border-image-source",
+        "paint",
+        "none | <url> | <gradient> | image-set()",
+    ),
     p("border-image-slice", "paint", "[<number> | <percentage>]{1,4} && fill?"),
     p(
         "border-image-width",
@@ -755,7 +988,7 @@ pub const PROPERTIES: &[PropSpec] = &[
         "[stretch | repeat | round | space]{1,2}",
     ),
     // Interaction.
-    inh("visibility", "interaction", "visible | hidden"),
+    inh("visibility", "interaction", "visible | hidden | collapse"),
     inh(
         "cursor",
         "interaction",
@@ -763,6 +996,14 @@ pub const PROPERTIES: &[PropSpec] = &[
     ),
     inh("pointer-events", "interaction", "auto | none"),
     inh("user-select", "interaction", "auto | none | text"),
+    inh("window-drag", "interaction", "none | move"),
+    p(
+        "will-change",
+        "paint",
+        "auto | [scroll-position | contents | <custom-ident>]#",
+    ),
+    inh("app-region", "interaction", "none | drag | no-drag"),
+    inh("-webkit-app-region", "interaction", "none | drag | no-drag"),
     inh("caret-color", "interaction", "auto | <color>"),
     p(
         "touch-action",
@@ -879,6 +1120,69 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("view-timeline-axis", "motion", "[block | inline | x | y]#"),
     p("view-timeline-inset", "motion", "[[auto | <length-percentage>]{1,2}]#"),
     p("timeline-scope", "motion", "none | all | <dashed-ident>#"),
+    p(
+        "animation-trigger",
+        "motion",
+        "[none | [<dashed-ident> <animation-action>+]+]# where <animation-action> = none | play | play-once | play-forwards | play-backwards | pause | reset | replay",
+    ),
+    p(
+        "timeline-trigger",
+        "motion",
+        "none | [<'timeline-trigger-name'> <'timeline-trigger-source'> [<'timeline-trigger-activation-range'> [/ <'timeline-trigger-active-range'>]?]?]#",
+    ),
+    p("timeline-trigger-name", "motion", "[none | <dashed-ident>]#"),
+    p(
+        "timeline-trigger-source",
+        "motion",
+        "[auto | none | <dashed-ident> | scroll([<scroller> || <axis>]?) | view([<axis> || <'view-timeline-inset'>]?)]#",
+    ),
+    p(
+        "timeline-trigger-activation-range",
+        "motion",
+        "[<'timeline-trigger-activation-range-start'> <'timeline-trigger-activation-range-end'>?]#",
+    ),
+    p(
+        "timeline-trigger-activation-range-start",
+        "motion",
+        "[normal | <length-percentage> | <timeline-range-name> <length-percentage>?]#",
+    ),
+    p(
+        "timeline-trigger-activation-range-end",
+        "motion",
+        "[normal | <length-percentage> | <timeline-range-name> <length-percentage>?]#",
+    ),
+    p(
+        "timeline-trigger-active-range",
+        "motion",
+        "[<'timeline-trigger-active-range-start'> <'timeline-trigger-active-range-end'>?]#",
+    ),
+    p(
+        "timeline-trigger-active-range-start",
+        "motion",
+        "[auto | normal | <length-percentage> | <timeline-range-name> <length-percentage>?]#",
+    ),
+    p(
+        "timeline-trigger-active-range-end",
+        "motion",
+        "[auto | normal | <length-percentage> | <timeline-range-name> <length-percentage>?]#",
+    ),
+    p(
+        "timeline-trigger-range",
+        "motion",
+        "[<'timeline-trigger-activation-range'> [/ <'timeline-trigger-active-range'>]?]#",
+    ),
+    p(
+        "event-trigger",
+        "motion",
+        "none | [<'event-trigger-name'> <'event-trigger-source'>]#",
+    ),
+    p("event-trigger-name", "motion", "[none | <dashed-ident>]#"),
+    p(
+        "event-trigger-source",
+        "motion",
+        "[none | [click() | dblclick() | pointerenter() | pointerleave() | pointerdown() | pointerup() | keypress(<string>?) | focusin() | focusout() | input() | change()]+ [/ <event>+]?]#",
+    ),
+    p("trigger-scope", "motion", "none | all | <dashed-ident>#"),
     p("nav-up", "interaction", "auto | <id> [current | root | <target-name>]?"),
     p(
         "nav-right",
@@ -895,6 +1199,7 @@ pub const PROPERTIES: &[PropSpec] = &[
         "interaction",
         "auto | <id> [current | root | <target-name>]?",
     ),
+    p("-ruin-spatial-navigation-contain", "interaction", "auto | contain"),
     inh("-webkit-text-fill-color", "text", "<color>"),
     inh("-webkit-text-stroke", "text", "<line-width> || <color>"),
     inh("-webkit-text-stroke-width", "text", "<line-width>"),
@@ -902,32 +1207,24 @@ pub const PROPERTIES: &[PropSpec] = &[
 ];
 
 /// Properties Ruin deliberately leaves out, and what to use instead.
-pub const UNSUPPORTED: &[(&str, &str)] = &[
-    ("table-layout", "tables aren't supported; use display: grid"),
-    (
-        "-webkit-box-orient",
-        "legacy box layout isn't supported; line-clamp works on a block without it",
-    ),
-    (
-        "box-decoration-break",
-        "an inline element's lines are sliced, each fragment drawing its background in its own box; clone \
+pub const UNSUPPORTED: &[(&str, &str)] = &[(
+    "box-decoration-break",
+    "an inline element's lines are sliced, each fragment drawing its background in its own box; clone \
          would need line layout to give every fragment its own border and padding",
-    ),
-];
+)];
 
 pub fn spec(name: &str) -> Option<&'static PropSpec> {
-    // Built once: a sheet looks up every declaration's name.
-    static INDEX: std::sync::OnceLock<crate::hash::FastMap<&'static str, &'static PropSpec>> =
-        std::sync::OnceLock::new();
-    let index = INDEX.get_or_init(|| {
-        let mut index = crate::hash::FastMap::default();
-        for p in PROPERTIES {
-            // The first entry of a name wins, as a search in order would find it.
-            index.entry(p.name).or_insert(p);
+    const NAMES: [&str; PROPERTIES.len()] = {
+        let mut names = [""; PROPERTIES.len()];
+        let mut i = 0;
+        while i < names.len() {
+            names[i] = PROPERTIES[i].name;
+            i += 1;
         }
-        index
-    });
-    index.get(name).copied()
+        names
+    };
+    static INDEX: Names<2048> = Names::new(&NAMES);
+    INDEX.find(name, |i| PROPERTIES[i].name).map(|i| &PROPERTIES[i])
 }
 
 /// Checks a property name: its spec, or why it can't be used.
@@ -954,6 +1251,13 @@ pub fn lookup(name: &str) -> Result<&'static PropSpec, DeclError> {
     }
     if name.starts_with("background-") {
         return Err(DeclError::Planned { milestone: "M1" });
+    }
+    // Only proposed for CSS, and Ruin has it with its prefix.
+    let ours = |p: &&PropSpec| p.name.strip_prefix("-ruin-") == Some(name);
+    if let Some(p) = PROPERTIES.iter().find(ours) {
+        return Err(DeclError::Unknown {
+            suggestion: Some(p.name),
+        });
     }
     Err(DeclError::Unknown {
         // A real property isn't a typo of another.

@@ -12,22 +12,25 @@ use crate::flow::style::{
 };
 use crate::flow::style_helpers::TaffyMaxContent;
 use crate::flow::tree::{
-    AxisStaticPosition, LayoutPartialTree, LayoutPartialTreeExt, NodeId, OofCandidate, OofCandidates,
+    AxisStaticEdge, AxisStaticPosition, LayoutPartialTree, LayoutPartialTreeExt, NodeId, OofCandidate, OofCandidates,
     OofPositioningArea,
 };
 use crate::flow::tree::{Baselines, CollapsibleMarginSet, Layout, LayoutInput, LayoutOutput, RunMode, SizingMode};
 use crate::flow::util::MaybeMath;
 use crate::flow::util::debug::debug_log;
 use crate::flow::util::pool::{Pool, Scratch};
-use crate::flow::util::sys::Vec;
 use crate::flow::util::sys::f32_max;
+use crate::flow::util::sys::{Box, Vec};
 use crate::flow::util::{MaybeResolve, ResolveOrZero};
 use crate::flow::{
     BlockContainerStyle, BlockItemStyle, BoxGenerationMode, BoxSizing, Contain, Dimension, Direction,
     LayoutBlockContainer, RequestedAxis, TextAlign,
 };
 
-use super::float::{BfcSlot, ContentSlot, FIT_TOLERANCE, FloatBand, FloatContext, FloatIntrinsicWidthCalculator};
+use super::clamp::{Clamping, Ends};
+use super::float::{
+    BfcSlot, ContentSlot, FIT_TOLERANCE, FloatBand, FloatContext, FloatIntrinsicWidthCalculator, KeptBands, SharedArea,
+};
 use crate::flow::{Clear, Float, FloatDirection};
 
 /// Compute the block-axis offset that `align-content` applies to the in-flow content of a block
@@ -36,7 +39,7 @@ use crate::flow::{Clear, Float, FloatDirection};
 /// The entire stack of in-flow content is treated as a single alignment subject, so the
 /// distribution keywords (`space-*`, `stretch`) invoke their single-subject fallbacks. This is
 /// used both by block layout and by inline formatting contexts (line boxes) which are laid out
-/// externally to Taffy.
+/// outside this module.
 pub fn compute_block_align_content_offset(align_content: AlignContent, free_space: f32) -> f32 {
     let keyword = apply_alignment_fallback(free_space, 1, align_content);
     compute_alignment_offset(free_space, 1, 0.0, keyword, false, true)
@@ -47,6 +50,8 @@ pub fn compute_block_align_content_offset(align_content: AlignContent, free_spac
 pub struct BlockFormattingContext {
     /// The float positioning context that handles positioning floats within this Block Formatting Context
     float_context: FloatContext,
+    /// The clamp of the box this is the context of
+    clamping: Option<Box<Clamping>>,
 }
 
 impl BlockFormattingContext {
@@ -127,6 +132,17 @@ impl BlockContext<'_> {
         }
     }
 
+    /// The clamp its content is laid out by, if any
+    #[inline(always)]
+    pub(crate) fn clamping(&self) -> Option<&Clamping> {
+        self.bfc.clamping.as_deref()
+    }
+
+    /// The same, to go on with
+    pub(crate) fn clamping_mut(&mut self) -> Option<&mut Clamping> {
+        self.bfc.clamping.as_deref_mut()
+    }
+
     /// Returns whether this block is the root block of it's Block Formatting Context
     pub fn is_bfc_root(&self) -> bool {
         self.is_root
@@ -159,7 +175,9 @@ impl BlockContext<'_> {
         self.bfc.float_context.has_active_floats(min_y + self.y_offset)
     }
 
-    /// Position a floated box with the context. `id` identifies the box in [`Self::floats_placed_since`].
+    /// Position a floated box with the context. `id` identifies the box in [`Self::floats_placed_since`], and `area`
+    /// is what lines beside it keep clear of, if that isn't all of it.
+    #[allow(clippy::too_many_arguments)]
     pub fn place_floated_box(
         &mut self,
         id: u64,
@@ -168,6 +186,7 @@ impl BlockContext<'_> {
         direction: FloatDirection,
         clear: Clear,
         adjoins_unresolved_strut: bool,
+        area: Option<SharedArea>,
     ) -> Point<f32> {
         if adjoins_unresolved_strut {
             self.adjoining_floats[direction as usize] = true;
@@ -179,6 +198,7 @@ impl BlockContext<'_> {
             self.content_box_insets,
             direction,
             clear,
+            area,
         );
         pos.y -= self.y_offset;
         pos.x -= self.insets.left;
@@ -236,11 +256,20 @@ impl BlockContext<'_> {
 
     /// Where floats narrow the lines of this block's content: the stretches from `y` (down from the block's
     /// border top) beside floats, each down from `y`, with how far floats reach in past the content's edges,
-    /// `content` in from the block's border box edges. Into `out`, replacing what it held.
-    pub fn float_bands(&self, y: f32, content: FloatInsets, out: &mut Vec<FloatBand>) {
+    /// `content` in from the block's border box edges. Into `out`, replacing what it held. `line` is how tall the
+    /// content's lines are: where a float has a shape, the stretches are parts of them. A block that asks again as it
+    /// places floats passes the same `kept` each time.
+    pub fn float_bands(
+        &self,
+        y: f32,
+        content: FloatInsets,
+        line: f32,
+        kept: Option<&mut KeptBands>,
+        out: &mut Vec<FloatBand>,
+    ) {
         self.bfc
             .float_context
-            .bands(y + self.y_offset, self.insets + content, out);
+            .bands(y + self.y_offset, self.insets + content, line, kept, out);
     }
 
     /// Search for a space suitable for laying out a box that establishes an independent
@@ -321,8 +350,9 @@ impl BlockContext<'_> {
     }
 }
 
-use super::common::alignment::{apply_alignment_fallback, child_first_baseline, compute_alignment_offset};
+use super::common::alignment::{apply_alignment_fallback, child_baselines, compute_alignment_offset};
 use super::common::sizing_keyword::{SizingKeywordResolution, resolve_sizing_keyword};
+use super::proportions::{Proportions, limits, limits_in};
 
 thread_local! {
     /// Containers' items, kept between layouts.
@@ -367,6 +397,8 @@ struct BlockItem {
 
     /// The base size of this item
     size: Size<Option<f32>>,
+    /// How one side of it follows from the other. Only its layout tells how tall its content makes it.
+    proportions: Option<Proportions>,
     /// The minimum allowable size of this item
     min_size: Size<Option<f32>>,
     /// The maximum allowable size of this item
@@ -375,10 +407,12 @@ struct BlockItem {
     /// The overflow style of the item
     overflow: Point<Overflow>,
     /// The width of the item's scrollbars (if it has scrollbars)
-    scrollbar_width: f32,
+    scrollbar_size: Size<f32>,
 
     /// The position style of the item
     position: Position,
+    /// Whether it's in the top layer
+    top_layer: bool,
     /// The `direction` style of the item (used to resolve `self-start`/`self-end`)
     direction: Direction,
     /// The `align-self` style of the item (used to derive the static position of out-of-flow items)
@@ -402,6 +436,8 @@ struct BlockItem {
     /// The computed "static position" of this item. The static position is the position
     /// taking into account padding, border, margins, and scrollbar_gutters but not inset
     static_position: Point<f32>,
+    /// For inline-level out-of-flow boxes, which part of the line holds their insertion point.
+    inline_static: Option<AxisStaticEdge>,
     /// Whether margins can be collapsed through this item
     can_be_collapsed_through: bool,
 
@@ -440,7 +476,8 @@ pub fn compute_block_layout(
     let establishes_new_bfc = is_scroll_container
         || style.align_content().keyword != AlignContentKeyword::Normal
         || contain.establishes_independent_formatting_context();
-    let aspect_ratio = style.aspect_ratio();
+
+    let clamp = style.clamp();
     let padding = style
         .padding()
         .resolve_or_zero(parent_size.width, |val, basis| tree.calc(val, basis));
@@ -454,26 +491,26 @@ pub fn compute_block_layout(
         Size::ZERO
     };
 
-    let min_size = style
-        .min_size()
-        .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        .maybe_apply_aspect_ratio(aspect_ratio)
-        .maybe_add(box_sizing_adjustment);
-    let max_size = style
-        .max_size()
-        .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        .maybe_apply_aspect_ratio(aspect_ratio)
-        .maybe_add(box_sizing_adjustment);
+    let [min_size, max_size] = limits_in(
+        inputs.sizing_mode,
+        known_dimensions,
+        &style,
+        box_sizing_adjustment,
+        parent_size,
+        |val, basis| tree.calc(val, basis),
+    );
     let clamped_style_size = if inputs.sizing_mode == SizingMode::InherentSize {
         style
             .size()
             .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-            .maybe_apply_aspect_ratio(aspect_ratio)
             .maybe_add(box_sizing_adjustment)
             .maybe_clamp(min_size, max_size)
     } else {
         Size::NONE
     };
+    let proportions = Proportions::of(&style, box_sizing_adjustment, parent_size, |val, basis| {
+        tree.calc(val, basis)
+    });
 
     // The parent may need margins that only laying out the children tells: those that collapse through the box's
     // top or bottom edge, as they do when it's in the parent's formatting context with no border or padding there
@@ -495,15 +532,37 @@ pub fn compute_block_layout(
         _ => None,
     });
 
-    let styled_based_known_dimensions = known_dimensions
+    let mut styled_based_known_dimensions = known_dimensions
         .or(min_max_definite_size)
         .or(clamped_style_size)
         .maybe_max(padding_border_size);
+    // Its content is laid out once, so how tall that makes a box with proportions comes out of the layout itself. How wide
+    // it has to be is asked first.
+    if let Some(proportions) = proportions
+        && inputs.sizing_mode == SizingMode::InherentSize
+        && styled_based_known_dimensions.width.is_none()
+    {
+        let limits = [min_size, max_size];
+        styled_based_known_dimensions =
+            proportions.complete(tree, node_id, styled_based_known_dimensions, limits, parent_size);
+    }
+    // Whoever asks says whether the height they give is definite. One the box's own style gives is.
+    let inputs = LayoutInput {
+        known_dimensions_are_definite: Size {
+            height: inputs.known_dimensions_are_definite.height || known_dimensions.height.is_none(),
+            ..inputs.known_dimensions_are_definite
+        },
+        ..inputs
+    };
 
     // Short-circuit layout if the container's size is fully determined by the container's size and the run mode
     // is ComputeSize (and thus the container's size is all that we're interested in). A block in its parent's
     // formatting context still places its floats there, which the formatting context's root may grow to hold.
-    let places_floats = block_ctx.is_some() && !establishes_new_bfc && tree.may_have_floats();
+    // One whose lines count towards a clamp around it lays them out too.
+    let places_floats = !establishes_new_bfc
+        && block_ctx
+            .as_ref()
+            .is_some_and(|ctx| tree.may_have_floats() || ctx.clamps());
     if run_mode == RunMode::ComputeSize {
         if let Size {
             width: Some(width),
@@ -538,16 +597,19 @@ pub fn compute_block_layout(
         ),
         _ => {
             let mut root_bfc = BlockFormattingContext::new();
-            let mut root_ctx = root_bfc.root_block_context();
-            compute_inner(
-                tree,
-                node_id,
-                LayoutInput {
-                    known_dimensions: styled_based_known_dimensions,
-                    ..inputs
-                },
-                &mut root_ctx,
-            )
+            let inputs = LayoutInput {
+                known_dimensions: styled_based_known_dimensions,
+                ..inputs
+            };
+            let sized = clamp.and_then(|clamp| {
+                let most = max_size.height.maybe_max(min_size.height);
+                let room = styled_based_known_dimensions.height.or(most);
+                find_clamp(tree, node_id, inputs, clamp, room, &mut root_bfc)
+            });
+            match sized {
+                Some(output) => output,
+                None => compute_inner(tree, node_id, inputs, &mut root_bfc.root_block_context()),
+            }
         }
     };
 
@@ -557,6 +619,33 @@ pub fn compute_block_layout(
     }
 
     output
+}
+
+/// Finds where `clamp` cuts the content of `node_id`, which may be `room` tall, for `bfc` to be laid out by. Its size, when
+/// that's all `inputs` asks for and nothing is cut.
+#[cold]
+#[inline(never)]
+fn find_clamp(
+    tree: &mut impl LayoutBlockContainer,
+    node_id: NodeId,
+    inputs: LayoutInput,
+    clamp: super::Clamp,
+    room: Option<f32>,
+    bfc: &mut BlockFormattingContext,
+) -> Option<LayoutOutput> {
+    let sizing = inputs.run_mode == RunMode::ComputeSize;
+    let mut finding = BlockFormattingContext {
+        clamping: Some(Box::new(Clamping::find(clamp, room))),
+        ..Default::default()
+    };
+    let inputs = LayoutInput {
+        run_mode: RunMode::ComputeSize,
+        ..inputs
+    };
+    let output = compute_inner(tree, node_id, inputs, &mut finding.root_block_context());
+    let (clamping, cut) = finding.clamping?.found();
+    bfc.clamping = Some(Box::new(clamping));
+    (sizing && !cut).then_some(output)
 }
 
 /// Computes the layout of [`LayoutBlockContainer`] according to the block layout algorithm
@@ -579,34 +668,11 @@ fn compute_inner(
     let raw_padding = style.padding();
     let raw_border = style.border();
     let raw_margin = style.margin();
-    let aspect_ratio = style.aspect_ratio();
     let padding = raw_padding.resolve_or_zero(parent_size.width, |val, basis| tree.calc(val, basis));
     let border = raw_border.resolve_or_zero(parent_size.width, |val, basis| tree.calc(val, basis));
     let direction = style.direction();
 
-    // Scrollbar gutters are reserved when the `overflow` property is set to `Overflow::Scroll`.
-    // However, the axis are switched (transposed) because a node that scrolls vertically needs
-    // *horizontal* space to be reserved for a scrollbar
-    let scrollbar_gutter = {
-        let offsets = style.overflow().transpose().map(|overflow| match overflow {
-            Overflow::Scroll => style.scrollbar_width(),
-            _ => 0.0,
-        });
-        match direction {
-            Direction::Ltr => Rect {
-                top: 0.0,
-                left: 0.0,
-                right: offsets.x,
-                bottom: offsets.y,
-            },
-            Direction::Rtl => Rect {
-                top: 0.0,
-                left: offsets.x,
-                right: 0.0,
-                bottom: offsets.y,
-            },
-        }
-    };
+    let scrollbar_gutter = style.scrollbar_gutter();
     let padding_border = padding + border;
     let padding_border_size = padding_border.sum_axes();
     let content_box_inset = padding_border + scrollbar_gutter;
@@ -622,40 +688,41 @@ fn compute_inner(
     let size = style
         .size()
         .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        .maybe_apply_aspect_ratio(aspect_ratio)
         .maybe_add(box_sizing_adjustment);
-    let min_size = style
-        .min_size()
-        .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        .maybe_apply_aspect_ratio(aspect_ratio)
-        .maybe_add(box_sizing_adjustment);
-    let max_size = style
-        .max_size()
-        .maybe_resolve(parent_size, |val, basis| tree.calc(val, basis))
-        .maybe_apply_aspect_ratio(aspect_ratio)
-        .maybe_add(box_sizing_adjustment);
+    let [min_size, max_size] = limits_in(
+        inputs.sizing_mode,
+        known_dimensions,
+        &style,
+        box_sizing_adjustment,
+        parent_size,
+        |val, basis| tree.calc(val, basis),
+    );
 
-    // css-sizing-4: a definite size in one axis transfers through `aspect-ratio`
-    // to make the other definite. Deriving it from `known_dimensions` self-gates
-    // the transfer — a block parent fills an axis only when it's a real
-    // constraint (e.g. the stretched width at final layout) and leaves it None
-    // while probing intrinsic sizes, so measure passes stay content-based. Only a
-    // newly-filled axis is adopted (and clamped); an incoming known size is left
-    // as the parent resolved it (re-clamping would undo padding/border overrides).
-    let known_dimensions = {
-        let derived = known_dimensions
-            .maybe_apply_aspect_ratio(aspect_ratio)
-            .maybe_clamp(min_size, max_size);
-        Size {
-            width: known_dimensions.width.or(derived.width),
-            height: known_dimensions.height.or(derived.height),
-        }
+    // css-sizing-4: a definite width transfers through `aspect-ratio` to a definite height, which the content may still
+    // make taller. Asked for the content's own size, the box has no proportions.
+    let proportions = Proportions::of(&style, box_sizing_adjustment, parent_size, |val, basis| {
+        tree.calc(val, basis)
+    })
+    .filter(|_| inputs.sizing_mode == SizingMode::InherentSize && known_dimensions.height.is_none());
+    let height_in_proportion = |width: f32| {
+        proportions.map(|proportions| proportions.height(width).maybe_clamp(min_size.height, max_size.height))
+    };
+    let known_dimensions = Size {
+        width: known_dimensions.width,
+        height: known_dimensions.height.or_else(|| {
+            let fixed = proportions.is_some_and(|proportions| !proportions.grows.height);
+            known_dimensions.width.filter(|_| fixed).and_then(height_in_proportion)
+        }),
     };
     let percentage_basis_dimensions = Size {
         width: known_dimensions.width,
-        height: known_dimensions
-            .height
-            .filter(|_| inputs.known_dimensions_are_definite.height),
+        height: match tree.passes_height(node_id) {
+            true => parent_size.height,
+            false => known_dimensions
+                .height
+                .or_else(|| known_dimensions.width.and_then(height_in_proportion))
+                .filter(|_| inputs.known_dimensions_are_definite.height),
+        },
     };
     let container_content_box_size = percentage_basis_dimensions.maybe_sub(content_box_inset.sum_axes());
 
@@ -707,8 +774,9 @@ fn compute_inner(
     // 2. Compute container width
     let container_outer_width = known_dimensions.width.unwrap_or_else(|| {
         let available_width = available_space.width.maybe_sub(content_box_inset.horizontal_axis_sum());
-        let intrinsic_width = determine_content_based_container_width(tree, &items, available_width)
-            + content_box_inset.horizontal_axis_sum();
+        let intrinsic_width =
+            determine_content_based_container_width(tree, &items, available_width, container_content_box_size.height)
+                + content_box_inset.horizontal_axis_sum();
         intrinsic_width
             .maybe_clamp(min_size.width, max_size.width)
             .maybe_max(Some(padding_border_size.width))
@@ -719,6 +787,7 @@ fn compute_inner(
     // through its top or bottom edge, or whether its own collapse through it (when it's no height at all).
     if let (RunMode::ComputeSize, Some(container_outer_height)) = (run_mode, known_dimensions.height)
         && (block_ctx.is_bfc_root() || !tree.may_have_floats())
+        && !block_ctx.clamps()
         && !own_margins_collapse_with_children.start
         && !own_margins_collapse_with_children.end
         && (container_outer_height > 0.0 || has_styles_preventing_being_collapsed_through)
@@ -756,35 +825,29 @@ fn compute_inner(
     // (`parent_size`), not the box's own width. These only differ when the box has a
     // non-stretch width. Fall back to the box's own width when the parent size is
     // unknown (e.g. at the root of the layout tree).
-    let percentage_resolution_width = parent_size.width.unwrap_or(container_outer_width);
-    let resolved_padding =
-        raw_padding.resolve_or_zero(Some(percentage_resolution_width), |val, basis| tree.calc(val, basis));
-    let resolved_border =
-        raw_border.resolve_or_zero(Some(percentage_resolution_width), |val, basis| tree.calc(val, basis));
+    let [resolved_padding, resolved_border] = match parent_size.width {
+        Some(_) => [padding, border],
+        None => [raw_padding, raw_border]
+            .map(|edges| edges.resolve_or_zero(Some(container_outer_width), |val, basis| tree.calc(val, basis))),
+    };
     let resolved_content_box_inset = resolved_padding + resolved_border + scrollbar_gutter;
-    #[allow(unused_mut)]
-    let (
-        _inflow_overflow_rect,
-        mut intrinsic_outer_height,
-        first_child_top_margin_set,
-        last_child_bottom_margin_set,
-        mut first_baseline,
-    ) = perform_final_layout_on_in_flow_children(
-        tree,
-        run_mode,
-        &mut items,
-        container_outer_width,
-        container_percentage_resolution_height,
-        content_box_inset,
-        resolved_content_box_inset,
-        resolved_border,
-        text_align,
-        justify_items,
-        direction,
-        own_margins_collapse_with_children,
-        children_margins_adjoin_own_edges,
-        block_ctx,
-    );
+    let (mut intrinsic_outer_height, first_child_top_margin_set, last_child_bottom_margin_set, mut baselines) =
+        perform_final_layout_on_in_flow_children(
+            tree,
+            run_mode,
+            &mut items,
+            container_outer_width,
+            container_percentage_resolution_height,
+            content_box_inset,
+            resolved_content_box_inset,
+            resolved_border,
+            text_align,
+            justify_items,
+            direction,
+            own_margins_collapse_with_children,
+            children_margins_adjoin_own_edges,
+            block_ctx,
+        );
 
     // Root BFCs contain floats: the content height extends to the bottom margin edge of any
     // floated descendant, and the container's bottom padding and border sit below that
@@ -795,7 +858,13 @@ fn compute_inner(
 
     let container_outer_height = known_dimensions
         .height
-        .unwrap_or(intrinsic_outer_height.maybe_clamp(min_size.height, max_size.height))
+        .unwrap_or_else(|| match proportions {
+            Some(proportions) => {
+                let height = height_in_proportion(container_outer_width).unwrap_or(0.0);
+                proportions.stretched_height(height, intrinsic_outer_height)
+            }
+            None => intrinsic_outer_height.maybe_clamp(min_size.height, max_size.height),
+        })
         .maybe_max(Some(padding_border_size.height));
     let final_outer_size = Size {
         width: container_outer_width,
@@ -806,10 +875,16 @@ fn compute_inner(
     // in-flow child's bottom margin only if the box's `min-height` is less than the box's
     // used height. When `min-height` determines the used height, the last child's bottom
     // margin no longer adjoins the box's bottom edge, so it stays inside the box instead of
-    // collapsing with the box's own bottom margin. (`max-height` has no such effect.)
+    // collapsing with the box's own bottom margin. When `max-height` cuts the box short of what's in it, that margin
+    // isn't at its bottom edge either.
     let height_constrained_by_min_height = matches!(min_size.height, Some(h) if h > 0.0 && h >= container_outer_height);
-    let own_bottom_margin_collapses_with_children =
-        own_margins_collapse_with_children.end && !height_constrained_by_min_height;
+    let cut_by_max_height = matches!(max_size.height, Some(h) if h < intrinsic_outer_height);
+    // Nor does it with a height that follows from the box's width, which isn't `auto`
+    // (<https://drafts.csswg.org/css-sizing-4/#aspect-ratio-margin-collapse>).
+    let own_bottom_margin_collapses_with_children = own_margins_collapse_with_children.end
+        && !height_constrained_by_min_height
+        && !cut_by_max_height
+        && proportions.is_none();
 
     // Apply `align-content` to in-flow non-floated items if requested. The per-item layouts were
     // held back in `item.final_layout` so that this step can shift `location.y` before tree commit.
@@ -824,7 +899,7 @@ fn compute_inner(
         let inflow_content_height = intrinsic_outer_height - resolved_content_box_inset.vertical_axis_sum();
         let free_space = container_inner_height - inflow_content_height;
         let group_offset = compute_block_align_content_offset(align_content, free_space);
-        first_baseline = first_baseline.map(|baseline| baseline + group_offset);
+        baselines = baselines.shifted(group_offset);
         for item in items.iter_mut() {
             if let Some(layout) = item.final_layout.as_mut() {
                 layout.location.y += group_offset;
@@ -834,8 +909,6 @@ fn compute_inner(
                 item.static_position.y += group_offset;
             }
         }
-        let any_in_flow = items.iter().any(|item| item.final_layout.is_some());
-        if any_in_flow {}
     }
 
     // Determine whether this node can be collapsed through
@@ -852,7 +925,7 @@ fn compute_inner(
 
     let mut output = LayoutOutput {
         size: final_outer_size,
-        baselines: Baselines::from_first(first_baseline),
+        baselines,
         top_margin: if own_margins_collapse_with_children.start {
             first_child_top_margin_set
         } else {
@@ -900,10 +973,7 @@ fn compute_inner(
             // child's hypothetical position in the block axis. The child's self-alignment
             // properties determine how it is aligned within that rectangle.
             // <https://www.w3.org/TR/css-position-3/#staticpos-rect>
-            let inline_area = Line {
-                start: resolved_content_box_inset.left,
-                end: container_outer_width - resolved_content_box_inset.right,
-            };
+            let inline_area = item.static_inline_area(container_outer_width, resolved_content_box_inset);
             let block_area = Line {
                 start: item.static_position.y,
                 end: item.static_position.y,
@@ -922,6 +992,7 @@ fn compute_inner(
                 node: item.node_id,
                 order: item.order,
                 position: item.position,
+                top_layer: item.top_layer,
                 static_position: Point {
                     x: AxisStaticPosition::from_alignment(justify_self, inline_area, direction.is_rtl()),
                     y: AxisStaticPosition::from_alignment(align_self, block_area, false),

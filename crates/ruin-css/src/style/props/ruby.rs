@@ -33,8 +33,8 @@ fn position(i: &mut Input<'_, '_>) -> Result<RubyPosition, Option<DeclError>> {
             Some(s @ ("over" | "under")) if side.is_none() => side = Some(s == "under"),
             Some("inter-character") if !alternate && side.is_none() && i.at_end() => {
                 return Err(Some(DeclError::UnsupportedValue {
-                    reason: "inter-character annotations are set vertically beside each character, and Ruin has \
-                             no vertical text; `over` puts them over the base",
+                    reason: "inter-character annotations are set vertically beside each character, and Ruin sets \
+                             annotations only along the line; `over` puts them over the base",
                 }));
             }
             _ => return Err(None),

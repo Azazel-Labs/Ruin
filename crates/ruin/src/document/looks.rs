@@ -11,13 +11,14 @@
 
 mod track;
 
+use ruin_css::sort::Sort as _;
 use std::sync::Arc;
 
 pub use track::ControlTrack;
 
 use crate::dom::{Diagnostic, ElementState, NodeId};
 use crate::fx::effect::{Param, Value};
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 use crate::layout::Rect;
 use crate::style::Styles;
 use crate::style::values::Color;
@@ -97,7 +98,7 @@ pub(crate) struct Looks {
     nodes: Vec<NodeId>,
     told: Vec<Told>,
     /// Where the app sees controls: see [`Document::place_control`].
-    pub(crate) placed: FastMap<NodeId, Rect>,
+    pub(crate) placed: SlimMap<NodeId, Rect>,
     /// Whether the warnings about looks nobody claims may be out of date.
     stale: bool,
 }
@@ -105,6 +106,9 @@ pub(crate) struct Looks {
 impl Looks {
     /// Takes in what an update restyled (`changed`) or removed.
     pub(crate) fn sync(&mut self, tree: &crate::dom::Tree, styles: &Styles, changed: impl Iterator<Item = NodeId>) {
+        if self.nodes.is_empty() && styles.none_of_many(&changed, |s| s.host_look.is_some()) {
+            return;
+        }
         let asks = |n: NodeId| tree.get(n).is_some() && styles.get(n).is_some_and(|s| s.look().is_some());
         if !self.nodes.is_empty() {
             let before = self.nodes.len();
@@ -380,8 +384,12 @@ impl Document {
         visible && self.modal().is_none_or(|m| self.tree.is_inside(node, m))
     }
 
-    /// The last dialog of the page that's shown and keeps the user in it (`aria-modal="true"`).
-    fn modal(&self) -> Option<NodeId> {
+    /// The dialog that keeps the user in it: the topmost modal one, or the last of the page that's shown with
+    /// `aria-modal="true"`.
+    pub(super) fn modal(&self) -> Option<NodeId> {
+        if let Some(modal) = self.overlays.modal() {
+            return Some(modal);
+        }
         let name = self.atoms.get("aria-modal")?;
         let modal = |&n: &NodeId| {
             let value = self.tree.element(n).and_then(|e| e.attr(name));
@@ -470,7 +478,7 @@ impl Document {
             warned.push(name);
             let node = self.tree.node(n);
             let mut claimed: Vec<&str> = self.media.looks.iter().map(|l| &**l).collect();
-            claimed.sort_unstable();
+            claimed.order();
             let help = match claimed.is_empty() {
                 true => "an app that draws it says so with `Document::claim_look` (`ruin_document_claim_look` in C)"
                     .to_owned(),

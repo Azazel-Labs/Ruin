@@ -2,7 +2,12 @@
 C API, turns the crank and presses buttons, and checks the screen against the pictures `cargo test` drew. Needs no SDK:
 
     cargo test && RUSTC_BOOTSTRAP=1 cargo build --release -p lantern_bay && python3 stand_in.py
+
+With `--inspect`, and the library built with `--features inspect`, it also asks for the screen as ruin-small-inspect does
+over the USB cable.
 """
+
+import base64
 
 import ctypes as c
 import os
@@ -47,6 +52,8 @@ def put(**kw):
     state.update(kw)
 
 
+MESSAGE = c.CFUNCTYPE(None, c.c_char_p)
+console = []
 UPDATE = c.CFUNCTYPE(c.c_int, c.c_void_p)
 system = table(54, {
     8: (c.CFUNCTYPE(None, c.c_void_p, c.c_void_p), lambda f, data: put(update=UPDATE(f), data=data)),
@@ -54,8 +61,9 @@ system = table(54, {
     12: (c.CFUNCTYPE(c.c_float), lambda: state["crank"]),
     31: (c.CFUNCTYPE(c.c_float), lambda: 0.00123),
     32: (c.CFUNCTYPE(None), lambda: None),
-    # setSerialMessageCallback, which crankstart always calls.
-    41: (c.CFUNCTYPE(None, c.c_void_p), lambda f: None),
+    # logToConsole, and setSerialMessageCallback, which crankstart always calls.
+    2: (c.CFUNCTYPE(None, c.c_char_p), lambda text: console.append(text.decode())),
+    41: (c.CFUNCTYPE(None, c.c_void_p), lambda f: put(message=MESSAGE(f))),
 })
 graphics = table(71, {
     41: (c.CFUNCTYPE(c.c_void_p), lambda: c.addressof(screen)),
@@ -111,3 +119,19 @@ for button in (8, 8, 8, 32):
     frame(pushed=button)
 assert state["inverted"] == 1
 print("White on black swaps the screen's colors")
+
+if "--inspect" in sys.argv:
+    for _ in range(3):
+        frame()
+    assert not console, "it says nothing until it's asked"
+    state["message"](b"screen")
+    for _ in range(40):
+        frame()
+    pieces = [line[1:] for line in console if line.startswith("~")]
+    pieces = [base64.b64decode(p + "=" * (-len(p) % 4)) for p in pieces]
+    count = int.from_bytes(pieces[0][3:5], "little")
+    assert [int.from_bytes(p[1:3], "little") for p in pieces] == list(range(count))
+    # Less each piece's number, place and count, and its checksum. The screen comes last.
+    said = b"".join(p[5:-2] for p in pieces)
+    assert said[-len(screen) :] == bytes(screen), "that isn't the screen"
+    print(f"it says what's on the screen in {count} lines")

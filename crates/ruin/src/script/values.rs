@@ -1,4 +1,4 @@
-//! What scripts give the page's markup: the model `{{name}}` and `data-for` read, and which block gave each name.
+//! What scripts give the page's markup: the model `{name}` and `{for …}` read, and which block gave each name.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -53,7 +53,7 @@ impl Default for Values {
     fn default() -> Self {
         let binds = Bindings::new();
         let model = Model::new(&binds);
-        model.accept_late_names(true);
+        model.set_accepts_late_names(true);
         Values {
             binds,
             model,
@@ -214,8 +214,8 @@ fn at_line(e: &ScriptError) -> String {
 }
 
 impl Cx<'_> {
-    /// Gives the page's markup a value: `{{name}}`, `data-if="name"` and the rest show it, a list is what
-    /// `data-for="item in name"` copies its element for, and a record's fields are read as `{{name.field}}`. The same
+    /// Gives the page's markup a value: `{name}`, `{if name}` and the rest show it, a list is what
+    /// `{for item in name}` copies its element for, and a record's fields are read as `{name.field}`. The same
     /// value again changes nothing, and what does change is on the page in the same frame.
     ///
     /// The value is the block's: when its new code loads and doesn't give it, it goes. False when `name` isn't one
@@ -224,7 +224,7 @@ impl Cx<'_> {
         self.values.set(name, value.into(), self.slot, self.generation)
     }
 
-    /// Names a function of the block's for markup to call, `{{money(gold)}}`: [`Runtime::call`] answers. It takes
+    /// Names a function of the block's for markup to call, `{money(gold)}`: [`Runtime::call`] answers. It takes
     /// `takes` arguments, or any number for `None`. It's the block's as a value is ([`Cx::set`]), and new code that names
     /// it again is asked again. False when `name` isn't one a function can have
     /// ([`Model::is_function_name`]), or the host has a function of that name.
@@ -232,7 +232,7 @@ impl Cx<'_> {
         self.ask(name, takes, false)
     }
 
-    /// Names a handler of the block's for events, `data-on-activated="buy(item.id)"`: [`Runtime::handle`] runs it. As
+    /// Names a handler of the block's for events, `on:activated="{buy(item.id)}"`: [`Runtime::handle`] runs it. As
     /// [`Cx::function`] otherwise.
     pub fn handler(&mut self, name: &str, takes: Option<usize>) -> bool {
         self.ask(name, takes, true)

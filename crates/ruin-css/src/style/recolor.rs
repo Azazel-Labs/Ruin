@@ -19,6 +19,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         max_width,
         max_height,
         aspect_ratio,
+        aspect_ratio_auto,
         box_sizing,
         float,
         clear,
@@ -66,6 +67,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         border_color: _,
         border_radius,
         border_radius_down,
+        corner_shape,
         box_shadow,
         outline_width,
         outline_style,
@@ -79,22 +81,27 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         effect,
         custom_layout,
         host_look,
+        // The app's to read: nothing of the page is painted by it.
+        host_bend: _,
         transform,
         individual_transforms,
         motion,
         anchoring,
+        view_transition,
         scroll_snap,
+        skipping,
         timelines,
         multicol,
+        shape,
         transform_origin,
         perspective,
         perspective_origin,
         backface_visibility,
         transform_style,
         clip_path,
-        mask,
+        mask_image,
         mask_type,
-        mask_layer,
+        mask_layers,
         border_image,
         transitions,
         animations,
@@ -110,12 +117,13 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         text_stroke_width_set,
         font_family,
         font_size,
-        font_size_base: _,
+        own: _,
         font_weight,
         font_style,
         line_height,
         text_align,
         direction,
+        unicode_bidi,
         writing_mode,
         text_orientation,
         text_combine,
@@ -123,7 +131,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         overflow_wrap,
         word_break,
         text_transform,
-        font_feature_settings,
+        font_details,
         font_kerning,
         font_variant_ligatures,
         font_variant_caps,
@@ -136,6 +144,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         text_shadow_set,
         letter_spacing,
         vertical_align,
+        baseline_source,
         text_decoration_line,
         text_decoration_color,
         text_decoration_style,
@@ -145,6 +154,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         object_fit,
         object_position,
         image_rendering,
+        crisp_edges,
         image_orientation,
         image_tint,
         visibility,
@@ -153,12 +163,19 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         navigation,
         navigation_inherit,
         user_select,
+        window_drag,
+        will_change,
+        scrollbar_gutter,
+        field_fits,
         ruby,
+        table_style,
         math,
         spacing,
         text_box,
         touch_action,
+        spatial,
         scrollbar_width,
+        overlay,
         overscroll,
         scrollbar_color,
         color_adjust: _,
@@ -187,6 +204,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *max_width == b.max_width
         && *max_height == b.max_height
         && *aspect_ratio == b.aspect_ratio
+        && *aspect_ratio_auto == b.aspect_ratio_auto
         && *box_sizing == b.box_sizing
         && *float == b.float
         && *clear == b.clear
@@ -232,6 +250,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *border_style == b.border_style
         && *border_radius == b.border_radius
         && *border_radius_down == b.border_radius_down
+        && *corner_shape == b.corner_shape
         && *box_shadow == b.box_shadow
         && *outline_width == b.outline_width
         && *outline_style == b.outline_style
@@ -248,18 +267,22 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *individual_transforms == b.individual_transforms
         && *motion == b.motion
         && *anchoring == b.anchoring
+        && *view_transition == b.view_transition
         && *scroll_snap == b.scroll_snap
+        && *skipping == b.skipping
         && *timelines == b.timelines
         && *multicol == b.multicol
+        && *shape == b.shape
+        && (shape.is_none() || a.color.a == b.color.a)
         && *transform_origin == b.transform_origin
         && *perspective == b.perspective
         && *perspective_origin == b.perspective_origin
         && *backface_visibility == b.backface_visibility
         && *transform_style == b.transform_style
         && *clip_path == b.clip_path
-        && *mask == b.mask
+        && *mask_image == b.mask_image
         && *mask_type == b.mask_type
-        && *mask_layer == b.mask_layer
+        && *mask_layers == b.mask_layers
         && *border_image == b.border_image
         && *transitions == b.transitions
         && *animations == b.animations
@@ -274,6 +297,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *line_height == b.line_height
         && *text_align == b.text_align
         && *direction == b.direction
+        && *unicode_bidi == b.unicode_bidi
         && *writing_mode == b.writing_mode
         && *text_orientation == b.text_orientation
         && *text_combine == b.text_combine
@@ -281,7 +305,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *overflow_wrap == b.overflow_wrap
         && *word_break == b.word_break
         && *text_transform == b.text_transform
-        && *font_feature_settings == b.font_feature_settings
+        && *font_details == b.font_details
         && *font_kerning == b.font_kerning
         && *font_variant_ligatures == b.font_variant_ligatures
         && *font_variant_caps == b.font_variant_caps
@@ -294,6 +318,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *text_shadow_set == b.text_shadow_set
         && *letter_spacing == b.letter_spacing
         && *vertical_align == b.vertical_align
+        && *baseline_source == b.baseline_source
         && *text_decoration_line == b.text_decoration_line
         && *text_decoration_color == b.text_decoration_color
         && *text_decoration_style == b.text_decoration_style
@@ -303,6 +328,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *object_fit == b.object_fit
         && *object_position == b.object_position
         && *image_rendering == b.image_rendering
+        && *crisp_edges == b.crisp_edges
         && *image_orientation == b.image_orientation
         && *image_tint == b.image_tint
         && *visibility == b.visibility
@@ -311,12 +337,19 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *navigation == b.navigation
         && *navigation_inherit == b.navigation_inherit
         && *user_select == b.user_select
+        && *window_drag == b.window_drag
+        && *will_change == b.will_change
+        && *scrollbar_gutter == b.scrollbar_gutter
+        && *field_fits == b.field_fits
         && *ruby == b.ruby
+        && *table_style == b.table_style
         && *math == b.math
         && *spacing == b.spacing
         && *text_box == b.text_box
         && *touch_action == b.touch_action
+        && *spatial == b.spatial
         && *scrollbar_width == b.scrollbar_width
+        && *overlay == b.overlay
         && *overscroll == b.overscroll
         && *scrollbar_color == b.scrollbar_color
         && *svg == b.svg
@@ -333,31 +366,4 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::style::values::{Color, ColorValue, Length};
-    use std::sync::Arc;
-
-    #[test]
-    fn only_colors_and_custom_properties_may_differ() {
-        let a = ComputedStyle::initial();
-        let mut b = a.clone();
-        b.color = Color::WHITE;
-        b.background_color = ColorValue::Color(Color::BLACK);
-        b.border_color = [ColorValue::Color(Color::WHITE); 4];
-        b.outline_color = ColorValue::Color(Color::BLACK);
-        b.custom = Arc::from([(Arc::from("--panel"), Arc::from("#123"))]);
-        assert!(only_colors_differ(&a, &b));
-        let mut c = b.clone();
-        c.opacity = 0.5;
-        assert!(!only_colors_differ(&a, &c), "opacity is more than a color");
-        let mut c = b.clone();
-        c.outline_width = Length::Px(5.0);
-        assert!(!only_colors_differ(&a, &c));
-        let mut c = b;
-        c.color_set = !a.color_set;
-        assert!(only_colors_differ(&a, &c), "a color set or inherited is still a color");
-        c.font_size = 40.0;
-        assert!(!only_colors_differ(&a, &c));
-    }
-}
+mod tests;

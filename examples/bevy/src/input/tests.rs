@@ -9,19 +9,19 @@ use bevy::prelude::*;
 use bevy::window::{CursorMoved, PrimaryWindow, WindowPlugin, WindowResolution};
 
 use super::*;
-use crate::{EventKind, RuinEvent, RuinPlugin};
+use crate::{EventKind, RuinEvent, RuinPanel, RuinPlugin};
 
 const PAGE: &str = "<style>body { margin: 0 } button, input { display: block; box-sizing: border-box; margin: 0; \
      width: 100px; height: 40px; cursor: pointer }</style><button id='go'>Go</button><input id='name'>";
 
-struct Game {
-    app: App,
+pub(crate) struct Game {
+    pub app: App,
     window: Entity,
-    page: Entity,
+    pub page: Entity,
 }
 
 /// An 800 by 600 window, at `scale` pixels to a logical one, with a camera and `page` on it.
-fn game(scale: f32, plugin: RuinPlugin, page: RuinPage) -> Game {
+pub(crate) fn game(scale: f32, plugin: RuinPlugin, page: RuinPage) -> Game {
     let mut app = App::new();
     app.add_plugins((
         MinimalPlugins,
@@ -149,6 +149,64 @@ fn positions_are_the_pages_at_any_scale_and_zoom() {
     assert_eq!(g.activated(), 1, "that's beside the button");
 }
 
+/// A panel in the world has the mouse where the camera sees it, under what's over the view, and as it moves too.
+#[test]
+fn the_mouse_finds_a_panel_in_the_world() {
+    let mut g = game(
+        1.5,
+        RuinPlugin::default(),
+        RuinPage::from_html(
+            "over",
+            "<button style='position: absolute; left: 700px; top: 0'>Menu</button>",
+        ),
+    );
+    let world = g.app.world_mut();
+    let camera = world
+        .query_filtered::<Entity, With<Camera>>()
+        .single(world)
+        .expect("a camera");
+    let mut entity = world.entity_mut(camera);
+    entity.insert((Camera3d::default(), GlobalTransform::from_xyz(0.0, 0.0, 3.0)));
+    entity.get_mut::<Camera>().expect("a camera").computed.clip_from_view =
+        bevy::math::proj::perspective_infinite_reverse(2.0 * 0.5_f32.atan(), 800.0 / 600.0, 0.1);
+    let panel = RuinPanel {
+        size: Vec2::new(200.0, 80.0),
+        width: 1.0,
+        ..default()
+    };
+    // Bevy fills these in from its transforms, which this app doesn't have.
+    let seen = |at: Vec3| (GlobalTransform::from_translation(at), InheritedVisibility::VISIBLE);
+    let there = (RuinPage::from_html("panel", PAGE), panel, seen(Vec3::ZERO));
+    let page = world.spawn(there).id();
+    g.app.update();
+    g.app.update();
+
+    // The camera sees 3 units of height there, 200 logical pixels each, which is as many as the page has: the button's middle
+    // is 50 of them left of the view's middle, and 20 up.
+    g.click(350.0, 280.0);
+    g.app.update();
+    assert_eq!(g.activated(), 1);
+    assert!(g.ui().pointer);
+    // Beside the panel, and on it but on nothing: there's still the one, till Bevy forgets it.
+    for (x, y) in [(290.0, 280.0), (450.0, 280.0)] {
+        g.click(x, y);
+        g.app.update();
+        assert!(g.activated() <= 1, "{x}, {y}");
+        assert!(!g.ui().pointer);
+    }
+
+    // It moves under the mouse, which is still.
+    let to = seen(Vec3::X * 0.5);
+    g.app.world_mut().entity_mut(page).insert(to);
+    g.app.update();
+    g.app.update();
+    assert!(g.ui().pointer, "the button is under the mouse now");
+    g.app.world_mut().entity_mut(page).insert(InheritedVisibility::HIDDEN);
+    g.app.update();
+    g.app.update();
+    assert!(!g.ui().pointer);
+}
+
 #[test]
 fn a_drag_from_the_game_stays_the_games() {
     let mut g = game(1.0, RuinPlugin::default(), RuinPage::from_html("page", PAGE));
@@ -272,6 +330,78 @@ fn a_page_shows_the_buttons_of_the_gamepad_in_use() {
     assert_eq!(with(&mut g), Some(PadKind::Xbox));
     g.app.world_mut().entity_mut(pad).remove::<Gamepad>();
     assert_eq!(with(&mut g), None, "it was unplugged");
+}
+
+#[test]
+fn touch_controls_are_a_gamepad_the_game_reads() {
+    const HUD: &str =
+        "<style>body { margin: 0 } div { position: absolute; left: 0; top: 0; width: 100px; height: 100px }
+        #jump { left: 200px }</style><div id='move' touch-control='left-stick' touch-dead-zone='0'></div>
+        <div id='jump' touch-control='south'></div>";
+    let page = RuinPage::from_html("hud", HUD).with_input(PageInput::POINTER);
+    let mut g = game(1.0, RuinPlugin::default(), page);
+    let touch = |g: &mut Game, id: u64, phase: TouchPhase, x: f32, y: f32| {
+        let window = g.window;
+        g.send(TouchInput {
+            phase,
+            position: Vec2::new(x, y),
+            window,
+            force: None,
+            id,
+        });
+    };
+    // What a game's own system would read, frame by frame.
+    let read = |g: &mut Game| {
+        g.app.update();
+        let world = g.app.world_mut();
+        let pads: Vec<(Vec2, bool, bool)> = (world.query::<&Gamepad>().iter(world))
+            .map(|p| {
+                let jump = GamepadButton::South;
+                (p.left_stick(), p.pressed(jump), p.just_pressed(jump))
+            })
+            .collect();
+        assert!(pads.len() <= 1, "one gamepad for the player");
+        pads.first().copied()
+    };
+    assert_eq!(read(&mut g), None, "no gamepad until a control is touched");
+    touch(&mut g, 1, TouchPhase::Started, 50.0, 50.0);
+    touch(&mut g, 1, TouchPhase::Moved, 50.0, 25.0);
+    touch(&mut g, 2, TouchPhase::Started, 250.0, 50.0);
+    let up = Vec2::new(0.0, 0.5);
+    assert_eq!(
+        read(&mut g),
+        Some((up, true, true)),
+        "in the frame of the touch, up positive"
+    );
+    assert_eq!(read(&mut g), Some((up, true, false)));
+    // Since it was last asked: Bevy keeps messages for more than a frame.
+    let said = |g: &mut Game| -> Vec<ButtonState> {
+        let mut messages = (g.app.world_mut()).resource_mut::<Messages<GamepadButtonStateChangedEvent>>();
+        messages.drain().map(|e| e.state).collect()
+    };
+    assert_eq!(said(&mut g), [ButtonState::Pressed]);
+    touch(&mut g, 2, TouchPhase::Ended, 250.0, 50.0);
+    assert_eq!(read(&mut g), Some((up, false, false)));
+    assert_eq!(said(&mut g), [ButtonState::Released]);
+    touch(&mut g, 1, TouchPhase::Ended, 50.0, 25.0);
+    assert_eq!(read(&mut g), Some((Vec2::ZERO, false, false)));
+
+    // It's nobody's gamepad to the page, which shows its controls until there's a real one.
+    let away = |g: &mut Game| {
+        let mut page = g.app.world_mut().get_mut::<RuinPage>(g.page).expect("the page");
+        let doc = page.doc_mut().expect("it's open");
+        (doc.playing_with(User::FIRST).is_some(), doc.touch_away())
+    };
+    assert_eq!(away(&mut g), (false, false));
+    let pad = g.app.world_mut().spawn(Gamepad::default()).id();
+    let event = GamepadButtonStateChangedEvent::new(pad, GamepadButton::East, ButtonState::Pressed);
+    g.app.world_mut().write_message(event);
+    g.app.update();
+    assert_eq!(away(&mut g), (true, true));
+    touch(&mut g, 1, TouchPhase::Started, 50.0, 50.0);
+    g.app.update();
+    g.app.update();
+    assert!(!away(&mut g).1, "a finger brings them back");
 }
 
 #[test]
@@ -444,4 +574,102 @@ mod inspector {
         assert!(g.panel(|i| i.document().expect("open").text_input(User::FIRST).is_some()));
         assert!(g.ui().keyboard);
     }
+}
+
+/// A HUD of three pages, each a corner of the screen, over the game: `front` is on top.
+fn hud(front: RuinPage) -> (Game, [Entity; 3]) {
+    let corner = |x: u32, id: &str, keys: &str| {
+        let html = format!(
+            "<style>body {{ margin: 0 }} button {{ position: absolute; left: {x}px; top: 0; width: 100px; height: 40px }}\
+             </style><button id='{id}' accesskey='{keys}'>Go</button>"
+        );
+        RuinPage::from_html(id, &html).with_input(PageInput::POINTER)
+    };
+    let mut g = game(1.0, RuinPlugin::default(), front);
+    let mut map = corner(200, "map", "m pad:select");
+    let mut bag = corner(400, "bag", "i pad:north");
+    (map.order, bag.order) = (-1, -2);
+    let world = g.app.world_mut();
+    let pages = [g.page, world.spawn(map).id(), world.spawn(bag).id()];
+    g.app.update();
+    g.app.update();
+    (g, pages)
+}
+
+fn activated(g: &Game, page: Entity) -> usize {
+    let messages = g.app.world().resource::<Messages<RuinEvent>>();
+    let mut cursor = messages.get_cursor();
+    (cursor.read(messages))
+        .filter(|e| e.kind == EventKind::Activated && e.page == page)
+        .count()
+}
+
+#[test]
+fn a_hud_of_several_pages_hears_its_keys_as_one() {
+    let (mut g, [_, map, bag]) = hud(RuinPage::from_html("page", PAGE));
+    g.key(
+        Key::Character("m".into()),
+        KeyCode::KeyM,
+        Some("m"),
+        ButtonState::Pressed,
+    );
+    g.key(
+        Key::Character("i".into()),
+        KeyCode::KeyI,
+        Some("i"),
+        ButtonState::Pressed,
+    );
+    g.app.update();
+    assert_eq!((activated(&g, map), activated(&g, bag)), (1, 1));
+    assert!(g.ui().keyboard);
+    g.key(Key::Character("m".into()), KeyCode::KeyM, None, ButtonState::Released);
+    g.key(Key::Character("i".into()), KeyCode::KeyI, None, ButtonState::Released);
+    g.app.update();
+    g.key(
+        Key::Character("x".into()),
+        KeyCode::KeyX,
+        Some("x"),
+        ButtonState::Pressed,
+    );
+    g.app.update();
+    assert!(!g.ui().keyboard, "what no page has is the game's");
+}
+
+#[test]
+fn what_is_typed_in_a_field_is_no_ones_key() {
+    let (mut g, [_, map, _]) = hud(RuinPage::from_html("page", PAGE));
+    g.click(50.0, 60.0);
+    g.key(
+        Key::Character("m".into()),
+        KeyCode::KeyM,
+        Some("m"),
+        ButtonState::Pressed,
+    );
+    g.app.update();
+    assert_eq!((g.value().as_str(), activated(&g, map)), ("m", 0));
+}
+
+#[test]
+fn a_page_that_is_a_window_keeps_everything_from_the_pages_behind() {
+    let (mut g, [front, map, _]) = hud(RuinPage::from_html("page", PAGE).with_takes(Takes::Everywhere));
+    g.click(250.0, 20.0);
+    g.key(
+        Key::Character("m".into()),
+        KeyCode::KeyM,
+        Some("m"),
+        ButtonState::Pressed,
+    );
+    g.app.update();
+    assert_eq!(activated(&g, map), 0);
+    assert!(g.ui().pointer, "the game doesn't have the click either");
+    g.app.world_mut().get_mut::<RuinPage>(front).expect("the page").takes = Takes::Nothing;
+    g.app.update();
+    g.app.update();
+    g.click(250.0, 20.0);
+    g.click(50.0, 20.0);
+    g.app.update();
+    assert_eq!((activated(&g, map), g.activated()), (1, 1), "each saw its own");
+    g.click(50.0, 20.0);
+    g.app.update();
+    assert!(!g.ui().pointer, "and a page that watches leaves its click to the game");
 }

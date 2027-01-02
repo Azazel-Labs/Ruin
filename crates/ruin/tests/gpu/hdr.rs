@@ -8,10 +8,11 @@ use ruin::document::{Damage, Document, Image, User, Viewport};
 use ruin::fx::effect::{Effect, Effects, Frame, Inputs, Param};
 use ruin::fx::{Fill, Fx, Stroke};
 use ruin::gpu::{
-    Blend, Bloom, Display, Encoding, HdrOutput, HostDraw, Renderer, headless_renderer_hdr, texture_image, wgpu,
+    Blend, Bloom, Display, Encoding, HdrOutput, HostDraw, Light, Renderer, headless_renderer_hdr, texture_image, wgpu,
 };
 use ruin::image::{Format, Image as Picture};
 use ruin::style::values::Color;
+use ruin::test::PAGES;
 
 use crate::common::*;
 
@@ -50,12 +51,12 @@ fn half(bits: u16) -> f32 {
 }
 
 /// A float image: premultiplied colors, as the target holds them.
-struct Light {
+struct Drawn {
     width: u32,
     pixels: Vec<[f32; 4]>,
 }
 
-impl Light {
+impl Drawn {
     fn at(&self, x: u32, y: u32) -> [f32; 4] {
         self.pixels[(y * self.width + x) as usize]
     }
@@ -98,14 +99,14 @@ fn read(gpu: &Gpu, texture: &wgpu::Texture, bytes: u32) -> Vec<u8> {
 }
 
 /// What's prepared, drawn into the page texture of `output`.
-fn draw(gpu: &mut Gpu, output: &mut HdrOutput, size: (u32, u32)) -> Light {
+fn draw(gpu: &mut Gpu, output: &mut HdrOutput, size: (u32, u32)) -> Drawn {
     let page = output.page(&gpu.device, size).clone();
     let mut encoder = gpu.device.create_command_encoder(&Default::default());
     gpu.renderer.render(&mut encoder, &page);
     gpu.queue.submit([encoder.finish()]);
     let bytes = read(gpu, page.texture(), 8);
     let channel = |b: &[u8]| half(u16::from_le_bytes([b[0], b[1]]));
-    Light {
+    Drawn {
         width: size.0,
         pixels: bytes
             .chunks(8)
@@ -137,7 +138,7 @@ fn output(gpu: &Gpu) -> HdrOutput {
 }
 
 /// The light of a page of `body`.
-fn light_of(gpu: &mut Gpu, body: &str) -> Light {
+fn light_of(gpu: &mut Gpu, body: &str) -> Drawn {
     let html =
         format!("<html><head><style>body {{ margin: 0; background: #000 }}</style></head><body>{body}</body></html>");
     let mut doc = Document::from_html("light.html", &html);
@@ -146,7 +147,7 @@ fn light_of(gpu: &mut Gpu, body: &str) -> Light {
 }
 
 /// The light of `doc`.
-fn light_in(gpu: &mut Gpu, doc: &mut Document) -> Light {
+fn light_in(gpu: &mut Gpu, doc: &mut Document) -> Drawn {
     let list = doc.frame(VIEW).display_list;
     gpu.renderer.forget_glyphs();
     gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
@@ -170,18 +171,14 @@ fn an_ordinary_page_looks_the_same() {
         return;
     };
     let mut output = output(&lit);
-    for (name, html) in [
-        ("features", crate::parity::FEATURES),
-        ("vectors", crate::parity::VECTORS),
-        ("filters", crate::filters::FILTERS),
-        ("backdrops", crate::filters::BACKDROPS),
-    ] {
-        let mut doc = Document::from_html(name, html);
-        let view = Viewport {
-            width: 600.0,
-            height: 400.0,
-            auto_height: true,
-        };
+    let vectors = Document::from_html("vectors.html", crate::parity::VECTORS);
+    let whole = Viewport {
+        width: 600.0,
+        height: 400.0,
+        auto_height: true,
+    };
+    let pages = PAGES.iter().map(|page| (page.name, page.open(), page.viewport()));
+    for (name, mut doc, view) in pages.chain([("vectors", vectors, whole)]) {
         let list = doc.frame(view).display_list;
         plain.renderer.forget_glyphs();
         lit.renderer.forget_glyphs();
@@ -411,7 +408,7 @@ fn a_display_gets_its_own_encoding() {
             &gpu.queue,
             &mut encoder,
             &texture.create_view(&Default::default()),
-            true,
+            Light::PastWhite,
         );
         gpu.queue.submit([encoder.finish()]);
         let bytes = read(&gpu, &texture, 8);
@@ -474,20 +471,20 @@ div { width: 90px; height: 24px; margin: 4px }
         ("ramp", Box::new(move |d| _ = d.set_attr(a, "class", Some("ramp")))),
         ("off", Box::new(move |d| _ = d.set_attr(a, "class", Some("")))),
         ("fade starts", Box::new(move |d| _ = d.set_class(fade, "lit", true))),
-        ("fading", Box::new(|d| d.set_time(0.3))),
-        ("fading on", Box::new(|d| d.set_time(0.6))),
+        ("fading", Box::new(|d| _ = d.set_time(0.3))),
+        ("fading on", Box::new(|d| _ = d.set_time(0.6))),
         ("on while it fades", Box::new(move |d| _ = d.set_class(a, "on", true))),
-        ("faded", Box::new(|d| d.set_time(1.2))),
-        ("hover", Box::new(move |d| d.set_hovered(User::FIRST, Some(a)))),
+        ("faded", Box::new(|d| _ = d.set_time(1.2))),
+        ("hover", Box::new(move |d| _ = d.set_hovered(User::FIRST, Some(a)))),
         ("back", Box::new(move |d| _ = d.set_class(fade, "lit", false))),
-        ("fading back", Box::new(|d| d.set_time(1.7))),
+        ("fading back", Box::new(|d| _ = d.set_time(1.7))),
     ];
     for (name, step) in steps {
         step(&mut doc);
         let damage = doc.update(VIEW);
         let list = doc.current().unwrap().display_list.scaled(1.0);
         match &damage {
-            Damage::None => gpu.renderer.set_time(list.time),
+            Damage::None => _ = gpu.renderer.set_time(list.time),
             Damage::Paint(ranges) => {
                 gpu.renderer
                     .patch(&gpu.device, &gpu.queue, &list, ranges, doc.engine_mut());
@@ -781,7 +778,7 @@ fn a_bc6h_picture_keeps_its_light() {
         block |= v << (5 + 10 * k);
     }
     let blocks = block.to_le_bytes().repeat(20 * 10);
-    let picture = Picture::from_blocks(80, 40, Format::Bc6h, vec![blocks], false).unwrap();
+    let picture = Picture::from_blocks(80, 40, Format::Bc6h, vec![blocks], ruin::image::Alpha::Straight).unwrap();
     let texels = picture.light(0).unwrap().into_owned();
     let channel = |k: usize| half(u16::from_ne_bytes([texels[k * 2], texels[k * 2 + 1]]));
     let want = [channel(0), channel(1), channel(2), 1.0];

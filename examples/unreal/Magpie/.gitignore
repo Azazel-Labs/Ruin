@@ -1,0 +1,7 @@
+# Unreal's build output.
+/Binaries/
+/Build/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+*.sln

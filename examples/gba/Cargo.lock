@@ -393,19 +393,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "gif"
-version = "0.14.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ee8cfcc411d9adbbaba82fb72661cc1bcca13e8bba98b364e62b2dba8f960159"
-dependencies = [
- "weezl",
-]
-
-[[package]]
 name = "glyphux"
-version = "0.17.0"
+version = "0.26.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4623c84501117ecb1810b5b1fa02a329e3f095840f50c907ade6e1b6ed8d5faf"
+checksum = "4dfccf0d38d134bffd78765ae138edda478753ac3f82dbabdb3ef1b42f7fac5d"
 dependencies = [
  "bytemuck",
  "ttf-parser",
@@ -413,16 +404,15 @@ dependencies = [
 
 [[package]]
 name = "glyphux-gpu"
-version = "0.17.0"
+version = "0.26.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41253f3622889a9ae84f2c8de1e810f9c17bc58dfe4138a6314a94543d68b913"
+checksum = "6657d79bf8a140bc020b9f2d9ac842c330730cc02c30d684f32a0b83369849e8"
 dependencies = [
  "bytemuck",
  "glyphux",
  "harfrust",
  "read-fonts",
  "unicode-bidi",
- "unicode-linebreak",
 ]
 
 [[package]]
@@ -475,7 +465,7 @@ dependencies = [
  "bytemuck",
  "byteorder",
  "color_quant",
- "gif 0.13.3",
+ "gif",
  "num-traits",
  "png 0.17.16",
 ]
@@ -594,6 +584,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fee2531e9fa461274702c7fca3ad82af33297de093c323ec36bbc2fb2091953b"
 
 [[package]]
+name = "pixelsmelt"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e08ec2c641a363b28e82cd1737df4c02a45582dd0881fb33b4ccc1adebf73299"
+dependencies = [
+ "fdeflate",
+ "image-webp",
+ "png 0.18.1",
+ "ruzstd",
+]
+
+[[package]]
 name = "png"
 version = "0.17.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -703,7 +705,7 @@ dependencies = [
 
 [[package]]
 name = "ruin"
-version = "0.219.0"
+version = "0.222.0"
 dependencies = [
  "bytemuck",
  "image-webp",
@@ -716,32 +718,34 @@ dependencies = [
 
 [[package]]
 name = "ruin-css"
-version = "0.219.0"
+version = "0.222.0"
+dependencies = [
+ "unicode-segmentation",
+]
 
 [[package]]
 name = "ruin-layout"
-version = "0.219.0"
+version = "0.222.0"
 dependencies = [
  "brotli-decompressor",
  "bytemuck",
+ "fdeflate",
  "glyphux-gpu",
  "profiling",
  "ruin-css",
  "smallvec",
+ "unicode-bidi",
 ]
 
 [[package]]
 name = "ruin-paint"
-version = "0.219.0"
+version = "0.222.0"
 dependencies = [
- "gif 0.14.2",
- "image-webp",
- "png 0.18.1",
+ "pixelsmelt",
  "profiling",
  "ruin-css",
  "ruin-layout",
  "smallvec",
- "zune-jpeg",
 ]
 
 [[package]]
@@ -773,6 +777,12 @@ name = "rustc-hash"
 version = "2.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2af34bff64b5830c0d8e220b4e63492bc310b6abc7a97cd7dd4e28899b98ffbf"
+
+[[package]]
+name = "ruzstd"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69e4ce4a039f42bf25920b95667e4d789e98749ab11bbb8d2c2936f788421bb5"
 
 [[package]]
 name = "serde"
@@ -955,10 +965,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
-name = "unicode-linebreak"
-version = "0.1.5"
+name = "unicode-segmentation"
+version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3b09c83c3c29d37506a3e260c08c03743a6bb66a9cd432c6934ab501a190571f"
+checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
 
 [[package]]
 name = "voladdress"
@@ -1027,18 +1037,3 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
-
-[[package]]
-name = "zune-core"
-version = "0.5.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7a0c9618cb48dd637f299644aee840956c4e0a4c758e53740bed4f0a780c595a"
-
-[[package]]
-name = "zune-jpeg"
-version = "0.5.19"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e39092388c778273591853da532df6a144145767ed5e4f7ab7c909e1bd59ca15"
-dependencies = [
- "zune-core",
-]

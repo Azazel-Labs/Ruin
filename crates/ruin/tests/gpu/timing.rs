@@ -5,6 +5,7 @@
 
 use ruin::document::{Document, Viewport};
 use ruin::gpu::{GpuPass, Renderer, block_on, wgpu};
+use ruin::{Change, SetError};
 
 use crate::common::*;
 
@@ -25,11 +26,31 @@ const VIEW: Viewport = Viewport {
     auto_height: false,
 };
 
+/// What `get` gives once it gives something, which takes it a moment at most.
+pub(crate) fn until<T>(mut get: impl FnMut() -> Option<T>) -> T {
+    let start = std::time::Instant::now();
+    loop {
+        if let Some(got) = get() {
+            return got;
+        }
+        assert!(start.elapsed().as_secs() < 30, "still not there after 30 seconds");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
 #[test]
 fn timed_frames_draw_the_same_and_say_what_they_took() {
     let Some(mut gpu) = gpu() else { return };
     let has = gpu.device.features().contains(wgpu::Features::TIMESTAMP_QUERY);
-    assert_eq!(gpu.renderer.set_gpu_timing(&gpu.queue, true), has);
+    let timed = gpu.renderer.set_gpu_timing(&gpu.queue, true);
+    assert_eq!(
+        timed,
+        if has {
+            Change::Changed
+        } else {
+            Change::Failed(SetError::NotTaken)
+        }
+    );
     let mut doc = Document::from_html("timed.html", HTML);
     compare("timed-frame", &mut doc, &mut gpu, VIEW, 1.0);
     // Frames recorded into encoders that are never submitted leave nothing waiting.
@@ -58,8 +79,11 @@ fn timed_frames_draw_the_same_and_say_what_they_took() {
         gpu.renderer.capture(&gpu.device, &gpu.queue, (160, 120));
     }
     gpu.device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
-    let time = gpu.renderer.gpu_time();
-    let frame = gpu.renderer.gpu_frame_time();
+    // A test on another thread may be handing over this one's times just now, so a frame can finish between the two.
+    let (time, frame) = until(|| {
+        let (time, frame) = (gpu.renderer.gpu_time(), gpu.renderer.gpu_frame_time());
+        (!has || frame.as_ref().is_some_and(|f| Some(f.ms) == time)).then_some((time, frame))
+    });
     if has {
         let ms = time.expect("a submitted, finished frame has its time");
         assert!(ms.is_finite() && (0.0..10_000.0).contains(&ms), "{ms} ms");
@@ -91,14 +115,15 @@ fn timed_frames_draw_the_same_and_say_what_they_took() {
         // Another frame comes after it.
         gpu.renderer.capture(&gpu.device, &gpu.queue, (160, 120));
         gpu.device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
-        let next = gpu.renderer.gpu_frame_time().expect("the next frame's time");
-        assert!(next.frame > frame.frame, "{} then {}", frame.frame, next.frame);
+        until(|| gpu.renderer.gpu_frame_time().filter(|next| next.frame > frame.frame));
     } else {
         assert_eq!(time, None);
         assert_eq!(frame, None);
     }
     // Off again, there's no time.
-    assert!(!gpu.renderer.set_gpu_timing(&gpu.queue, false));
+    let off = gpu.renderer.set_gpu_timing(&gpu.queue, false);
+    assert_eq!(off.changed(), has, "{off:?}");
+    assert_eq!(gpu.renderer.set_gpu_timing(&gpu.queue, false), Change::Unchanged);
     gpu.renderer.capture(&gpu.device, &gpu.queue, (160, 120));
     assert_eq!(gpu.renderer.gpu_time(), None);
 }
@@ -116,6 +141,9 @@ fn a_device_without_timestamps_times_nothing() {
     }))
     .expect("a device");
     let mut renderer = Renderer::new(&device, wgpu::TextureFormat::Rgba8Unorm);
-    assert!(!renderer.set_gpu_timing(&queue, true));
+    assert_eq!(
+        renderer.set_gpu_timing(&queue, true),
+        Change::Failed(SetError::NotTaken)
+    );
     assert_eq!(renderer.gpu_time(), None);
 }

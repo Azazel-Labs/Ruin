@@ -7,6 +7,7 @@
 use std::sync::Arc;
 
 use crate::paint::Picture;
+use crate::style::NaturalSize;
 
 use crate::document::{Document, Origin, Viewport};
 
@@ -116,7 +117,9 @@ fn natural_size(width: Option<f32>, height: Option<f32>, view: Option<(f32, f32)
 
 /// The picture the SVG file `text` (from `src`, for its warnings) draws.
 pub(crate) fn picture(src: &str, text: &str) -> Result<Picture, crate::image::Error> {
-    let start = svg_start(text).ok_or(crate::image::Error::Malformed("an SVG file without an svg element"))?;
+    let start = svg_start(text).ok_or(crate::image::Error::Malformed(
+        "an SVG file without an svg element".into(),
+    ))?;
     let html = format!("<html><body>{}</body></html>", &text[start..]);
     let mut doc = Document::from_html(src, &html);
     let svg = doc.atoms.svg();
@@ -125,7 +128,9 @@ pub(crate) fn picture(src: &str, text: &str) -> Result<Picture, crate::image::Er
         .tree
         .descendants(root)
         .find(|&n| doc.tree.element(n).is_some_and(|e| Some(e.tag) == svg))
-        .ok_or(crate::image::Error::Malformed("an SVG file without an svg element"))?;
+        .ok_or(crate::image::Error::Malformed(
+            "an SVG file without an svg element".into(),
+        ))?;
     // The parser keeps attribute names in lowercase.
     let view = doc.attr(node, "viewbox").and_then(view_box);
     let (width, height) = (
@@ -133,7 +138,6 @@ pub(crate) fn picture(src: &str, text: &str) -> Result<Picture, crate::image::Er
         doc.attr(node, "height").and_then(length),
     );
     let (w, h) = natural_size(width, height, view);
-    let sized = (width.is_some() && height.is_some()) || ((width.is_some() || height.is_some()) && view.is_some());
     let uniform = view.is_some()
         && doc
             .attr(node, "preserveaspectratio")
@@ -152,16 +156,25 @@ pub(crate) fn picture(src: &str, text: &str) -> Result<Picture, crate::image::Er
         .map(|d| format!("{} ({})", d.message, d.code))
         .collect();
     warnings.dedup();
-    let mut picture = Picture::from_list(&frame.display_list, doc.engine_mut(), (w, h), uniform, warnings);
-    picture.sized = sized;
-    picture.proportional = view.is_some() || sized;
+    let mut picture = Picture::from_list(&frame.display_list, doc.engine_mut(), (w, h), warnings);
+    picture.uniform = uniform;
+    picture.natural = match (width, height) {
+        (Some(w), Some(h)) => NaturalSize::of(w, h),
+        _ => NaturalSize {
+            width,
+            height,
+            ratio: view.map(|(vw, vh)| vw / vh),
+        },
+    };
     Ok(picture)
 }
 
 impl Document {
     /// Shows the SVG file `text` where `src` is named, as [`Document::set_image`] shows an image.
     pub(crate) fn set_picture(&mut self, src: &str, picture: Arc<Picture>) {
-        self.media.sources.remove(src);
+        if self.media.sources.remove(src).is_some() {
+            self.films.keep(self.media.sources.values());
+        }
         self.media.pictures.insert(src.to_string(), picture);
         self.find_shown();
         self.repaint_backgrounds(src);
@@ -169,32 +182,4 @@ impl Document {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn svg_files_are_told_apart() {
-        assert!(is_svg(b"<svg xmlns='http://www.w3.org/2000/svg'/>"));
-        assert!(is_svg(
-            b"\xEF\xBB\xBF<?xml version=\"1.0\"?>\n<!-- made by hand -->\n<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"x\">\n<svg>"
-        ));
-        assert!(is_svg(b"<!DOCTYPE svg [ <!ENTITY a \"b\"> ]><svg>"));
-        assert!(!is_svg(b"<html><svg>"));
-        assert!(!is_svg(b"\x89PNG\r\n"));
-    }
-
-    #[test]
-    fn sizes_come_from_attributes_or_the_view_box() {
-        assert_eq!(length("24"), Some(24.0));
-        assert_eq!(length("12pt"), Some(16.0));
-        assert_eq!(length("1in"), Some(96.0));
-        assert_eq!(length("2em"), Some(32.0));
-        assert_eq!(length("1e1px"), Some(10.0));
-        assert_eq!(length("100%"), None);
-        assert_eq!(view_box("0 0 20,10"), Some((20.0, 10.0)));
-        assert_eq!(view_box("0 0 0 10"), None);
-        assert_eq!(natural_size(Some(40.0), None, Some((20.0, 10.0))), (40.0, 20.0));
-        assert_eq!(natural_size(None, None, Some((10.0, 10.0))), (150.0, 150.0));
-        assert_eq!(natural_size(None, None, None), (300.0, 150.0));
-    }
-}
+mod tests;

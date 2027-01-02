@@ -2,12 +2,14 @@
 
 use std::sync::Arc;
 
-use crate::hash::FastMap;
+use crate::hash::SlimMap;
 use glyphux_gpu::glyphux::Segment;
 use glyphux_gpu::glyphux::io::font::{Font, FontScaling};
 
+use glyphux_gpu::glyphux::color::FontPalette;
 pub use glyphux_gpu::glyphux::color::{ColorArt, ColorPicture};
 
+use crate::text::bytes::FontBytes;
 use crate::text::{FontId, Outline, OutlineSegment};
 
 /// Where a renderer gets the outlines of the glyphs it hasn't drawn before: a [`TextEngine`](crate::text::TextEngine),
@@ -27,16 +29,22 @@ pub trait GlyphSource {
     }
 }
 
-/// A loaded font instance as outlines need it: the font file's data (shared, not copied), which face of it, at
-/// which weight and optical size.
+/// A loaded font instance as outlines need it: the font file's data (shared, not copied), which face of it, and
+/// where its axes are.
 #[derive(Clone, Debug)]
 pub struct GlyphFont {
-    data: Arc<Vec<u8>>,
+    data: FontBytes,
     index: u32,
-    weight: Option<f32>,
-    optical_size: Option<f32>,
+    /// Where a variable font's axes are.
+    axes: Box<[([u8; 4], f32)]>,
+    /// Whether its letters are drawn thicker than it has them (`font-synthesis`).
+    bold: bool,
+    /// How much bigger it's drawn than its file has it (`size-adjust`, `font-size-adjust`).
+    scale: f32,
     /// Whether it has glyphs in colors of its own.
     color: bool,
+    /// The colors its glyphs are drawn in, if they aren't the font's own (`font-palette`).
+    palette: Option<Arc<FontPalette>>,
     /// How far under where the font puts them its pictures are drawn, in em.
     lowered: f64,
 }
@@ -47,16 +55,23 @@ pub(super) fn has_color(data: &[u8], index: u32) -> bool {
 }
 
 impl GlyphFont {
-    pub(crate) fn new(data: Arc<Vec<u8>>, index: u32, weight: Option<f32>, optical_size: Option<f32>) -> GlyphFont {
+    pub(super) fn new(data: FontBytes, index: u32, axes: &[([u8; 4], f32)], bold: bool, scale: f32) -> GlyphFont {
         let color = has_color(&data, index);
         GlyphFont {
             data,
             index,
-            weight,
-            optical_size,
+            axes: axes.into(),
+            bold,
+            scale,
             color,
+            palette: None,
             lowered: 0.0,
         }
+    }
+
+    /// The font with its glyphs drawn in the colors of `palette`.
+    pub(crate) fn colored(self, palette: Option<Arc<FontPalette>>) -> GlyphFont {
+        GlyphFont { palette, ..self }
     }
 
     /// The font with its pictures (emoji) drawn `em` lower than it says.
@@ -64,35 +79,57 @@ impl GlyphFont {
         GlyphFont { lowered: em, ..self }
     }
 
+    /// What it's made of its face.
+    pub(crate) fn made(&self) -> super::tuned::Making<'_> {
+        super::tuned::Making {
+            axes: &self.axes,
+            bold: self.bold,
+            scale: self.scale,
+            palette: self.palette.as_ref(),
+        }
+    }
+
+    /// How tall the font says its capitals and its lowercase letters are, in em.
+    pub(crate) fn heights(&self) -> [Option<f32>; 2] {
+        let Some(font) = self.parse() else { return [None; 2] };
+        let face = font.face();
+        let em = f32::from(face.units_per_em()) / self.scale;
+        [face.capital_height(), face.x_height()].map(|h| h.filter(|h| *h > 0).map(|h| f32::from(h) / em))
+    }
+
     fn parse(&self) -> Option<Font<'_>> {
         let mut font = Font::from_bytes(&self.data, self.index, FontScaling::EmNormalized).ok()?;
-        if let Some(w) = self.weight {
-            font.set_variation("wght", w);
+        for (tag, value) in &self.axes {
+            font.set_variation(std::str::from_utf8(tag).ok()?, *value);
         }
-        if let Some(size) = self.optical_size {
-            font.set_variation("opsz", size);
-        }
-        Some(font)
+        Some(font.scaled(f64::from(self.scale)))
     }
 
     fn color_art(&self, glyph: u32, color: [u8; 4]) -> Option<ColorArt> {
-        if !self.color {
+        if !self.color || self.scale == 0.0 {
             return None;
         }
-        let mut art = self.parse()?.color_art(u16::try_from(glyph).ok()?, 0, color).ok()?;
+        let (font, glyph) = (self.parse()?, u16::try_from(glyph).ok()?);
+        let mut art = match &self.palette {
+            Some(palette) => font.color_art_in(glyph, palette, color).ok()?,
+            None => font.color_art(glyph, 0, color).ok()?,
+        };
         if let ColorArt::Picture(picture) = &mut art {
-            picture.origin[1] -= self.lowered;
+            picture.origin[1] -= self.lowered * f64::from(self.scale);
         }
         Some(art)
     }
 
     /// Parses the font's tables (a few microseconds) and loads one glyph: fine for a glyph new to an atlas.
     fn outline(&self, glyph: u32) -> Outline {
+        if self.scale == 0.0 {
+            return Vec::new().into();
+        }
         let p = |v: glyphux_gpu::glyphux::Vec2| [v.x as f32, v.y as f32];
         let shape = self
             .parse()
             .and_then(|f| Some(f.glyph_by_index(u16::try_from(glyph).ok()?).ok()?.shape));
-        let contours: Vec<Vec<OutlineSegment>> = shape
+        let mut contours: Outline = shape
             .map(|shape| {
                 shape
                     .contours
@@ -110,7 +147,12 @@ impl GlyphFont {
                     .collect()
             })
             .unwrap_or_default();
-        contours.into()
+        // One the font has no shape for stays empty, which every such glyph shares.
+        if self.bold && !contours.is_empty() {
+            let contours = Arc::get_mut(&mut contours).expect("an outline nobody else has yet");
+            super::tuned::embolden(contours, self.scale);
+        }
+        contours
     }
 }
 
@@ -120,7 +162,7 @@ impl GlyphFont {
 #[derive(Clone, Debug, Default)]
 pub struct Glyphs {
     fonts: Vec<GlyphFont>,
-    outlines: FastMap<(FontId, u32), Outline>,
+    outlines: SlimMap<(FontId, u32), Outline>,
 }
 
 impl Glyphs {

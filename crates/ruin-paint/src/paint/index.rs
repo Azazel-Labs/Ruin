@@ -1,6 +1,7 @@
 //! The paint index: where each box and text drew in the list, so a change can be painted in place.
 
 use super::*;
+use ruin_css::sort::Sort as _;
 
 /// Where each box's and each text's commands are in a display list, so that a change to an element that
 /// doesn't affect layout can repaint just its commands ([`patch`]).
@@ -45,12 +46,17 @@ pub struct PaintIndex {
     /// What each text drew from, text after text: its inline spans and glyph runs, so a text that's only
     /// recolored is recolored from these and the styles, without reading its layout.
     pub(crate) text_runs: Vec<TextRun>,
-    /// Parallel to `texts`: the paragraph and alignment each text's glyph runs were made from, or `NO_KEY` when
-    /// a patch redrew them.
+    /// Parallel to `texts`: what each text's glyph runs were made from, or the room a patch gave them.
     pub(crate) keys: Vec<TextKey>,
+    /// Whether the last build drew a view transition, which no patch takes out of the list again.
+    pub(crate) shows_view: bool,
     /// The last build's list and index while building the next, and their emptied buffers between builds.
     pub(crate) prev: Prev,
-    pub(crate) propagated: Option<NodeId>,
+    /// Who drew the page's canvas, and how much of it there was.
+    pub(crate) canvas: DrawnBy,
+    pub(crate) canvas_rect: Rect,
+    /// The commands that drew it ahead of the root element's box.
+    pub(crate) canvas_ahead: Range<usize>,
     /// The list's glyphs that patches left in no run, which the next build drops.
     pub(crate) dead: usize,
     /// How many glyph runs the last build moved from the list before it rather than draw again.
@@ -60,7 +66,7 @@ pub struct PaintIndex {
     /// The glyphs a patch draws, kept for the next.
     pub(crate) patch_glyphs: Vec<GlyphPos>,
     /// Svg elements' parsed attributes, and the build that last used them.
-    pub(crate) svg: FastMap<NodeId, svg::Parsed>,
+    pub(crate) svg: SlimMap<NodeId, svg::Parsed>,
     pub(crate) svg_gen: u32,
     /// Working memory for drawing animations, kept between builds.
     pub(crate) lottie: lottie::Scratch,
@@ -73,14 +79,10 @@ pub struct PaintIndex {
     /// Each svg element's shapes, for hit testing, as it last drew them: where each [`Cmd::Path`] of a shape is in
     /// the svg box's content (counted from its start, so it holds where the list moves the box), and the element
     /// it's hit as, in drawing order.
-    pub(crate) svg_shapes: FastMap<NodeId, Vec<(u32, NodeId)>>,
+    pub(crate) svg_shapes: SlimMap<NodeId, Vec<(u32, NodeId)>>,
     /// Parallel to `texts`: the box of the group each text is drawn in (or [`NO_CMD`]), and whether its
     /// container may cut it short with an ellipsis (so its width counts, see [`Builder::cut_limit`]).
     pub(crate) text_space: Vec<(u32, bool)>,
-    /// Parallel to `texts`: where the room a patch gave a text's one glyph run ends in the list's glyphs, past the
-    /// run's end, or 0 when it has none: its glyphs change in number in place, inside that room (see
-    /// [`lane_text`]), so a text that keeps changing (a counter, a clock) doesn't leave glyphs behind each time.
-    pub(crate) glyph_room: Vec<u32>,
     /// A splice's lists, kept for the next.
     pub(crate) splice: splice::Work,
     /// What the last [`slide`] did to the list, for [`PaintIndex::take_splice`], and whether a renderer can
@@ -112,6 +114,12 @@ pub struct PaintIndex {
 }
 
 impl PaintIndex {
+    /// Whether the list has a view transition's pictures in it, running or not.
+    #[doc(hidden)]
+    pub fn shows_view(&self) -> bool {
+        self.shows_view
+    }
+
     /// Where the coordinates of group `g` (a box, or [`NO_CMD`] for the page) start in `layout`.
     #[inline]
     pub(crate) fn origin(layout: &LayoutResult, g: u32) -> (f32, f32) {
@@ -119,6 +127,11 @@ impl PaintIndex {
             Some(b) if g != NO_CMD => group_origin(b.rect),
             _ => (0.0, 0.0),
         }
+    }
+
+    /// Whether box `i` was drawn at all: not at `opacity: 0`, or scrolled out of sight.
+    pub fn draws(&self, i: usize) -> bool {
+        self.boxes.get(i).is_some_and(BoxCmds::is_painted)
     }
 
     /// Whether box `i` is drawn differently in `new` than it was in `old`, which have the same boxes: whether its
@@ -171,6 +184,9 @@ impl PaintIndex {
         }
         #[cfg(feature = "math")]
         if !old.same_marks(i, new, j) {
+            return true;
+        }
+        if !old.same_table_mark(i, new, j) || !old.same_gaps(i, new, j) || !old.same_pieces(i, new, j) {
             return true;
         }
         let Some(bc) = self.boxes.get(i) else {
@@ -351,7 +367,7 @@ impl PaintIndex {
             }
         }
         // Outer boxes first, so the boxes they hold write over them.
-        spans.sort_by_key(|(r, _)| (std::cmp::Reverse(r.len()), r.start));
+        spans.order_by_key(|(r, _)| (std::cmp::Reverse(r.len()), r.start));
         for (r, node) in spans {
             owners[r].fill(Some(node));
         }
@@ -525,8 +541,8 @@ pub(crate) struct PatchWork {
     /// Boxes' fills and borders recolored in place: the command, and its new colors.
     pub(crate) decor_colors: Vec<(usize, DecorColor)>,
     pub(crate) changed: Vec<Range<usize>>,
-    /// Animations to draw over what they drew, once nothing else can fail: the box, and the origin it draws from.
-    pub(crate) lotties: Vec<(usize, (f32, f32))>,
+    /// Animations to draw over what they drew, once nothing else can fail: the box, and where it draws.
+    pub(crate) lotties: Vec<(usize, draw::LottieFit)>,
     /// A bit per command, marking those that changed, to merge many changes in order without sorting them.
     pub(crate) marks: Vec<u64>,
     /// The builder's list of what a text drew from, kept between builds.
@@ -547,23 +563,24 @@ pub(crate) struct PatchWork {
     pub(crate) holders: resize::Holders,
 }
 
-/// One thing a text drew from (see `PaintIndex::text_runs`).
+/// One thing a text drew from (see `PaintIndex::text_runs`). Every text on a page keeps one at least, so it's 20 bytes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum TextRun {
     /// An inline element over some of its text, which draws a background or border behind it when decorated.
     Span(NodeId),
     /// Animated text-shadow pass, relative to the text's first command, and its CSS list entry.
-    TextShadow { node: NodeId, command: u32, slot: usize },
+    TextShadow { node: NodeId, command: u32, slot: u32 },
     /// Centered foreground outline, relative to the text's first command.
     TextStroke { node: NodeId, command: u32 },
-    /// Decoration commands for one inline fragment, relative to the text's first command.
+    /// Decoration commands for one inline fragment, relative to the text's first command. Its [`TextRun::Area`] is next.
     Fragment {
         node: NodeId,
         start: u32,
         end: u32,
-        rect: Rect,
         mask: u8,
     },
+    /// Where the fragment before it is.
+    Area(Rect),
     /// A foreground glyph run and its exact command offset, relative to the text's first command.
     /// Keeps shadows, ellipses and equal colors from making animation bindings ambiguous.
     Glyphs {
@@ -572,6 +589,9 @@ pub(crate) enum TextRun {
         style: u32,
         command: u32,
     },
+    /// A run of nothing but inline boxes, which draw themselves: it draws nothing, unless its element's text is adorned
+    /// (underlined, say).
+    Boxes(NodeId),
     /// Lines of the text end in an ellipsis, so it's drawn again rather than recolored or moved.
     Cut,
     /// An inline element's fade (see `fade.rs`), relative to the text's first command, for its opacity's
@@ -579,23 +599,27 @@ pub(crate) enum TextRun {
     Fade { node: NodeId, command: u32 },
 }
 
-/// Where a line of text overflowing a container that asks for an ellipsis is cut: its glyphs from `glyph` on
-/// aren't drawn, and the ellipsis is, from `x` on the baseline at `y` (in the paragraph, aligned), shaped in the
+const _: () = assert!(size_of::<TextRun>() == 20);
+
+/// Where a line of text overflowing a container that asks for an ellipsis is cut: its glyphs `hidden`, its last or
+/// for text read from the right its first, aren't drawn, and the ellipsis is, from `x` on the baseline at `y` (in the paragraph, aligned), shaped in the
 /// font, size and style of the glyph that crossed the edge.
 #[derive(Clone, Debug)]
 pub(crate) struct Cut {
     pub(crate) line: usize,
-    pub(crate) glyph: usize,
+    pub(crate) hidden: Range<usize>,
     pub(crate) x: f32,
     pub(crate) y: f32,
     pub(crate) style: u32,
     pub(crate) ellipsis: Arc<Paragraph>,
+    /// Where on the page it's drawn, from its text's top left, when it stands upright in a vertical line.
+    pub(crate) upright: Option<(f32, f32)>,
 }
 
 impl Cut {
     /// Whether glyph `g` of line `line` is cut, by any of `cuts`.
     pub(crate) fn hides(cuts: &[Cut], line: usize, g: usize) -> bool {
-        cuts.iter().any(|c| c.line == line && g >= c.glyph)
+        cuts.iter().any(|c| c.line == line && c.hidden.contains(&g))
     }
 
     /// The ellipsis's glyphs, placed in the paragraph.
@@ -612,24 +636,59 @@ impl Cut {
 /// What ends a cut line.
 pub(crate) const ELLIPSIS: &str = "\u{2026}";
 
-/// What a text's glyph runs are made from, besides its styles and where it is: its paragraph (by
-/// [`Paragraph::id`]) and how its lines are aligned. Text with the same key draws the same glyphs.
+/// A patch that gives a glyph run room to grow also invalidates its paragraph key. Only one
+/// of those is needed at a time, even for a counter that changes length every frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct TextKey {
-    pub(crate) paragraph: u64,
-    pub(crate) align: TextAlign,
-    /// The width the lines are aligned in, as bits; 0 for start-aligned text, which doesn't move.
-    pub(crate) width: u32,
+pub(crate) enum TextKey {
+    /// Two texts with the same paragraph and alignment draw the same glyphs.
+    Paragraph {
+        paragraph: u64,
+        align: u16,
+        /// The alignment width as bits, zero for start-aligned text.
+        width: u32,
+        /// The direction of the lines and which glyphs stand upright.
+        frame: crate::layout::Frame,
+        upright: u64,
+    },
+    /// No reusable paragraph. Where the run's room ends in the list's glyphs, or zero for none.
+    Patched(u32),
 }
 
-/// The key of no text.
-pub(crate) const NO_KEY: TextKey = TextKey {
-    paragraph: 0,
-    align: TextAlign::Left,
-    width: 0,
-};
+pub(crate) const NO_KEY: TextKey = TextKey::Patched(0);
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(size_of::<TextKey>() == 24);
 
 impl TextKey {
+    /// An exact encoding. Each of the four choices for justification takes two bits,
+    /// so even a justified paragraph fits beside the frame and width in one word.
+    #[inline]
+    fn alignment(align: TextAlign) -> u16 {
+        use crate::text::{JustifyBy, LineAlign};
+        let line = |a| -> u16 {
+            match a {
+                LineAlign::Left => 0,
+                LineAlign::Right => 1,
+                LineAlign::Center => 2,
+                LineAlign::Justify => 3,
+            }
+        };
+        match align {
+            TextAlign::Left => 0,
+            TextAlign::Right => 1,
+            TextAlign::Center => 2,
+            TextAlign::SpaceBetween => 3,
+            TextAlign::SpaceAround => 4,
+            TextAlign::Justify(j) => {
+                let by = match j.by {
+                    JustifyBy::Auto => 0,
+                    JustifyBy::Words => 1,
+                    JustifyBy::Characters => 2,
+                };
+                0x100 | (by << 6) | (line(j.start) << 4) | (line(j.last) << 2) | line(j.lines)
+            }
+        }
+    }
+
     /// Whether `a` and `b` have the same paragraph and key, without reading the paragraph: `a` may be in a
     /// layout that [lent](Held::Lent) it on.
     #[inline]
@@ -641,18 +700,46 @@ impl TextKey {
                 t.align_width.to_bits()
             }
         };
-        Held::ptr_eq(&a.paragraph, &b.paragraph) && a.align == b.align && width(a) == width(b)
+        Held::ptr_eq(&a.paragraph, &b.paragraph)
+            && a.align == b.align
+            && width(a) == width(b)
+            && a.frame == b.frame
+            && a.upright == b.upright
     }
 
+    #[inline]
     pub(crate) fn of(t: &TextLayout) -> TextKey {
-        TextKey {
+        TextKey::Paragraph {
             paragraph: t.paragraph.id,
-            align: t.align,
+            align: Self::alignment(t.align),
             width: if t.align == TextAlign::Left {
                 0
             } else {
                 t.align_width.to_bits()
             },
+            frame: t.frame,
+            upright: t.upright.bits(),
+        }
+    }
+}
+
+#[test]
+fn text_keys_distinguish_all_alignments() {
+    use crate::text::{Justify, JustifyBy, LineAlign};
+    use TextAlign::{Center, Left, Right, SpaceAround, SpaceBetween};
+    let mut seen = std::collections::BTreeSet::new();
+    for align in [Left, Right, Center, SpaceBetween, SpaceAround] {
+        assert!(seen.insert(TextKey::alignment(align)));
+    }
+    let sides = [LineAlign::Left, LineAlign::Right, LineAlign::Center, LineAlign::Justify];
+    for lines in sides {
+        for last in sides {
+            for start in sides {
+                for by in [JustifyBy::Auto, JustifyBy::Words, JustifyBy::Characters] {
+                    let align = TextAlign::Justify(Justify { lines, last, start, by });
+                    assert!(seen.insert(TextKey::alignment(align)), "{align:?}");
+                }
+            }
         }
     }
 }
@@ -753,6 +840,7 @@ impl BoxCmds {
         | Self::SCROLL;
 
     /// A painted box opening what `flags` says, its mask `mask_len` commands long, its decor at `decor`.
+    #[inline]
     pub(crate) fn painted(flags: u16, mask_len: usize, decor: Range<usize>, space: u32) -> BoxCmds {
         let decor = Span::new(decor);
         BoxCmds {
@@ -781,6 +869,17 @@ impl BoxCmds {
     /// group's.
     pub(crate) fn opens(&self) -> bool {
         self.has(Self::OPENS)
+    }
+
+    /// Whether the box was painted with a parent that has a box, opening nothing but maybe a group and drawing nothing
+    /// but its decor, as one drawn the short way is ([`Builder::plainly_boxed`]).
+    #[inline]
+    pub(crate) fn drawn_plain(&self) -> bool {
+        let looked = Self::PAINTED | Self::BOXED_PARENT | Self::BY_KIND | Self::PROJECTED | Self::OPENS;
+        self.flags & (looked & !Self::GROUP) == Self::PAINTED | Self::BOXED_PARENT
+            && self.bars == NO_CMD
+            && self.content().len() == 0
+            && self.outline.len() == 0
     }
 
     /// Whether it opens something before its decor: a transform, a layer, a clip path, a mask, a filter or a
@@ -982,7 +1081,7 @@ impl PaintIndex {
                 && is(bc.clip_path(), |c| matches!(c, Cmd::PushClipPath(_) | Cmd::PushClip(_)))
                 && is(bc.filter(), |c| matches!(c, Cmd::PushFilter(_)))
                 && is(bc.group(), transform)
-                && is(bc.clip(), |c| matches!(c, Cmd::PushClip(_)))
+                && is(bc.clip(), |c| matches!(c, Cmd::PushClip(_) | Cmd::PushClipPath(_)))
                 && is(bc.scroll(), transform)
         })
     }
@@ -1056,7 +1155,7 @@ impl PaintIndex {
         }
         let copies = |ix: &PaintIndex| {
             let mut c = ix.copies.clone();
-            c.sort_unstable();
+            c.order();
             c
         };
         if copies(self) != copies(fresh) {
@@ -1070,14 +1169,20 @@ impl PaintIndex {
     pub(crate) fn text_cmds(&self, t: usize) -> Option<Range<usize>> {
         self.texts.get(t).map(wide)
     }
-}
 
-/// Whether a box, styled `style`, draws what's under it in coordinates of its own, moved to its place by a
-/// translation (see [`group_origin`]): one that holds more than a single item, opening no transform, layer,
-/// clip or mask, and not scrolled. When the box moves, its group's transform is all that changes in what it
-/// holds: a resize that moves every card in a grid rewrites each card's transform and border, not its text.
-pub(crate) fn groups(layout: &LayoutResult, b: &BoxLayout, style: &ComputedStyle) -> bool {
-    layout.children(b).len() >= 2 && !style.clips() && !scrolls(style)
+    /// Where inline element `node`'s box on each line of text `t` is drawn, when something in it animates (see
+    /// [`TextRun::Fragment`]).
+    pub(crate) fn fragments_of(&self, t: usize, node: NodeId) -> impl Iterator<Item = Range<usize>> + '_ {
+        let runs = self.run_ranges.get(t).filter(|r| **r != STALE_RUNS);
+        let runs = runs.map_or(&[][..], |r| &self.text_runs[r.start as usize..r.end as usize]);
+        let first = self.text_cmds(t).map_or(0, |r| r.start);
+        runs.iter().filter_map(move |r| match *r {
+            TextRun::Fragment {
+                node: n, start, end, ..
+            } if n == node => Some(first + start as usize..first + end as usize),
+            _ => None,
+        })
+    }
 }
 
 /// The origin of the group last asked about, kept for the boxes after it in the same one.

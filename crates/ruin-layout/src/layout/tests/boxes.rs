@@ -1,6 +1,24 @@
 use super::*;
 
 #[test]
+fn the_box_index_distinguishes_the_first_box_hidden_nodes_and_reused_slots() {
+    let p = page("<div></div><p></p>", "p { display: none }", fixed(200.0, 80.0));
+    let first = p.result.boxes[0].node;
+    assert_eq!(p.result.box_index(first), Some(0));
+    let other = page("<div></div>", "", fixed(200.0, 80.0)).result.boxes[0].node;
+    assert_eq!(first.index(), other.index());
+    assert_ne!(first, other);
+    assert_eq!(p.result.box_index(other), None);
+    let hidden = p
+        .tree
+        .descendants(p.tree.root())
+        .find(|&n| p.tree.element(n).is_some_and(|e| p.atoms.name(e.tag) == "p"))
+        .unwrap();
+    assert_eq!(p.result.box_index(hidden), None);
+    assert_eq!(size_of_val(&p.result.by_node[0]), 4);
+}
+
+#[test]
 fn blocks_stack_inside_body_margin() {
     let p = page(
         r#"<div id="a"></div><div id="b"></div>"#,
@@ -26,6 +44,43 @@ fn absolute_inline_boxes_are_laid_out() {
     let e = p.by_id("e").rect;
     assert_eq!(e.h, 0.0);
     assert_eq!(p.by_id("b").rect, Rect::new(3.0, e.y + 2.0, 5.0, 6.0));
+}
+
+#[test]
+fn absolute_inline_boxes_follow_text_alignment_and_preceding_floats() {
+    for direction in ["ltr", "rtl"] {
+        for (float, start) in [("left", 40.0), ("right", 0.0)] {
+            for (align, offset) in [("left", 0.0), ("center", 30.0), ("right", 60.0)] {
+                let css = format!(
+                    "body {{ margin: 0 }} #container {{ position: relative; width: 100px; padding: 5px;
+                     text-align: {align}; direction: {direction} }}
+                     #lead {{ height: 20px }} #float {{ float: {float}; width: 40px; height: 30px }}
+                     #abs {{ display: inline; position: absolute; width: 10px; height: 12px; text-align: left }}"
+                );
+                let p = page(
+                    "<div id='container'><div id='lead'></div><div id='float'></div><div id='abs'></div></div>",
+                    &css,
+                    fixed(300.0, 200.0),
+                );
+                let x = start + offset + 5.0 - if direction == "rtl" { 10.0 } else { 0.0 };
+                assert_eq!(p.by_id("abs").rect, Rect::new(x, 25.0, 10.0, 12.0), "{css}");
+            }
+        }
+    }
+}
+
+#[test]
+fn absolute_inline_boxes_keep_their_line_before_later_floats() {
+    let p = page(
+        "<div id='container'><span id='before'></span><div id='float'></div><span id='after'></span><div id='block'></div></div>",
+        "body { margin: 0 } #container { position: relative; width: 100px; text-align: center }
+         #float { float: left; width: 40px; height: 50px }
+         span, #block { position: absolute; width: 10px; height: 10px }",
+        fixed(300.0, 200.0),
+    );
+    assert_eq!(p.by_id("before").rect.x, 50.0);
+    assert_eq!(p.by_id("after").rect.x, 70.0);
+    assert_eq!(p.by_id("block").rect.x, 0.0);
 }
 
 /// An absolute box is placed against its nearest positioned ancestor, not its parent, and read out under it,
@@ -105,10 +160,6 @@ fn z_index_orders_and_lifts_boxes() {
 fn overlapping_boxes_are_drawn_in_chromes_order() {
     let oracle = include_str!("../../../../../docs/fixtures/paint-order-oracle.txt");
     let own = [
-        // A positioned box with no `z-index` is over what's in flow in the box it's in, not over what's after that.
-        ("p(x[r]) y", "p x y"),
-        ("p(q(x[r])) y", "p q x y"),
-        ("p(x[a]) y[r]", "p y x"),
         // A stacking context that isn't positioned is drawn in flow.
         ("x[r z=0] y[o]", "y x"),
         ("x[r] y[o]", "y x"),
@@ -126,8 +177,7 @@ fn overlapping_boxes_are_drawn_in_chromes_order() {
         // One that's faded and clips doesn't draw a box placed outside it, nor one it clips.
         ("p[o h](x[a]) y", "p y x"),
         ("p[h](q[o](x[a])) y", "p q y x"),
-        // A float, or a grid's item, is drawn with the block it's in.
-        ("p(x[f]) y", "p x y"),
+        // A grid's item is drawn with the grid.
         ("g[grid](x[z=0] y) z", "g y z x"),
         ("g[grid](x y[z=-1]) z", "y g x z"),
     ];
@@ -232,6 +282,39 @@ fn positioned_boxes_are_drawn_in_tree_order() {
     );
 }
 
+/// A box placed against the page is under the positioned ones after it in `body`, as in browsers, and over those
+/// before it: whether or not `body` hides its overflow, which is the viewport's and clips nothing.
+#[test]
+fn positioned_boxes_in_body_are_drawn_over_the_pages_before_them() {
+    let html =
+        r#"<div id="flow"></div><div id="before"></div><div id="glow"></div><div id="bar"></div><div id="up"></div>"#;
+    let css = "#before, #bar { position: relative; height: 10px }
+        #glow { position: absolute; left: 0; top: 0; width: 50px; height: 50px } #up { position: relative; z-index: 1 }";
+    let order = |more: &str| {
+        let p = page(html, &format!("{css} {more}"), fixed(400.0, 300.0));
+        let mut order = Vec::new();
+        let top = p.result.top.start as usize..p.result.top.end as usize;
+        drawn(&p, &p.result.items[top], &mut order);
+        order.join(" ")
+    };
+    for same in [
+        "",
+        "body { overflow: hidden }",
+        "body { overflow: clip }",
+        "body { display: flex; flex-direction: column; overflow: hidden; height: 100vh; margin: 0 }",
+        "#glow { position: fixed }",
+        "#glow { z-index: 0 }",
+        "body { opacity: 0.9; position: relative } #glow { position: fixed }",
+        "body { position: relative }",
+    ] {
+        assert_eq!(order(same), "flow before glow bar up", "{same}");
+    }
+    // One above the others is over them all.
+    assert_eq!(order("#glow { z-index: 2 }"), "flow before bar up glow");
+    // A `body` that scrolls keeps what it scrolls, under it, which isn't as browsers have it (docs/design.md).
+    assert_eq!(order("body { overflow: auto }"), "flow before bar up glow");
+}
+
 #[test]
 fn flex_row_with_gap_and_grow() {
     let p = page(
@@ -275,6 +358,8 @@ fn order_places_flex_items_among_their_siblings() {
     );
     let x = |id| p.by_id(id).rect.x;
     assert_eq!([x("c"), x("a"), x("b"), x("d")], [390.0, 380.0, 370.0, 360.0]);
+    // Reversing the row doesn't reverse its paint order. Equal orders keep their source order.
+    assert_eq!(p.ids(p.result.children(p.by_id("row"))), ["c", "a", "b", "d"]);
 }
 
 /// Grid auto-placement takes items in `order`-modified document order.
@@ -288,6 +373,7 @@ fn order_places_grid_items_among_their_siblings() {
     );
     let at = |id| (p.by_id(id).rect.x, p.by_id(id).rect.y);
     assert_eq!([at("c"), at("b"), at("a")], [(0.0, 0.0), (50.0, 0.0), (0.0, 10.0)]);
+    assert_eq!(p.ids(p.result.children(p.by_id("g"))), ["c", "b", "a"]);
 }
 
 #[test]
@@ -404,18 +490,18 @@ fn floats_place_clear_and_paint_after_flow() {
     assert_eq!(p.by_id("s").rect, Rect::new(8.0, 58.0, 20.0, 20.0));
     // The floats don't make the block they're in, which isn't a formatting context, any taller.
     assert_eq!(p.by_id("w").rect.h, 50.0);
-    // The floats paint after the in-flow blocks.
-    let w = p.by_id("w");
-    let order: Vec<f32> = p
-        .result
-        .children(w)
-        .iter()
-        .map(|item| match *item {
+    // The floats paint after the in-flow blocks, of the box they're in and of those after it.
+    let widths = |items: &[Item]| -> Vec<f32> {
+        let width = |item: &Item| match *item {
             Item::Box(b) => p.result.boxes[b].rect.w,
             Item::Text(_) => 0.0,
-        })
-        .collect();
-    assert_eq!(order, [190.0, 300.0, 50.0, 60.0, 20.0]);
+        };
+        items.iter().map(width).collect()
+    };
+    let w = p.by_id("w");
+    assert_eq!(widths(p.result.children(w)), [190.0, 300.0]);
+    let body = p.result.boxes.iter().find(|b| p.result.children(b).len() == 4).unwrap();
+    assert_eq!(widths(p.result.children(body)), [300.0, 50.0, 60.0, 20.0]);
 }
 
 #[test]
@@ -467,7 +553,12 @@ fn blocks_in_inline_elements_are_laid_out_between_their_lines() {
     );
     let (s, d) = (p.by_id("s").rect, p.by_id("d").rect);
     assert_eq!((d.x, d.w, d.h), (0.0, 400.0, 10.0));
-    assert!(d.y > 0.0 && s.y + s.h > d.y + d.h, "between two lines: {d:?} in {s:?}");
+    let after = p.result.texts.last().unwrap().rect;
+    assert!(
+        d.y > 0.0 && after.y == d.y + d.h,
+        "between two lines: {d:?}, then {after:?}"
+    );
+    assert_eq!(s, d, "the element's box is its blocks'");
 
     // An absolutely positioned box in an inline element gets one too.
     let p = page(
@@ -525,4 +616,69 @@ fn form_controls_stretch_as_auto_widths_do() {
         w("bc"),
         w("bb")
     );
+}
+
+/// A box given both its sides doesn't use its `aspect-ratio` for the limits on them either: one as wide as its container
+/// lets it be, up to 380px, is as tall as it says.
+#[test]
+fn a_box_with_both_sides_given_keeps_them_whatever_its_ratio() {
+    let boxes = ["block", "flex", "grid"].map(|d| format!(r#"<div id="{d}" class="x" style="display: {d}">a</div>"#));
+    for around in [
+        "display: block",
+        "display: flex",
+        "display: flex; flex-direction: column",
+        "display: grid; justify-items: start",
+        "position: absolute",
+        "float: left",
+    ] {
+        for b in &boxes {
+            let html = format!(r#"<div style="width: 600px; {around}">{b}</div>"#);
+            let css = ".x { aspect-ratio: 2; width: 100%; max-width: 380px; height: 300px }";
+            let p = page(&html, css, fixed(800.0, 600.0));
+            let id = &b[9..b.find("\" class").unwrap()];
+            let r = p.by_id(id).rect;
+            assert_eq!((r.w, r.h), (380.0, 300.0), "{id} in {around}");
+        }
+    }
+}
+
+#[test]
+fn fit_content_uses_the_given_space_between_the_intrinsic_widths() {
+    for (limit, width) in [
+        ("100px", 100.0),
+        ("50%", 100.0),
+        ("calc(60% - 20px)", 100.0),
+        ("30px", 60.0),
+        ("180px", 120.0),
+    ] {
+        let p = page(
+            r#"<div id="a"><i></i><i></i></div>"#,
+            &format!(
+                "body {{ margin: 0 }} #a {{ width: fit-content({limit}) }}
+                 i {{ display: inline-block; width: 60px; height: 10px }}"
+            ),
+            fixed(200.0, 100.0),
+        );
+        assert_eq!(p.by_id("a").rect.w, width, "{limit}");
+    }
+}
+
+#[test]
+fn fit_content_limits_the_margin_box_for_width_and_flex_basis() {
+    for (display, size) in [
+        ("block", "width: fit-content(125px)"),
+        ("block", "width: fit-content(calc(50% + 25px))"),
+        ("flex", "flex: 0 0 fit-content(125px)"),
+        ("grid", "width: fit-content(125px)"),
+    ] {
+        let p = page(
+            r#"<section><div id="a"><i></i><i></i></div></section>"#,
+            &format!(
+                "body {{ margin: 0 }} section {{ display: {display} }} #a {{ {size}; margin-right: 25px }}
+                 i {{ display: inline-block; width: 60px; height: 10px }}"
+            ),
+            fixed(200.0, 100.0),
+        );
+        assert_eq!(p.by_id("a").rect.w, 100.0, "{display}: {size}");
+    }
 }

@@ -73,7 +73,7 @@ impl Drop for Line {
 }
 
 /// Shows the page on the screen until it closes.
-pub(crate) fn run(page: Page) -> Result<(), String> {
+pub(crate) fn run(page: Box<Page>) -> Result<(), String> {
     let options = page.options.kms.clone();
     if options.scale.is_some_and(|s| !s.is_finite() || s <= 0.0) {
         return Err(format!("a scale of {:?} shows nothing", options.scale));
@@ -139,7 +139,7 @@ pub(crate) fn run(page: Page) -> Result<(), String> {
 /// Starts the page's thread: what to tell it, and what it tells.
 #[allow(clippy::type_complexity)]
 fn start(
-    page: Page,
+    page: Box<Page>,
     opened: Input,
     bell: Arc<Bell>,
 ) -> Result<(JoinHandle<()>, Sender<ToPage>, Receiver<ToHost>), String> {
@@ -154,7 +154,7 @@ fn start(
         make,
         clipboard,
         ..
-    } = page;
+    } = *page;
     options.clipboard = Some(clipboard);
     let line = Line { to, bell };
     let thread = std::thread::Builder::new()

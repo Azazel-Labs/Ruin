@@ -358,7 +358,7 @@ fn inspector_gpu_deltas_match_fresh_frames_and_keep_the_page_visible() {
         }
         if step == 3 {
             page.scroll = 12.0;
-            page.inspector.as_mut().unwrap().reset_selection(&mut page.doc);
+            page.inspector.as_mut().unwrap().replace_page(None, &mut page.doc);
         }
         frame(&mut page, &mut packet, &mut mirror);
         gpu::OverlayGpu::prepare(
@@ -464,7 +464,7 @@ fn a_renderer_on_another_thread_says_why_it_built_a_frame_again() {
     toggle(&mut page);
     let panel = &mut page.inspector.as_mut().unwrap().panel;
     panel.show_section("Cost");
-    panel.record_frames(true);
+    panel.set_recording(true);
     for _ in 0..3 {
         page.started -= Duration::from_millis(16);
         frame(&mut page, &mut out, &mut mirror);
@@ -507,4 +507,42 @@ fn a_renderer_on_another_thread_says_why_it_built_a_frame_again() {
     page.redraw = false;
     page.perf_rendered(last + 1000, note);
     assert!(!page.redraw);
+}
+
+/// `ruin view` reads the page again when a file of it is saved.
+#[test]
+fn a_page_read_again_keeps_the_rows_closed_and_what_was_picked() {
+    let html = |color: &str| {
+        format!("<style>p {{ color: {color} }}</style><body><div id=menu><p>Play</p></div><p id=note>Note</p></body>")
+    };
+    let mut page = page();
+    page.path = std::env::temp_dir().join(format!("ruin-inspected-{}.html", std::process::id()));
+    let save = |page: &mut Page, color: &str| {
+        std::fs::write(&page.path, html(color)).unwrap();
+        // As if it had been saved at another time than when it was read.
+        page.watched = vec![(page.path.clone(), None)];
+        page.poll_files();
+    };
+    save(&mut page, "red");
+    toggle(&mut page);
+    let (mut packet, mut mirror) = (InspectorFrame::default(), Mirror::new());
+    frame(&mut page, &mut packet, &mut mirror);
+    let (menu, note) = (page.doc.element_by_id("menu"), page.doc.element_by_id("note"));
+    let panel = &mut page.inspector.as_mut().unwrap().panel;
+    _ = panel.reflector.set_open(menu.unwrap(), false);
+    panel.select(note);
+    frame(&mut page, &mut packet, &mut mirror);
+    let rows = |page: &Page| -> Vec<String> {
+        let rows = page.inspector.as_ref().unwrap().panel.reflector.rows();
+        rows.into_iter().map(|l| l.label).collect()
+    };
+    let closed = rows(&page);
+    assert!(!closed.iter().any(|l| l.contains("Play")), "{closed:?}");
+    save(&mut page, "blue");
+    _ = std::fs::remove_file(&page.path);
+    frame(&mut page, &mut packet, &mut mirror);
+    assert_ne!(page.doc.element_by_id("note"), note, "it was read again");
+    assert_eq!(rows(&page), closed);
+    let panel = &page.inspector.as_ref().unwrap().panel;
+    assert_eq!(panel.selected(), page.doc.element_by_id("note"));
 }

@@ -18,10 +18,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 
 import ruin  # noqa: E402
 
-SHOP = """<p id="gold">{{money(gold)}}</p>
-<div id="list"><button data-for="item, i in shop" data-attr-id="item.name"
-  data-on-activated="buy(i)">{{item.name}} </button></div>
-<input id="name" data-value="name"> <input id="size" type="range" min="0" max="10" data-value="size">"""
+SHOP = """<p id="gold">{money(gold)}</p>
+<div id="list">{for item, i in shop}<button id="{item.name}"
+  on:activated="{buy(i)}">{item.name} </button>{/for}</div>
+<input id="name" value="{name}"> <input id="size" type="range" min="0" max="10" value="{size}">"""
 
 
 @dataclasses.dataclass
@@ -47,6 +47,36 @@ def shop() -> ruin.Page:
 
     page.update(400, 300)
     return page
+
+
+BOOKS = """<ul id="list">{for book, i in books}<li><button id="{'b' + i}" on:activated="{finish(book)}">
+{label(book)}</button><button id="{'n' + i}" on:activated="{number(i, book.title)}">N</button><button
+id="{'w' + i}" on:activated="{finish(book.writer)}">W</button></li>{/for}</ul>"""
+
+
+def books(*shown) -> tuple[ruin.Page, list]:
+    """A page of these books, and what its handlers were given."""
+    page, given = ruin.Page(BOOKS), []
+    page["books"] = list(shown)
+    page.function("label")(lambda book: book["title"] if isinstance(book, dict) else book.title)
+    page.handler("finish")(given.append)
+    page.handler("number")(lambda i, title: given.append((i, title)))
+    page.update(600, 400)
+    return page, given
+
+
+@dataclasses.dataclass
+class Book:
+    title: str
+    writer: object = None
+    status: str = "to read"
+
+
+def run(program: str) -> subprocess.CompletedProcess:
+    """Runs a program of its own: each can open one window, and how it ends is its own too."""
+    path = os.path.dirname(os.path.dirname(ruin.__file__))
+    env = {**os.environ, "PYTHONPATH": path}
+    return subprocess.run([sys.executable, "-c", program], env=env, capture_output=True, text=True, timeout=60)
 
 
 class Pages(unittest.TestCase):
@@ -93,8 +123,8 @@ class Pages(unittest.TestCase):
                 return self.health * 100
 
         page = ruin.Page(
-            "<p id='a'>{{who.percent}} {{color}} {{pair}} {{none}}</p><p id='b' data-if='on'>on</p>"
-            "<p id='c'><i data-for='n in squares'>{{n}},</i></p>"
+            "<p id='a'>{who.percent} {color} {pair} {none}</p>{if on}<p id='b'>on</p>{/if}"
+            "<p id='c'>{for n in squares}<i>{n},</i>{/for}</p>"
         )
         page["who"], page["color"], page["pair"], page["none"] = Player(), Color.RED, (1, 2), None
         page["on"], page["squares"] = True, [n * n for n in range(4)]
@@ -105,8 +135,284 @@ class Pages(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, "can't show a object"):
             page["who"] = object()
 
+    def test_a_handler_is_given_your_own_object(self):
+        class Plain:
+            def __init__(self, title):
+                self.title, self.writer, self._pages = title, {"name": "Ada"}, 300
+
+        kinds = Book("Emma", Plain("Ada")), {"title": "Emma", "writer": Plain("Ada")}, Plain("Emma")
+        for book in kinds:
+            with self.subTest(type(book).__name__):
+                page, given = books(Book("Ulysses"), book)
+                page.click("b1")
+                page.click("w1")
+                page.update(600, 400)
+                self.assertIs(given[0], book)
+                self.assertIs(given[1], book["writer"] if isinstance(book, dict) else book.writer)
+
+    def test_what_a_handler_changes_in_an_item_is_shown(self):
+        for book in Book("Emma"), {"title": "Emma"}:
+            with self.subTest(type(book).__name__):
+                page = ruin.Page("{for b in books}<button id='it' on:activated='{rename(b)}'>{b.title}</button>{/for}")
+                page["books"] = [book]
+
+                @page.handler
+                def rename(book):
+                    if isinstance(book, dict):
+                        book["title"] = "Persuasion"
+                    else:
+                        book.title = "Persuasion"
+
+                page.update(300, 200)
+                page.click("it")
+                self.assertTrue(page.update(300, 200))
+                self.assertEqual(page.text("it"), "Persuasion")
+
+    def test_a_press_is_for_what_was_drawn(self):
+        # Two that are equal stay two.
+        one, twin, other = Book("Emma"), Book("Emma"), Book("Ulysses")
+        page, given = books(one, twin, other)
+        page.click("b1")
+        page["books"].reverse()
+        page.update(600, 400)
+        self.assertIs(given.pop(), twin)
+        # The rows are other, twin, one now. The list changes after the press: the row is where the book is by then.
+        page.click("n2")
+        page.click("b0")
+        page["books"] = [one, twin]
+        page.update(600, 400)
+        self.assertEqual(given, [(0, "Emma")])  # Nothing is called for `other`, which is gone.
+        given.clear()
+        # A twin isn't the one that's gone.
+        page.click("b0")
+        del page["books"][0]
+        page.update(600, 400)
+        self.assertEqual(given, [])
+
+    def test_a_handler_before_may_have_taken_the_item(self):
+        page = shop()
+        page.click("lamp")
+        page.click("lamp")
+        page.click("map")
+        page.update(400, 300)
+        self.assertEqual((page["gold"], page["shop"]), (25 - 12 - 4, []))
+
+    def test_an_item_of_a_list_made_anew_is_the_new_one(self):
+        page, given = books(Book("Emma"), Book("Ulysses"))
+        page.click("b1")
+        page.click("n1")
+        anew = page["books"] = [Book("Dune"), Book("Emma"), Book("Ulysses")]
+        page.update(600, 400)
+        self.assertIs(given[0], anew[2])
+        self.assertEqual(given[1], (2, "Ulysses"))
+        # The page looks the same, and is of other objects.
+        again = page["books"] = [Book("Dune"), Book("Emma"), Book("Ulysses")]
+        self.assertFalse(page.update(600, 400))
+        page.click("b0")
+        page["books"].pop()
+        page.update(600, 400)
+        self.assertIs(given[2], again[0])
+        # It isn't made anew while it has some of its own books, so what looks like one that's gone is another.
+        for anew in [Book("Dune"), again[1]], [again[1], Book("Dune")]:
+            page["books"] = again
+            page.update(600, 400)
+            page.click("b0")
+            page.click("n0")
+            page["books"] = anew
+            page.update(600, 400)
+        self.assertEqual(len(given), 3)
+
+    def test_a_key_says_which_item_was_pressed(self):
+        @dataclasses.dataclass
+        class Item:
+            id: int
+            name: str
+            price: int
+            kind: str = "tool"
+
+        def got(key, change, shown, kind):
+            """What the handlers get for the item drawn last, when the list changes after the press."""
+            page, given = ruin.Page(
+                f"""{{for item, i in shop{key}}}<p><button id="{{'b' + i}}" on:activated="{{buy(item)}}">B</button>
+                <button id="{{'n' + i}}" on:activated="{{number(i)}}">N</button></p>{{/for}}"""
+            ), []
+            page["shop"] = [kind(item) for item in (Item(1, "Lamp", 12), Item(2, "Rope", 5))[-shown:]]
+            page.handler("buy")(given.append)
+            page.handler("number")(given.append)
+            page.function("slug")(lambda item: (item["name"] if isinstance(item, dict) else item.name).lower())
+            page.update(400, 300)
+            page.click(f"b{shown - 1}")
+            page.click(f"n{shown - 1}")
+            page["shop"] = change(page["shop"], lambda *of: kind(Item(*of)))
+            page.update(400, 300)
+            if not given:
+                return None
+            item, i = given
+            self.assertIs(item, page["shop"][i])
+            return item["name"] if isinstance(item, dict) else item.name
+
+        def changed(**to):
+            def change(shop, item):
+                (shop[-1] if isinstance(shop[-1], dict) else vars(shop[-1])).update(to)
+                return shop
+
+            return change
+
+        changes = [
+            # What changes, of how many items, and what the handlers get with a key, without one, and with one
+            # that a function makes of the whole item: that goes by the object, or by one that's the same in all.
+            (lambda shop, item: [*shop[:-1], item(9, "Poison", 5)], 2, None, None, None),
+            (lambda shop, item: [*shop[:-1], item(2, "Rope", 4)], 2, "Rope", None, None),
+            (lambda shop, item: [item(2, "Cord", 9, "gift"), *shop[:-1]], 2, "Cord", None, None),
+            (lambda shop, item: [item(1, "Lamp", 11), item(2, "Rope", 4)], 2, "Rope", "Rope", None),
+            (lambda shop, item: [item(1, "Lamp", 12), item(2, "Rope", 5)], 2, "Rope", "Rope", "Rope"),
+            (lambda shop, item: shop[:-1], 2, None, None, None),
+            (changed(price=4, kind="gift"), 2, "Rope", "Rope", "Rope"),
+            # All of it is new, so without a key one that's like it can only be taken for it.
+            (lambda shop, item: [item(9, "Poison", 5)], 1, None, "Poison", None),
+            (lambda shop, item: [item(2, "Rope", 4)], 1, "Rope", "Rope", None),
+            (lambda shop, item: [item(2, "Cord", 9, "gift")], 1, "Cord", None, None),
+            # An object that's used again for another item.
+            (changed(id=9, name="Poison"), 2, None, "Poison", "Poison"),
+        ]
+        for i, (change, shown, *expected) in enumerate(changes):
+            for kind in (lambda item: item), (lambda item: dict(vars(item))):
+                for key, name in zip((' key item.id', "", ' key slug(item)'), expected):
+                    with self.subTest(change=i, key=key, kind=type(kind(Item(1, "", 0))).__name__):
+                        self.assertEqual(got(key, change, shown, kind), name)
+
+    def test_a_key_that_a_function_makes_keeps_what_was_pressed(self):
+        def got(key, change, assigned):
+            page, given = ruin.Page(
+                f"""{{for item, i in shop{key}}}<p><button id="{{'b' + i}}" on:activated="{{buy(item.id)}}">B</button>
+                <button id="{{'n' + i}}" on:activated="{{buy(item)}}">N</button></p>{{/for}}"""
+            ), []
+            shop = page["shop"] = [{"id": i, "name": name} for i, name in enumerate(("Lamp", "Rope", "Map"), 1)]
+            page.handler("buy")(given.append)
+            page.function("slug")(lambda item: item["name"].lower())
+            page.update(400, 300)
+            page.click("b1")
+            page.click("n1")
+            change(shop)
+            if assigned:
+                page["shop"] = list(shop)
+            page.update(400, 300)
+            return [item["id"] if isinstance(item, dict) else item for item in given]
+
+        changes = [
+            (lambda shop: None, [2, 2]),
+            (lambda shop: shop.pop(0), [2, 2]),
+            (lambda shop: shop.insert(1, shop.pop()), [2, 2]),
+            (lambda shop: shop.insert(0, {"id": 4, "name": "Bell"}), [2, 2]),
+            (lambda shop: shop[1].update(name="Cord"), [2, 2]),
+            # What has gone is still what was pressed, for a handler that's given its number alone.
+            (lambda shop: shop.pop(1), [2]),
+        ]
+        for i, (change, expected) in enumerate(changes):
+            for key in ' key slug(item)', ' key item.id', "":
+                for assigned in False, True:
+                    with self.subTest(change=i, key=key, assigned=assigned):
+                        self.assertEqual(got(key, change, assigned), expected)
+
+    def test_whole_values_and_plain_ones(self):
+        class Color(enum.Enum):
+            RED = "red"
+
+        page, given = ruin.Page(
+            """<button id="a" on:activated="{tell(list, hero, hero.bag, hero.name, gold)}">A</button>
+            {for n, i in list}<button id="{'n' + i}" on:activated="{tell(n, i)}">N</button>{/for}
+            {for c in colors}<button id="c" on:activated="{tell(c, 1.5, gold * 2, 'x', pick(hero), none)}">C</button>{/for}"""
+        ), []
+        page["list"], page["gold"], page["colors"], page["none"] = [10, 20.0, 30], 4, (Color.RED,), None
+        page["hero"] = {"name": "Ada", "bag": ["rope"]}
+        seen = []
+        page.function("pick")(lambda hero: seen.append(hero) or "it")
+        page.handler("tell")(lambda *all: given.append(all))
+        page.update(300, 200)
+        page.click("a")
+        page.update(300, 200)
+        self.assertIs(given[0][0], page["list"])
+        self.assertIs(given[0][1], page["hero"])
+        self.assertIs(given[0][2], page["hero"]["bag"])
+        self.assertEqual(given[0][3:], ("Ada", 4))
+        page.click("n2")
+        page["list"].pop(0)
+        page.click("c")
+        page.update(300, 200)
+        self.assertEqual(given[1:], [(30, 1), ("red", 1.5, 8, "x", "it", None)])
+        self.assertIs(seen[-1], page["hero"])
+
+    def test_what_is_used_up_as_it_is_shown_is_given_as_a_list(self):
+        class Tagged:
+            tags = property(lambda self: (t for t in ("a", "b")))
+
+        page, given = ruin.Page("<button id='a' on:activated='{tell(it.tags)}'>{count(it.tags)}</button>"), []
+        page["it"] = Tagged()
+        page.function("count")(len)
+        page.handler("tell")(given.append)
+        page.update(300, 200)
+        page.click("a")
+        page.update(300, 200)
+        self.assertEqual((page.text("a"), given), ("2", [["a", "b"]]))
+
+    def test_an_element_can_be_kept(self):
+        page = ruin.Page(
+            """<ul id="shop">{for item in shop key item.id}<li>{item.name}</li>{/for}</ul>
+            <p id="note">Closed</p><input id="name" value="Ada"><input id="gift" type="checkbox">"""
+        )
+        page["shop"] = [{"id": 1, "name": "lamp"}, {"id": 2, "name": "map"}]
+        row = page.row("shop", 2)
+        self.assertFalse(row.exists)
+        page.update(400, 300)
+        top = row.rect.y
+        page["shop"].reverse()
+        page.update(400, 300)
+        self.assertEqual((row.text, page.row("shop", 1.0).text), ("map", "lamp"))
+        self.assertLess(row.rect.y, top)
+        del page["shop"][0]
+        page.update(400, 300)
+        with self.assertRaisesRegex(ruin.NoElement, "'shop' has no row with the key '2'"):
+            row.text
+
+        note = page.element("note")
+        note.text = "Open"
+        note.append_html("<b id=hours> till 9</b>")
+        self.assertEqual((note.text, page.text("note")), ("Open till 9",) * 2)
+        page.element("hours").remove()
+        self.assertEqual(note.text, "Open")
+        self.assertTrue(note.set_class("late", True))
+        self.assertFalse(note.set_class("late", True))
+        self.assertTrue(note.has_class("late"))
+        note.set_attribute("title", "Hours")
+        self.assertEqual(note.attribute("title"), "Hours")
+        note.set_attribute("title", None)
+        self.assertIsNone(note.attribute("title"))
+        note.set_style("width", "50px")
+        page.update(400, 300)
+        self.assertEqual(note.rect.width, 50)
+        with self.assertRaisesRegex(ruin.Error, "widht"):
+            note.set_style("widht", "50px")
+
+        name, gift = page.element("name"), page.element("gift")
+        name.value = "Bo"
+        name.focus()
+        self.assertEqual((name.value, name.is_focused, gift.is_focused), ("Bo", True, False))
+        self.assertTrue(gift.click())
+        self.assertIs(gift.checked, True)
+        gift.checked = False
+        self.assertEqual((gift.checked, note.checked, note.value), (False, None, None))
+        with self.assertRaisesRegex(ruin.Error, "note"):
+            note.checked = True
+        self.assertEqual(repr(note), "<ruin.Element 'note'>")
+        gift.scroll_into_view()
+
+    def test_an_element_keeps_its_page(self):
+        text = ruin.Page("<p id=a>Hi</p>").element("a")
+        gc.collect()
+        self.assertEqual(text.text, "Hi")
+
     def test_exceptions_come_out_where_the_page_is_used(self):
-        page = ruin.Page("<p>{{half(n)}}</p><button id='b' data-on-activated='fail()'>Fail</button>")
+        page = ruin.Page("<p>{half(n)}</p><button id='b' on:activated='{fail()}'>Fail</button>")
         page["n"] = 4
         page.function("half")(lambda n: 1 / n)
 
@@ -133,7 +439,7 @@ class Pages(unittest.TestCase):
         with self.assertRaisesRegex(ruin.Error, "nowhere.html"):
             ruin.open("nowhere.html")
         with self.assertRaisesRegex(ruin.Error, "gold"):
-            ruin.Page("<p>{{gold}}</p>").update(100, 100)
+            ruin.Page("<p>{gold}</p>").update(100, 100)
         with self.assertRaisesRegex(ruin.PageWarning, "colour"):
             ruin.Page("<p style='colour: red'>Red</p>").update(100, 100)
 
@@ -165,6 +471,8 @@ class Pages(unittest.TestCase):
 
     def test_a_page_let_go_is_freed(self):
         page = shop()
+        # As a function that Ruin has must not be what keeps it.
+        page["shop"][0]._page = page
         gone = weakref.ref(page)
         del page
         gc.collect()
@@ -192,14 +500,42 @@ class Pages(unittest.TestCase):
         with self.assertRaisesRegex(ruin.Error, "one window"):
             shop().run("Another")
 
+    def test_a_program_ends_well_with_a_page_still_there(self):
+        # As docs/python.md writes one: Python went first, and giving `a` back to it crashed on Windows.
+        shown = """import ruin
+page = ruin.Page("<p id='it'>{a()}</p>")
+@page.function
+def a(): return 1
+page.update(99, 99)
+"""
+        threaded = "import threading\ndef other():\n" + "".join(f"    {line}\n" for line in shown.splitlines())
+        for then, code in {
+            "": 0,
+            "it = page.element('it')\npage.me = page\n": 0,
+            "import atexit\natexit.register(lambda: globals().pop('page'))\n": 0,
+            "raise SystemExit(3)\n": 3,
+        }.items():
+            with self.subTest(then=then):
+                ran = run(shown + then)
+                self.assertEqual((ran.returncode, ran.stderr), (code, ""))
+        with self.subTest("a page of another thread's"):
+            ran = run(threaded + "thread = threading.Thread(target=other)\nthread.start()\nthread.join()\n")
+            self.assertEqual((ran.returncode, ran.stderr), (0, ""))
+
+    @unittest.skipUnless(os.environ.get("RUIN_TEST_WINDOW"), "opens a window")
+    def test_a_program_ends_well_after_its_window(self):
+        ran = run("""import ruin
+page = ruin.Page("<p>{a()}</p>")
+@page.function
+def a(): return 1
+page.after(0.05, page.close)
+page.run()
+""")
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+
     @unittest.skipUnless(os.environ.get("RUIN_TEST_WINDOW"), "opens a window")
     def test_an_exception_closes_the_window(self):
-        # In a program of its own, as each opens one window.
-        program = "import ruin; page = ruin.Page('<p>Hi</p>'); page.after(0.05, lambda: 1 / 0); page.run()"
-        path = os.path.dirname(os.path.dirname(ruin.__file__))
-        ran = subprocess.run(
-            [sys.executable, "-c", program], env={**os.environ, "PYTHONPATH": path}, capture_output=True, text=True
-        )
+        ran = run("import ruin; page = ruin.Page('<p>Hi</p>'); page.after(0.05, lambda: 1 / 0); page.run()")
         self.assertEqual(ran.returncode, 1, ran.stderr)
         self.assertIn("ZeroDivisionError", ran.stderr)
 

@@ -56,13 +56,14 @@ use crate::document::{
     AnimationEvent, CodeSite, Document, EditError, ElementState, Event, EventCursor, EventKind, FocusFrom, Key,
     Modifiers, NodeId, Rect, Template, TextInputHints, Translate, User,
 };
-use crate::hash::{FastHasher, FastMap, Packed};
+use crate::hash::{FastHasher, FastMap, Packed, SlimMap};
 
 mod basic;
 mod classes;
 mod color;
 mod dock;
 mod dock_side;
+mod elements;
 mod fields;
 mod inspect;
 mod kinds;
@@ -70,7 +71,10 @@ mod layout;
 mod lists;
 mod log;
 mod menus;
+mod modal;
 mod prop_list;
+#[doc(hidden)]
+pub use prop_list::{ListEdit, prop_list_edits};
 mod props;
 mod spin;
 #[cfg(test)]
@@ -82,23 +86,38 @@ mod tests_dock;
 #[cfg(test)]
 mod tests_dock_hide;
 #[cfg(test)]
+mod tests_elements;
+#[cfg(test)]
+mod tests_keys;
+#[cfg(test)]
 mod tests_lists;
 #[cfg(test)]
 mod tests_menus;
 #[cfg(test)]
+mod tests_modal;
+#[cfg(test)]
 mod tests_props;
 #[cfg(test)]
+mod tests_toasts;
+#[cfg(test)]
 mod tests_tools;
+mod toasts;
 mod tree;
 
 pub use crate::components::dock::{CloseScope, Dock, DockLayout, DropZone, PanelOptions, Side, TabAction};
-pub use crate::components::{Column, DragSpec, Flavor, Level, PropsView, SEARCH_FROM, Sort, SpinSpec, set_flavor};
+pub use crate::components::{
+    Column, DragSpec, Flavor, Level, PropsView, SEARCH_FROM, Sort, SpinSpec, Toast, ToastId, Toasts, set_flavor,
+};
 use classes::ClassSets;
 pub use dock::DockApp;
+use elements::Styles;
+#[doc(hidden)]
+pub use elements::element_tag;
 pub use inspect::{Inspect, InspectList, InspectOptions};
 use kinds::{KINDS, Kind, component_of, kind_name};
 pub use props::{Prop, PropResponse};
 pub use ruin_macros::Inspect;
+pub use tree::TreeNode;
 
 /// The default theme: dark, with rounded corners and quick hover transitions. [`Context::mount`] adds it to the
 /// page as the style sheet named [`ruin::components::THEME_NAME`]; replace it with [`Document::set_stylesheet`]
@@ -122,8 +141,6 @@ struct Input {
     released: bool,
     edited: bool,
     submitted: bool,
-    /// The deepest element a press went down on, on any of its parts: a tree row's arrow, say.
-    pressed: Option<NodeId>,
     /// Where a secondary press asked for a context menu.
     context: Option<(f32, f32)>,
     /// The focus came to it.
@@ -171,16 +188,39 @@ struct Slot {
 /// What a widget's container is building.
 struct Open {
     slot: u32,
-    /// The next of last frame's widgets in the container not yet matched or passed.
-    cursor: usize,
+    /// The next of last frame's widgets not yet matched or passed, in the same units as `Slot::index`.
+    cursor: u32,
     /// The element of the widget placed last: the next goes after it.
     last: Option<NodeId>,
-    /// The widgets built in it this frame, in order.
+    /// How many children still match. The new order of the rest is in `next`.
+    prefix: u32,
     next: Kids,
     /// What ids in it are made from.
     seed: u64,
     /// How many of each kind without a label it has had: their ids.
     ordinals: [u16; KINDS],
+}
+
+impl Open {
+    /// A container past the room in place takes memory let go of before making its own.
+    fn push(&mut self, s: u32, pool: &mut Vec<Vec<u32>>) {
+        if let Kids::In(n, items) = &self.next
+            && usize::from(*n) == items.len()
+            && let Some(mut v) = pool.pop()
+        {
+            v.extend_from_slice(items);
+            self.next = Kids::Many(v);
+        }
+        self.next.push(s);
+    }
+
+    /// The insertion point, needed only when a widget is new or moves.
+    fn before(&self, doc: &Document, body: NodeId) -> Option<NodeId> {
+        match self.last {
+            Some(l) => doc.tree().node(l).next_sibling(),
+            None => doc.tree().node(body).first_child(),
+        }
+    }
 }
 
 /// State kept for an id between frames, while its widget isn't built too: whether a collapsing section is open,
@@ -241,6 +281,15 @@ impl Display for Problem {
     }
 }
 
+/// Whether a row, an option or a tool is the one chosen: `Selected::when(i == current)`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Selected {
+    No,
+    Yes,
+}
+
+ruin_css::when!(Selected: Yes else No);
+
 /// What a widget did this frame.
 #[derive(Clone, Copy, Debug)]
 pub struct Response {
@@ -253,6 +302,20 @@ pub struct Response {
 }
 
 impl Response {
+    /// The response of the widget whose element is `node`, with no input but the pointer's: the C API keeps the node
+    /// alone.
+    #[doc(hidden)]
+    pub fn of_node(doc: &Document, node: NodeId) -> Self {
+        Self {
+            node,
+            clicked: false,
+            changed: false,
+            hovered: hovers(doc, node),
+            held: false,
+            submitted: false,
+        }
+    }
+
     /// The widget's element: style it, scroll to it, or read its place with
     /// [`Document::drawn_rect`].
     pub fn node(&self) -> NodeId {
@@ -285,6 +348,12 @@ impl Response {
     }
 }
 
+/// Whether element `node` is under a pointer.
+fn hovers(doc: &Document, node: NodeId) -> bool {
+    let node = doc.tree().get(node);
+    node.is_some_and(|n| n.state.contains(ElementState::HOVER))
+}
+
 /// The slot of the container the context is mounted on.
 const ROOT: u32 = 0;
 const ROOT_SEED: u64 = 0x5e1d_0f1a_17e5_3a11;
@@ -297,7 +366,7 @@ pub struct Context {
     free: Vec<u32>,
     by_id: FastMap<u64, u32>,
     /// Each widget's element and handle, and which they are.
-    by_node: FastMap<NodeId, (u32, u8)>,
+    by_node: SlimMap<NodeId, (u32, u8)>,
     stack: Vec<Open>,
     /// The memory of lists of widgets let go of, for a container that outgrows the room [`Kids`] has in place.
     pool: Vec<Vec<u32>>,
@@ -309,13 +378,20 @@ pub struct Context {
     cursor: EventCursor,
     /// The slots input landed on, to clear for the next frame.
     touched: Vec<u32>,
-    state: FastMap<u64, Stored>,
-    spin_controls: FastMap<NodeId, spin::State>,
+    state: SlimMap<u64, Stored>,
+    spin_controls: SlimMap<NodeId, spin::State>,
     windows: u32,
+    /// The modal windows that are open, in the order they opened.
+    modals: Vec<NodeId>,
+    /// A popup is open in what's being built: Escape closes it, and not the modal window it's in.
+    popup_open: bool,
     problems: Vec<Problem>,
     scratch: String,
     class_sets: ClassSets,
     pending_classes: String,
+    styles: Styles,
+    /// The tag of the [`Kind::Element`] placed next.
+    pending_tag: String,
     pending_id: Option<u64>,
     pending_open: bool,
     pending_at: Option<(f32, f32)>,
@@ -348,7 +424,9 @@ pub struct Context {
     /// The id of a tree item the keys moved to last frame: it reports a click, so the selection follows.
     pending_select: Option<u64>,
     /// The text typed into each picker's search box, by its id.
-    filters: FastMap<u64, String>,
+    filters: SlimMap<u64, String>,
+    /// How long the toasts have left, by the id of what shows them.
+    toasts: SlimMap<u64, crate::components::ToastClock>,
     /// The next widget's icon, from [`Ui::icon`].
     pending_icon: String,
     /// The menu bars and menus being built, innermost last, by id, and whether each is a bar: whose open menu a
@@ -397,7 +475,7 @@ impl Context {
             doc.remove(k)?;
         }
         doc.set_class(root, crate::components::ROOT_CLASS, true);
-        doc.set_stylesheet(crate::components::THEME_NAME, THEME);
+        doc.set_built_in_stylesheet(crate::components::THEME_NAME, THEME);
         doc.set_event_log(true);
         let root_slot = Slot {
             id: ROOT_SEED,
@@ -428,7 +506,7 @@ impl Context {
             slots: vec![root_slot],
             free: Vec::new(),
             by_id: FastMap::default(),
-            by_node: FastMap::default(),
+            by_node: SlimMap::default(),
             stack: Vec::new(),
             pool: Vec::new(),
             frame: 0,
@@ -436,15 +514,19 @@ impl Context {
             animations: Vec::new(),
             cursor: EventCursor::default(),
             touched: Vec::new(),
-            state: FastMap::default(),
-            spin_controls: FastMap::default(),
+            state: SlimMap::default(),
+            spin_controls: SlimMap::default(),
             windows: 0,
+            modals: Vec::new(),
+            popup_open: false,
             problems: Vec::new(),
             scratch: String::new(),
             dock_stacks: Vec::new(),
             dock_tabs: Vec::new(),
             class_sets: ClassSets::default(),
             pending_classes: String::new(),
+            styles: Styles::default(),
+            pending_tag: String::new(),
             pending_id: None,
             pending_open: false,
             pending_at: None,
@@ -463,7 +545,8 @@ impl Context {
             popups: 0,
             tree_depth: 0,
             pending_select: None,
-            filters: FastMap::default(),
+            filters: SlimMap::default(),
+            toasts: SlimMap::default(),
             pending_icon: String::new(),
             menu_owners: Vec::new(),
             placed: Vec::new(),
@@ -479,6 +562,7 @@ impl Context {
         self.frame += 1;
         self.problems.clear();
         self.placed.clear();
+        self.menu_nav.open_pickers(doc);
         self.take_input(doc);
         self.menu_nav.begin(doc);
         self.menu_keys(doc);
@@ -598,9 +682,7 @@ impl Context {
                 EventKind::Press { x, y } if part == HANDLE => {
                     slot.held = true;
                     i.press = Some((x, y));
-                    i.pressed = Some(e.node);
                 }
-                EventKind::Press { .. } => i.pressed = Some(e.node),
                 EventKind::Drag { x, y } if slot.held => i.drag = Some((x, y)),
                 EventKind::Release if slot.held => {
                     slot.held = false;
@@ -617,6 +699,7 @@ impl Context {
             slot,
             cursor: 0,
             last: None,
+            prefix: 0,
             next: Kids::Empty,
             seed: self.slots[slot as usize].id,
             ordinals: [0; KINDS],
@@ -625,18 +708,43 @@ impl Context {
 
     /// Ends the container being built: last frame's widgets in it that weren't built this frame are removed.
     fn close(&mut self, doc: &mut Document) {
-        let o = self.stack.pop().expect("a container is open");
-        let old = std::mem::take(&mut self.slots[o.slot as usize].children);
-        for &s in &old {
+        let mut o = self.stack.pop().expect("a container is open");
+        let prefix = o.prefix as usize;
+        let children = &mut self.slots[o.slot as usize].children;
+        if o.next.is_empty() && prefix == children.len() {
+            return;
+        }
+        let mut old = std::mem::take(children);
+        for &s in &old[prefix..] {
             if self.slots[s as usize].seen != self.frame {
                 self.forget(doc, s, true);
             }
         }
         for (i, &s) in o.next.iter().enumerate() {
-            self.slots[s as usize].index = i as u32;
+            self.slots[s as usize].index = (prefix + i) as u32;
         }
-        self.slots[o.slot as usize].children = o.next;
-        self.keep(old);
+        // A clipped list often adds or drops just one row before its final spacer. Keep the
+        // matching rows and the allocation they are already in.
+        if prefix != 0
+            && let (Kids::In(..), Kids::Many(tail)) = (&old, &mut o.next)
+        {
+            // A previously short list grew a long tail. The tail already has storage.
+            tail.extend_from_slice(&old[..prefix]);
+            tail.rotate_right(prefix);
+            self.slots[o.slot as usize].children = o.next;
+        } else if prefix != 0 {
+            match &mut old {
+                Kids::Many(v) => v.truncate(prefix),
+                Kids::In(n, _) => *n = prefix as u8,
+                Kids::Empty => unreachable!("a child matched"),
+            }
+            old.extend(o.next.iter().copied());
+            self.slots[o.slot as usize].children = old;
+            self.keep(o.next);
+        } else {
+            self.slots[o.slot as usize].children = o.next;
+            self.keep(old);
+        }
     }
 
     /// Keeps the memory of list `kids`, if it has any, to use again.
@@ -663,7 +771,9 @@ impl Context {
         slot.held = false;
         let classes = std::mem::replace(&mut slot.classes, NO_CLASSES);
         self.class_sets.release(classes);
+        self.styles.forget(s);
         if remove {
+            self.close_modals_in(doc, node);
             _ = doc.remove(node);
         }
         self.by_node.remove(&node);
@@ -697,10 +807,19 @@ impl Context {
 
     /// Puts the widget with `id` next in the container being built: last frame's, moved if it has to be, or a
     /// new one.
-    fn place(&mut self, doc: &mut Document, kind: Kind, mut id: u64, at: &'static Location<'static>) -> u32 {
-        let at = self.outer.unwrap_or(at);
-        let top = self.stack.len() - 1;
-        let parent = self.stack[top].slot;
+    fn place_child(&mut self, doc: &mut Document, kind: Kind, mut id: u64, at: &'static Location<'static>) -> u32 {
+        let o = self.stack.last_mut().expect("a container is open");
+        let parent = o.slot;
+        let old = &self.slots[parent as usize].children;
+        if o.next.is_empty()
+            && let Some(&s) = old.get(o.cursor as usize)
+            && self.slots[s as usize].id == id
+            && self.slots[s as usize].kind == kind
+        {
+            o.cursor += 1;
+            o.prefix = o.cursor;
+            return s;
+        }
         let mut tries = 0u64;
         let found = loop {
             match self.by_id.get(&id).copied() {
@@ -725,25 +844,21 @@ impl Context {
             }
         };
         let body = self.slots[parent as usize].body.expect("a container has a body");
-        let o = &mut self.stack[top];
-        let before = match o.last {
-            Some(l) => doc.tree().node(l).next_sibling(),
-            None => doc.tree().node(body).first_child(),
-        };
         let s = match found {
             Some(s) => {
-                let j = self.slots[s as usize].index as usize;
+                let j = self.slots[s as usize].index;
                 if j >= o.cursor {
                     // Last frame's widgets before it are passed: removed at the end, or moved here if they come.
                     o.cursor = j + 1;
                 } else {
                     let node = self.slots[s as usize].node;
-                    doc.move_node(node, body, before)
+                    doc.move_node(node, body, o.before(doc, body))
                         .expect("ruin::im's elements stay in the page");
                 }
                 s
             }
             None => {
+                let before = o.before(doc, body);
                 let (template, paths) = match self.templates[kind as usize] {
                     Some(t) => t,
                     None => {
@@ -753,9 +868,12 @@ impl Context {
                         t
                     }
                 };
-                let node = doc
-                    .insert_template(body, before, &template)
-                    .expect("ruin::im's elements stay in the page");
+                let node = if kind == Kind::Element {
+                    doc.create_element(body, before, &self.pending_tag, &[])
+                } else {
+                    doc.insert_template(body, before, &template)
+                }
+                .expect("ruin::im's elements stay in the page");
                 let part = |p: Option<&[u8]>| p.map(|p| child_at(doc, node, p));
                 let slot = Slot {
                     id,
@@ -802,8 +920,16 @@ impl Context {
                 s
             }
         };
+        o.push(s, &mut self.pool);
+        s
+    }
+
+    fn place(&mut self, doc: &mut Document, kind: Kind, id: u64, at: &'static Location<'static>) -> u32 {
+        let at = self.outer.unwrap_or(at);
+        let s = self.place_child(doc, kind, id, at);
         let slot = &mut self.slots[s as usize];
         slot.seen = self.frame;
+        self.stack.last_mut().expect("a container is open").last = Some(slot.node);
         // Where the code that builds it is, for the inspector: its caller's, or the place `Ui::site` gave.
         match self.pending_site.take() {
             Some(site) => {
@@ -825,17 +951,6 @@ impl Context {
                 }
             }
         }
-        let o = &mut self.stack[top];
-        o.last = Some(slot.node);
-        // A container past the room in place takes memory let go of before making its own.
-        if let Kids::In(n, items) = &o.next
-            && usize::from(*n) == items.len()
-            && let Some(mut v) = self.pool.pop()
-        {
-            v.extend_from_slice(items);
-            o.next = Kids::Many(v);
-        }
-        o.next.push(s);
         // The page's classes from `Ui::class`, changed only when they change.
         let (node, old) = (slot.node, slot.classes);
         if self.class_sets.text(old) != self.pending_classes {
@@ -850,6 +965,7 @@ impl Context {
             self.slots[s as usize].classes = new;
         }
         self.pending_classes.clear();
+        self.apply_style(doc, s);
         self.pending_at = None;
         self.pending_hints = None;
         // The icon from `Ui::icon`, shown with the class `with-icon`.
@@ -914,6 +1030,15 @@ impl Ui<'_> {
     }
 
     /// Puts classes of the page's own (separated by spaces) on the next widget, as well as its `ru-` one.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # im.frame(&mut doc, |ui| {
+    /// // In the page's CSS: .danger { background: #c4392b }
+    /// ui.class("danger").button("Delete save");
+    /// # });
+    /// ```
     pub fn class(&mut self, classes: &str) -> &mut Self {
         if !self.cx.pending_classes.is_empty() {
             self.cx.pending_classes.push(' ');
@@ -990,6 +1115,25 @@ impl Ui<'_> {
 
     /// Builds widgets with ids made from `key` too, and counted from the start: give each item of a list its
     /// own scope.
+    ///
+    /// ```
+    /// # let mut doc = ruin::Document::new();
+    /// # let mut im = ruin::im::Context::new(&mut doc);
+    /// # let items = [(1, "Lamp"), (2, "Lamp")];
+    /// # let mut dropped = None;
+    /// # im.frame(&mut doc, |ui| {
+    /// for (id, name) in items {
+    ///     ui.scope(id, |ui| {
+    ///         ui.row(|ui| {
+    ///             ui.text(name);
+    ///             if ui.button("Drop").clicked() {
+    ///                 dropped = Some(id);
+    ///             }
+    ///         });
+    ///     });
+    /// }
+    /// # });
+    /// ```
     pub fn scope<R>(&mut self, key: impl std::hash::Hash, build: impl FnOnce(&mut Self) -> R) -> R {
         let mut h = FastHasher::default();
         key.hash(&mut h);
@@ -1066,7 +1210,7 @@ impl Ui<'_> {
     /// when `select`.
     fn focus_now(&mut self, node: NodeId, from: FocusFrom, select: bool) {
         let user = self.cx.user;
-        if self.doc.focus(user, Some(node), from) && select {
+        if self.doc.focus(user, Some(node), from).changed() && select {
             self.doc.select_all(user);
         }
     }
@@ -1091,10 +1235,7 @@ impl Ui<'_> {
 
     /// Whether element `node` is under a pointer.
     fn hovered(&self, node: NodeId) -> bool {
-        self.doc
-            .tree()
-            .get(node)
-            .is_some_and(|n| n.state.contains(ElementState::HOVER))
+        hovers(self.doc, node)
     }
 
     /// Places popup `popup` beside `anchor`, away from the popups placed before it this frame: see
@@ -1136,16 +1277,11 @@ impl Ui<'_> {
 
     fn response(&self, s: u32, clicked: bool, changed: bool) -> Response {
         let slot = self.slot(s);
-        let hovered = self
-            .doc
-            .tree()
-            .get(slot.node)
-            .is_some_and(|n| n.state.contains(ElementState::HOVER));
         Response {
             node: slot.node,
             clicked,
             changed,
-            hovered,
+            hovered: self.hovered(slot.node),
             held: slot.held,
             submitted: slot.input.submitted,
         }

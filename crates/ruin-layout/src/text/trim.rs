@@ -2,6 +2,7 @@
 //! and the font and glyph edges that takes.
 
 use super::*;
+use crate::style::computed::TextOrientation;
 use crate::style::values::FontUnits;
 
 /// Which of a paragraph's lines are trimmed, and to what: the first line's top to an over edge, the last line's
@@ -79,9 +80,9 @@ pub struct FontEdges {
     /// The text-over and text-under edges: its ascent and descent.
     pub ascent: f32,
     pub descent: f32,
-    /// The top of its capitals, from its `H`.
+    /// The top of its capitals: what the font says it is, or else its `H`'s.
     pub cap_height: f32,
-    /// The top of its lowercase letters, from its `x`.
+    /// The top of its lowercase letters: what the font says it is, or else its `x`'s.
     pub x_height: f32,
     /// The ideographic em box's over and under sides: a square em sitting on the text-under edge.
     pub ideographic: [f32; 2],
@@ -106,12 +107,14 @@ impl TextEngine {
             let glyph = e.fonts.get(font.0 as usize)?.glyph(c)?;
             e.glyph_ink(font, glyph)
         };
-        let cap_height = top(self, 'H').map_or(CAP_HEIGHT, |[_, top]| top);
-        let x_height = top(self, 'x').map_or(X_HEIGHT, |[_, top]| top);
-        let ideographic = [1.0 - descent, descent];
+        let made = &self.glyphs.fonts()[font.0 as usize];
+        let (em, [cap, x]) = (made.made().scale, made.heights());
+        let cap_height = cap.unwrap_or_else(|| top(self, 'H').map_or(CAP_HEIGHT * em, |[_, top]| top));
+        let x_height = x.unwrap_or_else(|| top(self, 'x').map_or(X_HEIGHT * em, |[_, top]| top));
+        let ideographic = [em - descent, descent];
         let ideographic_ink = match top(self, '水') {
             Some([bottom, top]) => [top, -bottom],
-            None => [1.0 - descent - 0.05, descent - 0.05],
+            None => [em - descent - 0.05 * em, descent - 0.05 * em],
         };
         let edges = FontEdges {
             ascent,
@@ -125,22 +128,56 @@ impl TextEngine {
         edges
     }
 
-    /// What `ex`, `ch`, `cap` and `ic` are of the font `style` chooses.
+    /// What `ex`, `ch`, `cap`, `ic` and a normal `lh` are of the font `style` chooses. `ch` and `ic` are how much of its line a `0` and a
+    /// `水` take: their height, where they stand upright in a vertical one.
     pub fn font_units(&mut self, style: &crate::style::ComputedStyle) -> FontUnits {
-        let italic = style.font_style == crate::style::computed::FontStyle::Italic;
-        let font = self.choose(&style.font_family, style.font_weight, italic).font;
+        let font = self.choose_for(style).font;
+        let font = self.first_available(font);
+        let mut units = self.units_of(font);
+        let standing = match style.text_orientation {
+            _ if !style.writing_mode.is_vertical() || style.writing_mode.is_sideways() => Standing::Along,
+            TextOrientation::Mixed => Standing::Mixed,
+            TextOrientation::Upright => Standing::Upright,
+            TextOrientation::Sideways => Standing::Along,
+        };
+        for (unit, c) in [(&mut units.ch, '0'), (&mut units.ic, '水')] {
+            if standing == Standing::Along {
+                break;
+            }
+            let has = self.fonts.get(font.0 as usize).is_some_and(|f| f.has_glyph(c));
+            if !has {
+                // As tall as the em, whichever way it would lie.
+                if standing == Standing::Upright {
+                    *unit = 1.0;
+                }
+            } else if self.stands(font, c, standing) {
+                *unit = self.formed(font, c, Form::Vertical).tall;
+            }
+        }
+        units
+    }
+
+    /// What `ex`, `ch`, `cap` and `ic` are of `font` in a line across the page, worked out the first time it's asked for.
+    pub(super) fn units_of(&mut self, font: FontId) -> FontUnits {
+        if let Some(units) = self.units.get(&font) {
+            return *units;
+        }
         let edges = self.font_edges(font);
+        let line = self.metrics(font).2;
         let mut advance = |text: &str| {
             let face = self.fonts.get(font.0 as usize)?;
             face.glyph(text.chars().next()?)?;
             Some(self.shaper.shape_line(face, text).width)
         };
-        FontUnits {
+        let units = FontUnits {
             ex: edges.x_height,
             ch: advance("0").unwrap_or(FontUnits::DEFAULT.ch),
             cap: edges.cap_height,
             ic: advance("水").unwrap_or(FontUnits::DEFAULT.ic),
-        }
+            line,
+        };
+        self.units.insert(font, units);
+        units
     }
 
     /// How far a glyph's outline reaches down and up from its baseline, in em with y up: `None` for a glyph that

@@ -17,6 +17,11 @@ concurrency:
   group: apple-watch-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # git gives up on GitHub when nothing comes for a minute, and the checkout tries again. It would wait for ever.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   watch:
     # Less sought after than macos-26, and it has the same Xcode.
@@ -27,7 +32,6 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install && rustup target add aarch64-apple-watchos aarch64-apple-watchos-sim
-      - uses: Swatinem/rust-cache@v2
       - name: Take the newest Xcode 26
         run: |
           xcode="$(printf '%s\n' /Applications/Xcode_26*.app | sort -V | tail -1)"

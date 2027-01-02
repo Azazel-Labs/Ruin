@@ -11,6 +11,7 @@
 //! - `ruin_give_back`: `Document::give_back`, a frame's damage ranges handed back to be reused.
 //! - `ruin_splice`: `Damage::Splice`, commands cut out and put in, and the GPU renderer's `splice`.
 //! - `ruin_scroll`: `Document::scroll_to`, scroll containers.
+//! - `ruin_content_visibility`: `content-visibility`, content left out while it's away from the view.
 //! - `ruin_virtual_list`: `VirtualList`, rows only for what's in view.
 //! - `ruin_list_edits`: `VirtualList::insert` and `remove`, items added and taken out keeping rows bound.
 //! - `ruin_insert_clone`: `Document::insert_clone` and `remove`, elements added and taken out from Rust.
@@ -36,6 +37,11 @@
 //! - `ruin_bindless`: many pictures' textures bound at once and drawn together, on a device made with what `gpu::wanted_features`
 //!   and `wanted_limits` say; before, each picture was a draw, or was packed into an atlas.
 //! - `ruin_load_links_with`: `Document::load_links_with`, linked sheets read from the host.
+//! - `ruin_change`: setters that answer with a `Change`; before, one that can fail returned a `Result`.
+//! - `ruin_gizmos`: `ruin::view3d::gizmo`, handles in a 3D view.
+//! - `ruin_layers`: `RenderCore::passes_changed`, which layers draw what they drew, for a host to keep.
+//! - `ruin_recorder`: `ruin::render::FrameRecorder`, a page's last frames recorded with what each cost.
+//! - `ruin_cost_source`: it takes a `CostSource` for where the costs are from; before, a `bool`.
 //!
 //! And `ruin_overlaid`: the harness is laid over another commit's sources (`../.bench-source` names both), so a
 //! scene that panics there is recorded as unavailable instead of failing the run. And `ruin_sprig`: the sources are
@@ -116,6 +122,9 @@ fn main() {
     let flag = |name: &str| words.windows(2).find(|w| w[0] == name).map(|w| w[1]);
     let overlaid = flag("--commit").is_some_and(|c| Some(c) != flag("--harness-commit"));
 
+    let cost_source =
+        has("pub fn record(&mut self, page: &Document, costs: &FrameCosts, from: CostSource, elements: usize)");
+
     let cfgs: &[(&str, bool)] = &[
         ("ruin_stages", doc("pub fn update_timings(")),
         ("ruin_delta", doc("pub fn record_delta(")),
@@ -131,6 +140,7 @@ fn main() {
             doc("pub fn give_back_splice(") && gpu.contains("pub fn splice("),
         ),
         ("ruin_scroll", doc("pub fn scroll_to(")),
+        ("ruin_content_visibility", doc("pub fn take_page_shift(")),
         ("ruin_virtual_list", doc("pub struct VirtualList")),
         (
             "ruin_list_edits",
@@ -187,6 +197,25 @@ fn main() {
             gpu.contains("pub fn wanted_limits(") && gpu.contains("Features::TEXTURE_BINDING_ARRAY"),
         ),
         ("ruin_load_links_with", doc("pub fn load_links_with(")),
+        (
+            "ruin_change",
+            doc("pub fn set_animation(&mut self, src: &str, json: &str) -> Change<"),
+        ),
+        ("ruin_gizmos", has("pub struct GizmoFrame<")),
+        (
+            "ruin_layers",
+            paint.contains("pub fn patch_scaled(")
+                && has("pub fn passes_changed(&mut self) -> &[bool]")
+                && has("pub fn patch(&mut self, list: &DisplayList, ranges: &[Range<usize>], engine: &mut dyn GlyphSource) -> bool"),
+        ),
+        (
+            "ruin_recorder",
+            has("pub struct FrameRecorder")
+                && (cost_source
+                    || has("pub fn record(&mut self, page: &Document, costs: &FrameCosts, drawn: bool, elements: usize)"))
+                && has("pub fn of_list(list: &DisplayList, engine: &mut dyn GlyphSource)"),
+        ),
+        ("ruin_cost_source", cost_source),
         ("ruin_overlaid", overlaid),
         ("ruin_sprig", !one_crate),
     ];

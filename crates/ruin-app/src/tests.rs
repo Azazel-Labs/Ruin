@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::{Function, Page, PageError, Taken, Value};
+use crate::{Argument, Function, Origin, Page, PageError, Taken, Value};
 
 fn number(value: f64) -> Value {
     Value::Number { value }
@@ -14,9 +14,14 @@ fn text(value: &str) -> Value {
 struct Money;
 
 impl Function for Money {
-    fn call(&self, arguments: Vec<Value>) -> Result<Value, PageError> {
+    fn call(&self, arguments: Vec<Argument>) -> Result<Value, PageError> {
         match arguments[..] {
-            [Value::Number { value }] if value >= 0.0 => Ok(text(&format!("{value} g"))),
+            [
+                Argument {
+                    value: Value::Number { value },
+                    ..
+                },
+            ] if value >= 0.0 => Ok(text(&format!("{value} g"))),
             _ => Err(PageError::App {
                 reason: "a debt".into(),
             }),
@@ -26,9 +31,9 @@ impl Function for Money {
 
 fn shop() -> Arc<Page> {
     let page = Page::from_html(
-        r#"<p id="gold">{{money(gold)}}</p>
-        <div id="list"><button data-for="item, i in shop" data-attr-id="item.name" data-on-activated="buy(i)">{{item.name}}</button></div>
-        <input id="name" data-value="name">"#,
+        r#"<p id="gold">{money(gold)}</p>
+        <div id="list">{for item, i in shop}<button id="{item.name}" on:activated="{buy(i)}">{item.name}</button>{/for}</div>
+        <input id="name" value="{name}">"#,
     );
     let item = |name: &str| Value::Record {
         fields: HashMap::from([("name".into(), text(name)), ("price".into(), number(4.0))]),
@@ -54,13 +59,70 @@ fn a_page_shows_values_and_says_what_was_pressed() {
     assert_eq!(taken.changed, HashMap::new());
     assert_eq!(taken.calls.len(), 1);
     assert_eq!(taken.calls[0].name, "buy");
-    assert_eq!(taken.calls[0].arguments, [number(1.0)]);
+    let origin = Origin::Row {
+        list: "shop".into(),
+        row: 1,
+        key: vec![],
+    };
+    let pressed = Argument {
+        value: number(1.0),
+        origin: Some(origin),
+    };
+    assert_eq!(taken.calls[0].arguments, [pressed]);
     assert_eq!(page.take().unwrap().calls.len(), 0);
     page.set("shop", Value::List { items: vec![] }).unwrap();
     assert!(page.update(300, 200, 1.0).unwrap());
     assert!(!page.update(300, 200, 1.0).unwrap());
     assert_eq!(page.text("list").unwrap(), "");
     assert_eq!(page.take().unwrap(), Taken::default());
+}
+
+#[test]
+fn a_call_says_where_its_arguments_are_from() {
+    let page = Page::from_html(
+        r#"<button id="all" on:activated="{tell(hero, hero.name, 1 + 1)}">All</button>
+        {for it in shop}<button id="one" on:activated="{tell(it, it.maker.name)}">One</button>{/for}
+        {for it, i in shop key it.name + '/' + it.maker.name}<button id="two" on:activated="{tell(i)}">Two</button>{/for}
+        {for it, i in shop key it}<button id="three" on:activated="{tell(i)}">Three</button>{/for}"#,
+    );
+    let named = |name: &str, more: Option<Value>| Value::Record {
+        fields: HashMap::from_iter(
+            [("name".into(), text(name))]
+                .into_iter()
+                .chain(more.map(|m| ("maker".into(), m))),
+        ),
+    };
+    page.set("hero", named("Ada", None)).unwrap();
+    let items = vec![named("lamp", Some(named("Bo", None)))];
+    page.set("shop", Value::List { items }).unwrap();
+    page.set_handler("tell", None).unwrap();
+    page.update(300, 200, 1.0).unwrap();
+    page.click("all").unwrap();
+    page.click("one").unwrap();
+    page.click("two").unwrap();
+    page.click("three").unwrap();
+    let calls = page.take().unwrap().calls;
+    let origins = |i: usize| -> Vec<_> { calls[i].arguments.iter().map(|a| a.origin.clone()).collect() };
+    let value = |field: Option<&str>| Origin::Value {
+        name: "hero".into(),
+        field: field.map(str::to_owned),
+    };
+    assert_eq!(origins(0), [Some(value(None)), Some(value(Some("name"))), None]);
+    let item = |field: Option<&str>| Origin::Item {
+        list: "shop".into(),
+        row: 0,
+        field: field.map(str::to_owned),
+        key: vec![],
+    };
+    assert_eq!(origins(1), [Some(item(None)), Some(item(Some("maker.name")))]);
+    // What tells the items apart.
+    let row = |key: &[&str]| Origin::Row {
+        list: "shop".into(),
+        row: 0,
+        key: key.iter().map(|k| k.to_string()).collect(),
+    };
+    assert_eq!(origins(2), [Some(row(&["name", "maker.name"]))]);
+    assert_eq!(origins(3), [Some(row(&[""]))]);
 }
 
 #[test]
@@ -74,6 +136,103 @@ fn what_is_typed_is_taken_once() {
     assert_eq!(page.take().unwrap().changed, HashMap::new());
 }
 
+/// An app may change a list after a press and before it asks what was pressed: that's of the list that was shown.
+#[test]
+fn a_press_is_of_the_list_that_was_shown() {
+    let page = Page::from_html(
+        r#"{for item, i in shop key item}<button id="{item}" on:activated="{buy(item, i)}">{item}</button>{/for}
+        <input id="name" value="{name}">"#,
+    );
+    let shop = |items: &[&str]| Value::List {
+        items: items.iter().map(|i| text(i)).collect(),
+    };
+    page.set_handler("buy", Some(2)).unwrap();
+    page.set("shop", shop(&["lamp", "map"])).unwrap();
+    page.set("name", text("Ada")).unwrap();
+    page.update(300, 200, 1.0).unwrap();
+    page.click("map").unwrap();
+    page.click("name").unwrap();
+    page.key("End", true, "End", false, false, false, false, false).unwrap();
+    assert!(page.type_text("!").unwrap());
+    page.set("shop", shop(&["rope"])).unwrap();
+    // What the user typed counts, as it does without a list.
+    page.set("name", text("Bo")).unwrap();
+    let taken = page.take().unwrap();
+    let given: Vec<_> = taken.calls[0].arguments.iter().map(|a| a.value.clone()).collect();
+    assert_eq!((taken.calls.len(), given), (1, vec![text("map"), number(1.0)]));
+    assert_eq!(taken.changed, HashMap::from([("name".to_owned(), text("Ada!"))]));
+    page.update(300, 200, 1.0).unwrap();
+    page.click("rope").unwrap();
+    assert_eq!(page.take().unwrap().calls.len(), 1);
+}
+
+#[test]
+fn an_element_can_be_kept_and_is_found_again() {
+    let page = Page::from_html(
+        r#"<ul id="shop">{for item in shop key item}<li>{item}</li>{/for}</ul>
+        <p id="note" class="quiet">Closed</p><input id="name" value="Ada"><input id="gift" type="checkbox">"#,
+    );
+    let shop = |items: &[&str]| Value::List {
+        items: items.iter().map(|i| text(i)).collect(),
+    };
+    page.set("shop", shop(&["lamp", "map"])).unwrap();
+    let map = page.clone().row("shop", "map");
+    assert!(!map.exists().unwrap());
+    page.update(300, 200, 1.0).unwrap();
+    assert_eq!(map.text().unwrap(), "map");
+    let top = map.rect().unwrap().y;
+    // It's the same row wherever it goes, and another when it comes back.
+    page.set("shop", shop(&["map", "rope", "lamp"])).unwrap();
+    page.update(300, 200, 1.0).unwrap();
+    assert_eq!(map.text().unwrap(), "map");
+    assert!(map.rect().unwrap().y < top);
+    page.set("shop", shop(&["lamp"])).unwrap();
+    page.update(300, 200, 1.0).unwrap();
+    let gone = map.text().unwrap_err();
+    assert!(matches!(&gone, PageError::NoRow { list, key } if list == "shop" && key == "map"));
+    page.set("shop", shop(&["map"])).unwrap();
+    page.update(300, 200, 1.0).unwrap();
+    assert_eq!(map.text().unwrap(), "map");
+
+    let note = page.clone().element("note");
+    assert!(note.set_text("Open").unwrap());
+    assert!(!note.set_text("Open").unwrap());
+    note.append_html("<b id=hours> till 9</b>").unwrap();
+    assert_eq!(page.text("note").unwrap(), "Open till 9");
+    page.clone().element("hours").remove().unwrap();
+    assert_eq!(page.text("note").unwrap(), "Open");
+    assert!(note.has_class("quiet").unwrap());
+    assert!(note.set_class("quiet", false).unwrap());
+    assert!(!note.has_class("quiet").unwrap());
+    assert!(note.set_attribute("title", Some("Hours".into())).unwrap());
+    assert_eq!(note.attribute("title").unwrap().as_deref(), Some("Hours"));
+    assert!(note.set_attribute("title", None).unwrap());
+    assert_eq!(note.attribute("title").unwrap(), None);
+    assert!(note.set_style("width", Some("50px".into())).unwrap());
+    page.update(300, 200, 2.0).unwrap();
+    assert_eq!(note.rect().unwrap().width, 100.0);
+    let wrong = note.set_style("widht", Some("50px".into())).unwrap_err();
+    assert!(
+        wrong.to_string().contains("note") && wrong.to_string().contains("widht"),
+        "{wrong}"
+    );
+
+    let name = page.clone().element("name");
+    assert_eq!(name.value().unwrap().as_deref(), Some("Ada"));
+    assert!(name.set_value("Bo").unwrap());
+    assert!(name.focus().unwrap());
+    assert!(name.is_focused().unwrap());
+    assert!(page.type_text("b").unwrap());
+    assert!(name.value().unwrap().is_some_and(|v| v.len() == 3));
+    let gift = page.clone().element("gift");
+    assert!(gift.click().unwrap());
+    assert_eq!(gift.checked().unwrap(), Some(true));
+    assert!(gift.set_checked(false).unwrap());
+    assert_eq!((gift.checked().unwrap(), note.checked().unwrap()), (Some(false), None));
+    assert!(note.set_checked(true).unwrap_err().to_string().contains("note"));
+    assert!(!page.element("nowhere").exists().unwrap());
+}
+
 #[test]
 fn what_goes_wrong_is_an_error_that_says_why() {
     let page = shop();
@@ -85,7 +244,7 @@ fn what_goes_wrong_is_an_error_that_says_why() {
     page.set("gold", number(-1.0)).unwrap();
     page.flush().unwrap();
     assert!(page.problems().unwrap().contains("a debt"));
-    let unnamed = Page::from_html("<p>{{gold}}</p>");
+    let unnamed = Page::from_html("<p>{gold}</p>");
     assert!(matches!(unnamed.update(9, 9, 1.0), Err(PageError::Markup { .. })));
 }
 

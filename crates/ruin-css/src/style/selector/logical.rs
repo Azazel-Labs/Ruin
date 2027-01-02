@@ -19,6 +19,8 @@ pub(crate) enum SubjectKey {
     Id(Atom),
     Class(Atom),
     Tag(Atom),
+    /// An attribute it has, whatever its value.
+    Attr(Atom),
 }
 
 impl Logical {
@@ -44,7 +46,8 @@ impl Compound {
             .id
             .map(SubjectKey::Id)
             .or_else(|| self.classes.first().copied().map(SubjectKey::Class))
-            .or_else(|| self.tag.map(SubjectKey::Tag));
+            .or_else(|| self.tag.map(SubjectKey::Tag))
+            .or_else(|| self.attrs.first().map(|a| SubjectKey::Attr(a.name)));
         if let Some(key) = key {
             if !out.contains(&key) {
                 out.push(key);
@@ -69,6 +72,16 @@ impl Compound {
             out.truncate(start);
         }
         false
+    }
+
+    /// Whether it matches no element but a scope's root (`:scope`, or `:where(:scope)`).
+    pub(crate) fn is_scope_root(&self) -> bool {
+        self.pseudos.contains(&Pseudo::ScopeRoot)
+            || self.logical.iter().any(|l| {
+                !matches!(l, Logical::Not(_))
+                    && !l.arguments().is_empty()
+                    && l.arguments().iter().all(|s| s.subject().is_scope_root())
+            })
     }
 
     /// Visits this compound and every compound in its logical, position-filter and `:has()` arguments.
@@ -161,7 +174,7 @@ pub(super) fn parse(
     }
     for part in items(toks) {
         let parsed = parse_one(part, atoms, depth + 1, warnings).and_then(|s| {
-            if s.element != PseudoElement::None {
+            if s.is_pseudo_element() {
                 Err(err(
                     part.first().map_or(span, |t| t.span),
                     format!("`:{name}()` takes selectors without pseudo-elements"),

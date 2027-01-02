@@ -221,7 +221,7 @@ fn frame(slice: f32, width: [ImageWidth; 4], repeat: [ImageRepeat; 2], fill: boo
 
 fn cut(bi: &BorderImage, size: (u32, u32), rect: Rect, border: [f32; 4]) -> Vec<Piece> {
     let mut out = Vec::new();
-    pieces(bi, size, rect, border, &CTX, |p| out.push(p));
+    pieces(bi, size, 1.0, rect, border, &CTX, |p| out.push(p));
     out
 }
 

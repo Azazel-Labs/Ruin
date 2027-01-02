@@ -179,8 +179,8 @@ pub trait GridContainerStyle: CoreStyle {
     where
         Self: 'a;
 
-    // FIXME: re-add default implemenations for grid_{template,auto}_{rows,columns} once the
-    // associated_type_defaults feature (https://github.com/rust-lang/rust/issues/29661) is stabilised.
+    // DEBT(until Rust has associated_type_defaults, https://github.com/rust-lang/rust/issues/29661): each style writes out
+    // grid_{template,auto}_{rows,columns}, which had defaults here.
 
     /// Defines the track sizing functions (heights) of the grid rows
     fn grid_template_rows(&self) -> Option<Self::TemplateTrackList<'_>>;
@@ -218,10 +218,44 @@ pub trait GridContainerStyle: CoreStyle {
     /// Defines the size of implicitly created rows
     fn grid_template_row_names(&self) -> Option<Self::TemplateLineNames<'_>>;
 
+    /// What `subgrid` says of the axis' lines, where it's given in place of a template: then that axis has no template
+    /// and no line names
+    #[inline(always)]
+    fn subgrid_lines(&self, _axis: AbsoluteAxis) -> Option<&SubgridLines<Self::CustomIdent>> {
+        None
+    }
+
     /// Controls how items get placed into the grid for auto-placed items
     #[inline(always)]
     fn grid_auto_flow(&self) -> GridAutoFlow {
         Style::<Self::CustomIdent>::DEFAULT.grid_auto_flow
+    }
+
+    /// Whether it's a grid lanes container
+    #[inline(always)]
+    fn is_grid_lanes(&self) -> bool {
+        false
+    }
+
+    /// Which way the lanes go if it's a grid lanes container: they're rows where the flow says so
+    /// (`grid-auto-flow: column`), or only rows have a template.
+    fn lanes_axis(&self) -> AbsoluteAxis {
+        let flows_down = matches!(self.grid_auto_flow(), GridAutoFlow::Column | GridAutoFlow::ColumnDense);
+        let columns = self.grid_template_columns().is_some_and(|tracks| tracks.len() > 0)
+            || self.subgrid_lines(AbsoluteAxis::Horizontal).is_some();
+        let rows = self.grid_template_rows().is_some_and(|tracks| tracks.len() > 0)
+            || self.subgrid_lines(AbsoluteAxis::Vertical).is_some();
+        if flows_down || (rows && !columns) {
+            AbsoluteAxis::Vertical
+        } else {
+            AbsoluteAxis::Horizontal
+        }
+    }
+
+    /// How much further along than the emptiest a lane can be and still take the next item in turn
+    #[inline(always)]
+    fn fit_tolerance(&self) -> LengthPercentage {
+        Style::<Self::CustomIdent>::DEFAULT.fit_tolerance
     }
 
     /// How large should the gaps between items in a grid or flex container be?
@@ -301,6 +335,13 @@ pub trait GridItemStyle: CoreStyle {
     #[inline(always)]
     fn justify_self(&self) -> Option<AlignSelf> {
         Style::<Self::CustomIdent>::DEFAULT.justify_self
+    }
+
+    /// How many tracks the item spans when it doesn't say, if it's a grid that takes its tracks in this axis from the
+    /// one it's an item of (`subgrid`)
+    #[inline(always)]
+    fn subgrid_span(&self, _axis: AbsoluteAxis) -> Option<u16> {
+        None
     }
 
     /// Get a grid item's row or column placement depending on the axis passed

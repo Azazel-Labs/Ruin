@@ -39,32 +39,6 @@ fn columns_takes_a_width_and_a_count_in_either_order() {
 }
 
 #[test]
-fn column_rule_takes_a_width_style_and_color_in_any_order() {
-    use ColumnDecl::{RuleColor, RuleStyle, RuleWidth};
-    let red = ColorValue::Color(Color::rgba(1.0, 0.0, 0.0, 1.0));
-    assert_eq!(
-        column("column-rule", "red dotted 2px"),
-        [
-            RuleWidth(Length::Px(2.0)),
-            RuleStyle(BorderStyle::Dotted),
-            RuleColor(red)
-        ]
-    );
-    assert_eq!(
-        column("column-rule", "solid"),
-        [
-            RuleWidth(Length::Px(3.0)),
-            RuleStyle(BorderStyle::Solid),
-            RuleColor(ColorValue::CurrentColor)
-        ]
-    );
-    assert_eq!(column("column-rule-width", "thick"), [RuleWidth(Length::Px(5.0))]);
-    assert_eq!(column("column-rule-width", "thin"), [RuleWidth(Length::Px(1.0))]);
-    assert!(invalid("column-rule", "solid dashed"));
-    assert!(invalid("column-rule-width", "10%"));
-}
-
-#[test]
 fn fill_span_and_breaks_take_their_keywords() {
     use ColumnDecl as C;
     assert_eq!(column("column-fill", "auto"), [C::Fill(ColumnFill::Auto)]);
@@ -108,9 +82,21 @@ fn column_gap_takes_normal() {
     assert_eq!(parse_str("column-gap", "normal").unwrap(), [Decl::ColumnGap(None)]);
     assert_eq!(
         parse_str("gap", "normal 4px").unwrap(),
-        [Decl::RowGap(Length::Px(0.0)), Decl::ColumnGap(Some(Length::Px(4.0)))]
+        [Decl::RowGap(None), Decl::ColumnGap(Some(Length::Px(4.0)))]
     );
-    assert_eq!(parse_str("row-gap", "normal").unwrap(), [Decl::RowGap(Length::Px(0.0))]);
+    assert_eq!(parse_str("row-gap", "normal").unwrap(), [Decl::RowGap(None)]);
+}
+
+#[test]
+fn gaps_are_read_by_their_old_names_too() {
+    for (old, now, value) in [
+        ("grid-gap", "gap", "4px 8px"),
+        ("grid-row-gap", "row-gap", "4px"),
+        ("grid-column-gap", "column-gap", "8px"),
+        ("grid-gap", "gap", "inherit"),
+    ] {
+        assert_eq!(parse_str(old, value).unwrap(), parse_str(now, value).unwrap());
+    }
 }
 
 #[test]
@@ -143,4 +129,30 @@ fn the_group_is_kept_only_while_something_is_set() {
         grandchild.multicol.as_ref().unwrap(),
         child.multicol.as_ref().unwrap()
     ));
+}
+
+#[test]
+fn fit_tolerance_is_kept_with_the_columns() {
+    let tolerance = |v: &str| match parse_str("fit-tolerance", v).ok()?.as_slice() {
+        [Decl::FitTolerance(t)] => Some(*t),
+        d => panic!("{v}: {d:?}"),
+    };
+    assert_eq!(tolerance("normal"), Some(None));
+    assert_eq!(tolerance("infinite"), Some(Some(Length::Px(f32::INFINITY))));
+    assert_eq!(tolerance("2em"), Some(Some(Length::Em(2.0))));
+    assert_eq!(tolerance("10%"), Some(Some(Length::Percent(10.0))));
+    for v in ["-1px", "auto", "3", "1px 2px"] {
+        assert_eq!(tolerance(v), None, "{v}");
+    }
+    let parent = ComputedStyle::initial();
+    let mut s = ComputedStyle::inherit(&parent);
+    let set = |s: &mut ComputedStyle, v: Option<Length>| {
+        apply(s, &Decl::FitTolerance(v), &parent, Root::default(), (800.0, 600.0));
+    };
+    set(&mut s, Some(Length::Px(4.0)));
+    assert_eq!(s.columns().fit_tolerance, Some(Length::Px(4.0)));
+    // A child starts from `normal`, and a style with nothing else set there has no group.
+    assert!(ComputedStyle::inherit(&s).multicol.is_none());
+    set(&mut s, None);
+    assert!(s.multicol.is_none());
 }

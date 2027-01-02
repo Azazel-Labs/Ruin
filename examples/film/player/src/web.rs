@@ -13,35 +13,29 @@ use web_sys::{
     CanvasRenderingContext2d, GainNode, HtmlCanvasElement, ImageData,
 };
 
-use crate::controls::{Ask, Controls};
-use crate::film::{Film, SIZE};
+use crate::controls::{Ask, Controls, Trouble};
+use crate::film::{self, Film, SIZE};
 use crate::gpu::Gpu;
 use crate::layout::Safe;
+use crate::pace::{Pace, Painter};
 use crate::sound::{Play, RATE, SOUNDS, Sounds, VOLUME};
+use crate::store;
 use crate::voice::{self, Line, UNDER};
+use crate::words;
 
 /// The most device pixels the CPU draws the film wide, and the GPU.
 const WIDEST: f32 = 1920.0;
 const GPU_WIDEST: f32 = 3840.0;
 
-/// Frames further apart than this, of late, say that a GPU can't keep up, in milliseconds. A phone saving power draws 30 a
-/// second.
-const GPU_SLOW: f64 = 42.0;
-
 /// How often the GPU is opened again after the browser took it away.
 const REOPENED: u32 = 3;
-
-/// Shares of the film's full size to draw it at, where it can't keep up at the one before.
-const SIZES: [f32; 4] = [1.0, 0.75, 0.55, 0.4];
-
-/// A drawing longer than this can't keep up with 40 frames a second, in milliseconds.
-const SLOW: f64 = 22.0;
 
 /// A speaker whose clock hasn't moved for this long is held up, in milliseconds.
 const STALLED: f64 = 150.0;
 
-/// Drawings at one size before a larger one is tried.
-const STEADY: u32 = 90;
+/// How far ahead of the film its files are fetched, in seconds, and before anyone has started it.
+const FETCHED: f64 = 120.0;
+const FETCHED_FIRST: f64 = 30.0;
 
 #[wasm_bindgen]
 extern "C" {
@@ -53,6 +47,9 @@ extern "C" {
 pub struct Player {
     film: Film,
     controls: Controls,
+    /// The narrator's lines, and what keeps files from arriving.
+    lines: Vec<Line>,
+    trouble: Trouble,
     sounds: Sounds,
     speaker: Option<Speaker>,
     film_canvas: HtmlCanvasElement,
@@ -66,11 +63,8 @@ pub struct Player {
     /// The player's size in CSS pixels, and the device pixels to each.
     size: (f32, f32),
     density: f32,
-    /// Which of [`SIZES`] the film is drawn at, and how long its drawings took of late, in milliseconds.
-    shrunk: usize,
-    took: f64,
-    /// Drawings since the size last changed.
-    steady: u32,
+    /// How large the film is drawn, by how long its frames take.
+    pace: Pace,
     /// When the last frame was, on the browser's clock.
     last: Option<f64>,
     /// The film is to be drawn although it hasn't moved.
@@ -92,6 +86,8 @@ impl Player {
         let mut player = Player {
             film: Film::new(),
             controls: Controls::new(full_screen),
+            lines: voice::lines(),
+            trouble: Trouble::None,
             sounds: Sounds::new(),
             speaker: None,
             film_canvas: film,
@@ -102,9 +98,7 @@ impl Player {
             controls_canvas: controls,
             size: SIZE,
             density: 1.0,
-            shrunk: 0,
-            took: 0.0,
-            steady: 0,
+            pace: Pace::new(Painter::ForNow),
             last: None,
             stale: true,
         };
@@ -123,15 +117,21 @@ impl Player {
 
     /// Takes the GPU up once it's open, and lets go of it when it's lost: the CPU draws then.
     fn look_after_gpu(&mut self) {
-        if let Some(Ok(gpu)) = self.opening.borrow_mut().take() {
-            self.gpu = Some(gpu);
-            let _ = self.gpu_canvas.remove_attribute("hidden");
-            (self.shrunk, self.took, self.steady) = (0, 0.0, 0);
+        let opened = self.opening.borrow_mut().take();
+        match opened {
+            Some(Ok(gpu)) => {
+                self.gpu = Some(gpu);
+                let _ = self.gpu_canvas.remove_attribute("hidden");
+                self.pace = Pace::new(Painter::Gpu);
+            }
+            Some(Err(_)) => self.pace = Pace::new(Painter::Cpu),
+            None => {}
         }
         if self.gpu.as_ref().is_some_and(Gpu::lost) {
             self.drop_gpu();
             if self.opened <= REOPENED {
                 self.open_gpu();
+                self.pace = Pace::new(Painter::ForNow);
             }
         }
     }
@@ -141,7 +141,7 @@ impl Player {
         let _ = self.gpu_canvas.set_attribute("hidden", "");
         self.film.redraw();
         self.stale = true;
-        (self.shrunk, self.took, self.steady) = (0, 0.0, 0);
+        self.pace = Pace::new(Painter::Cpu);
     }
 
     /// The player is this large now, in CSS pixels, with `density` device pixels to each and `safe` covered at its top,
@@ -170,16 +170,24 @@ impl Player {
 
     /// Device pixels to each of the scenes' own.
     fn scale(&self) -> f32 {
-        let fit = self.controls.film().fit() * self.density;
+        // Whole pixels wide, and as many high as that makes it: a multiple of 16 by 9.
+        (self.full_width() * self.pace.share() / 16.0).round().max(8.0) * 16.0 / SIZE.0
+    }
+
+    /// How many device pixels the screen has across the stage.
+    fn screen_width(&self) -> f32 {
+        self.controls.film().fit() * self.density * SIZE.0
+    }
+
+    /// How many are drawn across it at the film's full size.
+    fn full_width(&self) -> f32 {
         let widest = self
             .gpu
             .as_ref()
             .map_or(WIDEST, |gpu| GPU_WIDEST.min(gpu.widest as f32));
         // Of which the stage has its share, on a screen wider than it.
         let widest = widest * SIZE.0 / self.film.size().0;
-        let wide = (fit * SIZE.0).min(widest) * SIZES[self.shrunk];
-        // Whole pixels wide, and as many high as that makes it: a multiple of 16 by 9.
-        (wide / 16.0).round().max(8.0) * 16.0 / SIZE.0
+        self.screen_width().min(widest)
     }
 
     /// Goes on without sound when it failed, until the next press opens it again.
@@ -199,14 +207,24 @@ impl Player {
         // After a while with no frames (the tab was away), it goes on from where it was.
         self.controls.advance(if passed > 0.5 { 0.0 } else { passed.max(0.0) });
         let state = self.controls.state;
+        let shows = self.controls.film_shows();
+        // It stands still for a picture or a line that isn't here, rather than go on without it.
+        let lacks = shows && self.film.lacks(state.time);
+        let silent = shows && state.playing && state.sound && voice::missing(&self.lines, state.time);
+        self.controls.wait(lacks || silent, self.trouble);
         self.film.set_captions(self.controls.captions());
+        self.film.set_corner(self.controls.corner());
+        self.film.set_lang(self.controls.lang());
         self.look_after_gpu();
         let said = match &mut self.speaker {
-            Some(speaker) => speaker.narrate(state.time, state.playing && state.sound && self.controls.film_shows()),
+            Some(speaker) => {
+                let says = state.playing && state.sound && shows && !self.controls.waits();
+                speaker.narrate(&self.lines, state.time, says)
+            }
             None => Ok(()),
         };
         self.silent_after(said);
-        if self.controls.film_shows() && !self.gpu.as_ref().is_some_and(Gpu::waits) {
+        if shows && !lacks && !self.gpu.as_ref().is_some_and(Gpu::waits) {
             let started = now();
             let mut began = Vec::new();
             let scale = self.scale();
@@ -233,7 +251,8 @@ impl Player {
                 }
             }
             let took = now() - started;
-            self.keep_up(took, passed * 1e3);
+            let sharp = self.full_width() / self.screen_width();
+            self.pace.frame(took, passed * 1e3, sharp);
             // The next scene opens in a frame that has time left.
             if took < 6.0 {
                 self.film.look_ahead();
@@ -243,38 +262,74 @@ impl Player {
         put(&self.controls_canvas, self.controls.image(), &drawn, false)
     }
 
-    /// Draws the film smaller where it can't keep up, and larger again once it could.
-    fn keep_up(&mut self, took: f64, passed: f64) {
-        // What the GPU takes shows only in how far apart the frames are, which says nothing of what more it could do.
-        let (took, slow) = if self.gpu.is_some() {
-            (passed, GPU_SLOW)
-        } else {
-            (took, SLOW)
+    /// The files to fetch, by name, the first first: what the film needs now, and then what it needs next.
+    pub fn wants(&self) -> Vec<String> {
+        let (time, lang) = (self.controls.state.time, self.controls.wanted());
+        let until = time
+            + if self.controls.film_shows() {
+                FETCHED
+            } else {
+                FETCHED_FIRST
+            };
+        let mut wants: Vec<&str> = film::missing(None, lang).collect();
+        let (now, _) = film::at(time);
+        wants.extend(film::missing(Some(now), lang));
+        // Then line by line, and scene by scene, as they come.
+        let mut lines = self.lines[voice::from(&self.lines, time)..].iter().peekable();
+        for scene in now..film::SCENES.len() {
+            let start = film::start(scene);
+            if start > until {
+                break;
+            }
+            wants.extend(film::missing(Some(scene), lang));
+            let end = until.min(start + film::SCENES[scene].1);
+            while let Some(line) = lines.next_if(|l| l.at < end) {
+                // Someone who has the sound off needs no voice.
+                wants.extend(line.mp3.missing().filter(|_| self.controls.state.sound));
+            }
+        }
+        let mut seen = std::collections::HashSet::new();
+        wants.retain(|name| seen.insert(*name));
+        wants.into_iter().map(String::from).collect()
+    }
+
+    /// The file `name` is here.
+    pub fn arrived(&mut self, name: &str, bytes: Vec<u8>) {
+        store::arrived(name, bytes);
+    }
+
+    /// How fetching goes: 0 well, 1 when it fails, and 2 when the files are gone.
+    pub fn trouble(&mut self, what: u8) {
+        self.trouble = match what {
+            0 => Trouble::None,
+            1 => Trouble::Connection,
+            _ => Trouble::Replaced,
         };
-        self.steady += 1;
-        // One slow frame, such as a scene's first, says little.
-        self.took += (took.min(100.0) - self.took) * 0.05;
-        // What a frame takes goes with its pixels.
-        let share = |to: usize| f64::from((SIZES[to] / SIZES[self.shrunk]).powi(2));
-        let to = if self.took > slow && self.shrunk + 1 < SIZES.len() {
-            self.shrunk + 1
-        } else if self.gpu.is_none()
-            && self.steady > STEADY
-            && self.shrunk > 0
-            && self.took * share(self.shrunk - 1) < SLOW * 0.6
-        {
-            self.shrunk - 1
-        } else {
-            return;
-        };
-        self.took *= share(to);
-        self.shrunk = to;
-        self.steady = 0;
+    }
+
+    /// Whether the scene's own files aren't here, so that the one before still shows.
+    pub fn lacks(&self) -> bool {
+        self.film.lacks(self.controls.state.time)
+    }
+
+    /// Why the film stands still, in its language, or nothing.
+    pub fn why(&self) -> String {
+        self.controls.why().unwrap_or_default().into()
+    }
+
+    /// Whether the player has what it needs to show itself in the language that was chosen.
+    pub fn dressed(&self) -> bool {
+        self.controls.wanted() == self.controls.lang()
+    }
+
+    /// The viewer asked their system for less motion.
+    pub fn calm(&mut self, calm: bool) {
+        self.controls.set_calm(calm);
     }
 
     /// How the film is drawn: its width in device pixels, and the milliseconds a frame takes of late.
     pub fn measured(&self) -> Vec<f64> {
-        vec![f64::from((self.scale() * SIZE.0).round()), self.took]
+        vec![f64::from((self.scale() * SIZE.0).round()), self.pace.took()]
     }
 
     /// Whether the GPU draws the film, and its picture shows.
@@ -289,6 +344,27 @@ impl Player {
 
     pub fn playing(&self) -> bool {
         self.controls.state.playing
+    }
+
+    /// Puts the film in the first of these languages that it has. They're as a browser names them.
+    pub fn choose(&mut self, wanted: Vec<String>) {
+        if let Some(lang) = words::choose(wanted.iter().map(String::as_str)) {
+            self.controls.set_lang(lang);
+        }
+    }
+
+    /// The film's language, its name in it, and what it says of itself to someone who can't see it.
+    pub fn language(&self) -> String {
+        words::LANGS[self.controls.wanted()].0.into()
+    }
+
+    pub fn name(&self) -> String {
+        words::translated("player", self.controls.wanted(), "The secret life of a button").into()
+    }
+
+    pub fn label(&self) -> String {
+        let label = "The secret life of a button, a film. Space plays and pauses, the arrow keys go back and forward, M is sound, C is subtitles, L is the language, F fills the screen.";
+        words::translated("player", self.controls.wanted(), label).into()
     }
 
     /// The film's length, in seconds.
@@ -416,8 +492,7 @@ struct Speaker {
     context: AudioContext,
     out: GainNode,
     sounds: Vec<AudioBuffer>,
-    lines: Vec<Line>,
-    /// The lines about to be said, by their place in `lines`: `None` while the browser unpacks one.
+    /// The lines about to be said, by their place among the narrator's: `None` while the browser unpacks one.
     clips: Rc<RefCell<HashMap<usize, Option<AudioBuffer>>>>,
     /// The line that's being said, what plays it, and when the film would have started by the speaker's clock.
     saying: Option<(usize, AudioBufferSourceNode, f64)>,
@@ -444,7 +519,6 @@ impl Speaker {
             context,
             out,
             sounds,
-            lines: voice::lines(),
             clips: Rc::default(),
             saying: None,
             under: false,
@@ -470,9 +544,9 @@ impl Speaker {
 
     /// Says the line that belongs at `time` in the film, from its middle after a jump there, or is quiet when `on` is
     /// false. The other sounds make way for it.
-    fn narrate(&mut self, time: f64, on: bool) -> Result<(), JsValue> {
+    fn narrate(&mut self, lines: &[Line], time: f64, on: bool) -> Result<(), JsValue> {
         let on = on && self.context.state() == AudioContextState::Running;
-        let next = voice::from(&self.lines, time);
+        let next = voice::from(lines, time);
         let clock = self.context.current_time();
         if clock != self.moved.0 {
             self.moved = (clock, now());
@@ -480,7 +554,7 @@ impl Speaker {
         if let Some((line, source, film)) = &self.saying {
             // A line rings out past its end. One the film has left, or run away from, stops.
             let in_step = (clock - film - time).abs() < 0.2;
-            if !on || !in_step || !self.lines[*line].covers(time, 0.3) {
+            if !on || !in_step || !lines[*line].covers(time, 0.3) {
                 let _ = AsRef::<AudioScheduledSourceNode>::as_ref(source).stop();
                 self.saying = None;
             }
@@ -492,13 +566,13 @@ impl Speaker {
         self.clips
             .borrow_mut()
             .retain(|line, _| (next..next + 3).contains(line));
-        for line in next..(next + 3).min(self.lines.len()) {
-            self.unpack(line)?;
+        for line in next..(next + 3).min(lines.len()) {
+            self.unpack(lines, line)?;
         }
-        let Some(at) = self.lines.get(next).map(|l| l.at) else {
+        let Some(at) = lines.get(next).map(|l| l.at) else {
             return self.make_way(false);
         };
-        self.make_way(voice::under(&self.lines, time))?;
+        self.make_way(voice::under(lines, time))?;
         if at > time || self.saying.as_ref().is_some_and(|s| s.0 == next) {
             return Ok(());
         }
@@ -513,13 +587,16 @@ impl Speaker {
         Ok(())
     }
 
-    /// Has the browser unpack a line, unless it did or is about to.
-    fn unpack(&self, line: usize) -> Result<(), JsValue> {
+    /// Has the browser unpack a line, unless it did or is about to, or the line isn't here.
+    fn unpack(&self, lines: &[Line], line: usize) -> Result<(), JsValue> {
         if self.clips.borrow().contains_key(&line) {
             return Ok(());
         }
+        let Some(mp3) = lines[line].mp3.get() else {
+            return Ok(());
+        };
         self.clips.borrow_mut().insert(line, None);
-        let mp3 = js_sys::Uint8Array::from(self.lines[line].mp3).buffer();
+        let mp3 = js_sys::Uint8Array::from(mp3).buffer();
         let (unpacked, clips) = (self.context.decode_audio_data(&mp3)?, self.clips.clone());
         spawn_local(async move {
             match JsFuture::from(unpacked).await {

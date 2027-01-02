@@ -1,9 +1,21 @@
-//! A mask layer's placement and use: `mask-position`, `mask-size`, `mask-repeat`, `mask-origin`, `mask-clip`,
-//! `mask-mode` and `mask-composite`. Sprig masks with one layer, so each holds one value.
+//! What masks an element: `mask-image`'s layers, and where each is placed and how it's used, as `mask-position`,
+//! `mask-size`, `mask-repeat`, `mask-origin`, `mask-clip`, `mask-mode` and `mask-composite` say. Each of those is a list
+//! of its own, repeated until there's an entry for every image.
 
 use super::ComputedStyle;
-use crate::style::values::{BG_ORIGIN, BgRepeat, BgSize, Length};
-use std::sync::{Arc, LazyLock};
+use crate::style::values::{BG_ORIGIN, BgImage, BgRepeat, BgSize, Length};
+use std::sync::Arc;
+
+/// The image of one of `mask-image`'s layers.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MaskImage {
+    /// `none`, one of several: a layer with nothing in it.
+    None,
+    /// `url(#id)`: the svg `mask` element with that id.
+    Element(Arc<str>),
+    /// A gradient or a picture.
+    Image(BgImage),
+}
 
 /// A box a mask is placed in (`mask-origin`) or cut to (`mask-clip`). On an element with a CSS box, the svg
 /// boxes are the border box, but `fill-box`, which is the content box.
@@ -23,14 +35,14 @@ pub enum MaskBox {
 /// `mask-mode`: what of a mask masks.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MaskMode {
-    /// A gradient's alpha, or an svg `mask`'s `mask-type`.
+    /// An image's alpha, or what an svg `mask`'s `mask-type` says.
     #[default]
     MatchSource,
     Alpha,
     Luminance,
 }
 
-/// `mask-composite`: how a layer joins those under it. With one layer there are none, and it changes nothing.
+/// `mask-composite`: how a layer joins those under it. The last has none under it, and is what it is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MaskComposite {
     #[default]
@@ -40,7 +52,7 @@ pub enum MaskComposite {
     Exclude,
 }
 
-/// The mask layer's properties but its image.
+/// One mask layer's properties but its image.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MaskLayer {
     pub position: (Length, Length),
@@ -52,30 +64,52 @@ pub struct MaskLayer {
     pub composite: MaskComposite,
 }
 
-impl Default for MaskLayer {
-    fn default() -> MaskLayer {
+/// The mask properties but `mask-image`, each a list that repeats, or `None` where every entry is the initial value.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct MaskLayers {
+    pub position: Option<Arc<[(Length, Length)]>>,
+    pub size: Option<Arc<[BgSize]>>,
+    pub repeat: Option<Arc<[[BgRepeat; 2]]>>,
+    pub origin: Option<Arc<[MaskBox]>>,
+    pub clip: Option<Arc<[MaskBox]>>,
+    pub mode: Option<Arc<[MaskMode]>>,
+    pub composite: Option<Arc<[MaskComposite]>>,
+}
+
+impl MaskLayers {
+    /// Layer `k`'s.
+    pub fn layer(&self, k: usize) -> MaskLayer {
+        fn nth<T: Copy>(list: &Option<Arc<[T]>>, k: usize, initial: T) -> T {
+            match list.as_deref() {
+                Some(l) if !l.is_empty() => l[k % l.len()],
+                _ => initial,
+            }
+        }
         MaskLayer {
-            position: BG_ORIGIN,
-            size: BgSize::AUTO,
-            repeat: [BgRepeat::Repeat; 2],
-            origin: MaskBox::Border,
-            clip: MaskBox::Border,
-            mode: MaskMode::MatchSource,
-            composite: MaskComposite::Add,
+            position: nth(&self.position, k, BG_ORIGIN),
+            size: nth(&self.size, k, BgSize::AUTO),
+            repeat: nth(&self.repeat, k, [BgRepeat::Repeat; 2]),
+            origin: nth(&self.origin, k, MaskBox::Border),
+            clip: nth(&self.clip, k, MaskBox::Border),
+            mode: nth(&self.mode, k, MaskMode::MatchSource),
+            composite: nth(&self.composite, k, MaskComposite::Add),
         }
     }
 }
 
 impl ComputedStyle {
-    /// Its mask layer's placement and use.
-    pub fn mask_layer(&self) -> &MaskLayer {
-        static INITIAL: LazyLock<MaskLayer> = LazyLock::new(MaskLayer::default);
-        self.mask_layer.as_deref().unwrap_or(&INITIAL)
+    /// Mask layer `k`'s placement and use.
+    pub fn mask_layer(&self, k: usize) -> MaskLayer {
+        match self.mask_layers.as_deref() {
+            Some(l) => l.layer(k),
+            None => MaskLayers::default().layer(k),
+        }
     }
 
-    pub(crate) fn set_mask_layer(&mut self, change: impl FnOnce(&mut MaskLayer)) {
-        let mut m = *self.mask_layer();
+    pub(crate) fn set_mask_layers(&mut self, change: impl FnOnce(&mut MaskLayers)) {
+        let mut m = self.mask_layers.as_deref().cloned().unwrap_or_default();
         change(&mut m);
-        self.mask_layer = (m != MaskLayer::default()).then(|| Arc::new(m));
+        self.mask_layers = (m != MaskLayers::default()).then(|| Arc::new(m));
     }
 }

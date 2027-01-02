@@ -2,6 +2,9 @@
 //! time, wrapped in a text box, aligned, tracked and stroked as the file says.
 
 use super::*;
+use crate::style::computed::FontStyle;
+use ruin_css::Change;
+use ruin_css::sort::Sort as _;
 
 use crate::text::{FontId, OutlineSegment, ParagraphParams, TextAlign, TextEngine, TextRun};
 
@@ -161,7 +164,7 @@ pub(crate) fn text(v: &Value, w: &mut Warnings) -> Text {
         let k = w.obj(k, &TEXT_KEYFRAME);
         docs.push((k.num("t").unwrap_or(0.0), doc(k.at("s"), w)));
     }
-    docs.sort_by(|a, b| a.0.total_cmp(&b.0));
+    docs.order_by(|a, b| a.0.total_cmp(&b.0));
     Text {
         docs,
         animators,
@@ -482,12 +485,12 @@ impl Animation {
     /// and marks are joined, a cluster of glyphs drawn from their outlines as one path. Text in fonts the engine
     /// doesn't have is set in its default font. Call it again when the engine has new fonts; frames kept in a
     /// [`Scratch`] from before are drawn again.
-    pub fn set_fonts(&mut self, engine: &mut TextEngine) {
+    pub fn set_fonts(&mut self, engine: &mut TextEngine) -> Change {
         let mut warnings = Vec::new();
         // Each font's choice in the engine, its skew when the engine slants it, chosen when a document needs it.
         let mut chosen: Vec<Option<(FontId, f32)>> = vec![None; self.fonts.len()];
         // The outlines of clusters of one glyph, slanted or not, shared by every document.
-        let mut paths: FastMap<(FontId, u32, bool), Option<Arc<Path>>> = FastMap::default();
+        let mut paths: SlimMap<(FontId, u32, bool), Option<Arc<Path>>> = SlimMap::default();
         let mut set = false;
         let fonts = &mut self.fonts;
         for l in self.layers.iter_mut().chain(self.comps.values_mut().flatten()) {
@@ -499,8 +502,11 @@ impl Animation {
                 let (font, skew) = *chosen[i].get_or_insert_with(|| {
                     let f = &mut fonts[i];
                     let (weight, italic) = weight_of(&f.style);
-                    let choice = engine.choose(&[f.family.as_str().into()], weight, italic);
-                    if choice.font == engine.choose(&["sans-serif".into()], weight, italic).font
+                    let choice = engine.choose(&[f.family.as_str().into()], weight, FontStyle::when(italic));
+                    if choice.font
+                        == engine
+                            .choose(&["sans-serif".into()], weight, FontStyle::when(italic))
+                            .font
                         && !f.family.eq_ignore_ascii_case("inter")
                         && !f.family.eq_ignore_ascii_case("sans-serif")
                     {
@@ -524,7 +530,7 @@ impl Animation {
             }
         }
         if !set {
-            return;
+            return Change::Unchanged;
         }
         self.warnings.retain(|w| w != NO_GLYPHS);
         for w in warnings {
@@ -533,6 +539,7 @@ impl Animation {
             }
         }
         self.id = NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Change::Changed
     }
 }
 
@@ -543,7 +550,7 @@ fn shape(
     font: FontId,
     skew: f32,
     engine: &mut TextEngine,
-    paths: &mut FastMap<(FontId, u32, bool), Option<Arc<Path>>>,
+    paths: &mut SlimMap<(FontId, u32, bool), Option<Arc<Path>>>,
     warnings: &mut Vec<String>,
 ) -> Vec<Cluster> {
     let params = ParagraphParams {
@@ -578,6 +585,7 @@ fn shape(
             font,
             size: 100.0,
             style: 0,
+            language: Default::default(),
             letter_spacing: 0.0,
             inline_box: None,
             vertical_align: crate::text::VerticalAlign::default(),
@@ -623,7 +631,7 @@ fn shape(
             });
         }
     }
-    clusters.sort_by_key(|c| c.start);
+    clusters.order_by_key(|c| c.start);
     clusters
 }
 

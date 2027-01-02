@@ -1,4 +1,5 @@
 /* No background: the page is see-through, over the game. */
+svg { display: block; }
 * { box-sizing: border-box; }
 body { margin: 0; height: 100vh; overflow: hidden; font-family: "Segoe UI", system-ui, sans-serif; color: #fff; text-shadow: 0 2px 6px rgba(0, 30, 60, 0.55); }
 b { font-weight: 800; }

@@ -1,9 +1,12 @@
 //! Document-scoped class handles: register a name once, then query and toggle it without string lookup.
 
 use crate::document::{RuinDocument, RuinNode};
-use crate::ffi::{Fail, RUIN_ERROR_FORMAT, RUIN_ERROR_STATE, RuinStatus, RuinStr, keep, put, utf8, with, with_status};
+use crate::ffi::{
+    Fail, RUIN_ERROR_FORMAT, RUIN_ERROR_STATE, RuinChange, RuinStatus, RuinStr, keep, put, utf8, with, with_change,
+    with_status,
+};
+use ruin::Change;
 use ruin::{ClassError, ClassId};
-use std::ffi::c_char;
 
 /// A copyable class token belonging to one document. All zeroes means no class. Do not edit its fields.
 /// It remains valid until that document is freed; it does not keep the document alive. It cannot be used
@@ -47,13 +50,13 @@ impl RuinDocument {
 /// Registration does not change the page or cause redraws. No separate free is needed for class values.
 ///
 /// # Safety
-/// `doc` is null or live; `name` points to `len` readable bytes (or is NUL-terminated for `RUIN_NUL`).
+/// `doc` is null or live; `name` is readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_document_class(doc: *mut RuinDocument, name: *const c_char, len: usize) -> RuinClass {
+pub unsafe extern "C" fn ruin_document_class(doc: *mut RuinDocument, name: RuinStr) -> RuinClass {
     // SAFETY: the caller promises a live/null document and readable string.
     unsafe {
         with(doc, RuinClass::EMPTY, |d| {
-            let name = utf8(name, len, "class")?;
+            let name = utf8(name, "class")?;
             let class = d.doc.class(name).map_err(failure)?;
             let index = d.classes.iter().position(|&c| c == class).unwrap_or_else(|| {
                 d.classes.push(class);
@@ -67,26 +70,48 @@ pub unsafe extern "C" fn ruin_document_class(doc: *mut RuinDocument, name: *cons
     }
 }
 
-/// Sets one registered class on an element. An unchanged class succeeds without invalidating the frame.
-/// A foreign/unregistered class or removed node returns `RUIN_ERROR_RANGE`; a non-element returns
-/// `RUIN_ERROR_STATE`. Failed calls do not change the page.
+/// Sets one registered class on an element. A class it had already is `RUIN_UNCHANGED`, and repaints nothing. A
+/// foreign/unregistered class or a removed node fails with `RUIN_ERROR_RANGE`, a node that isn't an element with
+/// `RUIN_ERROR_STATE`, and the page stays as it was.
 ///
 /// # Safety
 /// `doc` is null or live.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_set_class_id(
     doc: *mut RuinDocument,
     node: RuinNode,
     class_id: RuinClass,
     on: bool,
-) -> RuinStatus {
+) -> RuinChange {
     // SAFETY: the caller promises a live/null document.
     unsafe {
-        with_status(doc, |d| {
+        with_change(doc, |d| {
             let class = d.class_of(class_id)?;
             let node = d.node(node)?;
-            d.doc.set_class_id(node, class, on).map_err(failure)?;
-            Ok(())
+            Ok(Change::when(
+                d.doc.set_class_id(node, class, on).result().map_err(failure)?,
+            ))
+        })
+    }
+}
+
+/// Whether an element has class `name`: false for a class it doesn't have, and when it fails, which `ruin_last_error`
+/// says. For asking again and again, register the class with `ruin_document_class` and use
+/// `ruin_document_has_class_id`.
+///
+/// # Safety
+/// `doc` is null or live; `name` is readable.
+#[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
+pub unsafe extern "C" fn ruin_document_has_class(doc: *mut RuinDocument, node: RuinNode, name: RuinStr) -> bool {
+    // SAFETY: the caller promises a live/null document and readable string.
+    unsafe {
+        with(doc, false, |d| {
+            let name = utf8(name, "class")?;
+            let node = d.node(node)?;
+            let class = d.doc.class(name).map_err(failure)?;
+            d.doc.has_class_id(node, class).map_err(failure)
         })
     }
 }
@@ -98,6 +123,7 @@ pub unsafe extern "C" fn ruin_document_set_class_id(
 /// # Safety
 /// `doc` is null or live; `out_present` is null or points to a writable bool.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, element(method))]
 pub unsafe extern "C" fn ruin_document_has_class_id(
     doc: *mut RuinDocument,
     node: RuinNode,

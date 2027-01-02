@@ -1,6 +1,8 @@
 //! Sizing a box from its style and content, and grid columns its children share.
 
+use super::edged::{Edged, Edges, edged_leaf_layout};
 use super::*;
+use crate::style::NaturalSize;
 
 /// Lays out a box with no children: a text leaf, measured, or an empty element.
 pub(crate) fn measure_box(
@@ -13,12 +15,17 @@ pub(crate) fn measure_box(
 ) -> crate::flow::LayoutOutput {
     let width_only =
         inputs.run_mode == crate::flow::RunMode::ComputeSize && inputs.axis == crate::flow::RequestedAxis::Horizontal;
-    let measure = |known, avail| match kind {
+    let measure = |known, avail: crate::flow::Size<AvailableSpace>| match kind {
         Kind::Text(leaf) | Kind::TextBox(_, leaf) => {
             leaves[leaf as usize].measure(engine, known, avail, width_only, bands)
         }
         _ => crate::flow::Size::ZERO,
     };
+    if style.item == crate::flow::ItemKind::Replaced {
+        return crate::flow::compute_replaced_layout(&inputs, style, |_, _| 0.0);
+    }
+    // Its padding and border, where they're known without resolving them.
+    let mut edges = Some(Edges::NONE);
     let mut output = if let Kind::Text(_) = kind {
         debug_assert!(
             *style == crate::flow::Style::DEFAULT,
@@ -30,20 +37,38 @@ pub(crate) fn measure_box(
         // what it doesn't have.
         match plain_style(style) {
             Some(collapsible) => plain_leaf_layout(inputs, collapsible, measure),
-            None => crate::flow::compute_leaf_layout(inputs, style, |_, _| 0.0, measure),
+            None => match Edged::of(style) {
+                Some(edged) => {
+                    edges = Some(edged.edges);
+                    edged_leaf_layout(&inputs, style, &edged, measure)
+                }
+                None => {
+                    edges = None;
+                    crate::flow::compute_leaf_layout(inputs, style, |_, _| 0.0, measure)
+                }
+            },
         }
     };
+    // A line keeps the margins above and below it apart, however low it is.
+    output.margins_can_collapse_through &= !matches!(kind, Kind::TextBox(..));
     // Laid out, its first and last baselines are its text's, which a flex or grid container lines it up by.
     if inputs.run_mode == crate::flow::RunMode::PerformLayout
-        && bands.is_empty()
         && let Kind::Text(leaf) | Kind::TextBox(_, leaf) = kind
     {
-        let within = inputs.parent_size.width;
-        let padding = crate::flow::util::ResolveOrZero::resolve_or_zero(style.padding, within, |_, _| 0.0);
-        let border = crate::flow::util::ResolveOrZero::resolve_or_zero(style.border, within, |_, _| 0.0);
-        let width = output.size.width - padding.left - padding.right - border.left - border.right;
-        if let Some((first, last)) = leaves[leaf as usize].baselines(engine, width.max(0.0)) {
-            let top = padding.top + border.top;
+        let resolve = |r: crate::flow::Rect<crate::flow::LengthPercentage>| {
+            crate::flow::util::ResolveOrZero::resolve_or_zero(r, inputs.parent_size.width, |_, _| 0.0)
+        };
+        let Edges { padding, border } = edges.unwrap_or_else(|| Edges {
+            padding: resolve(style.padding),
+            border: resolve(style.border),
+        });
+        let room = crate::flow::Size {
+            width: (output.size.width - padding.left - padding.right - border.left - border.right).max(0.0),
+            height: output.size.height - padding.top - padding.bottom - border.top - border.bottom,
+        };
+        let leaf = &mut leaves[leaf as usize];
+        if let Some((first, last)) = leaf.baselines(engine, room.width) {
+            let top = padding.top + border.top + leaf.lowered(engine, room);
             output.baselines = crate::flow::Baselines {
                 first: Some(top + first),
                 last: Some(top + last),
@@ -57,6 +82,7 @@ pub(crate) fn measure_box(
 /// width: as tall, with its text on the lines it's on now, which holds wherever the text still fits on one line
 /// (or doesn't wrap). Infinity when that's not known: for a leaf other than text, or with a style that lays it
 /// out by its width.
+#[inline(always)]
 pub(crate) fn stretch_from(
     leaves: &mut [Leaf],
     engine: &mut TextEngine,
@@ -223,6 +249,7 @@ pub(crate) fn shared_column(boxes: &Boxes, grid: crate::flow::NodeId) -> Option<
             crate::flow::GridTemplateComponent::Repeat(r) => {
                 matches!(r.count, crate::flow::RepetitionCount::Count(_)) && r.tracks.iter().all(&mut shared)
             }
+            crate::flow::GridTemplateComponent::Subgrid(_) => false,
         };
         if !ok {
             return None;
@@ -240,7 +267,7 @@ pub(crate) fn shared_column(boxes: &Boxes, grid: crate::flow::NodeId) -> Option<
         .kids_of(grid)
         .iter()
         .map(|&k| boxes.style(k))
-        .all(|s| !in_flow(s) || one_column(&s.grid_column))
+        .all(|s| !in_flow(s) || (one_column(&s.grid_column) && !s.is_subgrid()))
     {
         return None;
     }
@@ -273,4 +300,124 @@ pub(crate) fn shared_column(boxes: &Boxes, grid: crate::flow::NodeId) -> Option<
         l.size.width - l.border.left - l.border.right - l.padding.left - l.padding.right - l.scrollbar_size.width;
     let given = boxes.given_width(grid).is_some_and(|w| w == l.size.width);
     (given && widest - narrowest <= COLUMN_SLACK && (end - start - content).abs() <= COLUMN_SLACK).then_some(narrowest)
+}
+
+/// How big CSS has a replaced element whose content says nothing of it.
+const DEFAULT_SIZE: (f32, f32) = (300.0, 150.0);
+
+impl Replaced {
+    /// An img's size where CSS leaves it auto (see [`Replaced::style`]).
+    pub(crate) fn img_size(
+        &self,
+        tree: &Tree,
+        node: NodeId,
+        natural: Option<NaturalSize>,
+        auto: bool,
+        t: &mut crate::flow::Style,
+    ) {
+        // Pixels, not percentages, give a ratio.
+        let px = |a: Option<Atom>| {
+            let v = a.and_then(|a| tree.element(node)?.attr(a)).map(|a| a.value.as_str());
+            v.filter(|v| !v.trim().ends_with('%'))
+                .and_then(|v| v.trim().trim_end_matches("px").trim().parse::<f32>().ok())
+        };
+        let natural = natural.unwrap_or_else(|| NaturalSize {
+            ratio: px(self.width)
+                .zip(px(self.height))
+                .and_then(|(w, h)| NaturalSize::of(w, h).ratio),
+            ..NaturalSize::of(0.0, 0.0)
+        });
+        content_size(Some(natural), auto, t);
+    }
+
+    /// A canvas's size where CSS leaves it auto (see [`Replaced::style`]).
+    pub(crate) fn canvas_size(&self, e: &crate::dom::Element, auto: bool, t: &mut crate::flow::Style) {
+        // Its natural size is its bitmap's, `width` by `height`, 300 by 150 unless they say otherwise.
+        let attr = |a: Option<Atom>, or: f32| {
+            a.and_then(|a| e.attr(a))
+                .and_then(|a| a.value.trim().parse::<u32>().ok())
+                .map_or(or, |n| n as f32)
+        };
+        let (w, h) = (attr(self.width, 300.0), attr(self.height, 150.0));
+        content_size(Some(NaturalSize::of(w, h)), auto, t);
+    }
+}
+
+/// The size of a box with an image in its place (`content`), where CSS leaves it auto: as an `img`'s, from the image's
+/// `natural` size. An image without one, such as a gradient, is 300 by 150, with no proportions to keep.
+pub(crate) fn content_size(natural: Option<NaturalSize>, auto: bool, t: &mut crate::flow::Style) {
+    let n = natural.unwrap_or_default();
+    let size = match (n.width, n.height, n.ratio) {
+        // A shape without a size is as wide as there's room.
+        (None, None, Some(_)) => (f32::INFINITY, DEFAULT_SIZE.1),
+        (Some(w), None, Some(ratio)) => (w, w / ratio),
+        (None, Some(h), Some(ratio)) => (h * ratio, h),
+        (w, h, _) => (w.unwrap_or(DEFAULT_SIZE.0), h.unwrap_or(DEFAULT_SIZE.1)),
+    };
+    replace(size, n.ratio, auto, t);
+}
+
+/// Has layout size a box as a replaced element whose content is `width` by `height` in CSS pixels (as wide as there's room
+/// for an infinite `width`), and `ratio` as wide as it's tall where its style doesn't say, or says `auto` too.
+fn replace((width, height): (f32, f32), ratio: Option<f32>, auto: bool, t: &mut crate::flow::Style) {
+    use crate::flow::Contain;
+    t.item = crate::flow::ItemKind::Replaced;
+    t.contain |= Contain::REPLACED;
+    // One sized as if it had no content has no size and no proportions of its own, but those it's given.
+    if t.contain.intersects(Contain::INLINE_SIZE.union(Contain::BLOCK_SIZE)) {
+        return;
+    }
+    t.contain_intrinsic = crate::flow::Size { width, height };
+    if (auto || t.aspect_ratio.is_none()) && ratio.is_some() && ratio_matters(t.size) {
+        t.aspect_ratio = ratio;
+        size_content_box(t);
+    }
+}
+
+/// Has the sizes of `t` be its content box's, which a picture's own proportions are of whatever `box-sizing` says: when
+/// they and its edges are in pixels, as only then is it known what's left for the content.
+pub(crate) fn size_content_box(t: &mut crate::flow::Style) {
+    use crate::flow::{BoxSizing, CompactLength, Dimension, LengthPercentageAuto, Size};
+    let px = |l: crate::flow::LengthPercentage| {
+        let raw = l.into_raw();
+        (raw.tag() == CompactLength::LENGTH_TAG).then(|| raw.value())
+    };
+    let sum = |sides: [crate::flow::LengthPercentage; 4]| sides.into_iter().map(px).sum::<Option<f32>>();
+    let (p, b) = (t.padding, t.border);
+    let (Some(across), Some(down)) = (
+        sum([p.left, p.right, b.left, b.right]),
+        sum([p.top, p.bottom, b.top, b.bottom]),
+    ) else {
+        return;
+    };
+    if t.box_sizing == BoxSizing::ContentBox || (across, down) == (0.0, 0.0) {
+        return;
+    }
+    let size = |d: Dimension, around: f32| match d.into_raw().tag() {
+        CompactLength::LENGTH_TAG => Some(Dimension::length((d.value() - around).max(0.0))),
+        _ if d.is_auto() || d.is_sizing_keyword() => Some(d),
+        _ => None,
+    };
+    let limit = |l: LengthPercentageAuto, around: f32| match l.into_raw().tag() {
+        CompactLength::LENGTH_TAG => Some(LengthPercentageAuto::length((l.into_raw().value() - around).max(0.0))),
+        _ => l.is_auto().then_some(l),
+    };
+    let limits = |l: Size<LengthPercentageAuto>| {
+        Some(Size {
+            width: limit(l.width, across)?,
+            height: limit(l.height, down)?,
+        })
+    };
+    let (Some(width), Some(height), Some(min), Some(max)) = (
+        size(t.size.width, across),
+        size(t.size.height, down),
+        limits(t.min_size),
+        limits(t.max_size),
+    ) else {
+        return;
+    };
+    t.box_sizing = BoxSizing::ContentBox;
+    t.size = Size { width, height };
+    t.min_size = min;
+    t.max_size = max;
 }

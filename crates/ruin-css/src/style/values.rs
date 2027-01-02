@@ -2,6 +2,7 @@
 mod color_fns;
 mod color_spaces;
 mod colors;
+mod image;
 mod input;
 mod parse;
 
@@ -12,13 +13,14 @@ pub use color_spaces::Space;
 #[doc(hidden)]
 pub use color_spaces::{convert, hlg_scene, hlg_shown, pq_to_linear};
 pub use colors::*;
+pub use image::{BgImage, ImageOption};
 pub use input::*;
 pub use parse::*;
 
 use std::sync::Arc;
 
-pub use crate::style::calc::Calc;
 use crate::style::calc::{self, Value};
+pub use crate::style::calc::{Calc, SizeLimit};
 use crate::style::token::{Tok, Token, lowercase};
 
 /// A length as written. Computed styles keep lengths in this form: relative units resolve against the element's own
@@ -30,6 +32,8 @@ use crate::style::token::{Tok, Token, lowercase};
 /// the nearest query container's content box (`cqi` is `cqw` and `cqb` is `cqh` in horizontal writing), and of
 /// the viewport on an axis with none, as in CSS. `ex`, `ch`, `cap` and `ic` are of the element's font, as
 /// [`FontUnits`] has it, and their root forms (`rex` and so on) of the root's.
+// A byte for the unit lets Size carry either a Length or a SizeLimit in eight bytes.
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Length {
     Px(f32),
@@ -193,6 +197,8 @@ pub struct FontUnits {
     pub cap: f32,
     /// The advance of its `水`.
     pub ic: f32,
+    /// How tall its lines are with `line-height: normal`, for `lh`.
+    pub line: f32,
 }
 
 impl FontUnits {
@@ -202,6 +208,7 @@ impl FontUnits {
         ch: 0.5,
         cap: 0.7,
         ic: 1.0,
+        line: crate::style::computed::NORMAL_LINE_HEIGHT,
     };
 }
 
@@ -211,9 +218,11 @@ impl Default for FontUnits {
     }
 }
 
-/// The root element's sizes, which root-relative lengths (`rem`, `rlh`, `rch`) are of.
+/// The root element's sizes, which root-relative lengths (`rem`, `rlh`, `rch`) are of, and the screen's density.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Root {
+    /// Output pixels per CSS pixel, which an `image-set()` picks by.
+    pub density: f32,
     pub font_size: f32,
     pub line_height: f32,
     pub units: FontUnits,
@@ -222,6 +231,7 @@ pub struct Root {
 impl Default for Root {
     fn default() -> Self {
         Root {
+            density: 1.0,
             font_size: 16.0,
             line_height: 16.0 * crate::style::computed::NORMAL_LINE_HEIGHT,
             units: FontUnits::DEFAULT,
@@ -367,6 +377,16 @@ pub enum Size {
     Stretch,
     /// `content`, for flex bases only: the item's content size, ignoring its width or height.
     Content,
+    /// The height of a `textarea` that's given none, which only Ruin's own style sheet sets: two rows of text, or
+    /// as many as there are with `field-sizing: content`.
+    TwoRows,
+    /// `fit-content(<length-percentage>)`, using the argument as the available space.
+    FitContentLimit(SizeLimit),
+}
+
+impl Size {
+    /// [`Size::TwoRows`], as Ruin's own style sheet has a row.
+    pub const TWO_ROWS: Length = Length::Em(2.4);
 }
 
 /// A margin or inset.
@@ -611,11 +631,35 @@ pub enum RadialSize {
     Radii(Length, Length),
 }
 
+impl RadialSize {
+    /// The radii, across and down, of a gradient of this size in a box `w` by `h`, centered at `(x, y)` in it.
+    /// Written ones are resolved with `ctx`.
+    pub fn radii(self, circle: bool, (x, y): (f32, f32), (w, h): (f32, f32), ctx: &LengthCtx) -> [f32; 2] {
+        let (l, r, t, b) = (x, w - x, y, h - y);
+        let [sx, sy] = match self {
+            RadialSize::ClosestSide | RadialSize::ClosestCorner => [l.min(r), t.min(b)],
+            RadialSize::FarthestSide | RadialSize::FarthestCorner => [l.max(r), t.max(b)],
+            RadialSize::Radii(x, y) => return [x.resolve(w, ctx).max(0.0), y.resolve(h, ctx).max(0.0)],
+        };
+        let corner = matches!(self, RadialSize::ClosestCorner | RadialSize::FarthestCorner);
+        match (circle, corner) {
+            (true, true) => [sx.hypot(sy); 2],
+            (true, false) if self == RadialSize::ClosestSide => [sx.min(sy); 2],
+            (true, false) => [sx.max(sy); 2],
+            // An ellipse through the corner with the side ratio kept.
+            (false, true) => [sx * std::f32::consts::SQRT_2, sy * std::f32::consts::SQRT_2],
+            (false, false) => [sx, sy],
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum GradientKind {
     /// Direction in degrees, CSS style: 0 points up, 90 right. With `to_corner` (45, 135, 225 or 315 then), it's
     /// toward that corner: turned with the box's shape, so the color halfway runs through the two corners beside it.
-    Linear { angle: f32, to_corner: bool },
+    /// `keyword` when it was written as a side or a corner (`to left`): on its way to another such, it turns the
+    /// short way, where two angles turn from the one to the other.
+    Linear { angle: f32, to_corner: bool, keyword: bool },
     Radial {
         circle: bool,
         size: RadialSize,
@@ -634,15 +678,6 @@ pub struct Gradient {
     pub repeating: bool,
     /// The space colors mix in between stops: `None` for sRGB.
     pub mixing: Option<Mixing>,
-}
-
-/// One `background-image` layer: a gradient, or an image by its address.
-#[derive(Clone, Debug, PartialEq)]
-pub enum BgImage {
-    Gradient(Gradient),
-    /// The image a `url()` names, which a document loads by that name as it loads an `img`'s `src`. One that
-    /// isn't loaded draws nothing.
-    Url(Arc<str>),
 }
 
 /// One axis of a background layer's `background-repeat`.
@@ -739,10 +774,13 @@ pub enum Repeat {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Track {
     Single(TrackSize),
-    /// `repeat()`: its entries are [`Track::Single`] and [`Track::Names`] only.
+    /// `repeat()`: its entries are [`Track::Single`] and [`Track::Names`] only (after [`Track::Subgrid`], names alone).
     Repeat(Repeat, Vec<Track>),
     /// `[a b]`: names for the line here.
     Names(Arc<[Arc<str>]>),
+    /// `subgrid`: the tracks are the parent grid's. It's the list's first entry, and what follows it is
+    /// [`Track::Names`], one for each line, and [`Track::Repeat`] of those.
+    Subgrid,
 }
 
 /// A grid line: `auto`, a line number, `span n`, or one found by name.

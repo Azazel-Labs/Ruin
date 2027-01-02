@@ -1,6 +1,7 @@
 //! Flavors: style sheets that set the theme's tokens again (its colors, type, sizes and radii), and a few rules
 //! where a token isn't enough, so switching a page's look is swapping one style sheet.
 
+use crate::Change;
 use crate::document::Document;
 
 use crate::components::{THEME, THEME_NAME};
@@ -77,9 +78,11 @@ impl Flavor {
 
 /// Gives the page's components `flavor`'s look: its style sheet, under [`FLAVOR_NAME`], replacing the last
 /// flavor's. [`THEME`] is added first if the page doesn't have it yet, so the flavor comes after it and wins.
-pub fn set_flavor(doc: &mut Document, flavor: Flavor) {
-    if !doc.has_stylesheet(THEME_NAME) {
-        doc.set_stylesheet(THEME_NAME, THEME);
+pub fn set_flavor(doc: &mut Document, flavor: Flavor) -> Change {
+    let themed = doc.has_stylesheet(THEME_NAME);
+    if !themed {
+        doc.set_built_in_stylesheet(THEME_NAME, THEME);
     }
-    doc.set_stylesheet(FLAVOR_NAME, flavor.css());
+    let change = doc.set_stylesheet(FLAVOR_NAME, flavor.css());
+    if themed { change } else { Change::Changed }
 }

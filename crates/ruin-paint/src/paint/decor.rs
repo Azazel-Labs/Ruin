@@ -1,6 +1,7 @@
 //! Borders, colors, lengths and gradients, as boxes draw them.
 
 use super::*;
+use crate::layout::ImageRows;
 
 /// Whether a border's sides are drawn in their colors as they are, so a transition of them can be evaluated
 /// by mixing them: none is `groove`, `ridge`, `inset` or `outset`, which shade them.
@@ -62,12 +63,16 @@ pub(crate) fn rings(
     styles: [BorderStyle; 4],
     always: bool,
 ) -> [Option<([f32; 4], [Color; 4])>; 2] {
-    use BorderStyle::{Double, Groove, Ridge};
+    use BorderStyle::{Double, Groove, Ridge, Solid};
     let shows = |w: [f32; 4], c: [Color; 4]| {
         w.iter()
             .zip(c)
             .any(|(&w, c)| w > 0.0 && (always || !c.is_transparent()))
     };
+    // Most borders are one solid ring, of their own colors.
+    if styles == [Solid; 4] {
+        return [shows(widths, colors).then_some((widths, colors)), None];
+    }
     let sides = [0, 1, 2, 3];
     let outer = map4(sides, |i| match styles[i] {
         Double => widths[i] / 3.0,
@@ -92,41 +97,46 @@ pub(crate) fn rings(
     [outer, shows(inner, inner_colors).then_some((inner, inner_colors))]
 }
 
-/// The rule a multi-column box with style `style` draws between its columns (`column-rule`), if it draws one:
-/// its width, color and style.
-pub(crate) fn column_rule(style: &ComputedStyle, ctx: &LengthCtx) -> Option<(f32, Color, BorderStyle)> {
-    let c = style.multicol.as_deref()?;
-    if c.rule_style == BorderStyle::None || style.visibility != Visibility::Visible {
+/// How far in from the border box's edges (top, right, bottom, left) a background is filled under a border of
+/// `widths`, `colors` and `styles` that hides it there, or `None` when it's filled to the edges. Two layers cut
+/// along the same antialiased edge add up to more than the pixel holds, and the lower one shows in it: a background
+/// filled to the border's outer edge is a hairline around it. So the fill ends a pixel in, or under the middle of
+/// a border thinner than 2px, clear of the soft pixels at both of its edges. No further: a box's `opacity` fades
+/// its fill and border each by itself, so the border of a faded box is another color where the fill is under it.
+///
+/// It's filled to the edges where any side lets it show: between dashes and dots, or through a color that isn't
+/// opaque. Of a double border only the outer line counts, as the background shows between the two; a groove or
+/// ridge has the joint of its halves in the middle, and it's the outer one that hides the fill's edge.
+#[inline]
+pub(crate) fn fill_insets(widths: [f32; 4], colors: [Color; 4], styles: [BorderStyle; 4]) -> Option<[f32; 4]> {
+    use BorderStyle::{Double, Groove, Inset, Outset, Ridge, Solid};
+    if widths == [0.0; 4] {
         return None;
     }
-    let width = px(c.rule_width, ctx).max(0.0);
-    let color = c.rule_color.resolve(style.color);
-    (width > 0.0 && !color.is_transparent()).then_some((width, color, c.rule_style))
-}
-
-impl Builder<'_> {
-    /// The rules between multi-column box `b`'s columns, each drawn as the left side of a border as wide as the
-    /// rule, centered in its gap.
-    pub(crate) fn column_rules(&mut self, b: &BoxLayout, style: &ComputedStyle) {
-        let layout = self.layout;
-        if style.multicol.is_none() {
-            return;
-        }
-        let Some(rules) = layout.box_index(b.node).map(|i| layout.column_rules(i)) else {
-            return;
-        };
-        if rules.is_empty() {
-            return;
-        }
-        let Some((width, color, rule)) = column_rule(style, &self.ctx(style)) else {
-            return;
-        };
-        let (x, y) = self.origin;
-        for r in rules {
-            let shape = RRect::new(Rect::new(r.x - x - 0.5 * width, r.y - y, width, r.h), [0.0; 4]);
-            self.border(shape, [0.0, 0.0, 0.0, width], [color; 4], [rule; 4], false);
-        }
+    // Most borders are the same line all round.
+    if styles == [Solid; 4] && widths == [widths[0]; 4] {
+        return colors
+            .iter()
+            .all(|c| c.a >= 1.0)
+            .then_some([(widths[0] / 2.0).min(1.0); 4]);
     }
+    let mut insets = [0.0; 4];
+    for k in 0..4 {
+        if widths[k] <= 0.0 {
+            continue;
+        }
+        let outer = match styles[k] {
+            Solid | Inset | Outset => widths[k],
+            Groove | Ridge => widths[k] / 2.0,
+            Double => widths[k] / 3.0,
+            _ => return None,
+        };
+        if colors[k].a < 1.0 {
+            return None;
+        }
+        insets[k] = (outer / 2.0).min(1.0);
+    }
+    Some(insets)
 }
 
 pub(crate) fn px(l: Length, ctx: &LengthCtx) -> f32 {
@@ -146,16 +156,42 @@ pub fn radii(style: &ComputedStyle, rect: Rect, ctx: &LengthCtx) -> [f32; 4] {
         return [0.0; 4];
     }
     let size = (rect.w, rect.h);
-    corner::fit(style.corners(size, ctx), size)
+    let radii = corner::fit(style.corners(size, ctx), size);
+    match &style.corner_shape {
+        Some(shapes) => constrain(radii, shapes, size),
+        None => radii,
+    }
 }
 
-/// Gives back the room of a list well past what it holds (a first build's guess, or a list that shrank), keeping an
-/// eighth more to grow into. A list that keeps its length keeps its room.
+/// Gives back the room of a list well past what it holds (a first build's guess, or a list that shrank), keeping some
+/// more to grow into ([`with_spare`]). A list that keeps its length keeps its room.
 pub fn fit<T>(v: &mut Vec<T>) {
-    let room = v.len() + v.len() / 8 + 16;
+    let room = with_spare::<T>(v.len());
     if v.capacity() > room + room / 4 {
         v.shrink_to(room);
     }
+}
+
+/// [`fit`] for a list just guessed for, which gives back all but that: it's done once, so a length that goes up
+/// and down by a little can't have it give room back and take it again.
+pub fn fit_guess<T>(v: &mut Vec<T>) {
+    v.shrink_to(with_spare::<T>(v.len()));
+}
+
+/// Empties `v` with room for `want` items. When it has to grow, it grows by some more than that ([`with_spare`]), which
+/// [`fit`] keeps: a list that grows a little each frame (a feed's) grows its room now and then, not every frame (by
+/// doubling it, which `fit` would give back).
+pub fn room<T>(v: &mut Vec<T>, want: usize) {
+    v.clear();
+    if v.capacity() < want {
+        v.reserve_exact(with_spare::<T>(want));
+    }
+}
+
+/// The room for a list of `len` that's built again each time it changes, to grow into now and then rather than every
+/// time: an eighth more, but no more than 64 KB, which on a page of thousands of elements stays empty.
+pub fn with_spare<T>(len: usize) -> usize {
+    len + (len / 8 + 16).min((64 << 10) / size_of::<T>().max(1))
 }
 
 /// `a.map(f)` for the four sides or corners of a box, built in place: an array's `map` is a loop the compiler
@@ -163,104 +199,6 @@ pub fn fit<T>(v: &mut Vec<T>) {
 #[inline]
 pub(crate) fn map4<T: Copy, U>(a: [T; 4], mut f: impl FnMut(T) -> U) -> [U; 4] {
     [f(a[0]), f(a[1]), f(a[2]), f(a[3])]
-}
-
-/// Where background layer `k` of a box with padding box `area` is drawn: the rect of its first tile, and on which
-/// axes it repeats; `None` when it's empty. `natural` is an image's size, `None` for a gradient's.
-pub(crate) fn layer_tile(
-    style: &ComputedStyle,
-    k: usize,
-    area: Rect,
-    ctx: &LengthCtx,
-    natural: Option<(f32, f32)>,
-) -> Option<(Rect, Tile)> {
-    fn nth<T: Copy>(list: &Option<Arc<[T]>>, k: usize, initial: T) -> T {
-        list.as_ref().map_or(initial, |l| l[k % l.len()])
-    }
-    let size = nth(&style.background_size, k, BgSize::AUTO);
-    let repeat = nth(&style.background_repeat, k, [BgRepeat::Repeat; 2]);
-    let at = nth(&style.background_position, k, BG_ORIGIN);
-    place_tile(size, repeat, at, area, ctx, natural)
-}
-
-/// Where an image `size`d, `repeat`ed and placed `at` in positioning area `area` is drawn, as a background
-/// layer or a mask is: the rect of its first tile, and on which axes it repeats; `None` when it's empty.
-pub(crate) fn place_tile(
-    size: BgSize,
-    repeat: [BgRepeat; 2],
-    (x, y): (Length, Length),
-    area: Rect,
-    ctx: &LengthCtx,
-    natural: Option<(f32, f32)>,
-) -> Option<(Rect, Tile)> {
-    // A gradient has no size of its own: auto, cover and contain are the area's. An image's auto is its natural
-    // size, or its shape when the other side is set, and cover and contain scale it to the area.
-    let (w0, h0) = match (size, natural.filter(|&(w, h)| w > 0.0 && h > 0.0)) {
-        (BgSize::Size(w, h), natural) => {
-            let w = w.map(|l| l.resolve(area.w, ctx));
-            let h = h.map(|l| l.resolve(area.h, ctx));
-            match (w, h, natural) {
-                (Some(w), Some(h), _) => (w, h),
-                (Some(w), None, Some((nw, nh))) => (w, w * nh / nw),
-                (None, Some(h), Some((nw, nh))) => (h * nw / nh, h),
-                (None, None, Some(n)) => n,
-                (w, h, None) => (w.unwrap_or(area.w), h.unwrap_or(area.h)),
-            }
-        }
-        (BgSize::Cover | BgSize::Contain, Some((nw, nh))) => {
-            let (sx, sy) = (area.w / nw, area.h / nh);
-            let s = if size == BgSize::Cover { sx.max(sy) } else { sx.min(sy) };
-            (nw * s, nh * s)
-        }
-        (BgSize::Cover | BgSize::Contain, None) => (area.w, area.h),
-    };
-    // `round` fits a whole number of tiles; when it's on one axis, an auto size on the other keeps the shape.
-    let round = repeat.map(|r| r == BgRepeat::Round);
-    let fit = |len: f32, tile: f32| len / (len / tile).round().max(1.0);
-    let (mut w, mut h) = (w0, h0);
-    if round[0] && w0 > 0.0 {
-        w = fit(area.w, w0);
-    }
-    if round[1] && h0 > 0.0 {
-        h = fit(area.h, h0);
-    }
-    match (size, round) {
-        (BgSize::Size(_, None), [true, false]) if w0 > 0.0 => h = h0 * w / w0,
-        (BgSize::Size(None, _), [false, true]) if h0 > 0.0 => w = w0 * h / h0,
-        _ => {}
-    }
-    if !(w > 0.0 && h > 0.0) {
-        return None;
-    }
-    // A percentage places that point of the tile at that point of the area.
-    let mut rect = Rect::new(
-        area.x + x.resolve(area.w - w, ctx),
-        area.y + y.resolve(area.h - h, ctx),
-        w,
-        h,
-    );
-    let mut tile = Tile {
-        origin: [rect.x, rect.y],
-        size: [w, h],
-        repeat: repeat.map(|r| r != BgRepeat::NoRepeat),
-        gap: [0.0; 2],
-    };
-    for axis in 0..2 {
-        if repeat[axis] != BgRepeat::Space {
-            continue;
-        }
-        let length = [area.w, area.h][axis];
-        let count = (length / tile.size[axis]).floor();
-        if count >= 2.0 {
-            tile.origin[axis] = [area.x, area.y][axis];
-            tile.gap[axis] = ((length - count * tile.size[axis]) / (count - 1.0)).max(0.0);
-        } else {
-            tile.repeat[axis] = false;
-        }
-    }
-    rect.x = tile.origin[0];
-    rect.y = tile.origin[1];
-    Some((rect, tile))
 }
 
 /// Resolves a gradient against the box it's laid out in, drawn in `tile`. A repeating one whose stops span less
@@ -275,7 +213,7 @@ pub(crate) fn gradient(g: &Gradient, rect: Rect, current: Color, ctx: &LengthCtx
         _ => false,
     };
     match &g.kind {
-        GradientKind::Linear { angle, to_corner } => {
+        GradientKind::Linear { angle, to_corner, .. } => {
             let a = angle.to_radians();
             // Cardinal gradients are exactly horizontal or vertical. A trig approximation's tiny
             // cross-axis component can put different rows on opposite sides of the same hard stop.
@@ -313,31 +251,7 @@ pub(crate) fn gradient(g: &Gradient, rect: Rect, current: Color, ctx: &LengthCtx
                 rect.x + center.0.resolve(rect.w, ctx),
                 rect.y + center.1.resolve(rect.h, ctx),
             ];
-            let (l, r, t, b) = (c[0] - rect.x, rect.right() - c[0], c[1] - rect.y, rect.bottom() - c[1]);
-            let (sx, sy) = match size {
-                RadialSize::ClosestSide | RadialSize::ClosestCorner => (l.min(r), t.min(b)),
-                RadialSize::FarthestSide | RadialSize::FarthestCorner => (l.max(r), t.max(b)),
-                // Percentages of the gradient box's width and height.
-                RadialSize::Radii(x, y) => (x.resolve(rect.w, ctx).max(0.0), y.resolve(rect.h, ctx).max(0.0)),
-            };
-            let corner = matches!(size, RadialSize::ClosestCorner | RadialSize::FarthestCorner);
-            let radius = if let RadialSize::Radii(..) = size {
-                [sx, sy]
-            } else if *circle {
-                let r = if corner {
-                    sx.hypot(sy)
-                } else if matches!(size, RadialSize::ClosestSide) {
-                    sx.min(sy)
-                } else {
-                    sx.max(sy)
-                };
-                [r, r]
-            } else if corner {
-                // An ellipse through the corner with the side ratio kept.
-                [sx * std::f32::consts::SQRT_2, sy * std::f32::consts::SQRT_2]
-            } else {
-                [sx, sy]
-            };
+            let radius = size.radii(*circle, (c[0] - rect.x, c[1] - rect.y), (rect.w, rect.h), ctx);
             let len = radius[0].max(1e-3);
             let stops = stops(g, len, current, ctx);
             if too_fine(&stops, len.min(radius[1].max(1e-3))) {
@@ -363,6 +277,97 @@ pub(crate) fn gradient(g: &Gradient, rect: Rect, current: Color, ctx: &LengthCtx
             repeat,
             tile: tile.map(Arc::new),
         },
+    }
+}
+
+/// How much smaller than it is a box this long is looked at, across or down, in at most `most` pixels.
+fn looked_at(long: f32, most: f32) -> f32 {
+    (most / long).min(1.0)
+}
+
+/// Where a gradient is opaque, for [`crate::layout::OpaqueRows`], looked at in at most `most` pixels across and down:
+/// `None` in a box of no size there is.
+#[doc(hidden)]
+pub fn gradient_rows(
+    g: &Gradient,
+    [w, h]: [f32; 2],
+    current: Color,
+    ctx: &LengthCtx,
+    threshold: f32,
+    most: f32,
+) -> Option<ImageRows> {
+    if !(w.is_finite() && h.is_finite()) {
+        return None;
+    }
+    let paint = gradient(g, Rect::new(0.0, 0.0, w, h), current, ctx, None);
+    let ready = cpu::gradient::Prepared::new(&paint);
+    let scale = [looked_at(w, most), looked_at(h, most)];
+    Some(opaque_rows([w, h], most, |x, y| {
+        ready.at((x as f32 + 0.5) / scale[0], (y as f32 + 0.5) / scale[1], 0.0)[3] > threshold
+    }))
+}
+
+/// [`gradient_rows`] of an image, stretched over the box. `None` too when its pixels are on the GPU alone.
+#[doc(hidden)]
+pub fn sprite_rows(sprite: &Sprite, [w, h]: [f32; 2], threshold: f32, most: f32) -> Option<ImageRows> {
+    if (sprite.picture.is_none() && !sprite.image.has_cpu_pixels()) || !(w.is_finite() && h.is_finite()) {
+        return None;
+    }
+    let size = [w * looked_at(w, most), h * looked_at(h, most)];
+    let shape = RRect::new(Rect::new(0.0, 0.0, size[0], size[1]), [0.0; 4]);
+    let tile = Tile {
+        origin: [0.0; 2],
+        size,
+        repeat: [false; 2],
+        gap: [0.0; 2],
+    };
+    let mut cmds = Vec::new();
+    match &sprite.picture {
+        Some(picture) => picture.draw(tile, shape, &mut cmds),
+        None => cmds.push(Cmd::Image {
+            image: sprite.image.clone(),
+            region: sprite.region,
+            tint: [255; 4],
+            tile,
+            shape,
+            filter: ImageFilter::Smooth,
+            joins: [false; 4],
+        }),
+    }
+    let list = DisplayList {
+        size: (size[0].ceil(), size[1].ceil()),
+        cmds,
+        ..DisplayList::default()
+    };
+    let drawn = cpu::render(&list, &mut NoGlyphs);
+    let least = threshold * 255.0;
+    Some(opaque_rows([w, h], most, |x, y| {
+        f32::from(drawn.pixels[(y * drawn.width as usize + x) * 4 + 3]) > least
+    }))
+}
+
+/// The first and the last pixels that are `opaque` in each row of a box's, as it's [`looked_at`].
+fn opaque_rows([w, h]: [f32; 2], most: f32, opaque: impl Fn(usize, usize) -> bool) -> ImageRows {
+    let (across, down) = (looked_at(w, most), looked_at(h, most));
+    // Rounding aside, no more than the most.
+    let count = |long: f32| long.ceil().min(most) as usize;
+    let columns = count(w * across);
+    let ends = (0..count(h * down))
+        .map(|y| {
+            let first = (0..columns).find(|&x| opaque(x, y))?;
+            let last = (first..columns).rev().find(|&x| opaque(x, y))?;
+            Some([first as f32 / across, (last + 1) as f32 / across])
+        })
+        .collect();
+    ImageRows { tall: 1.0 / down, ends }
+}
+
+/// An image has no glyphs: an SVG file's are paths.
+struct NoGlyphs;
+
+impl crate::text::GlyphSource for NoGlyphs {
+    fn outline(&mut self, _: FontId, _: u32) -> crate::text::Outline {
+        Vec::new().into()
     }
 }
 

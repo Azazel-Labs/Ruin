@@ -1,3 +1,4 @@
+use super::edged::{Edged, edged_leaf_layout};
 use super::*;
 
 #[test]
@@ -210,6 +211,114 @@ fn plain_leaves_lay_out_as_ruin_flow_has_them() {
     }
 }
 
+/// A box with edges and sizes in pixels, laid out the short way, is as `ruin::flow` has it, whatever it's asked.
+#[test]
+fn leaves_with_pixel_edges_lay_out_as_ruin_flow_has_them() {
+    use crate::flow::{
+        AvailableSpace as A, BoxSizing, Dimension, Display, LengthPercentage as L, LengthPercentageAuto as Limit, Rect,
+        Size, Style,
+    };
+    let spaces = [A::Definite(0.0), A::Definite(57.5), A::MinContent, A::MaxContent];
+    let knowns = [None, Some(0.0), Some(3.0), Some(40.0)];
+    let text = |known: Size<Option<f32>>, avail: Size<A>| {
+        let fit = |a: A| match a {
+            A::Definite(w) => w.min(80.0),
+            A::MinContent => 30.0,
+            A::MaxContent => 80.0,
+        };
+        Size {
+            width: known.width.unwrap_or_else(|| fit(avail.width)),
+            height: known
+                .height
+                .unwrap_or(if fit(avail.width) < 40.0 { 38.0 } else { 19.0 }),
+        }
+    };
+    let empty = |known: Size<Option<f32>>, _: Size<A>| known.map(|v| v.unwrap_or(0.0));
+    let edges = |[left, right, top, bottom]: [f32; 4]| Rect {
+        left: L::length(left),
+        right: L::length(right),
+        top: L::length(top),
+        bottom: L::length(bottom),
+    };
+    let sizes = [
+        [Dimension::auto(); 2],
+        [Dimension::fit_content(), Dimension::length(24.0)],
+        [Dimension::length(33.3), Dimension::auto()],
+        [Dimension::max_content(), Dimension::length(0.0)],
+    ];
+    let limits = [
+        [Limit::auto(); 2],
+        [Limit::length(12.0), Limit::length(21.7)],
+        [Limit::auto(), Limit::length(45.0)],
+    ];
+    let of = |[width, height]: [Limit; 2]| Size { width, height };
+    let mut short = 0;
+    for display in [Display::Block, Display::Flex] {
+        for box_sizing in [BoxSizing::BorderBox, BoxSizing::ContentBox] {
+            for (padding, border) in [
+                ([0.0, 0.0, 2.0, 2.0], [0.0; 4]),
+                ([8.1, 8.2, 2.3, 2.7], [1.0, 1.1, 1.2, 1.3]),
+                ([3.0, 0.0, 0.0, 0.0], [0.0; 4]),
+            ] {
+                for [width, height] in sizes {
+                    for (min, max) in limits.iter().flat_map(|&a| limits.iter().map(move |&b| (a, b))) {
+                        let style = Style {
+                            display,
+                            box_sizing,
+                            padding: edges(padding),
+                            border: edges(border),
+                            size: Size { width, height },
+                            min_size: of(min),
+                            max_size: of(max),
+                            ..Style::DEFAULT
+                        };
+                        let edged = Edged::of(&style).expect("in pixels");
+                        for measure in [&text as &dyn Fn(Size<Option<f32>>, Size<A>) -> Size<f32>, &empty] {
+                            each_leaf_input(&spaces, &knowns, |input| {
+                                let want = crate::flow::compute_leaf_layout(input, &style, |_, _| 0.0, measure);
+                                let got = edged_leaf_layout(&input, &style, &edged, measure);
+                                assert_eq!(got, want, "{style:?} {input:?}");
+                                short += 1;
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(short > 100_000, "{short}");
+    // What its container sizes, or what hides or scrolls what's in it, is `ruin::flow`'s to lay out.
+    for style in [
+        Style {
+            padding: Rect {
+                left: L::percent(0.1),
+                ..edges([1.0; 4])
+            },
+            ..Style::DEFAULT
+        },
+        Style {
+            size: Size {
+                width: Dimension::percent(0.5),
+                height: Dimension::auto(),
+            },
+            ..Style::DEFAULT
+        },
+        Style {
+            aspect_ratio: Some(2.0),
+            ..Style::DEFAULT
+        },
+        Style {
+            overflow: crate::flow::Point {
+                x: crate::flow::Overflow::Hidden,
+                y: crate::flow::Overflow::Visible,
+            },
+            ..Style::DEFAULT
+        },
+    ] {
+        assert!(Edged::of(&style).is_none(), "{style:?}");
+    }
+}
+
 /// Calls `f` with leaf layout inputs of every run and sizing mode, known size and available space from
 /// those given.
 fn each_leaf_input(spaces: &[AvailableSpace], knowns: &[Option<f32>], mut f: impl FnMut(crate::flow::LayoutInput)) {
@@ -377,4 +486,17 @@ fn restyled_word_breaking_lays_out_as_fresh() {
         let fresh = layout(&tree, &atoms, styles, &mut TextEngine::new(), vp);
         assert_same_layout(&last, &fresh, &format!("step {f}"));
     }
+}
+
+/// The margins above and below a line stay apart, however low it is, and those around a block with no line meet.
+#[test]
+fn a_line_of_no_height_keeps_margins_apart() {
+    let p = page(
+        r#"<div id="a"></div><p>text</p><div id="b"></div><p><i style="display: inline-block; vertical-align: top"></i></p><div id="c"></div><p></p>
+        <div id="d"></div>"#,
+        "body { margin: 0 } div { height: 5px } p { margin: 10px 0; line-height: 0; font-size: 10px }",
+        fixed(400.0, 300.0),
+    );
+    let y = |id| p.by_id(id).rect.y;
+    assert_eq!((y("a"), y("b"), y("c"), y("d")), (0.0, 25.0, 50.0, 65.0));
 }

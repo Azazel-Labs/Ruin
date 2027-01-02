@@ -4,7 +4,7 @@ use super::*;
 
 /// Sets the layout used for the children of this node
 ///
-/// The default values depends on on which feature flags are enabled. The order of precedence is: Flex, Grid, Block, None.
+/// The default is [`Display::Flex`].
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Display {
     /// The children will follow the block layout algorithm
@@ -15,6 +15,8 @@ pub enum Display {
     Flex,
     /// The children will follow the CSS Grid layout algorithm
     Grid,
+    /// The children will follow the grid lanes layout algorithm: tracks in one axis, stacks in the other
+    GridLanes,
     /// The node is hidden, and it's children will also be hidden
     None,
 }
@@ -38,8 +40,25 @@ impl core::fmt::Display for Display {
             Display::FlowRoot => write!(f, "FLOW-ROOT"),
             Display::Flex => write!(f, "FLEX"),
             Display::Grid => write!(f, "GRID"),
+            Display::GridLanes => write!(f, "GRID-LANES"),
         }
     }
+}
+
+/// What a box is to the one that lays it out, where that isn't in its other styles.
+#[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
+pub enum ItemKind {
+    /// Like most
+    #[default]
+    Plain,
+    /// A table, which a block container doesn't stretch
+    Table,
+    /// A form control with a size of its own, which can be compressed as a replaced element can but isn't one:
+    /// <https://drafts.csswg.org/css-sizing-3/#compressible>
+    Compressible,
+    /// A replaced element, like an image or a video, as big as `contain_intrinsic` says where its size is `auto`:
+    /// <https://html.spec.whatwg.org/multipage/rendering.html#replaced-elements>
+    Replaced,
 }
 
 /// An abstracted version of the CSS `display` property where any value other than "none" is represented by "normal"
@@ -92,17 +111,19 @@ pub enum Position {
     /// unless an ancestor overrides containing-block behavior (e.g. via transforms in a full CSS implementation).
     Fixed,
     /// The item is laid out in normal flow exactly like a statically positioned item: `inset` is *not* applied
-    /// as an offset (in CSS, sticky insets are scroll thresholds, which Taffy has no knowledge of; applying the
+    /// as an offset (in CSS, sticky insets are scroll thresholds, which this layout has no knowledge of; applying the
     /// sticky offset is the responsibility of the caller once it knows the scroll position).
     /// Like `Relative`, a sticky item acts as a containing block for absolutely positioned descendants.
     Sticky,
+    /// Out of flow as `Absolute` is, with its parent for its containing block, whatever that's `position` is
+    Held,
 }
 
 impl Position {
     /// Returns true if this position takes the item out of normal flow (`Absolute` or `Fixed`)
     #[inline(always)]
     pub fn is_out_of_flow(self) -> bool {
-        matches!(self, Position::Absolute | Position::Fixed)
+        matches!(self, Position::Absolute | Position::Fixed | Position::Held)
     }
 
     /// Returns true if this position causes the item to act as a containing block
@@ -122,6 +143,8 @@ pub struct ContainingBlockClaims {
     pub absolute: bool,
     /// Whether the node is the containing block for `position: fixed` boxes
     pub fixed: bool,
+    /// Whether the node holds the boxes of the top layer, as only the initial containing block does
+    pub top_layer: bool,
 }
 
 impl ContainingBlockClaims {
@@ -129,11 +152,13 @@ impl ContainingBlockClaims {
     pub const NONE: Self = Self {
         absolute: false,
         fixed: false,
+        top_layer: false,
     };
     /// Claims every out-of-flow box (the initial containing block)
     pub const ALL: Self = Self {
         absolute: true,
         fixed: true,
+        top_layer: true,
     };
 
     /// Whether the node is the containing block for a box with the given `position`
@@ -142,7 +167,48 @@ impl ContainingBlockClaims {
         match position {
             Position::Absolute => self.absolute,
             Position::Fixed => self.fixed,
+            // The first asked is the box it's in.
+            Position::Held => true,
             _ => false,
+        }
+    }
+}
+
+/// How much room a box keeps for its scrollbars where it always has them ([`Overflow::Scroll`]), to a 64th of a pixel and
+/// at most 1023 pixels.
+#[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
+pub struct Scrollbars {
+    /// The vertical bar's, in 64ths of a pixel.
+    width: u16,
+    /// The horizontal bar's, in the same.
+    height: u16,
+}
+
+impl Scrollbars {
+    /// No room, as for those over the content.
+    pub const NONE: Scrollbars = Scrollbars { width: 0, height: 0 };
+
+    /// `width` pixels for the vertical one, and `height` for the horizontal one.
+    pub fn new(width: f32, height: f32) -> Scrollbars {
+        let [width, height] = [width, height].map(|px| (px * 64.0 + 0.5) as u16);
+        Scrollbars { width, height }
+    }
+
+    /// How wide the vertical one is, in pixels.
+    pub fn width(self) -> f32 {
+        f32::from(self.width) / 64.0
+    }
+
+    /// How high the horizontal one is, in pixels.
+    pub fn height(self) -> f32 {
+        f32::from(self.height) / 64.0
+    }
+
+    /// The other way round, for a box whose lines run down the page.
+    pub fn transpose(self) -> Scrollbars {
+        Scrollbars {
+            width: self.height,
+            height: self.width,
         }
     }
 }
@@ -176,10 +242,10 @@ pub enum BoxSizing {
 /// the main ones being:
 ///
 ///   - The automatic minimum size Flexbox/CSS Grid items with non-`Visible` overflow is `0` rather than being content based
-///   - `Overflow::Scroll` nodes have space in the layout reserved for a scrollbar (width controlled by the `scrollbar_width` property)
+///   - `Overflow::Scroll` nodes have space in the layout reserved for a scrollbar (how much is controlled by the `scrollbars` property)
 ///
-/// In Taffy, we only implement the layout related secondary effects as we are not concerned with drawing/painting. The amount of space reserved for
-/// a scrollbar is controlled by the `scrollbar_width` property. If this is `0` then `Scroll` behaves identically to `Hidden`.
+/// Here are only the layout related secondary effects, not drawing. The amount of space reserved for
+/// a scrollbar is controlled by the `scrollbars` property. If this is `0` then `Scroll` behaves identically to `Hidden`.
 ///
 /// <https://developer.mozilla.org/en-US/docs/Web/CSS/overflow>
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
@@ -195,7 +261,7 @@ pub enum Overflow {
     /// Content that overflows this node should *not* contribute to the scroll region of its parent.
     Hidden,
     /// The automatic minimum size of this node as a flexbox/grid item should be `0`. Additionally, space should be reserved
-    /// for a scrollbar. The amount of space reserved is controlled by the `scrollbar_width` property.
+    /// for a scrollbar. The amount of space reserved is controlled by the `scrollbars` property.
     /// Content that overflows this node should *not* contribute to the scroll region of its parent.
     Scroll,
 }
@@ -225,13 +291,13 @@ impl Overflow {
 /// The layout-affecting parts of the CSS `contain` property.
 ///
 /// Containment limits the ways in which a box's contents can affect layout outside of the box
-/// (and vice versa). Taffy implements the layout-relevant containment types:
+/// (and vice versa). These are the layout-relevant containment types:
 ///
 ///   - [`Contain::LAYOUT`]: the box establishes an independent formatting context, and is treated
 ///     as having no baseline for baseline-alignment purposes (layout containment).
 ///   - [`Contain::PAINT`]: the box establishes an independent formatting context. Paint
 ///     containment's other effects (clipping, containing absolutely-positioned descendants,
-///     stacking context) are outside of Taffy's scope.
+///     stacking context) are the caller's.
 ///
 ///   - [`Contain::INLINE_SIZE`] and [`Contain::BLOCK_SIZE`]: size containment, in the horizontal
 ///     and vertical axes. See [`crate::flow::compute::size_contained`].
@@ -241,7 +307,7 @@ impl Overflow {
 ///
 /// <https://developer.mozilla.org/en-US/docs/Web/CSS/contain>
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
-pub struct Contain(u8);
+pub struct Contain(u16);
 
 impl Contain {
     /// No containment (the default)
@@ -268,6 +334,23 @@ impl Contain {
     /// Not containment either: the box has a formatting context of its own, but its height doesn't grow to hold the
     /// floats in it, as one whose lines are clamped doesn't.
     pub const FLOATS_OUT: Contain = Contain(1 << 5);
+    /// Nor this: the box is the containing block of `absolute` boxes, though it isn't positioned itself.
+    pub const HOLDS_ABSOLUTE: Contain = Contain(1 << 6);
+    /// Nor this: the room a box keeps at the end of its lines for a scrollbar, it keeps at their start too.
+    pub const BOTH_GUTTERS: Contain = Contain(1 << 7);
+    /// Nor this: the box is in the top layer, so the initial containing block holds it, whatever it's in.
+    pub const TOP_LAYER: Contain = Contain(1 << 8);
+    /// Nor this: shares of the box's height are of the height its parent gives, as it's an anonymous box in CSS, or an
+    /// inline element among the text of its parent.
+    pub const SHARES_THROUGH: Contain = Contain(1 << 9);
+    /// Nor this: the box is a picture or a drawing of its own (a replaced element), so floats are beside it.
+    pub const REPLACED: Contain = Contain(1 << 10);
+    /// An out-of-flow box whose original outside display was inline.
+    pub(crate) const INLINE_STATIC: Contain = Contain(1 << 11);
+    /// A hypothetical empty inline line centers its zero-width insertion point.
+    pub(crate) const LINE_CENTER: Contain = Contain(1 << 12);
+    /// A hypothetical empty inline line aligns its insertion point at inline-end.
+    pub(crate) const LINE_END: Contain = Contain(1 << 13);
     /// The containment implied by `contain: content` (`layout paint`, ignoring style containment)
     pub const CONTENT: Contain = Contain(Contain::LAYOUT.0 | Contain::PAINT.0);
 
@@ -293,10 +376,10 @@ impl Contain {
     }
 
     /// Whether this containment causes the box to establish an independent formatting context
-    /// (both layout and paint containment do)
+    /// (both layout and paint containment do, and a replaced element has nothing in it)
     #[inline(always)]
     pub const fn establishes_independent_formatting_context(self) -> bool {
-        self.intersects(Contain::LAYOUT.union(Contain::PAINT))
+        self.intersects(Contain::CONTENT.union(Contain::REPLACED))
     }
 
     /// Whether this containment suppresses the box's baseline for baseline-alignment purposes
@@ -304,14 +387,6 @@ impl Contain {
     #[inline(always)]
     pub const fn suppresses_baseline(self) -> bool {
         self.contains(Contain::LAYOUT)
-    }
-
-    /// Whether this containment prevents the box's overflowing content from contributing to an
-    /// ancestor's scrollable overflow region (layout containment treats such overflow as ink
-    /// overflow; paint containment clips it)
-    #[inline(always)]
-    pub const fn contains_scrollable_overflow(self) -> bool {
-        self.intersects(Contain::LAYOUT.union(Contain::PAINT))
     }
 }
 

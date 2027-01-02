@@ -63,22 +63,28 @@ fn patched_frames_match_the_cpu_reference() {
     type Step = (&'static str, Box<dyn Fn(&mut Document)>);
     let steps: [Step; 20] = [
         // A transform that changes moves everything in it by rewriting one record.
-        ("tilt-hover", Box::new(move |d| d.set_hovered(User::FIRST, Some(tilt)))),
-        ("tilt-leave", Box::new(move |d| d.set_hovered(User::FIRST, None))),
+        (
+            "tilt-hover",
+            Box::new(move |d| _ = d.set_hovered(User::FIRST, Some(tilt))),
+        ),
+        ("tilt-leave", Box::new(move |d| _ = d.set_hovered(User::FIRST, None))),
         // An svg's `currentColor` shapes and gradient stops recolor, and its geometry changes, in place.
-        ("svg-hover", Box::new(move |d| d.set_hovered(User::FIRST, Some(icon)))),
+        (
+            "svg-hover",
+            Box::new(move |d| _ = d.set_hovered(User::FIRST, Some(icon))),
+        ),
         (
             "svg-path",
             Box::new(move |d| _ = d.set_attr(icon_path, "d", Some("M4 12L12 4L20 12L12 20Z"))),
         ),
-        ("svg-leave", Box::new(move |d| d.set_hovered(User::FIRST, None))),
-        ("hover-a", Box::new(move |d| d.set_hovered(User::FIRST, Some(a)))),
-        ("hover-b", Box::new(move |d| d.set_hovered(User::FIRST, Some(b)))),
+        ("svg-leave", Box::new(move |d| _ = d.set_hovered(User::FIRST, None))),
+        ("hover-a", Box::new(move |d| _ = d.set_hovered(User::FIRST, Some(a)))),
+        ("hover-b", Box::new(move |d| _ = d.set_hovered(User::FIRST, Some(b)))),
         // Text that only changes color keeps its glyphs' instances and takes the new color, there and back.
         ("dark", Box::new(move |d| _ = d.set_class(a, "dark", true))),
         ("light", Box::new(move |d| _ = d.set_class(a, "dark", false))),
         ("dark-again", Box::new(move |d| _ = d.set_class(a, "dark", true))),
-        ("leave", Box::new(move |d| d.set_hovered(User::FIRST, None))),
+        ("leave", Box::new(move |d| _ = d.set_hovered(User::FIRST, None))),
         // Geometry: the last card grows, and its text moves. (Moving what's in a layer, like the faded card,
         // can leave the layer's texture: that's a full upload.)
         ("grow", Box::new(move |d| _ = d.set_class(a, "grow", true))),
@@ -246,7 +252,7 @@ fn scrolled_frames_match_the_cpu_reference() {
     for (i, dy) in steps.into_iter().enumerate() {
         match dy {
             Some(dy) => assert!(doc.scroll_by(scroller, (0.0, dy))),
-            None => assert!(doc.set_class(row, "tall", true)),
+            None => assert!(doc.set_class(row, "tall", true).changed()),
         }
         let Damage::Paint(ranges) = doc.update(viewport) else {
             panic!("scroll {i}: expected a paint-only update")
@@ -460,12 +466,12 @@ fn a_renderer_thread_matches_the_cpu_reference() {
     type Step = (&'static str, Box<dyn Fn(&mut Document) + Send>);
     let steps: Vec<Step> = vec![
         ("first", Box::new(|_| {})),
-        ("hover", Box::new(move |d| d.set_hovered(User::FIRST, Some(b)))),
+        ("hover", Box::new(move |d| _ = d.set_hovered(User::FIRST, Some(b)))),
         ("text", Box::new(move |d| _ = d.set_text(text, "Quickly jumping foxes"))),
         ("heavy", Box::new(move |d| _ = d.set_class(a, "heavy", true))),
-        ("fade", Box::new(move |d| d.set_hovered(User::FIRST, Some(a)))),
-        ("tick", Box::new(move |d| d.set_time(0.5))),
-        ("turned", Box::new(move |d| d.set_time(0.8))),
+        ("fade", Box::new(move |d| _ = d.set_hovered(User::FIRST, Some(a)))),
+        ("tick", Box::new(move |d| _ = d.set_time(0.5))),
+        ("turned", Box::new(move |d| _ = d.set_time(0.8))),
         ("shorter", Box::new(move |d| _ = d.set_text(text, "Fox"))),
     ];
     let (send, frames) = mpsc::sync_channel::<(&'static str, FrameDelta, Image)>(1);

@@ -1,9 +1,8 @@
 # Predefined counter styles
 
-The local development checkout implements the 55 predefined names in the
+Ruin has the 55 predefined names in the
 [published CSS Counter Styles Level 3 specification](https://www.w3.org/TR/2021/CR-css-counter-styles-3-20210727/#predefined-counters).
 They work in `list-style-type`, `list-style`, `counter()` and `counters()`, including through the C markup API.
-This work has the same unpublished Glyphux dependency gate as [native lists](lists.md).
 
 ```css
 ol { list-style: arabic-indic inside }
@@ -32,7 +31,7 @@ These styles do not perform locale negotiation or format general decimal quantit
 | `korean-hangul-formal`, `korean-hanja-informal`, `korean-hanja-formal` | Longhand numbering from −9,999 to 9,999; Korean negative sign, suffix comma-space, fallback `cjk-decimal`. |
 | `simp-chinese-informal`, `simp-chinese-formal`, `trad-chinese-informal`, `trad-chinese-formal`, `cjk-ideographic` | Longhand numbering from −9,999 to 9,999, including zero suppression and informal tens; localized negative sign, suffix `、`, fallback `cjk-decimal`. |
 | `ethiopic-numeric` | Positive signed 32-bit values, paired digits and hundred/ten-thousand separators; suffix `/ `. |
-| `disc`, `circle`, `square`, `disclosure-open`, `disclosure-closed` | Cyclic symbols across all values, with a space suffix. Closed disclosure points right in LTR and left in RTL; open disclosure points down. Vertical writing modes remain unsupported. |
+| `disc`, `circle`, `square`, `disclosure-open`, `disclosure-closed` | Cyclic symbols across all values, with a space suffix. Closed disclosure points right in LTR and left in RTL; open disclosure points down. Neither turns with a vertical `writing-mode`. |
 
 Out-of-range values use decimal unless another fallback is listed. Negative `cjk-decimal` itself falls back
 to decimal. Prefix/suffix belong to the requested marker style even after fallback; counter functions omit
@@ -41,17 +40,70 @@ them. General custom-style output remains bounded to 256 Unicode code points. Se
 The fixed CJK fallbacks include the correction in the
 [2 November 2026 draft](https://drafts.csswg.org/css-counter-styles-3/#simple-fixed).
 Korean fallbacks follow the published normative prose and the corrected draft stylesheet.
-The draft's newer short CJK names, N’Ko ordinal style, extended longhand algorithm and required ready-made
-style collection are not implemented here. Accepting an unknown custom identifier still uses decimal;
-it does not imply a predefined implementation of that name.
+The draft's newer short CJK names, N’Ko ordinal style and extended longhand algorithm are still missing.
+An unknown name falls back to decimal.
+
+## Ready-made styles
+
+The [W3C collection](https://w3c.github.io/predefined-counter-styles/) provides 134 more names in its
+stylesheet, in addition to the styles above. Ruin uses its published Urdu example with a space after
+the full stop. The [definitions](../crates/ruin-css/src/style/counters/named/predefined/ready.rs) include
+each style's symbols, range and marker punctuation. See the [W3C license](../crates/ruin-css/src/style/counters/named/predefined/LICENSE-counter-styles).
+
+```css
+ol { list-style-type: circled-decimal }
+@counter-style section { system: extends adlam; suffix: ") " }
+```
+
+**Numeric**
+
+`adlam`, `balinese`, `bamum`, `binary`, `fullwidth-decimal`, `hanifi-rohingya`, `javanese`, `kayah-li`,
+`lanna-hora`, `lanna-tham`, `lepcha`, `limbu`, `lower-hexadecimal`, `meetei`, `mro`, `nag-mundari`,
+`new-base-60`, `newa`, `nko-cardinal`, `octal`, `ol-chiki`, `shan`, `sundanese`, `super-decimal`, `tai-lue`,
+`upper-hexadecimal`, `urdu`, `warang-citi`.
+
+**Alphabetic**
+
+`afar`, `agaw`, `ari`, `bangla`, `blin`, `bodo`, `dizi`, `dogri`, `ethiopic-halehame`, `ethiopic-halehame-am`,
+`ethiopic-halehame-ti-er`, `ethiopic-halehame-ti-et`, `fullwidth-lower-alpha`, `fullwidth-upper-alpha`,
+`gedeo`, `gujarati-alpha`, `gumuz`, `hadiyya`, `hangul`, `hangul-consonant`, `harari`, `hindi`, `kaffa`,
+`kannada-alpha`, `kashmiri`, `kebena`, `kembata`, `khmer-consonant`, `konkani`, `konso`, `korean-consonant`,
+`korean-syllable`, `kunama`, `lower-belorussian`, `lower-bulgarian`, `lower-macedonian`, `lower-oromo-qubee`,
+`lower-russian`, `lower-russian-full`, `lower-serbian`, `lower-ukrainian`, `lower-ukrainian-full`, `maithili`,
+`malayalam-alpha`, `manipuri`, `marathi`, `meen`, `odia`, `oromo`, `punjabi`, `saho`, `sanskrit`, `santali`,
+`sidama`, `silti`, `sindhi`, `telugu-alpha`, `thai-alpha`, `tigre`, `upper-belorussian`, `upper-bulgarian`,
+`upper-macedonian`, `upper-oromo-qubee`, `upper-russian`, `upper-russian-full`, `upper-serbian`,
+`upper-ukrainian`, `upper-ukrainian-full`, `wolaita`, `yemsa`, `zhuyin`.
+
+**Fixed**
+
+`arabic-abjad`, `circled-decimal`, `circled-ideograph`, `circled-katakana`, `circled-korean-consonant`,
+`circled-korean-syllable`, `circled-lower-latin`, `circled-upper-latin`, `dotted-decimal`,
+`double-circled-decimal`, `filled-circled-decimal`, `fullwidth-lower-roman`, `fullwidth-upper-roman`,
+`maghrebi-abjad`, `parenthesized-decimal`, `parenthesized-hangul-consonant`, `parenthesized-hangul-syllable`,
+`parenthesized-ideograph`, `parenthesized-lower-latin`, `persian-abjad`, `persian-alphabetic`, `urdu-abjad`,
+`urdu-alphabetic`.
+
+**Symbolic**
+
+`lower-alpha-symbolic`, `upper-alpha-symbolic`.
+
+**Cyclic**
+
+`cjk-stem-branch`.
+
+**Additive**
+
+`ancient-tamil`, `cjk-tally-mark`, `greek-lower-ancient`, `greek-lower-modern`, `greek-upper-ancient`,
+`greek-upper-modern`, `simple-lower-roman`, `simple-upper-roman`, `tally-mark`.
 
 ## Shared definitions and live changes
 
 Predefined numeric, alphabetic, fixed and additive styles use the same algorithms as authored rules.
 Chinese zero suppression and Ethiopic grouping have bounded dedicated algorithms. Definitions are static
 data, initialized once without parsing CSS at runtime. Ordinary documents share the registry and resolved
-handles. Documents with custom rules build a registry containing the winning rules and predefined defaults.
-There is no new runtime dependency.
+handles. Documents with custom rules build a registry containing the winning rules and core defaults.
+The additional ready-made definitions stay shared and are built individually on first use.
 
 Authors can replace overridable predefined names. Standard `extends` aliases and fallback names participate
 in the same dependency graph, so changing `lower-alpha` updates the default `lower-latin`, and changing
@@ -79,7 +131,6 @@ overridden alias/fallback cases. Chrome keeps those built-in references pinned t
 Ruin follows the normative UA definition graph, so the dependent output changes. The test asserts the
 standard result and retains the differing Chrome strings.
 
-Live style/direction changes match separately built serial and worker documents. C markup mutations and
-CPU/GPU parity cover script changes and directional markers. Browser fixtures assert generated strings,
+Browser fixtures assert generated strings,
 not font availability or glyph geometry. The data's [W3C license](../crates/ruin-css/src/style/counters/named/predefined/LICENSE-counter-styles)
 and source URLs are retained with the implementation.

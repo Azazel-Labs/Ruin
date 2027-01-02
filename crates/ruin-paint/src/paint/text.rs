@@ -1,6 +1,9 @@
 //! Drawing text: glyph runs, decorations, shadows, highlights, and text moved or recolored in place.
 
 use super::*;
+use crate::layout::Upright;
+use crate::style::computed::{Display, FontStyle};
+use crate::text::{RunSpacing, Standing};
 
 /// The shear of synthetic italics.
 pub(crate) const ITALIC_SKEW: f32 = 0.2;
@@ -21,7 +24,15 @@ pub(crate) fn moved_text_in_place(
     let (Some(range), Some(runs)) = (index.text_cmds(t), index.run_ranges.get(t).cloned()) else {
         return false;
     };
-    if key.paragraph == 0
+    // A line of nothing but a button draws nothing, wherever it is.
+    if range.is_empty()
+        && let Some(&[TextRun::Boxes(was)]) = index.text_runs.get(runs.start as usize..runs.end as usize)
+        && b.lone_box(text) == Some(was)
+    {
+        return true;
+    }
+    if text.paragraph.id == 0
+        || b.inline_fraction(text) != 0.0
         || text.content.has_boxes()
         || b.animated_stroke(text)
         || index.keys.get(t) != Some(&key)
@@ -35,11 +46,7 @@ pub(crate) fn moved_text_in_place(
             .spans
             .iter()
             .any(|s| !s.range.is_empty() && styles.get(s.node).is_some_and(span_decorated))
-        || text
-            .content
-            .run_styles
-            .iter()
-            .any(|r| styles.get(r.node).is_some_and(adorned))
+        || text.nodes().any(|n| styles.get(n).is_some_and(adorned))
         || !list.cmds[range.clone()].iter().all(|c| matches!(c, Cmd::Glyphs { .. }))
     {
         return false;
@@ -50,18 +57,15 @@ pub(crate) fn moved_text_in_place(
         match *r {
             TextRun::Cut
             | TextRun::Fragment { .. }
+            | TextRun::Area(_)
             | TextRun::TextShadow { .. }
             | TextRun::TextStroke { .. }
             | TextRun::Fade { .. } => {
                 return false;
             }
-            TextRun::Span(_) => {}
+            TextRun::Span(_) | TextRun::Boxes(_) => {}
             TextRun::Glyphs { drawn: was, style, .. } => {
-                let now = text
-                    .content
-                    .run_styles
-                    .get(style as usize)
-                    .and_then(|r| styles.get(r.node));
+                let now = text.node_of(style).and_then(|n| styles.get(n));
                 if now.map(drawn_in) != Some(was) {
                     return false;
                 }
@@ -79,7 +83,7 @@ pub(crate) fn moved_text_in_place(
             continue;
         };
         let run = &text.content.run_styles[style as usize];
-        let Some(s) = styles.get(run.node) else { continue };
+        let Some(s) = styles.get(run.of(text)) else { continue };
         let now = (
             s.text_color(),
             if run.synthetic_italic { ITALIC_SKEW } else { 0.0 },
@@ -102,6 +106,7 @@ pub(crate) fn moved_text_in_place(
 /// style, on one line with nothing cut: every other command it could draw depends on its style alone. Pushes its
 /// command to `changed` if it changed; returns false, changing nothing, when the text isn't drawn so.
 pub(crate) fn lane_text(
+    engine: &TextEngine,
     layout: &LayoutResult,
     index: &mut PaintIndex,
     list: &mut DisplayList,
@@ -119,11 +124,11 @@ pub(crate) fn lane_text(
         _ => return false,
     };
     let text = &layout.texts[t];
-    let p = &text.paragraph;
+    let (content, p) = (&*text.content, &*text.paragraph);
     let Some(first) = p.glyphs.first() else { return false };
     // An inline box's glyph isn't drawn (see `Builder::push_glyphs`): a text holding one is drawn afresh.
-    if !text.content.spans.is_empty()
-        || text.content.has_boxes()
+    if !content.spans.is_empty()
+        || content.has_boxes()
         || p.lines.len() > 1
         || first.style != style
         || !p.one_style
@@ -153,12 +158,14 @@ pub(crate) fn lane_text(
         x: g.x + shift,
         y: g.y,
     };
-    let mut same = *font == first.font && *size == first.size && *origin == now;
+    let (drawn, scale) = engine.drawn(first.font);
+    let drawn = (drawn, first.size * scale);
+    let mut same = (*font, *size) == drawn && *origin == now;
     // The glyphs past the run's end that are its room, in no run (and so counted dead).
     let n = p.glyphs.len();
-    let room = match index.glyph_room.get(t) {
-        Some(&end) if end > glyphs.end => end,
-        _ => glyphs.end,
+    let mut room = match index.keys[t] {
+        TextKey::Patched(end) => end.max(glyphs.end),
+        TextKey::Paragraph { .. } => glyphs.end,
     };
     if glyphs.len() == n {
         // Written whether or not it's the same, without a branch on each: most change when any do.
@@ -175,9 +182,6 @@ pub(crate) fn lane_text(
             *old = place(g);
         }
         glyphs.end = glyphs.start + n as u32;
-        if let Some(r) = index.glyph_room.get_mut(t) {
-            *r = room;
-        }
         same = false;
     } else {
         // Moved to the end of the list with room to grow by half again: its room before is all dead now, and
@@ -191,15 +195,13 @@ pub(crate) fn lane_text(
             start,
             end: start + n as u32,
         };
-        if let Some(r) = index.glyph_room.get_mut(t) {
-            *r = all.len() as u32;
-        }
+        room = all.len() as u32;
         same = false;
     }
     // Drawn now from a layout its key may not say, as [`patch_with`] has it.
-    index.keys[t] = NO_KEY;
+    index.keys[t] = TextKey::Patched(room);
     if !same {
-        (*font, *size, *origin) = (first.font, first.size, now);
+        (*font, *size, *origin) = (drawn.0, drawn.1, now);
         changed.push(at..at + 1);
     }
     true
@@ -231,6 +233,7 @@ pub(crate) fn recolor_runs(
         match run {
             TextRun::Cut
             | TextRun::Fragment { .. }
+            | TextRun::Area(_)
             | TextRun::TextShadow { .. }
             | TextRun::TextStroke { .. }
             | TextRun::Fade { .. } => {
@@ -239,6 +242,12 @@ pub(crate) fn recolor_runs(
             }
             TextRun::Span(node) => {
                 if styles.get(node).is_some_and(span_decorated) || faded(node) {
+                    out.truncate(mark);
+                    return false;
+                }
+            }
+            TextRun::Boxes(node) => {
+                if styles.get(node).is_some_and(adorned) {
                     out.truncate(mark);
                     return false;
                 }
@@ -264,71 +273,6 @@ pub(crate) fn recolor_runs(
     true
 }
 
-/// Changes below this many are merged by sorting them; more, by marking a bit per command.
-pub(crate) const SORTED_CHANGES: usize = 256;
-
-/// The most commands between two changed ranges that [`merge_changes`] joins them across.
-pub(crate) const JOINED_GAP: usize = 6;
-
-/// Whether two changed ranges with `gap` between them are handed out as one: when it's only the transforms
-/// around groups (one group's end and the next one's start, as a theme that recolors every card leaves), which
-/// a renderer passes over unchanged, so it has one range to visit rather than one for each group.
-pub(crate) fn joins(gap: &[Cmd]) -> bool {
-    gap.len() <= JOINED_GAP
-        && gap
-            .iter()
-            .all(|c| matches!(c, Cmd::PushTransform(_) | Cmd::PopTransform))
-}
-
-/// Merges changed ranges of `cmds` into ranges in order, joining those that touch or that only transforms
-/// separate ([`joins`]), emptying `changed`. Many are marked in `marks` and read back in order, rather than
-/// sorted.
-pub(crate) fn merge_changes(
-    changed: &mut Vec<Range<usize>>,
-    marks: &mut Vec<u64>,
-    cmds: &[Cmd],
-    mut merged: Vec<Range<usize>>,
-) -> Vec<Range<usize>> {
-    // The one list a patch hands out, given back by the host to fill again, sized once.
-    merged.clear();
-    merged.reserve(changed.len());
-    if changed.len() < SORTED_CHANGES {
-        changed.sort_unstable_by_key(|r| r.start);
-        for r in changed.drain(..) {
-            match merged.last_mut() {
-                Some(m) if m.end >= r.start || joins(&cmds[m.end..r.start]) => m.end = m.end.max(r.end),
-                _ => merged.push(r),
-            }
-        }
-        return merged;
-    }
-    marks.clear();
-    marks.resize(cmds.len().div_ceil(64), 0);
-    for r in changed.drain(..) {
-        for i in r {
-            marks[i / 64] |= 1 << (i % 64);
-        }
-    }
-    for (w, &word) in marks.iter().enumerate() {
-        let mut bits = word;
-        while bits != 0 {
-            let skip = bits.trailing_zeros() as usize;
-            let run = (bits >> skip).trailing_ones() as usize;
-            let (start, end) = (w * 64 + skip, w * 64 + skip + run);
-            match merged.last_mut() {
-                Some(m) if m.end == start || joins(&cmds[m.end..start]) => m.end = end,
-                _ => merged.push(start..end),
-            }
-            bits = if skip + run >= 64 {
-                0
-            } else {
-                bits & !((1 << (skip + run)) - 1)
-            };
-        }
-    }
-    merged
-}
-
 /// Whether text in this style has decoration lines drawn through it.
 pub(crate) fn decorated(style: &ComputedStyle) -> bool {
     !style.decorations.is_none()
@@ -345,70 +289,32 @@ pub(crate) fn drawn_in(style: &ComputedStyle) -> bool {
     style.visibility == Visibility::Visible && (!style.text_color().is_transparent() || style.text_stroke_width > 0.0)
 }
 
-/// The font metrics (as fractions of the font size) and edges an inline element's line fragments are measured
-/// with.
-pub(crate) struct SpanEdges {
-    pub(crate) ascent: f32,
-    pub(crate) descent: f32,
-    /// Padding plus border, top, right, bottom, left.
-    pub(crate) outer: [f32; 4],
-    pub(crate) border: [f32; 4],
-}
-
-/// Inline element `span`'s fragment on `line` of text `t`, which starts at `at`: around its glyphs there, as tall as its font, out to
-/// its border edge and rounded by its radii, and its border widths there. Broken over lines, it's sliced: its
-/// start edge (padding, border and rounded corners) is only on the line it starts on, its end edge only on the
-/// line it ends on. None if it has no glyphs on that line.
-pub(crate) fn span_fragment(
+/// `glyphs` of text `t` by their lines and by what moves them off those (see [`TextLayout::moved`]): each line, by its
+/// place too, and those of its glyphs that go together, all of them in most text.
+pub(crate) fn moved_apart(
     t: &TextLayout,
-    at: (f32, f32),
-    line: &Line,
-    span: &InlineSpan,
-    style: &ComputedStyle,
-    ctx: &LengthCtx,
-    edges: &SpanEdges,
-) -> Option<(RRect, [f32; 4])> {
+    glyphs: Range<usize>,
+) -> impl Iterator<Item = (usize, &Line, Range<usize>)> + '_ {
     let p = &t.paragraph;
-    let shift = t.shift(line);
-    let mut x0 = f32::INFINITY;
-    let mut x1 = f32::NEG_INFINITY;
-    for g in &p.glyphs[line.glyphs.clone()] {
-        if span.range.contains(&(g.cluster as usize)) {
-            let x = g.x + shift;
-            x0 = x0.min(x);
-            x1 = x1.max(x + g.advance);
+    let mut lines = p.lines.iter().enumerate();
+    let mut rest = 0..0;
+    let mut on = None;
+    std::iter::from_fn(move || {
+        while rest.is_empty() {
+            let (n, line) = lines.next()?;
+            rest = line.glyphs.start.max(glyphs.start)..line.glyphs.end.min(glyphs.end);
+            on = Some((n, line));
         }
-    }
-    if x0 >= x1 {
-        return None;
-    }
-    let (mut outer, mut border) = (edges.outer, edges.border);
-    let starts = line.range.contains(&span.range.start);
-    let ends = span.range.end > 0 && line.range.contains(&(span.range.end - 1));
-    let (left, right) = if style.direction == crate::style::computed::TextDirection::Rtl {
-        (ends, starts)
-    } else {
-        (starts, ends)
-    };
-    for (side, kept) in [(3, left), (1, right)] {
-        if !kept {
-            (outer[side], border[side]) = (0.0, 0.0);
+        let (n, line) = on?;
+        let mut end = rest.end;
+        if t.is_moved() {
+            let by = |k: usize| t.moved(p.glyphs[k].cluster as usize);
+            let first = by(rest.start);
+            end = rest.clone().find(|&k| by(k) != first).unwrap_or(end);
         }
-    }
-    let rect = Rect::new(
-        at.0 + x0 - outer[3],
-        at.1 + line.baseline - edges.ascent * style.font_size - outer[0],
-        x1 - x0 + outer[1] + outer[3],
-        (edges.ascent + edges.descent) * style.font_size + outer[0] + outer[2],
-    );
-    // Top-left, top-right, bottom-right, bottom-left.
-    let mut r = radii(style, rect, ctx);
-    for (corner, kept) in [left, right, right, left].into_iter().enumerate() {
-        if !kept {
-            r[corner] = 0.0;
-        }
-    }
-    Some((RRect::new(rect, r), border))
+        let start = std::mem::replace(&mut rest.start, end);
+        Some((n, line, start..end))
+    })
 }
 
 /// Whether an inline element draws a background, border or outline around its text.
@@ -424,58 +330,158 @@ pub(crate) fn span_decorated(style: &ComputedStyle) -> bool {
 
 /// A paragraph's glyph runs, as `(start, end)` glyph indices: consecutive glyphs of one font, size and style.
 pub(crate) fn glyph_runs(p: &Paragraph) -> impl Iterator<Item = (usize, usize)> + '_ {
-    let mut i = 0;
+    runs_in(p, 0..p.glyphs.len())
+}
+
+/// [`glyph_runs`] of these glyphs alone, or of all of them.
+pub(crate) fn glyph_runs_of<'a>(
+    p: &'a Paragraph,
+    glyphs: Option<&'a [Range<usize>]>,
+) -> impl Iterator<Item = (usize, usize)> + 'a {
+    let whole = glyphs.is_none().then_some(0..p.glyphs.len());
+    let ranges = whole.into_iter().chain(glyphs.unwrap_or_default().iter().cloned());
+    ranges.flat_map(|r| runs_in(p, r))
+}
+
+fn runs_in(p: &Paragraph, range: Range<usize>) -> impl Iterator<Item = (usize, usize)> + '_ {
+    let glyphs = &p.glyphs[..range.end];
+    let mut i = range.start;
     std::iter::from_fn(move || {
-        let first = p.glyphs.get(i)?;
-        let j = p.glyphs[i + 1..]
+        let first = glyphs.get(i)?;
+        let j = glyphs[i + 1..]
             .iter()
             .position(|g| g.font != first.font || g.size != first.size || g.style != first.style)
-            .map_or(p.glyphs.len(), |k| i + 1 + k);
+            .map_or(glyphs.len(), |k| i + 1 + k);
         let run = (i, j);
         i = j;
         Some(run)
     })
 }
 
+/// Whether `line`, moved right by `shift`, runs past the end of a box from one of `limits` to the other: its left in a
+/// box that ends there (`rtl`).
+fn past(line: &Line, shift: f32, [left, right]: [f32; 2], rtl: bool) -> bool {
+    if rtl {
+        line.x + shift < left - 0.01
+    } else {
+        line.x + shift + line.width > right + 0.01
+    }
+}
+
+/// How many half waves a wavy line has at most, 20,000 pixels of them or more: it's straight from there.
+const MOST_WAVES: usize = 10_000;
+
 impl<'a> Builder<'a> {
     pub(crate) fn text(&mut self, i: usize) {
+        if !self.plainly_texted(i) {
+            self.wholly_texted(i);
+        }
+    }
+
+    /// Draws text `i`, whatever its styles and the host do to it.
+    #[inline(never)]
+    fn wholly_texted(&mut self, i: usize) {
         let layout = self.layout;
         let t = &layout.texts[i];
         let start = self.cmds.len();
         self.text_runs.clear();
         if t.turn().is_some() {
             self.boxes = t.content.has_boxes();
-            self.vertical_text(i, t);
+            self.vertical_text(i, t, start);
             self.boxes = false;
+        } else if let Some(node) = self.lone_box(t).filter(|_| self.highlights(i).is_empty()) {
+            self.text_runs.push(TextRun::Boxes(node));
         } else if !self.moved_text(i, t) {
             self.boxes = t.content.has_boxes();
-            self.text_cmds(i, t);
+            self.text_cmds(i, t, start);
             self.boxes = false;
         }
-        let end = self.cmds.len();
         let cut = self.index.is_some() && self.may_cut(t);
+        self.index_text(i, t, start, cut);
+    }
+
+    /// A single line continuing a word in an inline box keeps the word's subpixel
+    /// position. A multiline paragraph has its own origin, like a standalone block.
+    #[inline]
+    pub(crate) fn inline_fraction(&self, t: &TextLayout) -> f32 {
+        // Ruby, math and table boxes position their text within their own formatting contexts.
+        if !self
+            .styles
+            .get(t.owner)
+            .is_some_and(|s| s.display == Display::InlineBlock)
+            || t.paragraph.lines.len() != 1
+            || t.turn().is_some()
+        {
+            return 0.0;
+        }
+        // Carry the preceding text's fraction across an uninterrupted word, including
+        // through unboxed spans. A standalone box snaps like its block counterpart.
+        let mut before = self.tree.node(t.owner).prev_sibling();
+        for ancestor in self.tree.ancestors(t.owner) {
+            if let Some(block) = self.layout.box_of(ancestor) {
+                if before
+                    .and_then(|n| self.tree.node(n).text())
+                    .is_some_and(|s| s.ends_with(|c: char| !c.is_whitespace()))
+                {
+                    let x = t.rect.x - block.content_box().x;
+                    return x - cpu::round_px(x);
+                }
+                break;
+            }
+            before = before.or_else(|| self.tree.node(ancestor).prev_sibling());
+        }
+        0.0
+    }
+
+    /// Notes in the index what text `i` drew, from command `start` on and in `text_runs`, and whether its lines may
+    /// be `cut` for an ellipsis.
+    pub(crate) fn index_text(&mut self, i: usize, t: &TextLayout, start: usize, cut: bool) {
+        let end = self.cmds.len();
+        let dx = self.inline_fraction(t);
+        if dx != 0.0 {
+            for cmd in &mut self.cmds[start..end] {
+                if let Cmd::Glyphs { origin, glyphs, .. } = cmd {
+                    origin[0] -= dx;
+                    for g in &mut self.glyphs[glyphs.range()] {
+                        g.x += dx;
+                    }
+                }
+            }
+        }
         if let Some(index) = &mut self.index {
             index.texts[i] = narrow(start..end);
             index.drawn_texts.push(i as u32);
             index.text_units[i] = self.unit;
             index.text_space[i] = (self.space, cut);
-            index.keys[i] = TextKey::of(t);
+            // A paragraph key alone cannot describe the fraction baked into the glyphs.
+            index.keys[i] = if dx == 0.0 { TextKey::of(t) } else { NO_KEY };
             let from = index.text_runs.len() as u32;
             index.text_runs.append(&mut self.text_runs);
             index.run_ranges[i] = from..index.text_runs.len() as u32;
-            let nodes = t
-                .content
-                .run_styles
-                .iter()
-                .map(|r| r.node)
-                .chain(t.content.spans.iter().map(|s| s.node));
+            let nodes = t.nodes().chain(t.content.spans.iter().map(|s| s.node));
             index.node_texts.extend(nodes.map(|node| (node, i as u32)));
         }
     }
 
+    /// The element whose text `t` is, when that's nothing but an inline box, which draws itself, such as a button alone
+    /// on its line: then the text draws nothing, unless it's selected.
+    fn lone_box(&self, t: &TextLayout) -> Option<NodeId> {
+        let ([run], [style]) = (&t.content.runs[..], &t.content.run_styles[..]) else {
+            return None;
+        };
+        let node = style.of(t);
+        (run.inline_box.is_some()
+            && t.content.spans.is_empty()
+            && t.turn().is_none()
+            && !self.styles.get(node).is_some_and(adorned)
+            && !self.animated_stroke(t)
+            && self.cut_limit(t).is_none())
+        .then_some(node)
+    }
+
     /// Draws vertical text `t` (text `i`): drawn as text across is, through its turn onto the page, but for its
-    /// upright glyphs, drawn on the page after it, each run of them at its scale.
-    fn vertical_text(&mut self, i: usize, t: &TextLayout) {
+    /// upright glyphs, drawn on the page after it, each run of them squeezed as it is. Its first command is `first_cmd`.
+    fn vertical_text(&mut self, i: usize, t: &TextLayout, first_cmd: usize) {
         let Some([a, b, c, d, e, f]) = t.turn() else {
             return;
         };
@@ -485,39 +491,80 @@ impl<'a> Builder<'a> {
         // Drawn again whenever it changes, rather than recolored or moved.
         self.text_runs.push(TextRun::Cut);
         self.cmds.push(Cmd::PushTransform([a, b, c, d, e, f]));
-        self.text_cmds(i, t);
+        self.text_cmds(i, t, first_cmd);
         self.cmds.push(Cmd::PopTransform);
         let p = &t.paragraph;
+        let inks = text_highlight::Inks::new(self.highlights(i));
+        // Those a cut line keeps, and its ellipsis.
+        let cuts = std::mem::take(&mut self.cuts);
+        let kept: Vec<Upright>;
+        let upright = if cuts.is_empty() {
+            &t.upright[..]
+        } else {
+            let hidden = |u: &&Upright| cuts.iter().any(|c| c.hidden.contains(&(u.glyph as usize)));
+            kept = t.upright.iter().filter(|u| !hidden(u)).copied().collect();
+            &kept[..]
+        };
+        for c in &cuts {
+            let (Some((x, y)), Some(e), Some(style)) =
+                (c.upright, c.ellipsis.glyphs.first(), self.run_style(t, c.style))
+            else {
+                continue;
+            };
+            let skew = self.skew(t, c.style);
+            let place = GlyphPos { glyph: e.glyph, x, y };
+            self.push_glyphs(
+                e.font,
+                e.size,
+                style.text_color(),
+                [skew, 0.0],
+                [ox, oy],
+                [place].into_iter(),
+            );
+        }
+        self.cuts = cuts;
         let mut k = 0;
-        while k < t.upright.len() {
-            let u = t.upright[k];
+        while k < upright.len() {
+            let u = upright[k];
             let g = p.glyphs[u.glyph as usize];
-            let same = t.upright[k..]
+            let ink = inks.at(g.cluster);
+            let same = upright[k..]
                 .iter()
                 .take_while(|v| {
                     let h = p.glyphs[v.glyph as usize];
                     (h.font, h.size, h.style, v.scale) == (g.font, g.size, g.style, u.scale)
+                        && inks.at(h.cluster) == ink
                 })
                 .count();
-            let run = &t.upright[k..k + same];
+            let run = &upright[k..k + same];
             k += same;
             let Some(style) = self.run_style(t, g.style) else {
                 continue;
             };
             let skew = self.skew(t, g.style);
+            // Combined text is squeezed across alone, about where the text is drawn.
+            let squeezed = u.scale != 1.0;
+            if squeezed {
+                let by = u.scale;
+                self.cmds
+                    .push(Cmd::PushTransform([by, 0.0, 0.0, 1.0, ox * (1.0 - by), 0.0]));
+            }
             let positions = run.iter().map(|v| GlyphPos {
                 glyph: p.glyphs[v.glyph as usize].glyph,
-                x: v.x,
+                x: v.x / v.scale,
                 y: v.y,
             });
             self.push_glyphs(
                 g.font,
-                g.size * u.scale,
-                style.text_color(),
+                g.size,
+                ink.unwrap_or(style.text_color()),
                 [skew, 0.0],
                 [ox, oy],
                 positions,
             );
+            if squeezed {
+                self.cmds.push(Cmd::PopTransform);
+            }
         }
         if self.vertical_typography(t) {
             self.emphasis_marks(t, true);
@@ -532,194 +579,168 @@ impl<'a> Builder<'a> {
         &all[from..to]
     }
 
-    /// Whether the user can select the glyphs of the text's run style `style`, which are drawn.
-    pub(crate) fn selectable(&self, t: &TextLayout, style: u32) -> bool {
-        t.content
-            .run_styles
-            .get(style as usize)
-            .and_then(|r| self.styles.get(r.node))
-            .is_some_and(|s| s.user_select == UserSelect::Text && s.visibility == Visibility::Visible)
-    }
-
-    pub(crate) fn text_cmds(&mut self, i: usize, t: &TextLayout) {
-        let first_cmd = self.cmds.len();
+    /// Draws text `i`, laid out as `t`, whose first command, which its runs' places are told from, is `first_cmd`.
+    pub(crate) fn text_cmds(&mut self, i: usize, t: &TextLayout, first_cmd: usize) {
         let (ox, oy) = self.text_at(t);
         let p = &t.paragraph;
         // What inline elements draw is faded by those that fade, and by those around them.
         let mut fades = self.fades_of(t);
 
+        let lit = self.highlights(i);
+        // Marked text's background is drawn between the elements' and the glyphs, so it's drawn in one part.
+        let parts = if lit.is_empty() { self.text_parts(t) } else { Vec::new() };
+
         // Inline elements' backgrounds and borders, one fragment per line they touch.
-        for span in &t.content.spans {
+        for (k, span) in t.content.spans.iter().enumerate() {
             if span.range.is_empty() {
                 continue;
             }
             self.text_runs.push(TextRun::Span(span.node));
-            let Some(style) = self.styles.get(span.node) else {
-                continue;
-            };
-            if style.visibility != Visibility::Visible || (!span_decorated(style) && !self.has_tracks(span.node)) {
-                continue;
-            }
-            self.fade_to(t, &mut fades, Some(span.node), first_cmd);
-            let ctx = self.ctx(style);
-            let edges = self.span_edges(p, span, style, &ctx);
-            for line in &p.lines {
-                if let Some((shape, border)) = span_fragment(t, (ox, oy), line, span, style, &ctx, &edges) {
-                    let start = (self.cmds.len() - first_cmd) as u32;
-                    let starts = line.range.contains(&span.range.start);
-                    let ends = span.range.end > 0 && line.range.contains(&(span.range.end - 1));
-                    let (left, right) = if style.direction == crate::style::computed::TextDirection::Rtl {
-                        (ends, starts)
-                    } else {
-                        (starts, ends)
-                    };
-                    // Its padding, sliced as its border is.
-                    let mut padding = [0, 1, 2, 3].map(|s| edges.outer[s] - edges.border[s]);
-                    for (side, kept) in [(3, left), (1, right)] {
-                        if !kept {
-                            padding[side] = 0.0;
-                        }
-                    }
-                    let glyphs = Some(SpanGlyphs {
-                        text: i,
-                        clusters: span.range.clone(),
-                        line: line.glyphs.clone(),
-                    });
-                    let radius_end = self.decorate(span.node, style, &ctx, shape, border, &BgEdges { padding, glyphs });
-                    if Animatable::RADII.iter().any(|&p| self.track(span.node, p).is_some()) {
-                        self.text_runs.push(TextRun::Fragment {
-                            node: span.node,
-                            start,
-                            end: (radius_end - first_cmd) as u32,
-                            rect: shape.rect,
-                            mask: (u8::from(left) * 9) | (u8::from(right) * 6),
-                        });
-                    }
-                }
+            if parts.is_empty() {
+                self.fragments(i, t, k, None, first_cmd, &mut fades);
             }
         }
-
-        // Selected text, over the inline backgrounds and under the glyphs: a rectangle on each line, as tall as
-        // the line, from the first selected glyph the user can select to the last.
-        self.fade_to(t, &mut fades, None, first_cmd);
-        let lit = self.highlights(i);
-        if !lit.is_empty() {
+        if !parts.is_empty() {
             // Drawn again whenever it changes, rather than recolored or moved.
             self.text_runs.push(TextRun::Cut);
         }
-        for h in lit {
-            for line in &p.lines {
-                let shift = t.shift(line);
-                let (mut x0, mut x1) = (f32::INFINITY, f32::NEG_INFINITY);
-                for g in &p.glyphs[line.glyphs.clone()] {
-                    if h.range.contains(&g.cluster) && self.selectable(t, g.style) {
-                        x0 = x0.min(g.x + shift);
-                        x1 = x1.max(g.x + shift + g.advance);
-                    }
-                }
-                if x0 < x1 {
-                    let rect = Rect::new(ox + x0, oy + line.top, x1 - x0, line.height);
-                    self.cmds.push(Cmd::Fill {
-                        joins: [false; 4],
-                        shape: RRect::new(rect, [0.0; 4]),
-                        paint: Paint::Solid(h.color),
-                    });
-                }
-            }
+
+        // Marked text, over the inline backgrounds and under the glyphs.
+        self.fade_to(t, &mut fades, None, first_cmd);
+        if !lit.is_empty() {
+            // Drawn again whenever it changes, rather than recolored or moved.
+            self.text_runs.push(TextRun::Cut);
+            self.highlight_backgrounds(t, lit);
         }
+        let inks = text_highlight::Inks::new(lit);
 
         // Glyph runs: consecutive glyphs of one font, size and style, each moved by its line's alignment.
         let mut line = 0;
         let mut shift = p.lines.first().map_or(0.0, |l| t.shift(l));
         self.cut_lines(t);
-        self.text_shadows(t, first_cmd, &mut fades);
         let cuts = std::mem::take(&mut self.cuts);
+        if parts.is_empty() {
+            self.text_shadows(t, None, &cuts, first_cmd, &mut fades);
+        }
         if !cuts.is_empty() {
             self.text_runs.push(TextRun::Cut);
         }
-        // The font and size the text's decoration lines are placed by: its first decorated run's, so one line
-        // stays one line through bold or smaller words.
-        let mut placed_by = None;
-        for (i, j) in glyph_runs(p) {
-            let first = p.glyphs[i];
-            let run = t.content.run_styles.get(first.style as usize);
-            let style = self.run_style(t, first.style);
-            self.fade_to(t, &mut fades, run.map(|r| r.node), first_cmd);
-            // Lines through the text, drawn even where its color is transparent: underlines and overlines go
-            // under the glyphs, and line-throughs over them.
-            let decorations = run
-                .and_then(|r| self.styles.get(r.node))
-                .filter(|s| s.visibility == Visibility::Visible && decorated(s))
-                .map(|s| s.decorations.clone());
-            if let Some(d) = &decorations {
-                let by = *placed_by.get_or_insert((first.font, first.size));
-                self.decoration(t, i..j, by, [d.underline.clone(), d.overline.clone(), None], &cuts);
+        if !lit.is_empty() {
+            self.fade_to(t, &mut fades, None, first_cmd);
+            self.highlight_under(t, lit, &cuts);
+        }
+        for n in 0..parts.len().max(1) {
+            let part = parts.get(n);
+            if let Some(part) = part {
+                for &(k, line) in &part.fragments {
+                    self.fragments(i, t, k, Some(line), first_cmd, &mut fades);
+                }
+                self.text_shadows(t, Some(&part.glyphs), &cuts, first_cmd, &mut fades);
             }
-            if let Some(run) = run {
-                self.text_runs.push(TextRun::Glyphs {
-                    node: run.node,
-                    drawn: style.is_some(),
-                    style: first.style,
-                    command: (self.cmds.len() - first_cmd) as u32,
-                });
-            }
-            if let Some(style) = style {
-                let skew = if run.is_some_and(|r| r.synthetic_italic) {
-                    ITALIC_SKEW
-                } else {
-                    0.0
-                };
-                let (font, size, color) = (first.font, first.size, style.text_color());
-                if p.lines.len() <= 1 && cuts.is_empty() {
-                    // One line with nothing cut (most text): every glyph, moved by its alignment.
-                    let positions = p.glyphs[i..j]
-                        .iter()
-                        .enumerate()
-                        .filter(|&(k, _)| !t.is_upright(i + k))
-                        .map(|(_, g)| GlyphPos {
-                            glyph: g.glyph,
-                            x: g.x + shift,
-                            y: g.y,
-                        });
-                    self.push_glyphs(font, size, color, [skew, 0.0], [ox, oy], positions);
-                } else {
-                    let positions = p.glyphs[i..j].iter().enumerate().filter_map(|(k, g)| {
-                        while line + 1 < p.lines.len() && i + k >= p.lines[line].glyphs.end {
-                            line += 1;
-                            shift = t.shift(&p.lines[line]);
-                        }
-                        (!Cut::hides(&cuts, line, i + k) && !t.is_upright(i + k)).then_some(GlyphPos {
-                            glyph: g.glyph,
-                            x: g.x + shift,
-                            y: g.y,
-                        })
+            for (i, j) in glyph_runs_of(p, part.map(|p| &p.glyphs[..])) {
+                let first = p.glyphs[i];
+                let node = t.node_of(first.style);
+                let style = self.run_style(t, first.style);
+                self.fade_to(t, &mut fades, node, first_cmd);
+                // Lines through the text, drawn even where its color is transparent: underlines and overlines go
+                // under the glyphs, and line-throughs over them.
+                let decorations = node
+                    .and_then(|n| self.styles.get(n))
+                    .filter(|s| s.visibility == Visibility::Visible && decorated(s))
+                    .map(|s| s.decorations.clone());
+                if let Some(d) = &decorations {
+                    self.decoration(t, i..j, None, [d.underline.clone(), d.overline.clone(), None], &cuts);
+                }
+                // The run whole, or where marked text has a color of its own, the pieces of one color. One of nothing but
+                // inline boxes, such as a button alone on its line, has no glyph to draw.
+                let boxes = self.boxes && p.glyphs[i..j].iter().all(|g| g.glyph == crate::text::INLINE_BOX);
+                let mut from = if boxes { j } else { i };
+                if let Some(node) = node.filter(|_| boxes) {
+                    self.text_runs.push(TextRun::Boxes(node));
+                }
+                while from < j {
+                    let ink = inks.at(p.glyphs[from].cluster);
+                    let to = if inks.is_empty() {
+                        j
+                    } else {
+                        let same = |g: &&crate::text::Glyph| inks.at(g.cluster) == ink;
+                        from + p.glyphs[from..j].iter().take_while(same).count()
+                    };
+                    match node {
+                        // Its color isn't the element's, to change with it.
+                        Some(_) if ink.is_some() => self.text_runs.push(TextRun::Cut),
+                        Some(node) => self.text_runs.push(TextRun::Glyphs {
+                            node,
+                            drawn: style.is_some(),
+                            style: first.style,
+                            command: (self.cmds.len() - first_cmd) as u32,
+                        }),
+                        None => {}
+                    }
+                    // Text drawn in no color of its own still shows in a highlight's.
+                    let style = style.or_else(|| {
+                        let own = self.styles.get(node.filter(|_| ink.is_some())?)?;
+                        (own.visibility == Visibility::Visible).then_some(own)
                     });
-                    self.push_glyphs(font, size, color, [skew, 0.0], [ox, oy], positions);
+                    if let Some(style) = style {
+                        let skew = self.skew(t, first.style);
+                        let (font, size, color) = (first.font, first.size, ink.unwrap_or(style.text_color()));
+                        if p.lines.len() <= 1 && cuts.is_empty() {
+                            // One line with nothing cut (most text): every glyph, moved by its alignment.
+                            let positions = p.glyphs[from..to]
+                                .iter()
+                                .enumerate()
+                                .filter(|&(k, _)| !t.is_upright(from + k))
+                                .map(|(_, g)| GlyphPos {
+                                    glyph: g.glyph,
+                                    x: g.x + shift,
+                                    y: g.y,
+                                });
+                            self.push_glyphs(font, size, color, [skew, 0.0], [ox, oy], positions);
+                        } else {
+                            let positions = p.glyphs[from..to].iter().enumerate().filter_map(|(k, g)| {
+                                while line + 1 < p.lines.len() && from + k >= p.lines[line].glyphs.end {
+                                    line += 1;
+                                    shift = t.shift(&p.lines[line]);
+                                }
+                                (!Cut::hides(&cuts, line, from + k) && !t.is_upright(from + k)).then_some(GlyphPos {
+                                    glyph: g.glyph,
+                                    x: g.x + shift,
+                                    y: g.y,
+                                })
+                            });
+                            self.push_glyphs(font, size, color, [skew, 0.0], [ox, oy], positions);
+                        }
+                    }
+                    if let (Some(style), Some(node)) = (style, node) {
+                        self.stroke_last_glyphs(node, first_cmd, style);
+                    }
+                    from = to;
+                }
+                if let Some(d) = decorations {
+                    self.decoration(t, i..j, None, [None, None, d.line_through], &cuts);
                 }
             }
-            if let (Some(style), Some(run)) = (style, run) {
-                self.stroke_last_glyphs(run.node, first_cmd, style);
-            }
-            if let Some((d, by)) = decorations.zip(placed_by) {
-                self.decoration(t, i..j, by, [None, None, d.line_through], &cuts);
-            }
         }
-        for c in &cuts {
-            if let Some(style) = self.run_style(t, c.style) {
+        if !lit.is_empty() {
+            self.fade_to(t, &mut fades, None, first_cmd);
+            self.highlight_over(t, lit, &cuts);
+        }
+        for c in cuts.iter().filter(|c| c.upright.is_none()) {
+            if let (Some(style), Some(node)) = (self.run_style(t, c.style), t.node_of(c.style)) {
                 let skew = self.skew(t, c.style);
                 let Some(&crate::text::Glyph { font, size, .. }) = c.ellipsis.glyphs.first() else {
                     continue;
                 };
-                let node = t.content.run_styles[c.style as usize].node;
                 self.fade_to(t, &mut fades, Some(node), first_cmd);
                 self.text_runs.push(TextRun::Glyphs {
-                    node: t.content.run_styles[c.style as usize].node,
+                    node,
                     drawn: true,
                     style: c.style,
                     command: (self.cmds.len() - first_cmd) as u32,
                 });
                 self.push_glyphs(font, size, style.text_color(), [skew, 0.0], [ox, oy], c.glyphs());
-                self.stroke_last_glyphs(t.content.run_styles[c.style as usize].node, first_cmd, style);
+                self.stroke_last_glyphs(node, first_cmd, style);
             }
         }
         self.cuts = cuts;
@@ -728,7 +749,7 @@ impl<'a> Builder<'a> {
         }
 
         // Inline elements' outlines, over their text, one per line fragment.
-        for span in &t.content.spans {
+        for (k, span) in t.content.spans.iter().enumerate() {
             let Some(style) = self.styles.get(span.node) else {
                 continue;
             };
@@ -739,15 +760,72 @@ impl<'a> Builder<'a> {
                 continue;
             }
             self.fade_to(t, &mut fades, Some(span.node), first_cmd);
+            let sampled = self.sampled(span.node, style, (0.0, 0.0));
+            let style = sampled.as_deref().unwrap_or(style);
             let ctx = self.ctx(style);
-            let edges = self.span_edges(p, span, style, &ctx);
+            let edges = self.span_edges(t, k, style, &ctx);
             for line in &p.lines {
-                if let Some((shape, _)) = span_fragment(t, (ox, oy), line, span, style, &ctx, &edges) {
-                    self.outline(style, &ctx, shape);
+                for part in span_fragments(t, (ox, oy), line, k, style, &ctx, &edges) {
+                    self.outline(style, &ctx, part.shape);
                 }
             }
         }
         self.fade_to(t, &mut fades, None, first_cmd);
+    }
+
+    /// Draws the background and borders of the inline element of text `i`'s span `k`, on each line or on one of them.
+    fn fragments(
+        &mut self,
+        i: usize,
+        t: &TextLayout,
+        k: usize,
+        line: Option<usize>,
+        first_cmd: usize,
+        fades: &mut Fades,
+    ) {
+        let p = &t.paragraph;
+        let span = &t.content.spans[k];
+        let at = self.text_at(t);
+        let Some(style) = self.styles.get(span.node) else {
+            return;
+        };
+        if style.visibility != Visibility::Visible || (!span_decorated(style) && !self.has_tracks(span.node)) {
+            return;
+        }
+        self.fade_to(t, fades, Some(span.node), first_cmd);
+        let sampled = self.sampled(span.node, style, (0.0, 0.0));
+        let style = sampled.as_deref().unwrap_or(style);
+        let ctx = self.ctx(style);
+        let edges = self.span_edges(t, k, style, &ctx);
+        let lines = line.map_or(&p.lines[..], |n| &p.lines[n..=n]);
+        for line in lines {
+            for part in span_fragments(t, at, line, k, style, &ctx, &edges) {
+                let start = (self.cmds.len() - first_cmd) as u32;
+                let (shape, left, right) = (part.shape, part.left, part.right);
+                let glyphs = Some(SpanGlyphs {
+                    text: i,
+                    clusters: span.range.clone(),
+                    line: part.glyphs,
+                });
+                let from = self.cmds.len();
+                let edges = BgEdges {
+                    padding: part.padding,
+                    glyphs,
+                    bordered: true,
+                    placed: None,
+                };
+                let (radius_end, _) = self.decorate_shaped(span.node, style, &ctx, shape, part.border, &edges);
+                if radius_end > from && Animatable::FRAGMENT.iter().any(|&p| self.track(span.node, p).is_some()) {
+                    self.text_runs.push(TextRun::Fragment {
+                        node: span.node,
+                        start,
+                        end: (radius_end - first_cmd) as u32,
+                        mask: (u8::from(left) * 9) | (u8::from(right) * 6),
+                    });
+                    self.text_runs.push(TextRun::Area(shape.rect));
+                }
+            }
+        }
     }
 
     fn stroke_last_glyphs(&mut self, node: NodeId, first_cmd: usize, style: &ComputedStyle) {
@@ -808,57 +886,79 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Where text `t`'s lines end, in its paragraph, when its container clips it and asks for an ellipsis and
-    /// a line runs past that end, or when a `line-clamp` cut lines after its last: the container's content
-    /// edge. None otherwise.
-    pub(crate) fn cut_limit(&self, t: &TextLayout) -> Option<f32> {
+    /// The left and right edges text `t`'s lines end at, in its paragraph, when its container clips it and asks for an
+    /// ellipsis and a line runs past its end: the container's content edges. None otherwise.
+    pub(crate) fn cut_limit(&self, t: &TextLayout) -> Option<[f32; 2]> {
         if !self.may_cut(t) {
             return None;
         }
         let b = self.layout.box_of(t.owner)?;
-        let limit = b.rect.right() - b.border[1] - b.padding[1] - t.rect.x;
-        let over = |l: &Line| l.x + t.shift(l) + l.width > limit + 0.01;
-        (t.paragraph.clamped || t.paragraph.lines.iter().any(over)).then_some(limit)
+        let right = b.rect.right() - b.border[1] - b.padding[1] - t.rect.x;
+        let left = b.rect.x + b.border[3] + b.padding[3] - t.rect.x;
+        let (left, right) = match t.turn() {
+            None => (left, right),
+            // Vertical lines end at its top and bottom.
+            Some(_) => {
+                let top = b.rect.y + b.border[0] + b.padding[0] - t.rect.y;
+                let bottom = b.rect.bottom() - b.border[2] - b.padding[2] - t.rect.y;
+                let (from, to) = (t.from_page(0.0, top).0, t.from_page(0.0, bottom).0);
+                (from.min(to), from.max(to))
+            }
+        };
+        let (limits, rtl) = ([left, right], self.ends_left(t));
+        let over = |l: &Line| past(l, t.shift(l), limits, rtl);
+        t.paragraph.lines.iter().any(over).then_some(limits)
     }
 
-    /// Whether text `t`'s lines may be cut short with an ellipsis: when its container clips it and asks for
-    /// one, or a `line-clamp` cut lines after its last.
-    pub(crate) fn may_cut(&self, t: &TextLayout) -> bool {
-        t.paragraph.clamped || self.ellipsizes(t)
+    /// Whether the lines of text `t`'s container end at its left.
+    fn ends_left(&self, t: &TextLayout) -> bool {
+        self.styles
+            .get(t.owner)
+            .is_some_and(|s| s.direction == crate::style::computed::TextDirection::Rtl)
     }
 
     /// Whether text `t`'s container clips it and asks for an ellipsis, so that each line running past its end
     /// is cut short.
-    fn ellipsizes(&self, t: &TextLayout) -> bool {
-        self.styles
-            .get(t.owner)
-            .is_some_and(|s| s.text_overflow == TextOverflow::Ellipsis && s.overflow_x != Overflow::Visible)
+    pub(crate) fn may_cut(&self, t: &TextLayout) -> bool {
+        self.styles.get(t.owner).is_some_and(|s| {
+            let along = if t.turn().is_some() { s.overflow_y } else { s.overflow_x };
+            s.text_overflow == TextOverflow::Ellipsis && along != Overflow::Visible
+        })
     }
 
     /// Fills `cuts` with where text `t`'s lines end in an ellipsis: each line past its container's end (see
     /// [`Builder::cut_limit`]) keeps the glyphs that fit with the ellipsis after them.
     pub(crate) fn cut_lines(&mut self, t: &TextLayout) {
         self.cuts.clear();
-        let Some(limit) = self.cut_limit(t) else {
+        let Some(limits) = self.cut_limit(t) else {
             return;
         };
+        let rtl = self.ends_left(t);
         let p = &t.paragraph;
-        let each = self.ellipsizes(t);
+        // Where glyphs are on their line, wherever `position: relative` moves them.
+        let own = |g: &crate::text::Glyph| g.x - t.moved(g.cluster as usize).0;
         for (n, line) in p.lines.iter().enumerate() {
             let shift = t.shift(line);
-            // A clamped paragraph's last line always ends in one, after its last letter if there's room.
-            let clamp = p.clamped && n + 1 == p.lines.len();
-            if !clamp && (!each || line.x + shift + line.width <= limit + 0.01) {
+            if !past(line, shift, limits, rtl) {
                 continue;
             }
+            let [left, right] = limits;
             let glyphs = &p.glyphs[line.glyphs.clone()];
-            let Some(over) = glyphs
-                .iter()
-                .find(|g| g.x + shift + g.advance > limit)
-                .or(glyphs.last())
-            else {
+            let over = if rtl {
+                glyphs.iter().rev().find(|g| own(g) + shift < left).or(glyphs.first())
+            } else {
+                glyphs
+                    .iter()
+                    .find(|g| own(g) + shift + g.advance > right)
+                    .or(glyphs.last())
+            };
+            let Some(over) = over else {
                 continue;
             };
+            let of = t.content.runs.iter().find(|r| r.style == over.style);
+            // In vertical lines whose letters all stand, it does too.
+            let stands = t.turn().is_some()
+                && of.is_some_and(|r| matches!(r.spacing.standing, Standing::Upright | Standing::Combined));
             let run = [crate::text::TextRun {
                 features: Default::default(),
                 line_height: None,
@@ -866,12 +966,16 @@ impl<'a> Builder<'a> {
                 font: over.font,
                 size: over.size,
                 style: over.style,
+                language: Default::default(),
                 letter_spacing: 0.0,
                 inline_box: None,
                 vertical_align: crate::text::VerticalAlign::default(),
                 edges: [0.0; 2],
                 spaces: Default::default(),
-                spacing: Default::default(),
+                spacing: RunSpacing {
+                    standing: if stands { Standing::Upright } else { Standing::Along },
+                    ..Default::default()
+                },
             }];
             let params = ParagraphParams {
                 width: None,
@@ -887,78 +991,92 @@ impl<'a> Builder<'a> {
             let ellipsis = self.engine.layout_shared(ELLIPSIS, &run, &params);
             let width = ellipsis.lines.first().map_or(0.0, |l| l.width);
             // The glyphs that fit before it, without the spaces that end the line.
-            let ink = line.x + line.width + 0.01;
-            let keep = glyphs
-                .iter()
-                .position(|g| g.x + shift + g.advance > limit - width || g.x + g.advance > ink)
-                .unwrap_or(glyphs.len());
-            let x = keep.checked_sub(1).map_or(line.x, |k| glyphs[k].x + glyphs[k].advance) + shift;
+            let (from, to) = (line.glyphs.start, line.glyphs.end);
+            let (hidden, x) = if rtl {
+                let ink = line.x - 0.01;
+                let gone = glyphs
+                    .iter()
+                    .rposition(|g| own(g) + shift < left + width || own(g) < ink)
+                    .map_or(0, |i| i + 1);
+                let x = glyphs.get(gone).map_or(line.x + line.width, own);
+                (from..from + gone, x + shift - width)
+            } else {
+                let ink = line.x + line.width + 0.01;
+                let keep = glyphs
+                    .iter()
+                    .position(|g| own(g) + shift + g.advance > right - width || own(g) + g.advance > ink)
+                    .unwrap_or(glyphs.len());
+                let x = keep
+                    .checked_sub(1)
+                    .map_or(line.x, |k| own(&glyphs[k]) + glyphs[k].advance);
+                (from + keep..to, x + shift)
+            };
+            let y = over.y - t.moved(over.cluster as usize).1;
+            let upright = of.zip(ellipsis.glyphs.first()).filter(|_| stands).map(|(r, e)| {
+                let central = self.engine.central_baseline(r.font, y, over.size);
+                self.engine.stand_at(e, '\u{2026}', t.to_page(x, central))
+            });
             self.cuts.push(Cut {
                 line: n,
-                glyph: line.glyphs.start + keep,
+                hidden,
                 x,
-                y: over.y,
+                y,
                 style: over.style,
                 ellipsis,
+                upright,
             });
         }
     }
 
-    /// What inline element `span`'s line fragments are measured with: the ascent and descent of the font its
-    /// first glyph is in, and its padding and border widths.
-    pub(crate) fn span_edges(
-        &self,
-        p: &Paragraph,
-        span: &InlineSpan,
-        style: &ComputedStyle,
-        ctx: &LengthCtx,
-    ) -> SpanEdges {
-        let font = p
-            .glyphs
-            .iter()
-            .find(|g| span.range.contains(&(g.cluster as usize)))
-            .map(|g| g.font);
-        let (ascent, descent) = font.map_or((0.8, 0.2), |f| {
-            let (a, d, _) = self.engine.metrics(f);
-            (a, d)
-        });
-        // Its running padding transitions, as its text was laid out with them.
-        use crate::style::transition::layout::PADDINGS;
-        let samples = &self.styles.layout_samples;
-        let padding = map4([0, 1, 2, 3], |i| {
-            let p = style.padding[i].resolve(0.0, ctx);
-            samples.px(span.node, PADDINGS[i], Some(p), 0.0, ctx).unwrap_or(0.0)
-        });
-        let border = map4([0, 1, 2, 3], |i| style.border_px(i, ctx));
-        SpanEdges {
-            ascent,
-            descent,
-            outer: map4([0, 1, 2, 3], |i| padding[i] + border[i]),
-            border,
-        }
-    }
-
     /// Draws decoration lines (underline, overline, line-through, each in its color and style if drawn) through
-    /// the glyphs `glyphs` of text `t`, placed by the metrics of font `by` at its size, on each line they're on:
+    /// the glyphs `glyphs` of text `t`, placed by the metrics of font `by` at its size, or else by those of the element
+    /// that has them, so one line stays one line through bold, smaller or raised words, on each line they're on:
     /// from the first glyph's start to the last's end, without the spaces that end a line, and with gaps where
     /// an underline or overline skips the glyphs' ink. Each is snapped to whole pixels, so a thin line is crisp.
     pub(crate) fn decoration(
         &mut self,
         t: &TextLayout,
         glyphs: Range<usize>,
-        by: (FontId, f32),
+        by: Option<(FontId, f32)>,
         lines: [Option<Arc<Decoration>>; 3],
         cuts: &[Cut],
     ) {
         let p = &t.paragraph;
         let (ox, oy) = self.text_at(t);
-        let (font, size) = by;
+        let Some(node) = p.glyphs.get(glyphs.start).and_then(|g| t.node_of(g.style)) else {
+            return;
+        };
+        let from = self.decorating(node, &lines);
+        // Lines of different elements each go where theirs is.
+        if lines.iter().flatten().count() > 1 {
+            let each: [_; 3] = std::array::from_fn(|kind| {
+                let mut one = [None, None, None];
+                one[kind].clone_from(&lines[kind]);
+                one
+            });
+            let drawn = |l: &&[Option<Arc<Decoration>>; 3]| l.iter().any(Option::is_some);
+            if each.iter().filter(drawn).any(|l| self.decorating(node, l) != from) {
+                for one in each {
+                    if one.iter().any(Option::is_some) {
+                        self.decoration(t, glyphs.clone(), by, one, cuts);
+                    }
+                }
+                return;
+            }
+        }
+        let raised = self.raised(t, from);
+        let Some((font, size)) = by.or_else(|| {
+            let style = self.styles.get(from)?;
+            Some((self.engine.choose_for(style).font, style.font_size))
+        }) else {
+            return;
+        };
         let (under_y, thickness) = self.engine.underline(font);
         let (ascent, descent, _) = self.engine.metrics(font);
         let heights = lines.each_ref().map(|line| {
             let Some(d) = line.as_deref() else { return 0.0 };
             let metric = d.font.as_ref().map_or(thickness * size, |f| {
-                let font = self.engine.choose(&f.family, f.weight, f.italic).font;
+                let font = self.engine.choose(&f.family, f.weight, FontStyle::when(f.italic)).font;
                 self.engine.underline(font).1 * f.size
             });
             d.thickness.unwrap_or(metric).round().max(1.0)
@@ -970,10 +1088,19 @@ impl<'a> Builder<'a> {
             descent: descent * size,
         };
         let vertical = self.vertical_typography(t);
-        let mut drawn = Vec::new();
-        for (n, line) in p.lines.iter().enumerate() {
-            let end = cuts.iter().find(|c| c.line == n).map_or(line.glyphs.end, |c| c.glyph);
-            let (a, b) = (line.glyphs.start.max(glyphs.start), end.min(glyphs.end));
+        let (mut beside, mut drawn) = (Vec::new(), Vec::new());
+        // What `position: relative` moves takes its lines along.
+        for (n, line, glyphs) in moved_apart(t, glyphs) {
+            let (dx, dy) = t.moved(p.glyphs[glyphs.start].cluster as usize);
+            // What a cut leaves of the line is before what it hides, or after it.
+            let shown = match cuts.iter().find(|c| c.line == n) {
+                Some(c) if c.hidden.start == line.glyphs.start && c.hidden.end < line.glyphs.end => {
+                    c.hidden.end..line.glyphs.end
+                }
+                Some(c) if !c.hidden.is_empty() => line.glyphs.start..c.hidden.start,
+                _ => line.glyphs.clone(),
+            };
+            let (a, b) = (shown.start.max(glyphs.start), shown.end.min(glyphs.end));
             if a >= b {
                 continue;
             }
@@ -982,16 +1109,42 @@ impl<'a> Builder<'a> {
                 x0 = x0.min(g.x);
                 x1 = x1.max(g.x + g.advance);
             }
-            let (x0, x1) = (x0.max(line.x), x1.min(line.x + line.width));
+            let (start, end) = (line.x + dx, line.x + line.width + dx);
+            if x0 < start || x1 > end {
+                // Not under the spaces that hang past the line's ends, but under the letters a negative margin put there.
+                let (mut from, mut to) = (x0.max(start), x1.min(end));
+                for g in &p.glyphs[a..b] {
+                    let c = t.content.text.get(g.cluster as usize..).and_then(|s| s.chars().next());
+                    if !matches!(c, Some(' ' | '\t' | '\n' | '\u{3000}')) {
+                        from = from.min(g.x);
+                        to = to.max(g.x + g.advance);
+                    }
+                }
+                (x0, x1) = (from, to);
+            }
             if x0 >= x1 {
                 continue;
             }
             let shift = t.shift(line);
+            // To whole pixels where the line goes on over the text beside this, so that there's no seam.
+            let joined = |x: f32, beside: Option<usize>| {
+                let beside = beside.filter(|k| line.glyphs.contains(k)).map(|k| p.glyphs[k].style);
+                let on = beside
+                    .and_then(|s| t.node_of(s))
+                    .is_some_and(|n| self.has_lines(n, &lines));
+                if on { (ox + x + shift).round() - ox - shift } else { x }
+            };
+            let (x0, x1) = (joined(x0, a.checked_sub(1)), joined(x1, Some(b)));
+            text_decor::beside_boxes(&p.glyphs[a..b], [x0, x1], &mut beside);
             for (kind, (d, h)) in lines.iter().zip(heights).enumerate() {
                 let Some(d) = d.as_deref() else { continue };
-                let top = (oy + line.baseline + text_decor::line_top(kind, d, h, &placing, vertical)).round();
+                let top =
+                    (oy + line.baseline - raised.on(line) + dy + text_decor::line_top(kind, d, h, &placing, vertical))
+                        .round();
                 if kind == 2 {
-                    self.decoration_line(d, Rect::new(ox + x0 + shift, top, x1 - x0, h), ox + x0 + shift);
+                    for &[s, e] in &beside {
+                        self.decoration_line(d, Rect::new(ox + s + shift, top, e - s, h), ox + x0 + shift);
+                    }
                     continue;
                 }
                 // What it skips is the ink of all it's drawn across, a double line's two.
@@ -1000,9 +1153,11 @@ impl<'a> Builder<'a> {
                 } else {
                     [top - oy, top + h - oy]
                 };
-                self.ink_skipped(t, d, n, [x0, x1], band, cuts, &mut drawn);
-                for &[s, e] in &drawn {
-                    self.decoration_line(d, Rect::new(ox + s + shift, top, e - s, h), ox + x0 + shift);
+                for &part in &beside {
+                    self.ink_skipped(t, d, n, part, band, cuts, &mut drawn);
+                    for &[s, e] in &drawn {
+                        self.decoration_line(d, Rect::new(ox + s + shift, top, e - s, h), ox + x0 + shift);
+                    }
                 }
             }
         }
@@ -1049,11 +1204,17 @@ impl<'a> Builder<'a> {
                 let mut b = vector::PathBuilder::new();
                 b.move_to([0.0, 0.0]);
                 let (mut x, mut up) = (0.0, true);
-                while x < rect.w {
+                for _ in 0..MOST_WAVES {
+                    if x >= rect.w {
+                        break;
+                    }
                     let step = half.min(rect.w - x);
                     let y = if up { -rise } else { rise } * step / half;
                     b.quad_to([x + 0.5 * step, y], [x + step, 0.0]);
                     (x, up) = (x + step, !up);
+                }
+                if x < rect.w {
+                    b.line_to([rect.w, 0.0]);
                 }
                 self.cmds.push(Cmd::Path {
                     path: Arc::new(b.finish()),
@@ -1087,7 +1248,7 @@ impl<'a> Builder<'a> {
         let range = prev.texts.get(i).map_or(0..0, wide);
         let runs = prev.run_ranges.get(i).cloned().unwrap_or(STALE_RUNS);
         let key = TextKey::of(t);
-        let same = key.paragraph != 0
+        let same = t.paragraph.id != 0
             && !t.content.has_boxes()
             && prev.keys.get(i) == Some(&key)
             && runs != STALE_RUNS
@@ -1103,25 +1264,18 @@ impl<'a> Builder<'a> {
         let mut drawn = 0;
         let same = same
             && !spans.clone().any(|s| styles.get(s.node).is_some_and(span_decorated))
-            && !t
-                .content
-                .run_styles
-                .iter()
-                .any(|r| styles.get(r.node).is_some_and(adorned))
+            && !t.nodes().any(|n| styles.get(n).is_some_and(adorned))
             && !cut
             && old.iter().all(|r| match *r {
                 TextRun::Cut
                 | TextRun::Fragment { .. }
+                | TextRun::Area(_)
                 | TextRun::TextShadow { .. }
                 | TextRun::TextStroke { .. }
                 | TextRun::Fade { .. } => false,
-                TextRun::Span(_) => true,
+                TextRun::Span(_) | TextRun::Boxes(_) => true,
                 TextRun::Glyphs { drawn: was, style, .. } => {
-                    let now = t
-                        .content
-                        .run_styles
-                        .get(style as usize)
-                        .map(|r| styles.get(r.node).is_some_and(drawn_in));
+                    let now = t.node_of(style).map(|n| styles.get(n).is_some_and(drawn_in));
                     drawn += usize::from(was);
                     now == Some(was)
                 }
@@ -1138,13 +1292,14 @@ impl<'a> Builder<'a> {
                 continue;
             };
             let run = &t.content.run_styles[style as usize];
+            let node = run.of(t);
             self.text_runs.push(TextRun::Glyphs {
-                node: run.node,
+                node,
                 drawn,
                 style,
                 command: (self.cmds.len() - first) as u32,
             });
-            let Some(s) = styles.get(run.node).filter(|_| drawn) else {
+            let Some(s) = styles.get(node).filter(|_| drawn) else {
                 continue;
             };
             let mut cmd = std::mem::replace(&mut prev.cmds[at], Cmd::PopClip);
@@ -1172,20 +1327,18 @@ impl<'a> Builder<'a> {
 
     pub(crate) fn animated_stroke(&self, text: &TextLayout) -> bool {
         self.animates(Animatable::TextStrokeWidth)
-            && text.content.run_styles.iter().any(|r| {
-                self.media
-                    .text_stroke_width_track(self.tree, self.styles, r.node)
-                    .is_some()
-            })
+            && text
+                .nodes()
+                .any(|n| self.media.text_stroke_width_track(self.tree, self.styles, n).is_some())
     }
 
     /// The style a text's glyph run of style `style` is drawn in, if it's drawn: visible, and not transparent.
     pub(crate) fn run_style(&self, t: &TextLayout, style: u32) -> Option<&'a ComputedStyle> {
-        let run = t.content.run_styles.get(style as usize)?;
-        self.styles.get(run.node).filter(|s| {
+        let node = t.node_of(style)?;
+        self.styles.get(node).filter(|s| {
             drawn_in(s)
                 || (s.visibility == Visibility::Visible
-                    && (self.text_fill_track(run.node).is_some() || self.text_stroke_width(run.node) > 0.0))
+                    && (self.text_fill_track(node).is_some() || self.text_stroke_width(node) > 0.0))
         })
     }
 
@@ -1200,10 +1353,7 @@ impl<'a> Builder<'a> {
             .spans
             .iter()
             .any(|span| !span.range.is_empty() && self.styles.get(span.node).is_some_and(span_decorated))
-            || t.content
-                .run_styles
-                .iter()
-                .any(|r| self.styles.get(r.node).is_some_and(adorned));
+            || t.nodes().any(|n| self.styles.get(n).is_some_and(adorned));
         if decorated || self.animated_stroke(t) || self.text_fades(t) {
             return false;
         }
@@ -1219,6 +1369,7 @@ impl<'a> Builder<'a> {
             } else {
                 0.0
             };
+            let (drawn, scale) = self.engine.drawn(first.font);
             match old.next() {
                 Some((
                     k,
@@ -1229,7 +1380,7 @@ impl<'a> Builder<'a> {
                         glyphs,
                         ..
                     },
-                )) if (*font, *size, *s, glyphs.len()) == (first.font, first.size, skew, end - g) => {
+                )) if (*font, *size, *s, glyphs.len()) == (drawn, first.size * scale, skew, end - g) => {
                     out.push((start + k, style.text_color()));
                 }
                 _ => {
@@ -1245,7 +1396,8 @@ impl<'a> Builder<'a> {
         true
     }
 
-    /// Pushes a glyph run, its glyphs at the end of the builder's.
+    /// Pushes a glyph run, its glyphs at the end of the builder's: in `font` at `size` as it's laid out, which may be
+    /// drawn in another at another ([`TextEngine::drawn`]).
     pub(crate) fn push_glyphs(
         &mut self,
         font: FontId,
@@ -1255,6 +1407,8 @@ impl<'a> Builder<'a> {
         origin: [f32; 2],
         positions: impl Iterator<Item = GlyphPos>,
     ) {
+        let (font, scale) = self.engine.drawn(font);
+        let size = size * scale;
         let start = self.glyphs.len() as u32;
         // A run with glyphs cut for an ellipsis can't say how many it keeps, only how many at most: room for that
         // many at once, not growing a few at a time.

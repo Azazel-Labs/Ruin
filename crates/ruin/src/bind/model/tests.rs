@@ -87,19 +87,19 @@ fn parse(src: &str) -> Result<Expr, expr::ParseError> {
 struct Names;
 
 impl expr::Names for Names {
-    fn value(&self, name: &str, field: Option<&str>) -> Value {
-        match (name, field) {
-            ("score", None) => Value::Num(250.0),
-            ("item", Some("name")) => Value::from("Ada"),
-            _ => Value::from(""),
+    fn value(&self, name: &expr::Name, field: Option<&str>) -> Option<Value> {
+        match (&**name, field) {
+            ("score", None) => Some(Value::Num(250.0)),
+            ("item", Some("name")) => Some(Value::from("Ada")),
+            _ => None,
         }
     }
 
-    fn data(&self, name: &str, field: Option<&str>) -> Data {
-        self.value(name, field).into()
+    fn data(&self, name: &expr::Name, field: Option<&str>) -> Data {
+        self.value(name, field).map_or(Data::Null, Data::from)
     }
 
-    fn call(&self, name: &str, site: u32, args: Vec<Data>) -> Value {
+    fn call(&self, name: &str, site: u32, args: Vec<Data>, _: &[Expr]) -> Value {
         let args: Vec<String> = args.iter().map(|a| a.shown().to_string()).collect();
         Value::from(format!("{name}{site}({})", args.join(",")))
     }
@@ -116,6 +116,13 @@ impl expr::Names for Names {
 #[test]
 fn expressions_read_names_and_work_out_values() {
     assert_eq!(eval("1 + 2 * 3"), "7");
+    assert_eq!(eval("missing ?? other ?? 1 + 2 * 3"), "7");
+    assert_eq!(eval("missing ?? false ? 'yes' : 'no'"), "no");
+    assert_eq!(eval("false ?? true"), "false");
+    assert_eq!(eval("0 ?? 5"), "0");
+    assert_eq!(eval("'' ?? 'other'"), "");
+    assert_eq!(eval("'??' ?? 'x'"), "??");
+    assert!(parse("title ??").is_err());
     assert_eq!(eval("(1 + 2) * 3"), "9");
     assert_eq!(eval("score / 100"), "2.5");
     assert_eq!(eval("'Hi ' + item.name + '!'"), "Hi Ada!");
@@ -128,7 +135,7 @@ fn expressions_read_names_and_work_out_values() {
     assert_eq!(eval("t('points', count: score)"), "250 points");
     assert_eq!(eval("\"a\" == 'a'"), "true");
     assert_eq!(eval("add(1 + 1, item.name) + up(add())"), "add0(2,Ada)up2(add1())");
-    assert!(matches!(parse("item.name"), Ok(Expr::Name(n, Some(f))) if n == "item" && f == "name"));
+    assert!(matches!(parse("item.name"), Ok(Expr::Name(n, Some(f))) if &*n == "item" && f == "name"));
     for bad in [
         "1 +", "(1", "'open", "f(1", "f(1 2)", "f(,)", "a ? b", "1 2", "fixed(1)", "round()",
     ] {
@@ -136,11 +143,52 @@ fn expressions_read_names_and_work_out_values() {
     }
 }
 
+/// For a host whose own values say more than a [`Data`] can: whether a number is an int, and which object a record is.
+#[test]
+fn a_function_can_ask_where_its_arguments_are_from() {
+    let mut doc =
+        open("<p>{see(gold, 2)}</p>{for item, row in shop}<i>{see(item.price, row + 1)}{see(item, row)}</i>{/for}");
+    let mut binds = Bindings::new();
+    let model = Model::new(&binds);
+    let item = |price: f64| Data::map([("price", price.into())]);
+    model.data("gold", &binds.var(Data::Num(5.0)));
+    model.data("shop", &binds.var(Data::List(vec![item(1.0), item(2.0)])));
+    let (origins, seen) = (model.origins(), Rc::new(RefCell::new(Vec::new())));
+    model.set_function_origins(true);
+    let keep = seen.clone();
+    model.function_with("see", Some(2), move |_| {
+        for o in origins.borrow().iter() {
+            let o = o.as_ref().map(|o| format!("{} {} {:?}", o.name, o.row, o.part));
+            keep.borrow_mut().push(o.unwrap_or_else(|| "nowhere".into()));
+        }
+        Ok(Value::from(""))
+    });
+    bind(&model, &mut binds, &mut doc);
+    let mut seen = seen.take();
+    seen.sort();
+    assert_eq!(
+        seen,
+        [
+            "gold 0 Value(\"\")",
+            "nowhere",
+            "nowhere",
+            "nowhere",
+            "shop 0 Field(\"price\")",
+            "shop 0 Item",
+            "shop 0 Row",
+            "shop 1 Field(\"price\")",
+            "shop 1 Item",
+            "shop 1 Row",
+        ]
+    );
+    assert_eq!(model.origins().borrow().len(), 0, "they're a call's alone");
+}
+
 #[test]
 fn text_classes_attributes_and_visibility_follow_the_model() {
     let mut doc = open(
-        "<p>{{name}}: {{score}} points</p><div data-class-low='health < 20' data-attr-title=\"'Health ' + health\">\
-         bar</div><p data-if='score >= 100'>High score!</p>",
+        "<p>{name}: {score} points</p><div class:low='{health < 20}' title=\"{'Health ' + health}\">\
+         bar</div>{if score >= 100}<p>High score!</p>{/if}",
     );
     let mut binds = Bindings::new();
     let (name, score, health) = (binds.var("Ada".to_owned()), binds.var(0u32), binds.var(100u8));
@@ -150,10 +198,7 @@ fn text_classes_attributes_and_visibility_follow_the_model() {
         .value("score", &score)
         .value("health", &health);
     bind(&model, &mut binds, &mut doc);
-    assert_fresh(
-        &mut doc,
-        "<p>Ada: 0 points</p><div title='Health 100'>bar</div><p hidden>High score!</p>",
-    );
+    assert_fresh(&mut doc, "<p>Ada: 0 points</p><div title='Health 100'>bar</div>");
 
     score.set(120);
     health.set(12);
@@ -164,6 +209,116 @@ fn text_classes_attributes_and_visibility_follow_the_model() {
     );
 
     assert_eq!(binds.flush(&mut doc), 0, "a clean flush runs nothing");
+}
+
+#[test]
+fn a_style_follows_its_value() {
+    let mut doc = open(
+        "<div style='height: 8px' style:width=\"{health + '%'}\"></div>\
+         <div id=tint style:color=\"{health < 20 && 'red'}\" style:--full=\"{health / 100}\"></div>\
+         <ul>{for n in rows}<li style:left=\"{n * 10 + 'px'}\">{n}</li>{/for}</ul>",
+    );
+    let mut binds = Bindings::new();
+    let (health, rows) = (binds.var(100u8), binds.var(vec![1u32, 2]));
+    let model = Model::new(&binds);
+    model.value("health", &health).list("rows", &rows);
+    bind(&model, &mut binds, &mut doc);
+    assert_fresh(
+        &mut doc,
+        "<div style='height: 8px; width: 100%'></div><div id=tint style='--full: 1'></div>\
+         <ul><li style='left: 10px'>1</li><li style='left: 20px'>2</li></ul>",
+    );
+
+    health.set(10);
+    rows.set(vec![3]);
+    binds.flush(&mut doc);
+    assert_fresh(
+        &mut doc,
+        "<div style='height: 8px; width: 10%'></div><div id=tint style='color: red; --full: 0.1'></div>\
+         <ul><li style='left: 30px'>3</li></ul>",
+    );
+
+    health.set(50);
+    binds.flush(&mut doc);
+    let tint = doc.element_by_id("tint").unwrap();
+    assert_eq!(doc.attr(tint, "style"), Some("--full: 0.5"), "false takes it away");
+    assert!(model.take_problems().is_empty());
+}
+
+/// Numbers go to the style without their text being read, so what's drawn is compared with a fresh page's after each.
+#[test]
+fn a_styles_numbers_follow_every_frame() {
+    let page = |x: f64, tint: &str, class: &str, more: &str| {
+        let px = x / 2.0;
+        format!(
+            "<div id=a{class} style='background: #00f; height: 5px; margin: 1px; width: {x}%{more}'></div>\
+             <div style='background: #0f0; height: 5px; translate: {x}px {px}px; opacity: {tint}'></div>"
+        )
+    };
+    let mut doc = open(
+        "<div id=a style='background: #00f; height: 5px; margin: 1px' style:width=\"{x + '%'}\"></div>\
+         <div style='background: #0f0; height: 5px' style:translate=\"{x + 'px ' + x / 2 + 'px'}\" style:opacity='{tint}'></div>",
+    );
+    let mut binds = Bindings::new();
+    let (x, tint) = (binds.var(10.0f64), binds.var(Data::from(0.5)));
+    let model = Model::new(&binds);
+    model.value("x", &x).data("tint", &tint);
+    bind(&model, &mut binds, &mut doc);
+    assert_fresh(&mut doc, &page(10.0, "0.5", "", ""));
+    for at in [20.0, 0.25, -4.0, 20.0, 30.5] {
+        x.set(at);
+        tint.set(Data::from(at / 100.0));
+        binds.flush(&mut doc);
+        // A width can't be less than nothing: it stays what it was, and says so.
+        let width = if at < 0.0 { 0.25 } else { at };
+        let page =
+            page(at, &(at / 100.0).to_string(), "", "").replace(&format!("width: {at}%"), &format!("width: {width}%"));
+        assert_fresh(&mut doc, &page);
+        assert_eq!(model.take_problems().len(), usize::from(at < 0.0));
+    }
+
+    // Others change the element between two frames.
+    let a = doc.element_by_id("a").unwrap();
+    doc.set_style(a, "min-height", Some("9px")).unwrap();
+    doc.set_class(a, "low", true);
+    tint.set(Data::from("inherit"));
+    x.set(40.0);
+    binds.flush(&mut doc);
+    assert_fresh(&mut doc, &page(40.0, "inherit", " class=low", "; min-height: 9px"));
+    doc.set_attr(a, "style", Some("background: #00f; height: 5px; margin: 1px"));
+    x.set(50.0);
+    binds.flush(&mut doc);
+    assert_fresh(&mut doc, &page(50.0, "inherit", " class=low", ""));
+}
+
+#[test]
+fn a_style_that_isnt_one_is_reported() {
+    let mut doc = open("<p id=p style:widht='{size}' style:height='{size}'></p><p style:width=\"{late + '%'}\"></p>");
+    let mut binds = Bindings::new();
+    let size = binds.var("4px".to_owned());
+    let model = Model::new(&binds);
+    model.set_accepts_late_names(true);
+    model.value("size", &size);
+    let root = doc.tree().root();
+    let errors = model.bind(&mut binds, &mut doc, root).errors;
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(
+        errors[0].message.contains("widht") && errors[0].message.contains("width"),
+        "{}",
+        errors[0]
+    );
+    let told: Vec<String> = model.take_problems().iter().map(|p| p.message.clone()).collect();
+    assert!(
+        told.len() == 1 && told[0].contains("`late`"),
+        "a value that's missing says so, and no more: {told:?}"
+    );
+
+    size.set("4 px".into());
+    binds.flush(&mut doc);
+    let told: Vec<String> = model.take_problems().iter().map(|p| p.message.clone()).collect();
+    assert!(told.len() == 1 && told[0].contains("style:height"), "{told:?}");
+    let p = doc.element_by_id("p").unwrap();
+    assert_eq!(doc.attr(p, "style"), Some("height: 4px"), "it stays what it was");
 }
 
 #[derive(Clone, PartialEq)]
@@ -189,8 +344,8 @@ fn task(title: &'static str, done: bool) -> Task {
 #[test]
 fn lists_copy_their_template_for_each_record() {
     let mut doc = open(
-        "<ul><li>first</li><li data-for='task, i in tasks' data-class-done=task.done>{{i + 1}}. {{task.title}}</li>\
-         <li>last</li></ul><p>{{tasks}} tasks</p>",
+        "<ul><li>first</li>{for task, i in tasks}<li class:done='{task.done}'>{i + 1}. {task.title}</li>{/for}\
+         <li>last</li></ul><p>{tasks} tasks</p>",
     );
     let mut binds = Bindings::new();
     let tasks = binds.var(vec![task("Wash", false), task("Cook", true)]);
@@ -234,7 +389,7 @@ fn lists_copy_their_template_for_each_record() {
 
 #[test]
 fn lists_next_to_each_other_keep_their_order() {
-    let mut doc = open("<div><p data-for='a in xs'>x{{a}}</p><p data-for='b in ys'>y{{b}}</p></div>");
+    let mut doc = open("<div>{for a in xs}<p>x{a}</p>{/for}{for b in ys}<p>y{b}</p>{/for}</div>");
     let mut binds = Bindings::new();
     let (xs, ys) = (binds.var(Vec::<u32>::new()), binds.var(vec![1u32]));
     let model = Model::new(&binds);
@@ -261,11 +416,57 @@ fn lists_next_to_each_other_keep_their_order() {
     assert_fresh(&mut doc, "<div><p>x3</p><p>y4</p></div>");
 }
 
+/// A control that looks as though it wrote its value says that it doesn't, and one that can't be mistaken says nothing.
+#[test]
+fn a_control_that_only_shows_says_so() {
+    let told = |markup: &str| {
+        let mut doc = open(markup);
+        let mut binds = Bindings::new();
+        let settings = binds.var(Data::map([("volume", Data::Num(5.0)), ("sound", Data::Bool(true))]));
+        let shop = binds.var(Data::List(vec![
+            Data::map([("count", Data::Num(1.0))]),
+            Data::map([("count", Data::Num(2.0))]),
+        ]));
+        let volume = binds.var(5.0f32);
+        let model = Model::new(&binds);
+        model
+            .data("settings", &settings)
+            .data("shop", &shop)
+            .value("volume", &volume);
+        model.handler("set", |_: f64| ());
+        bind(&model, &mut binds, &mut doc);
+        let told = model.take_problems();
+        told.into_iter().map(|p| p.message).collect::<Vec<_>>()
+    };
+    let field = told("<input type=range value='{settings.volume}'>");
+    assert_eq!(field.len(), 1, "{field:?}");
+    assert!(
+        field[0].contains("only a name by itself is, as `value=\"{volume}\"`"),
+        "{field:?}"
+    );
+    let checked = told("<input type=checkbox checked='{settings.sound}'>");
+    assert!(checked[0].contains("`checked=\"{sound}\"`"), "{checked:?}");
+    let listed = told("{for item in shop}<p><input value='{item.count}'></p>{/for}");
+    assert_eq!(listed.len(), 1, "{listed:?}");
+    assert!(listed[0].contains("in a list, a control only shows"), "{listed:?}");
+    for quiet in [
+        "<input value='{volume}'>",
+        "<input value='{settings.volume * 2}'>",
+        "<input value='{settings.volume}' readonly>",
+        "<progress value=\"{settings.volume}\"></progress>",
+        "<input value='{settings.volume}' on:edited='{set(1)}'>",
+        "<div on:edited='{set(1)}'>{for item, row in shop}<p><input value='{item.count}'></p>{/for}</div>",
+        "{for item, row in shop}<p><input type=checkbox checked='{item.count}' on:activated='{set(row)}'></p>{/for}",
+    ] {
+        assert_eq!(told(quiet), Vec::<String>::new(), "{quiet}");
+    }
+}
+
 #[test]
 fn controls_bind_both_ways() {
     let mut doc = open(
-        "<input id=name data-value=name><input id=check type=checkbox data-checked=on>\
-         <input id=level type=range data-value=level><p>{{name}} {{on}} {{level}}</p>",
+        "<input id=name value='{name}'><input id=check type=checkbox checked='{on}'>\
+         <input id=level type=range value='{level}'><p>{name} {on} {level}</p>",
     );
     doc.set_event_log(true);
     let mut binds = Bindings::new();
@@ -321,7 +522,7 @@ fn controls_bind_both_ways() {
 
 #[test]
 fn text_is_translated_and_follows_the_locale() {
-    let mut doc = open("<h1 data-t=title>Title</h1><p>{{t('hello', name: name)}}</p><p data-t=missing></p>");
+    let mut doc = open("<h1>{t('title')}</h1><p>{t('hello', name: name)}</p><p>{t('missing')}</p>");
     let mut binds = Bindings::new();
     let name = binds.var("Ada".to_owned());
     let french = Rc::new(Cell::new(false));
@@ -349,8 +550,8 @@ fn text_is_translated_and_follows_the_locale() {
 #[test]
 fn what_cant_be_bound_is_reported_and_the_rest_is_bound() {
     let mut doc = open(
-        "<p>{{nobody}}</p><p data-if='1 +'></p><p>{{score.points}}</p>\
-         <ul><li data-for='a in xs'><b data-for='b in xs'></b></li></ul><p data-for='x in score'></p><p>{{score}}</p>",
+        "<p>{nobody}</p>{if 1 +}<p></p>{/if}<p>{score.points}</p>\
+         <ul>{for a in xs}<li>{for b in xs}<b></b>{/for}</li>{/for}</ul>{for x in score}<p></p>{/for}<p>{score}</p>",
     );
     let mut binds = Bindings::new();
     let (score, xs) = (binds.var(5u32), binds.var(vec![1u32]));
@@ -359,23 +560,21 @@ fn what_cant_be_bound_is_reported_and_the_rest_is_bound() {
     let root = doc.tree().root();
     let bound = model.bind(&mut binds, &mut doc, root);
     let messages: Vec<&str> = bound.errors.iter().map(|e| e.message.as_str()).collect();
-    assert_eq!(messages.len(), 5, "{messages:#?}");
+    assert_eq!(messages.len(), 4, "{messages:#?}");
     assert!(messages[0].contains("no value named `nobody`"));
-    assert!(messages[1].contains("data-if"));
+    assert!(messages[1].contains("{if 1 +}"));
     assert!(messages[2].contains("no fields"));
-    assert!(messages[3].contains("inside another"));
-    assert!(messages[4].contains("isn't a list"));
+    assert!(messages[3].contains("isn't a list"));
     assert_fresh(
         &mut doc,
-        "<p>{{nobody}}</p><p></p><p>{{score.points}}</p><ul><li><b></b></li></ul><p></p><p>5</p>",
+        "<p>{nobody}</p>{if 1 +}<p></p>{/if}<p>{score.points}</p><ul><li><b></b></li></ul>{for x in score}<p></p>{/for}<p>5</p>",
     );
 }
 
 #[test]
 fn a_select_takes_its_options_from_a_list() {
-    let mut doc = open(
-        "<select id=pick data-value=pick><option data-for='c in colors' data-attr-value=c>{{c}}</option></select>",
-    );
+    let mut doc =
+        open("<select id=pick value='{pick}'>{for c in colors}<option value='{c}'>{c}</option>{/for}</select>");
     let mut binds = Bindings::new();
     let colors = binds.var(vec!["red", "green"]);
     let pick = binds.var("green".to_owned());
@@ -393,6 +592,13 @@ fn a_select_takes_its_options_from_a_list() {
     assert_eq!(doc.value(select), Some("blue"));
 }
 
+mod blocks;
 mod calls;
+mod combinations;
+mod components;
 mod data;
+mod files;
+mod keys;
+mod library;
 mod localization;
+mod stress;

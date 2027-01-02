@@ -1,0 +1,11 @@
+# What's pressed, and when: seconds since the program started, then a button (cross, up, down, l, r), and how long it's held.
+4.0 down 0.1
+5.0 cross 0.1
+6.5 r 0.1
+7.5 down 0.1
+8.5 down 0.1
+9.5 cross 0.1
+11.0 l 0.1
+12.0 l 0.1
+13.0 down 0.1
+14.0 cross 0.1

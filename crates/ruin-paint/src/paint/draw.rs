@@ -2,19 +2,50 @@
 
 use super::*;
 
+/// Where an animation draws.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LottieFit {
+    /// Its frame at the media's time.
+    pub(crate) frame: f32,
+    /// What fits it into the content box, centered.
+    pub(crate) to_page: vector::Transform,
+    /// The composition's frame on the page.
+    pub(crate) frame_rect: Rect,
+}
+
 impl<'a> Builder<'a> {
     pub(crate) fn ctx(&self, style: &ComputedStyle) -> LengthCtx {
         style.length_ctx(self.styles.root, self.viewport)
     }
 
-    /// Box `b` in the coordinates being drawn in.
+    /// Box `b`, styled `style`, in the coordinates being drawn in, its edges where they're drawn (see [`crisp`]).
     #[inline]
-    pub(crate) fn local(&self, b: &BoxLayout) -> BoxLayout {
+    pub(crate) fn local(&self, b: &BoxLayout, style: &ComputedStyle) -> BoxLayout {
+        let mut b = self.laid(b);
+        if style.crisp_edges > 0.0 {
+            crisp::snap(style, &mut b.rect, &mut b.border, &mut b.padding);
+        }
+        b
+    }
+
+    /// Box `b` in the coordinates being drawn in, its edges where they're laid out.
+    #[inline]
+    pub(crate) fn laid(&self, b: &BoxLayout) -> BoxLayout {
         let (x, y) = self.origin;
+        let rect = self.media.drawn_size(b);
         BoxLayout {
-            rect: Rect::new(b.rect.x - x, b.rect.y - y, b.rect.w, b.rect.h),
+            rect: Rect::new(rect.x - x, rect.y - y, rect.w, rect.h),
             ..b.clone()
         }
+    }
+
+    /// Whether a box, styled `style`, draws what's under it in coordinates of its own, moved to its place by a
+    /// translation (see [`group_origin`]): one that holds more than a single item, opening no transform, layer,
+    /// clip or mask, and not scrolled. When the box moves, its group's transform is all that changes in what it
+    /// holds: a resize that moves every card in a grid rewrites each card's transform and border, not its text.
+    /// Nor does one with crisp edges where a CSS pixel isn't whole device pixels (see [`crisp`]).
+    pub(crate) fn groups(&self, b: &BoxLayout, style: &ComputedStyle) -> bool {
+        self.layout.children(b).len() >= 2 && !self.clips(b, style) && !scrolls(style) && crisp::may_move(style)
     }
 
     /// Where text `t` starts in the coordinates being drawn in.
@@ -31,10 +62,21 @@ impl<'a> Builder<'a> {
     }
 
     pub(crate) fn boxed(&mut self, i: usize) {
+        if !self.plainly_boxed(i) {
+            self.wholly_boxed(i);
+        }
+    }
+
+    /// Draws box `i`, whatever its style and the host do to it.
+    #[inline(never)]
+    fn wholly_boxed(&mut self, i: usize) {
         let layout = self.layout;
         let Some(style) = self.styles.get(layout.boxes[i].node) else {
             return;
         };
+        if self.shown_elsewhere(layout.boxes[i].node) {
+            return;
+        }
         let fades = self.fades(layout.boxes[i].node) || fade::keeps_fade(style);
         if (style.opacity <= 0.0 && !fades) || self.media.hides(layout.boxes[i].node) || self.media.host_draws(style) {
             return;
@@ -45,9 +87,15 @@ impl<'a> Builder<'a> {
             self.scene(i);
             return;
         }
-        let outer = self.local(&layout.boxes[i]);
+        let outer = self.local(&layout.boxes[i], style);
         let b = &outer;
-        let transform = if plane { None } else { self.placement(style, b) };
+        let sampled = self.sampled(b.node, style, (b.rect.w, b.rect.h));
+        let style = sampled.as_deref().unwrap_or(style);
+        let transform = if plane {
+            None
+        } else {
+            self.placed_at(style, &layout.boxes[i], b)
+        };
         let transform_at = self.cmds.len();
         let projected = match transform {
             // Turned away with `backface-visibility: hidden`: nothing of it or in it shows.
@@ -66,9 +114,16 @@ impl<'a> Builder<'a> {
         // So does an inline element it's in.
         // A blend mode draws it into a layer too, mixed with what's under it as the layer's composited.
         let (opacity, faded, boxed_parent) = self.fade_around(layout.boxes[i].node, style);
-        let blend = style.mix_blend_mode;
-        let layer = opacity < 1.0 || faded || blend != BlendMode::Normal;
-        let isolated = style.isolation == Isolation::Isolate || blend != BlendMode::Normal;
+        let may_layer = self.may_layer(layout.boxes[i].node);
+        let blend = if may_layer {
+            style.mix_blend_mode
+        } else {
+            BlendMode::Normal
+        };
+        // A view transition's two pictures of one thing add up in a layer of their own.
+        let pair = (self.media.view_transition.as_ref()).is_some_and(|v| v.pairs.contains(&layout.boxes[i].node));
+        let layer = opacity < 1.0 || faded || blend != BlendMode::Normal || pair;
+        let isolated = may_layer && style.isolation == Isolation::Isolate || blend != BlendMode::Normal || pair;
         let layer_at = self.cmds.len();
         if layer {
             self.cmds.push(match isolated {
@@ -90,7 +145,7 @@ impl<'a> Builder<'a> {
         self.cmds.extend(filter);
         // A group draws itself and what it holds in its own coordinates.
         let group =
-            transform.is_none() && !plane && !layer && !clipped && !masked && !filtered && groups(layout, b, style);
+            transform.is_none() && !plane && !layer && !clipped && !masked && !filtered && self.groups(b, style);
         let (origin, space) = (self.origin, self.space);
         let group_at = self.cmds.len();
         let inner;
@@ -98,7 +153,7 @@ impl<'a> Builder<'a> {
             let o = group_origin(layout.boxes[i].rect);
             self.cmds.push(group_transform(o, origin));
             (self.origin, self.space) = (o, i as u32);
-            inner = self.local(&layout.boxes[i]);
+            inner = self.local(&layout.boxes[i], style);
             &inner
         } else {
             b
@@ -147,7 +202,7 @@ impl<'a> Builder<'a> {
             );
             index.boxes[i] = bc;
         }
-        let clip = style.clips();
+        let clip = self.clips(b, style);
         if clip {
             if let Some(index) = &mut self.index {
                 let bc = &mut index.boxes[i];
@@ -158,8 +213,8 @@ impl<'a> Builder<'a> {
                 );
                 bc.set(BoxCmds::CLIP, true);
             }
-            let shape = self.clip_shape(b, style);
-            self.cmds.push(Cmd::PushClip(shape));
+            let clip = self.overflow_clip(b, style);
+            self.cmds.push(clip);
         }
         let content = self.cmds.len();
         self.content(b, style);
@@ -287,13 +342,15 @@ impl<'a> Builder<'a> {
 
     /// What a replaced element draws in its content box: an svg's shapes, or a lottie's animation.
     pub(crate) fn content(&mut self, b: &BoxLayout, style: &ComputedStyle) {
-        self.column_rules(b, style);
+        self.gap_rules(b, style);
         #[cfg(feature = "math")]
         self.math_marks(b, style);
         self.svg_content(b, style);
         self.lottie_content(b, style);
         self.image_content(b, style);
         self.view_content(b, style);
+        self.view_picture(b);
+        self.leaving_picture(b);
     }
 
     /// A 3D view's shapes, through its camera, in its content box and clipped to it, rounded as the padding
@@ -306,40 +363,64 @@ impl<'a> Builder<'a> {
             return;
         };
         let ctx = self.ctx(style);
-        let content = RRect::new(b.rect, radii(style, b.rect, &ctx))
-            .inset(b.border)
-            .inset(b.padding);
+        let shape = RRect::new(b.rect, radii(style, b.rect, &ctx));
+        let content = shape.inset(b.border).inset(b.padding);
         if !(content.rect.w > 0.0 && content.rect.h > 0.0) {
             return;
         }
-        self.cmds.push(Cmd::PushClip(content));
+        self.cmds.push(match Shaped::of(style, shape) {
+            Some(s) => s.clip(content.rect),
+            None => Cmd::PushClip(content),
+        });
         let samples = match self.media.samples3d {
             0 => view3d::SAMPLES,
             n => n,
         };
-        view.paint(b.node.index() as u64 + 1, content.rect, samples, &mut self.cmds);
+        view.paint(view3d::id_of(b.node), content.rect, samples, &mut self.cmds);
         self.cmds.push(Cmd::PopClip);
     }
 
-    /// An `img` element's image, sized and placed in its content box by `object-fit` and `object-position`, and
+    /// An `img` element's image, or that of any box's `content`, sized and placed in its content box by `object-fit` and `object-position`, and
     /// clipped to it, rounded as the padding edge's corners continue inward.
     pub(crate) fn image_content(&mut self, b: &BoxLayout, style: &ComputedStyle) {
-        if self.media.images.is_empty() || style.visibility != Visibility::Visible {
+        if !self.media.shows_image(b.node, style) || style.visibility != Visibility::Visible {
             return;
         }
-        let Some(sprite) = self.media.images.get(&b.node) else {
-            return;
+        // The image with its own pixels for each CSS pixel, or a gradient.
+        let shown = match style.content.replacement().map(|i| &**i) {
+            Some(BgImage::Gradient(g)) => Err(g),
+            Some(image) => {
+                let Some((src, density)) = image.picture() else { return };
+                let Some(sprite) = self.media.upright_sprite(src) else {
+                    return;
+                };
+                Ok((sprite, Some(density)))
+            }
+            None => Ok((self.media.images[&b.node].clone(), None)),
         };
-        let sprite = sprite.clone().oriented(style.image_orientation);
         let ctx = self.ctx(style);
-        let content = RRect::new(b.rect, radii(style, b.rect, &ctx))
-            .inset(b.border)
-            .inset(b.padding);
+        let shape = RRect::new(b.rect, radii(style, b.rect, &ctx));
+        let content = shape.inset(b.border).inset(b.padding);
         let c = content.rect;
-        let (iw, ih) = sprite.natural_size();
         if !(c.w > 0.0 && c.h > 0.0) {
             return;
         }
+        let (sprite, density) = match shown {
+            Ok((sprite, density)) => (sprite.oriented(style.image_orientation), density),
+            // It has no size of its own, so it fills the box however it's to fit.
+            Err(g) => {
+                self.cmds.push(Cmd::Fill {
+                    joins: [false; 4],
+                    shape: content,
+                    paint: gradient(g, c, style.color, &ctx, None),
+                });
+                return;
+            }
+        };
+        let (iw, ih) = match density {
+            Some(density) => sprite.size_at(density, (c.w, c.h)).unwrap_or((c.w, c.h)),
+            None => sprite.natural_size(),
+        };
         let (contain, cover) = ((c.w / iw).min(c.h / ih), (c.w / iw).max(c.h / ih));
         let (w, h) = match style.object_fit {
             ObjectFit::Fill => (c.w, c.h),
@@ -363,8 +444,19 @@ impl<'a> Builder<'a> {
         if bounds.w <= 0.0 || bounds.h <= 0.0 {
             return;
         }
+        // Along the content edge of a box with shaped corners, it's clipped to it.
+        let shaped = Shaped::of(style, shape);
+        let content = match &shaped {
+            Some(s) => {
+                self.cmds.push(s.clip(c));
+                RRect::new(c, [0.0; 4])
+            }
+            None => content,
+        };
+        let close = shaped.map(|_| Cmd::PopClip);
         if let Some(picture) = &sprite.picture {
             picture.draw(tile, content, &mut self.cmds);
+            self.cmds.extend(close);
             return;
         }
         self.cmds.push(Cmd::Image {
@@ -376,12 +468,21 @@ impl<'a> Builder<'a> {
             filter,
             joins: [false; 4],
         });
+        self.cmds.extend(close);
     }
 
     /// A `lottie` element's animation, at the media's time, fitted into its content box and centered. It plays
     /// once and holds its last frame, or loops with a `loop` attribute.
     pub(crate) fn lottie_content(&mut self, b: &BoxLayout, style: &ComputedStyle) {
-        let Some((anim, frame, to_page, frame_rect)) = self.lottie_fit(b, style) else {
+        let Some((
+            anim,
+            LottieFit {
+                frame,
+                to_page,
+                frame_rect,
+            },
+        )) = self.lottie_fit(b, style)
+        else {
             return;
         };
         self.cmds.push(Cmd::PushClip(RRect::new(frame_rect, [0.0; 4])));
@@ -389,34 +490,36 @@ impl<'a> Builder<'a> {
         self.cmds.push(Cmd::PopClip);
     }
 
-    /// Whether [`Builder::lottie_redraw`] can draw box `b`'s animation over `was`, what it drew in its content
-    /// box: an animation drawn in as many commands as before, none of them glyphs.
-    pub(crate) fn lottie_fits(&mut self, b: &BoxLayout, style: &ComputedStyle, was: &[Cmd]) -> bool {
-        let Some((anim, frame, to_page, _)) = self.lottie_fit(b, style) else {
-            return false;
+    /// Where [`Builder::lottie_redraw`] can draw box `b`'s animation over `was`, what it drew in its content
+    /// box, if it can: an animation drawn in as many commands as before, none of them glyphs.
+    pub(crate) fn lottie_fits(&mut self, b: &BoxLayout, style: &ComputedStyle, was: &[Cmd]) -> Option<LottieFit> {
+        let (anim, fit) = self.lottie_fit(b, style)?;
+        let [Cmd::PushClip(_), inner @ .., Cmd::PopClip] = was else {
+            return None;
         };
-        match was {
-            [Cmd::PushClip(_), inner @ .., Cmd::PopClip] => {
-                !inner.iter().any(|c| matches!(c, Cmd::Glyphs { .. }))
-                    && anim.drawn_len(frame, &to_page, &mut self.lottie) == inner.len()
-            }
-            _ => false,
-        }
+        let fits = !inner.iter().any(|c| matches!(c, Cmd::Glyphs { .. }))
+            && anim.drawn_len(fit.frame, &fit.to_page, &mut self.lottie) == inner.len();
+        fits.then_some(fit)
     }
 
-    /// Draws box `b`'s animation over `into`, what it drew in its content box, as [`Builder::lottie_content`]
-    /// draws it, when [`Builder::lottie_fits`] says it can, calling `changed` with the index in `into` of each
+    /// Draws the animation of `node`'s box over `into`, what it drew in its content box, as [`Builder::lottie_content`]
+    /// draws it, where [`Builder::lottie_fits`] says it can, calling `changed` with the index in `into` of each
     /// command that changed; returns false, changing nothing, when it can't.
     pub(crate) fn lottie_redraw(
         &mut self,
-        b: &BoxLayout,
-        style: &ComputedStyle,
+        node: NodeId,
+        fit: &LottieFit,
         into: &mut [Cmd],
         mut changed: impl FnMut(usize),
     ) -> bool {
-        let Some((anim, frame, to_page, frame_rect)) = self.lottie_fit(b, style) else {
+        let Some(Playing { animation: anim, .. }) = self.media.playing.get(&node) else {
             return false;
         };
+        let LottieFit {
+            frame,
+            to_page,
+            frame_rect,
+        } = *fit;
         let n = into.len();
         if n < 2
             || !anim.draw_in_place(frame, &to_page, &mut into[1..n - 1], &mut self.lottie, |k| {
@@ -425,27 +528,26 @@ impl<'a> Builder<'a> {
         {
             return false;
         }
-        let clip = Cmd::PushClip(RRect::new(frame_rect, [0.0; 4]));
-        if into[0] != clip {
-            into[0] = clip;
+        let clip = RRect::new(frame_rect, [0.0; 4]);
+        if !matches!(&into[0], Cmd::PushClip(was) if *was == clip) {
+            into[0] = Cmd::PushClip(clip);
             changed(0);
         }
         true
     }
 
-    /// Where a `lottie` element's animation draws, if it does: the animation, its frame at the media's time, the
-    /// transform fitting it into the content box, centered, and the composition's frame on the page.
+    /// A `lottie` element's animation, and where it draws, if it does.
     pub(crate) fn lottie_fit(
         &self,
         b: &BoxLayout,
         style: &ComputedStyle,
-    ) -> Option<(&'a lottie::Animation, f32, vector::Transform, Rect)> {
+    ) -> Option<(&'a lottie::Animation, LottieFit)> {
         if style.visibility != Visibility::Visible {
             return None;
         }
         let Playing {
             animation: anim,
-            looping,
+            repeat,
             playback,
         } = self.media.playing.get(&b.node)?;
         let content = b.rect.inset(b.border).inset(b.padding);
@@ -461,7 +563,7 @@ impl<'a> Builder<'a> {
             content.x + (content.w - anim.width * s) / 2.0,
             content.y + (content.h - anim.height * s) / 2.0,
         ];
-        let frame = playback.frame(anim, self.media.time, *looping);
+        let frame = playback.frame(anim, self.media.time, *repeat);
         // The composition's frame clips it, as a web player's does; it also bounds what a mask draws into.
         let frame_rect = Rect {
             x: to_page[4],
@@ -469,18 +571,64 @@ impl<'a> Builder<'a> {
             w: anim.width * s,
             h: anim.height * s,
         };
-        Some((anim, frame, to_page, frame_rect))
+        let fit = LottieFit {
+            frame,
+            to_page,
+            frame_rect,
+        };
+        Some((anim, fit))
     }
 
-    /// What a box's overflow clips its contents to: its padding box.
-    pub(crate) fn clip_shape(&self, b: &BoxLayout, style: &ComputedStyle) -> RRect {
-        let axes = style.clip_axes();
-        if axes != [true; 2] {
-            // Cut one way alone, the other goes on past anything drawn, and the corners aren't rounded.
-            return RRect::new(clip_window(b.padding_box(), axes), [0.0; 4]);
-        }
+    /// A broken box has one background positioning area and one border. Slice that
+    /// decoration into columns so a gradient continues and only the ends have caps. What it draws outside its border box,
+    /// its shadows, is cut off where the box is cut and nowhere else.
+    fn column_decor(&mut self, b: &BoxLayout, style: &ComputedStyle, rest: impl Iterator<Item = Rect> + Clone) {
         let ctx = self.ctx(style);
-        RRect::new(b.rect, radii(style, b.rect, &ctx)).inset(b.border)
+        let first = Rect::new(0.0, 0.0, b.rect.w, b.rect.h);
+        let height = first.h + rest.clone().map(|r| r.h).sum::<f32>();
+        // A square-cornered solid fill takes one command per piece, with no clip.
+        let corners = radii(style, Rect::new(0.0, 0.0, first.w, height), &ctx);
+        let solid = b.border == [0.0; 4] && corners == [0.0; 4] && plain::plain_box(style) && !self.has_tracks(b.node);
+        let moving = self.track(b.node, Animatable::BoxShadow);
+        let out = moving.map_or(0.0, |k| shadow::reach(&self.media.tracks[k]));
+        let out = self.ink_outset(b.node, style).max(out);
+        let last = rest.clone().count();
+        let mut consumed = 0.0;
+        for (k, part) in std::iter::once(first).chain(rest).enumerate() {
+            let clip = Rect::new(b.rect.x + part.x, b.rect.y + part.y, part.w, part.h);
+            if solid {
+                if let Some(color) = self.bg_fill(b.node, style) {
+                    self.cmds.push(Cmd::Fill {
+                        joins: [false; 4],
+                        shape: RRect::new(clip, corners),
+                        paint: Paint::Solid(color),
+                    });
+                }
+                continue;
+            }
+            let rect = Rect::new(clip.x, clip.y - consumed, clip.w, height);
+            let shape = RRect::new(rect, corners);
+            if let Some(backdrop) = self.box_backdrop(b.node, style, clip) {
+                self.cmds.push(Cmd::PushClip(RRect::new(clip, [0.0; 4])));
+                self.backdrop_in(style, shape, backdrop);
+                self.cmds.push(Cmd::PopClip);
+            }
+            let (top, bottom) = (if k == 0 { out } else { 0.0 }, if k == last { out } else { 0.0 });
+            let clip = Rect::new(clip.x - out, clip.y - top, clip.w + 2.0 * out, clip.h + top + bottom);
+            self.cmds.push(Cmd::PushClip(RRect::new(clip, [0.0; 4])));
+            self.decorate_shaped(b.node, style, &ctx, shape, b.border, &BgEdges::of(b));
+            self.cmds.push(Cmd::PopClip);
+            consumed += part.h;
+        }
+    }
+
+    /// What's under a border box `shape`, filtered (`backdrop`) and cut to its shape, under all it draws.
+    fn backdrop_in(&mut self, style: &ComputedStyle, shape: RRect, backdrop: Cmd) {
+        let clip = match Shaped::of(style, shape) {
+            Some(shaped) => shaped.clip(shape.rect),
+            None => Cmd::PushClip(shape),
+        };
+        self.cmds.extend([clip, backdrop, Cmd::PopClip]);
     }
 
     /// A box's shadows, background and border, if it's visible, and a canvas's host slot. Returns whether its
@@ -490,19 +638,41 @@ impl<'a> Builder<'a> {
         let mut seamed = false;
         let start = self.cmds.len();
         let mut radius_end = start;
+        if self.canvas.root == Some(b.node) {
+            self.canvas_within(b, style);
+            let drawn = self.cmds.len() - start;
+            // None of its commands follow the corner radii then, as those that do come first.
+            let by = std::mem::take(&mut self.canvas.root);
+            let (seamed, _) = self.box_decor(b, style);
+            self.canvas.root = by;
+            return (seamed, if drawn > 0 { 0 } else { self.cmds.len() - start });
+        }
         if style.visibility == Visibility::Visible {
             // Most boxes (a paragraph, a row) draw none of it: told apart before their shape is worked out.
             if self.bare(b, style) {
                 return (false, 0);
             }
+            if let Some(mark) = self.table_mark(b.node) {
+                return (false, self.table_decor(b, style, mark));
+            }
+            let layout = self.layout;
+            if layout.has_continuations()
+                && let Some(i) = layout.box_index(b.node)
+            {
+                let rest = layout.continuations(i);
+                if rest.clone().next().is_some() {
+                    self.column_decor(b, style, rest);
+                    return (false, 0);
+                }
+            }
             let ctx = self.ctx(style);
             let shape = RRect::new(b.rect, radii(style, b.rect, &ctx));
             if let Some(backdrop) = self.box_backdrop(b.node, style, b.rect) {
-                // What's under the border box, filtered, cut to its rounded shape, under all it draws.
-                self.cmds.extend([Cmd::PushClip(shape), backdrop, Cmd::PopClip]);
+                self.backdrop_in(style, shape, backdrop);
             }
-            radius_end = self.decorate(b.node, style, &ctx, shape, b.border, &BgEdges::of(b));
-            seamed = self.seam_underlays(b, style, shape);
+            let (end, shaped) = self.decorate_shaped(b.node, style, &ctx, shape, b.border, &BgEdges::of(b));
+            radius_end = end;
+            seamed = !shaped && self.seam_underlays(b, style, shape);
             if self.canvas_tag.is_some() && self.tree.element(b.node).map(|e| e.tag) == self.canvas_tag {
                 // The host draws in the content box, rounded as the padding edge's corners continue inward.
                 let content = shape.inset(b.border).inset(b.padding);
@@ -519,10 +689,11 @@ impl<'a> Builder<'a> {
 
     /// Whether a visible box draws no decor at all: [`plain`], with no transition that may draw it, and not a
     /// canvas (whose host slot is in its decor).
-    #[inline]
+    #[inline(always)]
     pub(crate) fn bare(&self, b: &BoxLayout, style: &ComputedStyle) -> bool {
         plain(style, b.border)
             && !self.has_tracks(b.node)
+            && self.canvas.root != Some(b.node)
             && (self.canvas_tag.is_none() || self.tree.element(b.node).map(|e| e.tag) != self.canvas_tag)
     }
 
@@ -532,7 +703,7 @@ impl<'a> Builder<'a> {
     pub(crate) fn bg_fill(&self, node: NodeId, style: &ComputedStyle) -> Option<Color> {
         let bg = style.background_color.resolve(style.color);
         let bg_track = self.track(node, Animatable::BackgroundColor).is_some();
-        ((!bg.is_transparent() || bg_track) && self.propagated != Some(node)).then_some(bg)
+        ((!bg.is_transparent() || bg_track) && self.canvas.from != Some(node)).then_some(bg)
     }
 
     /// The colors of box `node`'s border sides, and whether they're transitioning (when a ring is drawn even
@@ -540,10 +711,9 @@ impl<'a> Builder<'a> {
     #[inline]
     pub(crate) fn border_colors(&self, node: NodeId, style: &ComputedStyle) -> ([Color; 4], bool) {
         let colors = map4(style.border_color, |c| c.resolve(style.color));
-        (
-            colors,
-            Animatable::BORDER_COLORS.iter().any(|&p| self.track(node, p).is_some()),
-        )
+        const COLORS: u128 = kinds(&Animatable::BORDER_COLORS);
+        let moving = self.running.kinds & COLORS != 0 && self.tracks_any(node, &Animatable::BORDER_COLORS);
+        (colors, moving)
     }
 
     /// The width and color of the ring an outline draws, if it draws one (see [`Builder::outline`]).
@@ -552,7 +722,7 @@ impl<'a> Builder<'a> {
         if style.outline_style == BorderStyle::None {
             return None;
         }
-        let width = px(style.outline_width, ctx).max(0.0);
+        let width = style.whole_line(px(style.outline_width, ctx).max(0.0));
         let color = style.outline_color.resolve(style.color);
         (width > 0.0 && !color.is_transparent()).then_some((width, color))
     }
@@ -560,7 +730,7 @@ impl<'a> Builder<'a> {
     /// A box's `PushFilter`, when its filter changes anything.
     pub(crate) fn box_filter(&self, node: NodeId, style: &ComputedStyle) -> Option<Cmd> {
         let animated = self.track(node, Animatable::Filter).is_some();
-        if style.filter.is_empty() && !animated {
+        if style.filter.is_empty() && !animated || !self.may_layer(node) {
             return None;
         }
         let steps = filter_steps(&style.filter, &self.ctx(style), style.color);
@@ -582,15 +752,17 @@ impl<'a> Builder<'a> {
     /// `by_kind` is [`Builder::draws_by_kind`]'s answer for it.
     pub(crate) fn draws_nothing(&self, node: NodeId, style: &ComputedStyle, by_kind: bool) -> bool {
         if span_decorated(style)
+            || self.canvas.root == Some(node)
             || style.effect.is_some()
             || !style.backdrop_filter.is_empty()
             || !matches!(style.clip_path, ClipPathValue::None)
-            || !matches!(style.mask, MaskValue::None)
+            || style.mask_image.is_some()
         {
             return false;
         }
         if style.visibility != Visibility::Visible {
-            return true;
+            // A hidden table still draws the borders of the cells in it that show.
+            return self.table_mark(node).is_none();
         }
         #[cfg(feature = "math")]
         if let Some(i) = self.layout.box_index(node)
@@ -599,9 +771,10 @@ impl<'a> Builder<'a> {
             return false;
         }
         !by_kind
-            && column_rule(style, &self.ctx(style)).is_none()
+            && self.table_mark(node).is_none()
+            && !style.has_gap_rules()
             && (self.media.playing.is_empty() || !self.media.playing.contains_key(&node))
-            && (self.media.images.is_empty() || !self.media.images.contains_key(&node))
+            && !self.media.shows_image(node, style)
             && (self.media.views.is_empty() || !self.media.views.contains_key(&node))
             && !self.has_tracks(node)
     }
@@ -610,11 +783,14 @@ impl<'a> Builder<'a> {
     /// in any element.)
     /// How far outside its box element `style` may draw: its outline, its outer shadows, its text's shadows, its
     /// border image's outset.
-    pub(crate) fn ink_outset(&self, style: &ComputedStyle) -> f32 {
+    pub(crate) fn ink_outset(&self, node: NodeId, style: &ComputedStyle) -> f32 {
         let outline = style.outline_style != BorderStyle::None;
-        let image = style.border_image.as_deref().filter(|b| b.shows());
+        let image = style
+            .border_image
+            .as_deref()
+            .filter(|b| b.shows() || self.track(node, Animatable::BorderImageSource).is_some());
         if !outline && image.is_none() && style.box_shadow.is_empty() && style.text_shadow.is_empty() {
-            return 0.0;
+            return style.pixel();
         }
         let ctx = self.ctx(style);
         let mut out = if outline {
@@ -623,10 +799,7 @@ impl<'a> Builder<'a> {
             0.0
         };
         if let Some(bi) = image {
-            let border = map4([0, 1, 2, 3], |k| match style.border_style[k] {
-                BorderStyle::None => 0.0,
-                _ => px(style.border_width[k], &ctx).max(0.0),
-            });
+            let border = map4([0, 1, 2, 3], |k| style.border_px(k, &ctx));
             out = border_image::outsets(bi, border, &ctx).into_iter().fold(out, f32::max);
         }
         for s in style.box_shadow.iter().filter(|s| !s.inset) {
@@ -636,7 +809,7 @@ impl<'a> Builder<'a> {
         for s in style.text_shadow.iter() {
             out = out.max(px(s.x, &ctx).abs().max(px(s.y, &ctx).abs()) + px(s.blur, &ctx).max(0.0));
         }
-        out
+        out + style.pixel()
     }
 
     /// Where `item` and what it holds may draw, `[x0, y0, x1, y1]` on the page: `None` when that can't be told
@@ -654,11 +827,7 @@ impl<'a> Builder<'a> {
         match item {
             Item::Text(t) => {
                 let t = &self.layout.texts[t];
-                if t.content
-                    .run_styles
-                    .iter()
-                    .any(|r| self.text_shadow_track(r.node).is_some())
-                {
+                if t.nodes().any(|n| self.text_shadow_track(n).is_some()) {
                     return None;
                 }
                 let p = &t.paragraph;
@@ -668,11 +837,10 @@ impl<'a> Builder<'a> {
                     h: t.rect.h.max(p.height),
                     ..t.rect
                 };
-                let nodes = t.content.run_styles.iter().map(|r| r.node);
-                let by = nodes
+                let by = t
+                    .nodes()
                     .chain(t.content.spans.iter().map(|s| s.node))
-                    .filter_map(|n| self.styles.get(n))
-                    .map(|s| self.ink_outset(s))
+                    .filter_map(|n| Some(self.ink_outset(n, self.styles.get(n)?)))
                     .fold(0.0, f32::max);
                 grow(rect, by, &mut out);
             }
@@ -689,15 +857,24 @@ impl<'a> Builder<'a> {
                 {
                     return None;
                 }
-                let clips = style.clip_axes() == [true; 2];
+                let clips = style.clip_axes() == [true; 2] && self.clips(b, style);
                 if !clips && self.draws_by_kind(b.node) {
                     return None;
                 }
-                grow(
-                    b.rect,
-                    self.ink_outset(style).max(self.effect_reach(b.node, style)),
-                    &mut out,
-                );
+                let by = self.ink_outset(b.node, style).max(self.effect_reach(b.node, style));
+                grow(b.rect, by, &mut out);
+                if self.layout.has_continuations() {
+                    for r in self.layout.continuations(i) {
+                        grow(Rect::new(b.rect.x + r.x, b.rect.y + r.y, r.w, r.h), by, &mut out);
+                    }
+                }
+                // What's clipped in the box doesn't clip these.
+                if !clips {
+                    for line in self.rule_lines(b.node, style) {
+                        let r = line.rect;
+                        grow(Rect::new(b.rect.x + r.x, b.rect.y + r.y, r.w, r.h), 0.0, &mut out);
+                    }
+                }
                 if !clips {
                     for &child in self.layout.children(b) {
                         let r = self.reach(child)?;
@@ -899,14 +1076,18 @@ impl<'a> Builder<'a> {
 
     pub(crate) fn draws_by_kind(&self, node: NodeId) -> bool {
         let tag = self.tree.element(node).map(|e| e.tag);
-        tag.is_some() && (tag == self.svg_tag || tag == self.canvas_tag)
+        tag.is_some() && (tag == self.svg_tag || tag == self.canvas_tag) || self.media.leaving.contains_key(&node)
     }
 
-    /// A box's outline, if it's visible and has one, and then its effects.
+    /// The borders a table's cells share, a box's outline, if it's visible and has one, and then its effects.
     pub(crate) fn box_outline(&mut self, b: &BoxLayout, style: &ComputedStyle) {
-        if style.visibility == Visibility::Visible && style.outline_style != BorderStyle::None {
+        self.table_lines(b);
+        if style.visibility == Visibility::Visible
+            && style.outline_style != BorderStyle::None
+            && self.outlined(b, style)
+        {
             let ctx = self.ctx(style);
-            self.outline(style, &ctx, RRect::new(b.rect, radii(style, b.rect, &ctx)));
+            self.outline(style, &ctx, self.decor_shape(b, style, &ctx));
         }
         if style.effect.is_some() && style.visibility == Visibility::Visible && !self.media.effects.is_empty() {
             let ctx = self.ctx(style);
@@ -975,8 +1156,12 @@ impl<'a> Builder<'a> {
         let Some((width, color)) = Self::outline_ring(style, ctx) else {
             return;
         };
-        let outer = shape.outset(px(style.outline_offset, ctx) + width);
+        let outer = shape.outset(style.whole_edge(px(style.outline_offset, ctx)) + width);
+        let start = self.cmds.len();
         self.border(outer, [width; 4], [color; 4], [style.outline_style; 4], false);
+        if let Some(shaped) = Shaped::of(style, shape) {
+            self.reshape(start, &shaped);
+        }
     }
 
     /// A border inside `shape`, of `widths`, `colors` and `styles` per side (top, right, bottom, left): one ring,
@@ -990,52 +1175,65 @@ impl<'a> Builder<'a> {
         styles: [BorderStyle; 4],
         always: bool,
     ) {
-        let [outer, inner] = rings(widths, colors, styles, always);
-        if let Some((widths, colors)) = outer {
-            self.cmds.push(Cmd::Border {
-                outer: shape,
-                widths,
-                colors: Rgba8::pack4(colors),
-                dash: map4(styles, |s| match s {
-                    BorderStyle::Dashed => Dash::Dashed,
-                    BorderStyle::Dotted => Dash::Dotted,
-                    _ => Dash::Solid,
-                }),
-                light: border_light(&colors),
-            });
-        }
-        if let Some((inner, colors)) = inner {
-            let inset = map4([0, 1, 2, 3], |i| match styles[i] {
-                BorderStyle::Double => widths[i] * 2.0 / 3.0,
-                BorderStyle::Groove | BorderStyle::Ridge => widths[i] / 2.0,
-                _ => widths[i],
-            });
-            self.cmds.push(Cmd::Border {
-                outer: shape.inset(inset),
-                widths: inner,
-                colors: Rgba8::pack4(colors),
-                dash: [Dash::Solid; 4],
-                light: border_light(&colors),
-            });
+        border_cmds(&mut self.cmds, shape, widths, colors, styles, always);
+    }
+
+    /// Where an outer shadow of the box `shape`, whose background fills `fill`, isn't drawn. CSS has it be the box, but
+    /// two layers cut along the same antialiased edge add up short of the whole pixel: a hard shadow the color of the
+    /// border shows a light seam along it. So where the box's edge is opaque (a solid background, or a border that
+    /// hides it, which has `fill` be smaller) the hole is smaller too, reaching under the edge's soft pixels.
+    fn shadow_hole(&self, node: NodeId, style: &ComputedStyle, shape: RRect, fill: RRect) -> RRect {
+        let opaque = self.bg_fill(node, style).is_some_and(|c| c.a >= 1.0);
+        if opaque && self.track(node, Animatable::BackgroundColor).is_none() {
+            shape.outset(-1.0)
+        } else {
+            fill
         }
     }
 
-    /// Where an outer shadow of the box `shape` isn't drawn, and the shape its background fills. CSS has both be
-    /// the box, but two layers cut along the same antialiased edge add up short of the whole pixel: a hard shadow
-    /// the color of the border shows a light seam along it, and a background under a border bleeds into its
-    /// outer edge. So when the edge is opaque (a solid background, or solid borders 2px wide or more all round)
-    /// the shadow's hole is a pixel smaller, reaching under the edge's soft pixels, and under such a border the
-    /// background is a pixel smaller too, its edge hidden under the border's solid middle.
-    fn edge_shapes(&self, node: NodeId, style: &ComputedStyle, shape: RRect, border: [f32; 4]) -> (RRect, RRect) {
-        let still = self.track(node, Animatable::BackgroundColor).is_none();
-        let bg = self.bg_fill(node, style).is_some_and(|c| c.a >= 1.0) && still;
-        let ring = self.ring_hides_fill(node, style, border);
-        let inner = shape.outset(-1.0);
-        (if bg || ring { inner } else { shape }, if ring { inner } else { shape })
+    /// The shape the inner shadows of the box `shape` are drawn in, whose background fills `fill`. Like a background, an
+    /// inner shadow goes on a little way under a border that hides it, rather than end along the border's inner edge with
+    /// the background showing between them. Not through the gap of a double one, nor where the corners it has to
+    /// follow are worked out from the padding box: moving ones, and those of another shape.
+    fn inner_shadow_shape(
+        &self,
+        node: NodeId,
+        style: &ComputedStyle,
+        border: [f32; 4],
+        [shape, padding_shape, fill]: [RRect; 3],
+    ) -> RRect {
+        if fill.rect == shape.rect
+            || style.border_style.contains(&BorderStyle::Double)
+            || style.corner_shape.is_some()
+            || self.tracks_any(node, &Animatable::RADII)
+        {
+            padding_shape
+        } else {
+            shape.inset(border.map(|w| w - (w / 2.0).min(1.0)))
+        }
     }
 
-    /// Whether the box's border is solid, opaque, still and 2px wide or more all round, so its background is
-    /// filled a pixel inside it (see [`Builder::edge_shapes`]).
+    /// How far inside its border box the box's background is filled ([`fill_insets`]) under a border of `colors`
+    /// ([`Builder::border_colors`]): `None`, to the edges, under a border whose colors are on their way to or from one
+    /// that isn't opaque, or that's an image, which may let it show anywhere.
+    #[inline]
+    pub(crate) fn hidden_insets(
+        &self,
+        node: NodeId,
+        style: &ComputedStyle,
+        border: [f32; 4],
+        (colors, moving): ([Color; 4], bool),
+    ) -> Option<[f32; 4]> {
+        if style.border_image.is_some() || self.track(node, Animatable::BorderImageSource).is_some() {
+            return None;
+        }
+        let insets = fill_insets(border, colors, style.border_style)?;
+        let opaque = |&p: &Animatable| self.track(node, p).is_none_or(|k| self.media.tracks[k].opaque());
+        (!moving || Animatable::BORDER_COLORS.iter().all(opaque)).then_some(insets)
+    }
+
+    /// Whether the box's border is solid, opaque, still and 2px wide or more all round, so what's drawn up to a pixel
+    /// under any of its edges is hidden.
     pub(crate) fn ring_hides_fill(&self, node: NodeId, style: &ComputedStyle, border: [f32; 4]) -> bool {
         // Widths and styles first: most borders are thinner, and the colors look for transitions.
         if !(0..4).all(|k| border[k] >= 2.0 && style.border_style[k] == BorderStyle::Solid) {
@@ -1057,12 +1255,16 @@ impl<'a> Builder<'a> {
         border: [f32; 4],
         edges: &BgEdges,
     ) -> usize {
-        let padding_shape = shape.inset(border);
+        let padding_shape = if border == [0.0; 4] { shape } else { shape.inset(border) };
+        let border = if edges.bordered { border } else { [0.0; 4] };
         let current = style.color;
-        let (clip_out, fill) = self.edge_shapes(node, style, shape, border);
+        let colors = (border != [0.0; 4]).then(|| self.border_colors(node, style));
+        let insets = colors.and_then(|c| self.hidden_insets(node, style, border, c));
+        let fill = insets.map_or(shape, |s| shape.inset(s));
         let shadow_track = self.track(node, Animatable::BoxShadow);
         if let Some(k) = shadow_track {
-            shadow::animated_shadows(&mut self.cmds, &self.media.tracks[k], shape, clip_out, false);
+            let hole = self.shadow_hole(node, style, shape, fill);
+            shadow::animated_shadows(&mut self.cmds, &self.media.tracks[k], shape, hole, false);
         }
         // The first shadow is on top, so they paint last to first.
         for s in style
@@ -1081,16 +1283,22 @@ impl<'a> Builder<'a> {
                 shape: shape.outset(spread).translate(x, y),
                 color,
                 sigma: px(s.blur, ctx).max(0.0) / 2.0,
-                clip_out,
+                clip_out: self.shadow_hole(node, style, shape, fill),
             });
         }
         // Where each layer is placed and shows, and how it mixes (background.rs).
         if let Some(index) = &mut self.index {
             note(index, self.tree, self.styles, self.layout, node, style);
         }
-        let mut plan = self.bg_plan(node, style, shape, padding_shape, edges);
+        let own = self.canvas.from != Some(node);
+        let now = self.images_now(node).filter(|_| own);
+        let count = match &now {
+            Some(now) => now.layers().len(),
+            None => style.background_image.as_ref().map_or(1, |l| l.len()),
+        };
+        let mut plan = self.bg_plan(node, style, shape, padding_shape, edges, count.max(1));
         let bg = self.bg_fill(node, style);
-        if bg.is_some() || style.background_image.is_some() {
+        if bg.is_some() || now.is_some() || own && style.background_image.is_some() {
             self.bg_open(&mut plan, node);
         }
         if let Some(bg) = bg {
@@ -1101,67 +1309,8 @@ impl<'a> Builder<'a> {
                 paint: Paint::Solid(bg),
             });
         }
-        // The image layers, the last at the bottom, each in its tile.
-        if let Some(layers) = &style.background_image {
-            // Under a border that hides what's under it, the fill stops inside it ([`Self::edge_shapes`]).
-            let ring = fill.rect != shape.rect;
-            for (k, layer) in layers.iter().enumerate().rev() {
-                self.bg_layer(&mut plan, node, Some(k));
-                let area = plan.area(k);
-                let clip = plan.clip(k);
-                match layer {
-                    BgImage::Gradient(g) => {
-                        let Some((rect, tile)) = layer_tile(style, k, area, ctx, None) else {
-                            continue;
-                        };
-                        // A gradient that fills the area it shows in is drawn without a tile.
-                        let plain = plan.plain(k);
-                        let tile = (rect != area || !plain && !contains(area, clip.map_or(shape.rect, |c| c.rect)))
-                            .then(|| {
-                                if ring && plain {
-                                    under_ring(tile, area, shape.rect)
-                                } else {
-                                    tile
-                                }
-                            });
-                        self.cmds.push(Cmd::Fill {
-                            joins: [false; 4],
-                            shape: clip.unwrap_or(fill),
-                            paint: gradient(g, rect, current, ctx, tile),
-                        });
-                    }
-                    BgImage::Url(src) => {
-                        let Some(sprite) = self.media.sprite(src, style.image_orientation) else {
-                            continue;
-                        };
-                        let natural = sprite.natural_size_in((area.w, area.h));
-                        let Some((_, tile)) = layer_tile(style, k, area, ctx, natural) else {
-                            continue;
-                        };
-                        let shape = clip.unwrap_or(shape);
-                        let bounds = tile.bounds(shape.rect);
-                        if bounds.w <= 0.0 || bounds.h <= 0.0 {
-                            continue;
-                        }
-                        if let Some(picture) = &sprite.picture {
-                            picture.draw(tile, shape, &mut self.cmds);
-                            continue;
-                        }
-                        let (image, region) = (sprite.image, sprite.region);
-                        let tint = border_image::tint(style);
-                        let filter = ImageFilter::of(style.image_rendering);
-                        self.cmds.push(Cmd::Image {
-                            image,
-                            region,
-                            tint,
-                            tile,
-                            shape,
-                            filter,
-                            joins: [false; 4],
-                        });
-                    }
-                }
-            }
+        if own {
+            self.bg_images(&mut plan, node, style, ctx, [shape, fill], now.as_deref());
         }
         self.bg_close(&mut plan, node);
         if let Some(k) = shadow_track {
@@ -1186,21 +1335,62 @@ impl<'a> Builder<'a> {
             let (x, y) = (px(s.x, ctx), px(s.y, ctx));
             let spread = px(s.spread, ctx);
             self.cmds.push(Cmd::InsetShadow {
-                shape: padding_shape,
+                shape: self.inner_shadow_shape(node, style, border, [shape, padding_shape, fill]),
                 hole: padding_shape.outset(-spread).translate(x, y),
                 color,
                 sigma: px(s.blur, ctx).max(0.0) / 2.0,
             });
         }
         let radius_end = self.cmds.len();
-        if self.border_image(style, ctx, shape.rect, border) {
+        if !edges.bordered {
             return radius_end;
         }
-        if border.iter().any(|&w| w > 0.0) {
-            let (colors, always) = self.border_colors(node, style);
+        if self.border_image(node, style, ctx, shape.rect, border) {
+            return radius_end;
+        }
+        if let Some((colors, always)) = colors {
             self.border(shape, border, colors, style.border_style, always);
         }
         self.cmds.len()
+    }
+}
+
+/// What [`Builder::border`] draws.
+pub(crate) fn border_cmds(
+    cmds: &mut Vec<Cmd>,
+    shape: RRect,
+    widths: [f32; 4],
+    colors: [Color; 4],
+    styles: [BorderStyle; 4],
+    always: bool,
+) {
+    let [outer, inner] = rings(widths, colors, styles, always);
+    if let Some((widths, colors)) = outer {
+        cmds.push(Cmd::Border {
+            outer: shape,
+            widths,
+            colors: Rgba8::pack4(colors),
+            dash: map4(styles, |s| match s {
+                BorderStyle::Dashed => Dash::Dashed,
+                BorderStyle::Dotted => Dash::Dotted,
+                _ => Dash::Solid,
+            }),
+            light: border_light(&colors),
+        });
+    }
+    if let Some((inner, colors)) = inner {
+        let inset = map4([0, 1, 2, 3], |i| match styles[i] {
+            BorderStyle::Double => widths[i] * 2.0 / 3.0,
+            BorderStyle::Groove | BorderStyle::Ridge => widths[i] / 2.0,
+            _ => widths[i],
+        });
+        cmds.push(Cmd::Border {
+            outer: shape.inset(inset),
+            widths: inner,
+            colors: Rgba8::pack4(colors),
+            dash: [Dash::Solid; 4],
+            light: border_light(&colors),
+        });
     }
 }
 
@@ -1214,32 +1404,4 @@ pub(crate) fn plain(style: &ComputedStyle, border: [f32; 4]) -> bool {
         && style.backdrop_filter.is_empty()
         && !border.iter().any(|&w| w > 0.0)
         && style.background_color.resolve(style.color).is_transparent()
-}
-
-/// Whether `outer` holds all of `inner`.
-fn contains(outer: Rect, inner: Rect) -> bool {
-    inner.x >= outer.x && inner.y >= outer.y && inner.right() <= outer.right() && inner.bottom() <= outer.bottom()
-}
-
-/// Tile `tile` of a layer positioned in `area` (the padding box), taken on under an opaque border out to `outer`
-/// (the border box) on the axes it doesn't repeat on, where it ends at the area's edge: the border hides what's
-/// there, and the tile's own edge, on the border's inner edge, would each half cover the pixels there with it
-/// (what's under both showing through between).
-fn under_ring(mut tile: Tile, area: Rect, outer: Rect) -> Tile {
-    const ON: f32 = 1e-3;
-    let (lo, hi) = ([area.x, area.y], [area.right(), area.bottom()]);
-    let (out_lo, out_hi) = ([outer.x, outer.y], [outer.right(), outer.bottom()]);
-    for k in 0..2 {
-        if tile.repeat[k] {
-            continue;
-        }
-        if (tile.origin[k] + tile.size[k] - hi[k]).abs() < ON {
-            tile.size[k] += out_hi[k] - hi[k];
-        }
-        if (tile.origin[k] - lo[k]).abs() < ON {
-            tile.size[k] += lo[k] - out_lo[k];
-            tile.origin[k] = out_lo[k];
-        }
-    }
-    tile
 }

@@ -1,3 +1,4 @@
+use crate::Modifiers;
 use crate::dom::ElementState;
 
 use super::*;
@@ -197,41 +198,44 @@ fn keys_move_and_choose() {
     doc.focus(U, Some(m), FocusFrom::Keyboard);
     // The arrows choose one, from the first chosen; Shift extends from the last chosen alone.
     assert_eq!(
-        step(&mut doc, |d| d.key_down(U, Key::Down, false)),
+        step(&mut doc, |d| d.key_down(U, Key::Down, Modifiers::NONE)),
         KeyOutcome::Edited(m)
     );
     assert_eq!(picked(&doc, m), ["B"]);
     assert!(active(&doc, mirror(&doc, id(&doc, "b"))));
-    step(&mut doc, |d| d.key_down(U, Key::Down, true));
-    step(&mut doc, |d| d.key_down(U, Key::Down, true));
+    step(&mut doc, |d| d.key_down(U, Key::Down, Modifiers::SHIFT));
+    step(&mut doc, |d| d.key_down(U, Key::Down, Modifiers::SHIFT));
     assert_eq!(picked(&doc, m), ["B", "D", "E"]);
     // Ctrl moves the keys only, and Space adds or lets go.
     hold(&mut doc, "Control", true);
-    assert_eq!(step(&mut doc, |d| d.key_down(U, Key::End, false)), KeyOutcome::Pressed);
+    assert_eq!(
+        step(&mut doc, |d| d.key_down(U, Key::End, Modifiers::NONE)),
+        KeyOutcome::Pressed
+    );
     assert!(active(&doc, mirror(&doc, id(&doc, "f"))));
     assert!(!active(&doc, mirror(&doc, id(&doc, "e"))));
     hold(&mut doc, "Control", false);
     assert_eq!(
-        step(&mut doc, |d| d.key_down(U, Key::Space, false)),
+        step(&mut doc, |d| d.key_down(U, Key::Space, Modifiers::NONE)),
         KeyOutcome::Edited(m)
     );
     assert_eq!(picked(&doc, m), ["B", "D", "E", "F"]);
-    step(&mut doc, |d| d.key_down(U, Key::Space, false));
+    step(&mut doc, |d| d.key_down(U, Key::Space, Modifiers::NONE));
     assert_eq!(picked(&doc, m), ["B", "D", "E"]);
     // Ctrl+A chooses all but the disabled.
     assert_eq!(
-        step(&mut doc, |d| d.key_down(U, Key::SelectAll, false)),
+        step(&mut doc, |d| d.key_down(U, Key::SelectAll, Modifiers::NONE)),
         KeyOutcome::Edited(m)
     );
     assert_eq!(picked(&doc, m), ["A", "B", "D", "E", "F"]);
     assert_eq!(
-        step(&mut doc, |d| d.key_down(U, Key::Home, false)),
+        step(&mut doc, |d| d.key_down(U, Key::Home, Modifiers::NONE)),
         KeyOutcome::Edited(m)
     );
     assert_eq!(picked(&doc, m), ["A"]);
     // Tab isn't the list box's.
     assert!(matches!(
-        step(&mut doc, |d| d.key_down(U, Key::Tab, false)),
+        step(&mut doc, |d| d.key_down(U, Key::Tab, Modifiers::NONE)),
         KeyOutcome::Focused(_)
     ));
 }
@@ -244,7 +248,7 @@ fn a_long_list_scrolls_to_the_keys() {
     step(&mut doc, |_| ());
     let m = id(&doc, "m");
     doc.focus(U, Some(m), FocusFrom::Keyboard);
-    step(&mut doc, |d| d.key_down(U, Key::End, false));
+    step(&mut doc, |d| d.key_down(U, Key::End, Modifiers::NONE));
     let list = list_of(&doc, m);
     let last = doc.selected_options(m)[0];
     let (view, row) = (
@@ -269,10 +273,10 @@ fn options_and_shape_changes_are_taken_in() {
         d.create_element(m, None, "option", &[("value", "g")]).unwrap()
     });
     step(&mut doc, |d| d.create_text(g, None, "G").unwrap());
-    assert!(step(&mut doc, |d| d.set_option_selected(g, true)));
+    assert!(step(&mut doc, |d| d.set_option_selected(g, true)).changed());
     assert_eq!(picked(&doc, m), ["D", "g"]);
     assert_eq!(doc.option_selected(g), Some(true));
-    assert!(step(&mut doc, |d| d.set_option_selected(id(d, "d"), false)));
+    assert!(step(&mut doc, |d| d.set_option_selected(id(d, "d"), false)).changed());
     assert_eq!(picked(&doc, m), ["g"]);
     // `selected` set on one adds it.
     step(&mut doc, |d| d.set_attr(id(d, "b"), "selected", Some("")));

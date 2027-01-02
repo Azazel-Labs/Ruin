@@ -1,12 +1,13 @@
 //! HTML files as Bevy assets, read with everything they link to.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use bevy::asset::io::Reader;
 use bevy::asset::{AssetLoader, LoadContext};
 use bevy::prelude::*;
-use ruin::Document;
+use ruin::cook::{self, Cooked};
+use ruin::{Document, PageFiles};
 
 /// An HTML page and the style sheets, images, animations and fonts it links to: what [`crate::RuinPage::load`] takes.
 ///
@@ -17,38 +18,25 @@ pub struct RuinHtml {
     name: String,
     html: String,
     files: Files,
+    /// What `ruin cook` made of it, when that's beside it.
+    cooked: Option<Arc<Cooked>>,
     /// The document the loader made to find what the page links to, its images decoded: the first page made takes it.
     first: Mutex<Option<Document>>,
 }
 
-/// A file's contents by the address the page names it with, or why it couldn't be read.
-type Read<T> = HashMap<String, Result<T, String>>;
-
-#[derive(Default)]
-struct Files {
-    sheets: Read<(String, String)>,
-    animations: Read<String>,
-    images: Read<Vec<u8>>,
-    fonts: Read<Vec<u8>>,
-}
-
-fn found<T: Clone>(files: &Read<T>, address: &str) -> Result<T, String> {
-    files
-        .get(address)
-        .cloned()
-        .unwrap_or_else(|| Err("it wasn't loaded with the page".to_owned()))
-}
+/// What's in each file the page links to, by its asset path, or why it couldn't be read.
+type Files = HashMap<String, Result<Vec<u8>, String>>;
 
 impl RuinHtml {
     /// A document of the page, with its files.
     pub fn document(&self) -> Document {
         let first = self.first.lock().ok().and_then(|mut d| d.take());
         first.unwrap_or_else(|| {
-            let mut doc = Document::from_html(&self.name, &self.html);
-            doc.load_links_with(|href| found(&self.files.sheets, href));
-            doc.load_animations_with(|src| found(&self.files.animations, src));
-            doc.load_images_with(|src| found(&self.files.images, src));
-            doc.load_fonts_with(|src| found(&self.files.fonts, src));
+            let mut doc = crate::page::document(&self.name, &self.html, self.cooked.as_ref());
+            PageFiles::new(&self.name, &doc).load(&mut doc, |path| {
+                let file = self.files.get(path).cloned();
+                file.unwrap_or_else(|| Err("it wasn't loaded with the page".to_owned()))
+            });
             doc
         })
     }
@@ -73,41 +61,20 @@ impl AssetLoader for RuinHtmlLoader {
         reader.read_to_end(&mut bytes).await?;
         let html = String::from_utf8(bytes)?;
         let name = context.path().to_string();
+        let cooked = cooked(context, &name).await;
+        let mut doc = crate::page::document(&name, &html, cooked.as_ref());
+        let mut linked = PageFiles::new(&name, &doc);
         let mut files = Files::default();
-        let mut doc = Document::from_html(&name, &html);
-
-        for href in doc.wanted_stylesheets() {
-            let sheet = read_text(context, &href).await.map(|css| (near(context, &href), css));
-            files.sheets.insert(href, sheet);
-        }
-        doc.load_links_with(|href| found(&files.sheets, href));
-
-        for src in animations(&doc) {
-            let json = read_text(context, &src).await;
-            files.animations.insert(src, json);
-        }
-        doc.load_animations_with(|src| found(&files.animations, src));
-
-        // After the animations, which name image files too.
-        for src in doc.wanted_images() {
-            let image = read(context, &src).await;
-            files.images.insert(src, image);
-        }
-        doc.load_images_with(|src| found(&files.images, src));
-
-        // A font file that can't be read makes the next one of its rule wanted.
+        // A style sheet names files of its own, and so on until there are no more.
         loop {
-            let wanted = doc.wanted_fonts();
+            let wanted = linked.wanted(&mut doc);
             if wanted.is_empty() {
                 break;
             }
-            for src in wanted {
-                let font = read(context, &src).await;
-                let loaded = font.clone().and_then(|bytes| doc.load_font(&src, &bytes));
-                if let Err(why) = loaded {
-                    doc.font_failed(&src, why);
-                }
-                files.fonts.insert(src, font);
+            for path in wanted {
+                let bytes = read(context, &path).await;
+                linked.give(&mut doc, &path, bytes.as_deref().map_err(String::clone));
+                files.insert(path, bytes);
             }
         }
 
@@ -116,6 +83,7 @@ impl AssetLoader for RuinHtmlLoader {
             name,
             html,
             files,
+            cooked,
             first: Mutex::new(Some(doc)),
         })
     }
@@ -125,38 +93,33 @@ impl AssetLoader for RuinHtmlLoader {
     }
 }
 
-/// The animation files the page's `lottie` elements play.
-fn animations(doc: &Document) -> Vec<String> {
-    let mut srcs: Vec<String> = Vec::new();
-    for node in doc.tree().descendants(doc.tree().root()) {
-        let lottie = doc
-            .tree()
-            .element(node)
-            .is_some_and(|e| doc.atoms().name(e.tag) == "lottie");
-        if let Some(src) = doc.attr(node, "src").filter(|_| lottie)
-            && !srcs.iter().any(|s| s == src)
-        {
-            srcs.push(src.to_owned());
-        }
-    }
-    srcs
-}
-
-/// The asset path of `address`, as the page at `context`'s path names it.
-fn near(context: &LoadContext<'_>, address: &str) -> String {
-    match context.path().resolve_embed_str(address) {
-        Ok(path) => path.to_string(),
-        Err(_) => address.to_owned(),
-    }
-}
-
-async fn read(context: &mut LoadContext<'_>, address: &str) -> Result<Vec<u8>, String> {
-    let path = context.path().resolve_embed_str(address).map_err(|e| e.to_string())?;
+/// Reads the asset at `path`, from its source's root: a page's files are found beside it already.
+async fn read(context: &mut LoadContext<'_>, path: &str) -> Result<Vec<u8>, String> {
+    let from_root = match path.contains("://") {
+        true => path.to_owned(),
+        false => format!("/{}", path.trim_start_matches('/')),
+    };
+    let path = context
+        .path()
+        .resolve_embed_str(&from_root)
+        .map_err(|e| e.to_string())?;
     context.read_asset_bytes(path).await.map_err(|e| e.to_string())
 }
 
-async fn read_text(context: &mut LoadContext<'_>, address: &str) -> Result<String, String> {
-    String::from_utf8(read(context, address).await?).map_err(|_| "it isn't UTF-8".to_owned())
+/// What `ruin cook` made of the page called `name`. Another build of Ruin's isn't used.
+async fn cooked(context: &mut LoadContext<'_>, name: &str) -> Option<Arc<Cooked>> {
+    // On the web each file that isn't there is a request, and an error in the browser's console.
+    if cfg!(target_family = "wasm") {
+        return None;
+    }
+    let bytes = read(context, &cook::beside(name)).await.ok()?;
+    match Cooked::read(bytes) {
+        Ok(cooked) => Some(Arc::new(cooked)),
+        Err(why) => {
+            warn!("{name} is parsed, though it's cooked: {why}. Run `ruin cook` again");
+            None
+        }
+    }
 }
 
 /// Logs what's wrong with a page, as `ruin check` prints it.

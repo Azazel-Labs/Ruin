@@ -2,6 +2,7 @@
 //! still, transitioning, along keyframes and patched) draws on the GPU as on the CPU.
 
 use ruin::document::{Damage, Document, Viewport};
+use ruin::paint::Cmd;
 
 use crate::common::*;
 
@@ -55,7 +56,7 @@ fn inline_opacity_matches_the_cpu_reference() {
             doc.set_class(n, "half", nested);
         }
         match doc.update(VIEWPORT) {
-            Damage::None => gpu.renderer.set_time(doc.current().unwrap().display_list.time),
+            Damage::None => _ = gpu.renderer.set_time(doc.current().unwrap().display_list.time),
             Damage::Paint(ranges) => {
                 let frame = doc.current().unwrap();
                 list.patch_scaled(&frame.display_list, &ranges, scale);
@@ -78,4 +79,40 @@ fn inline_opacity_matches_the_cpu_reference() {
         );
     }
     assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+}
+
+/// However many fades a box is in, one in another, the outermost counts on the GPU too: the shader's walk out through them
+/// has a limit, for a graphics card that never ends it otherwise, and no list may get there. A page's elements go less
+/// deep than this, so the list is put in the fades itself.
+#[test]
+fn a_box_in_a_great_many_fades_has_them_all() {
+    const DEEP: usize = 1500;
+    let Some(mut gpu) = gpu() else { return };
+    let html = r#"<html><head><style>
+            html { background: white }
+            body { margin: 0 }
+            #box { width: 40px; height: 40px; background: #c00 }
+        </style></head><body><div id="box"></div></body></html>"#;
+    let view = Viewport {
+        width: 60.0,
+        height: 60.0,
+        auto_height: false,
+    };
+    let mut doc = Document::from_html("deep-fades.html", html);
+    let mut list = doc.frame(view).display_list;
+    let fades = (0..DEEP).map(|_| Cmd::PushOpacity { opacity: 0.9999 });
+    let open = std::iter::once(Cmd::PushOpacity { opacity: 0.5 }).chain(fades);
+    list.cmds = open.chain(list.cmds).collect();
+    list.cmds.extend(std::iter::repeat_n(Cmd::PopOpacity, DEEP + 1));
+    let found = gpu
+        .renderer
+        .render_image(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    // Half of red, less what the rest take, over white.
+    let left = 0.5 * 0.9999f32.powi(DEEP as i32);
+    let green = (255.0 * (1.0 - left)).round();
+    let at = &found.pixels[(20 * 60 + 20) * 4..][..4];
+    assert!(
+        (f32::from(at[1]) - green).abs() <= 2.0,
+        "{at:?}, and its green should be {green}"
+    );
 }

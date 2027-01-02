@@ -42,7 +42,7 @@ fn float_metric_changes_match_cpu_and_fresh_gpu_frames() {
             let damage = doc.update(vp);
             let frame = doc.current().unwrap().clone();
             match scaled.update(&frame.display_list, &damage, scale) {
-                ListChange::Time(t) => gpu.renderer.set_time(t),
+                ListChange::Time(t) => _ = gpu.renderer.set_time(t),
                 ListChange::Patch(list, ranges) => {
                     gpu.renderer
                         .patch(&gpu.device, &gpu.queue, list, ranges, doc.engine_mut());

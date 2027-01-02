@@ -1,9 +1,8 @@
 //! Property grids for C immediate-mode hosts: beyond `ruin_ui_props`, `ruin_ui_prop` and `ruin_ui_prop_group`, a grid
 //! whose divider and search the host keeps, and rows with defaults, checkboxes and rows of their own.
 
-use crate::ffi::{Fail, RUIN_ERROR_STATE, RuinStatus, RuinStr, handle};
+use crate::ffi::{Fail, RUIN_ERROR_STATE, RuinStatus, RuinStr, handle, string};
 use crate::immediate::{RuinBuild, RuinUi, RuinUiResponse, invoke, require_build, with_ui};
-use crate::immediate_widgets::string;
 use crate::strings::RuinString;
 use ruin::im::{Prop, PropsView};
 use std::ffi::c_void;
@@ -62,7 +61,7 @@ pub struct RuinProp {
 impl RuinProp {
     /// # Safety
     /// The strings are readable, and `when` is null or exclusively writable, while the result is used.
-    unsafe fn read<'a>(this: *const RuinProp) -> Result<Prop<'a>, Fail> {
+    pub(crate) unsafe fn read<'a>(this: *const RuinProp) -> Result<Prop<'a>, Fail> {
         // SAFETY: the caller promises a readable record, strings and value.
         unsafe {
             let p = this.as_ref().ok_or_else(|| Fail::null("prop"))?;

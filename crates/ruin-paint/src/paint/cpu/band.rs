@@ -237,9 +237,9 @@ impl Near {
 
 /// A raster's glyph masks, path masks, distance fields and color glyphs.
 type Masks = (
-    Arc<FastMap<GlyphMaskKey, GlyphMask>>,
-    Arc<FastMap<vector::MaskKey, GlyphMask>>,
-    Arc<FastMap<(FontId, u32, u32, u32), GlyphField>>,
+    Arc<SlimMap<GlyphMaskKey, GlyphMask>>,
+    Arc<SlimMap<vector::MaskKey, GlyphMask>>,
+    Arc<Fields>,
     Arc<Emojis>,
 );
 
@@ -318,7 +318,7 @@ pub(super) fn draw(
     for worker in rasters.iter_mut() {
         let r = &mut worker.get_mut().unwrap_or_else(PoisonError::into_inner).raster;
         (r.w, r.h, r.time, r.shared, r.per_pixel) = (page.w, page.h, page.time, true, false);
-        r.space = page.space;
+        (r.space, r.text_fields) = (page.space, page.text_fields);
         r.glyphs = Arc::clone(&page.glyphs);
         r.paths = Arc::clone(&page.paths);
         r.fields = Arc::clone(&page.fields);
@@ -567,9 +567,9 @@ fn draw_piece(
         }
         if count > 0 {
             let cmd = crate::paint::animated_tracks(cmd, &list.tracks, &tied[..count], list.time);
-            r.cmd(&cmd, &list.glyphs, engine);
+            r.draw(list, i, &cmd, engine);
         } else {
-            r.cmd(cmd, &list.glyphs, engine);
+            r.draw(list, i, cmd, engine);
         }
         if clip && let Some(c) = r.clips.last() {
             wholes.keep((i, list.cmds.len()), drawing, c.xf, c.whole);
@@ -582,29 +582,4 @@ fn draw_piece(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A few rows to draw, as a hovered button's, are cut into thin bands, a few for each thread; a whole page
-    /// into bands of about [`PIXELS`].
-    #[test]
-    fn bands_are_shared_among_threads() {
-        let (iw, ih, tasks) = (2560, 1440, 5);
-        let rows = |rects: &[Region]| (PIXELS / iw).min(rows_each(rects, ih, tasks)).clamp(4, 64);
-        let button = Region {
-            x0: 100,
-            y0: 200,
-            x1: 400,
-            y1: 264,
-        };
-        let moved = Region {
-            y0: 600,
-            y1: 664,
-            ..button
-        };
-        assert_eq!(rows(&[button, moved]), 128 / (tasks * SHARE));
-        assert_eq!(rows(&[button]), 4, "never thinner than 4 rows");
-        assert_eq!(rows(&[Region::all(iw, ih)]), PIXELS / iw);
-        assert_eq!(rows_each(&[], ih, tasks), 0);
-    }
-}
+mod tests;

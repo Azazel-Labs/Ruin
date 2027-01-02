@@ -36,6 +36,8 @@ fn missing_ruin(scene: Scene) -> Option<&'static str> {
             Some("no animation events to read (Document::animation_events)")
         }
         Scene::Hud if !cfg!(ruin_hud) => Some("no game HUD sample (examples/rust/hud_demo.rs)"),
+        Scene::Gizmos if !cfg!(ruin_gizmos) => Some("no gizmos in 3D views (ruin::view3d::gizmo)"),
+        Scene::Layers if !cfg!(ruin_layers) => Some("no layers kept between frames (RenderCore::passes_changed)"),
         Scene::Effects if !cfg!(ruin_effects) => {
             Some("no registered effects with transitioning inputs (Document::register_effect)")
         }
@@ -45,6 +47,11 @@ fn missing_ruin(scene: Scene) -> Option<&'static str> {
         Scene::ParseSheet | Scene::ParseFrame | Scene::ParseMany if !cfg!(ruin_load_links_with) => {
             Some("no linked sheets read from the host (Document::load_links_with)")
         }
+        Scene::HoverRecorded if !cfg!(ruin_recorder) => Some("no recorder of frames (ruin::render::FrameRecorder)"),
+        Scene::Document { skips } | Scene::OpenDocument { skips } if skips && !cfg!(ruin_content_visibility) => {
+            Some("nothing left out of layout (content-visibility)")
+        }
+        Scene::Document { .. } if !cfg!(ruin_scroll) => Some("no scroll containers (Document::scroll_to)"),
         _ => None,
     }
 }
@@ -174,6 +181,14 @@ pub fn open_linked(name: &str, html: &str, css: &str) -> Document {
     let mut doc = Document::from_html(name, html);
     doc.load_links_with(|href| Ok((href.to_owned(), css.to_owned())));
     doc
+}
+
+/// Adds the Lottie animation `json` to the document as `src`, the scenes' spinner, or says why it can't be read.
+pub fn set_animation(doc: &mut Document, src: &str, json: &str) -> Result<(), String> {
+    let set = doc.set_animation(src, json);
+    #[cfg(ruin_change)]
+    let set = set.result();
+    set.map(|_| ()).map_err(|e| format!("the spinner doesn't parse: {e}"))
 }
 
 /// Reads the animation events the last update reported, naming each one's element, as the playground's log does:

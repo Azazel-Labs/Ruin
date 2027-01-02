@@ -5,11 +5,15 @@ use std::cell::{Cell, RefCell};
 
 use crate::dom::{Atom, Atoms, ElementState, NodeId, NodeKind, Span, Tree, USERS};
 
+use crate::hash::{Packed, Rare};
 use crate::style::token::{Tok, Token, lowercase};
 
+mod control;
 mod sibling;
 pub(crate) use sibling::matches_indexed;
 mod attribute;
+#[cfg(test)]
+mod drag_tests;
 #[cfg(test)]
 mod sibling_tests;
 use attribute::attribute;
@@ -22,6 +26,14 @@ mod has;
 pub use has::{Has, leading as has_leading};
 mod logical;
 pub use logical::Logical;
+mod nth;
+use nth::{an_plus_b, nth_matches};
+mod part;
+pub use part::PartTest;
+mod web;
+pub(crate) use web::{
+    Bar, BarPart, has_own as has_web_parts, parse_list as parse_web_list, supported as web_supported,
+};
 mod forms;
 pub use forms::{FormAtoms, validity};
 pub(crate) use logical::SubjectKey;
@@ -35,6 +47,7 @@ pub enum Combinator {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Pseudo {
     Hover,
     Active,
@@ -47,8 +60,11 @@ pub enum Pseudo {
     Enabled,
     /// A checkbox or radio button that's checked, or a select's chosen option.
     Checked,
-    /// A select whose options are open.
+    /// A select whose options are open, or a dialog or popover that's shown.
     Open,
+    /// A dialog over the page that keeps the user in it (`:modal`), and a popover that's shown (`:popover-open`).
+    Modal,
+    PopoverOpen,
     PlaceholderShown,
     /// Being dragged.
     Dragging,
@@ -74,8 +90,10 @@ pub enum Pseudo {
     OnlyOfType,
     Root,
     /// The element a `:has()` is tested from: the stand-in that ends each of its relative selectors. Never
-    /// parsed from a sheet; `:scope` there is [`Pseudo::Root`], as no `@scope` makes another scoping root.
+    /// parsed from a sheet; `:scope` there is [`Pseudo::ScopeRoot`].
     Scope,
+    /// The root of the `@scope` a selector is in, or outside one, of the page (`:scope`).
+    ScopeRoot,
     /// No children but empty text (`:empty`).
     Empty,
     /// A link: an `a` or `area` with an `href` (`:any-link`, and `:link`, as Ruin keeps no history).
@@ -107,6 +125,9 @@ pub enum Pseudo {
     OutOfRange,
     /// The document's target element (`:target`).
     Target,
+    /// Which link of a `scroll-target-group` is to what's scrolled to (`:target-current`), and those before and
+    /// after it (`:target-before`, `:target-after`): one of the three `TARGET_*` states of place.
+    TargetPlace(ElementState),
     /// An element with this custom state on, which the app sets (`:state(open)`): see
     /// `ruin::Document::set_custom_state`.
     State(Atom),
@@ -122,7 +143,12 @@ const PSEUDOS: &[(&str, Pseudo)] = &[
     ("enabled", Pseudo::Enabled),
     ("checked", Pseudo::Checked),
     ("open", Pseudo::Open),
+    ("modal", Pseudo::Modal),
+    ("popover-open", Pseudo::PopoverOpen),
     ("placeholder-shown", Pseudo::PlaceholderShown),
+    ("-ruin-drag", Pseudo::Dragging),
+    ("-ruin-drop", Pseudo::Drop),
+    // What the two above were called before they followed the proposals for CSS.
     ("dragging", Pseudo::Dragging),
     ("drop", Pseudo::Drop),
     ("nav-blocked", Pseudo::NavBlocked(ElementState::NAV_BLOCKED)),
@@ -149,7 +175,7 @@ const PSEUDOS: &[(&str, Pseudo)] = &[
     ),
     ("only-of-type", Pseudo::OnlyOfType),
     ("root", Pseudo::Root),
-    ("scope", Pseudo::Root),
+    ("scope", Pseudo::ScopeRoot),
     ("empty", Pseudo::Empty),
     ("any-link", Pseudo::AnyLink),
     ("link", Pseudo::AnyLink),
@@ -168,6 +194,9 @@ const PSEUDOS: &[(&str, Pseudo)] = &[
     ("in-range", Pseudo::InRange),
     ("out-of-range", Pseudo::OutOfRange),
     ("target", Pseudo::Target),
+    ("target-current", Pseudo::TargetPlace(ElementState::TARGET_CURRENT)),
+    ("target-before", Pseudo::TargetPlace(ElementState::TARGET_BEFORE)),
+    ("target-after", Pseudo::TargetPlace(ElementState::TARGET_AFTER)),
 ];
 
 /// The structural pseudo-classes that take an `an+b`, with whether they count from the last and only the
@@ -191,6 +220,7 @@ const PSEUDOS_BY: &[(&str, ElementState)] = &[
 /// The pseudo-classes Ruin supports, for the spec: the ones that take a user end in `()`.
 pub fn pseudo_classes() -> impl Iterator<Item = &'static str> {
     PSEUDOS.iter().map(|(n, _)| *n).chain([
+        "-ruin-drop()",
         "drop()",
         "nav-blocked()",
         "lang()",
@@ -209,10 +239,31 @@ pub fn pseudo_classes() -> impl Iterator<Item = &'static str> {
         "is()",
         "where()",
         "has()",
+        "active-view-transition",
+        "active-view-transition-type()",
     ])
 }
 
 impl Pseudo {
+    /// Whether it matches no element that's in no [`ElementState`].
+    pub(crate) fn needs_state(&self) -> bool {
+        matches!(
+            self,
+            Pseudo::Hover
+                | Pseudo::Active
+                | Pseudo::Focus
+                | Pseudo::FocusVisible
+                | Pseudo::FocusWithin
+                | Pseudo::Checked
+                | Pseudo::Open
+                | Pseudo::PlaceholderShown
+                | Pseudo::Dragging
+                | Pseudo::Drop
+                | Pseudo::DropActive
+                | Pseudo::NavBlocked(_)
+        )
+    }
+
     /// Whether it reads an interaction or control state, or attributes that say one, which change without the
     /// tree changing; or, for `:empty`, children, whose changes restyle their parent as a state's do.
     pub fn is_state(self) -> bool {
@@ -228,6 +279,8 @@ impl Pseudo {
                 | Pseudo::Enabled
                 | Pseudo::Checked
                 | Pseudo::Open
+                | Pseudo::Modal
+                | Pseudo::PopoverOpen
                 | Pseudo::PlaceholderShown
                 | Pseudo::Dragging
                 | Pseudo::Drop
@@ -247,6 +300,7 @@ impl Pseudo {
                 | Pseudo::InRange
                 | Pseudo::OutOfRange
                 | Pseudo::Target
+                | Pseudo::TargetPlace(_)
                 | Pseudo::NavBlocked(_)
                 | Pseudo::State(_)
         )
@@ -268,96 +322,29 @@ impl Pseudo {
     }
 }
 
-/// Reads an `an+b` from what's between a structural pseudo-class's parentheses: `odd`, `even`, `3`, `2n+1`,
-/// `-n + 3`, `n`. `None` when it isn't one.
-fn an_plus_b(toks: &[Token<'_>]) -> Option<(i32, i32)> {
-    // Written out compactly, whitespace dropped: the tokens split `2n+1` as `2n` and `+1`, and `2n-1` as `2n`
-    // with the unit `n-1`.
-    let mut text = String::new();
-    for t in toks {
-        match t.tok {
-            // A leading sign belongs to what follows it: `+ 3` and `- n` aren't positions.
-            Tok::Whitespace if text.ends_with(['+', '-']) && !text.to_ascii_lowercase().contains('n') => return None,
-            Tok::Whitespace => {}
-            Tok::Ident(s) => text.push_str(&crate::style::token::name_value(s)),
-            Tok::Delim(c @ ('+' | '-')) => text.push(c),
-            Tok::Number(v) | Tok::Dimension(v, _) if v.fract() != 0.0 => return None,
-            Tok::Number(v) => {
-                let signed = text.ends_with(['+', '-']);
-                if v >= 0.0 && !text.is_empty() && !signed {
-                    text.push('+');
-                }
-                text.push_str(&(v as i32).to_string());
-            }
-            Tok::Dimension(v, unit) => {
-                text.push_str(&(v as i32).to_string());
-                text.push_str(&crate::style::token::name_value(unit));
-            }
-            _ => return None,
-        }
-    }
-    let text = text.to_ascii_lowercase();
-    let int = |s: &str| -> Option<i32> {
-        let digits = s.strip_prefix(['+', '-']).unwrap_or(s);
-        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
-        }
-        s.parse().ok()
-    };
-    match text.as_str() {
-        "odd" => Some((2, 1)),
-        "even" => Some((2, 0)),
-        _ => match text.split_once('n') {
-            Some((a, b)) => {
-                let a = match a {
-                    "" | "+" => 1,
-                    "-" => -1,
-                    a => int(a)?,
-                };
-                let b = match b {
-                    "" => 0,
-                    b if b.starts_with(['+', '-']) => int(b)?,
-                    _ => return None,
-                };
-                Some((a, b))
-            }
-            None => Some((0, int(&text)?)),
-        },
-    }
-}
-
-/// Whether position `p` (from 1) is `a*n + b` for some whole `n` of 0 or more.
-fn nth_matches(a: i32, b: i32, p: i64) -> bool {
-    let (a, b) = (i64::from(a), i64::from(b));
-    if a == 0 {
-        return p == b;
-    }
-    let d = p - b;
-    d % a == 0 && d / a >= 0
-}
-
 /// A run of simple selectors without combinators: `button.primary:hover`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Compound {
     pub tag: Option<Atom>,
     pub id: Option<Atom>,
-    pub classes: Vec<Atom>,
-    pub attrs: Vec<AttrSel>,
+    pub classes: Packed<Atom, 2>,
+    pub attrs: Rare<AttrSel>,
     pub pseudos: Vec<Pseudo>,
     /// Logical pseudo-classes, whose selector subjects test this same element.
-    pub logical: Vec<Logical>,
+    pub logical: Rare<Logical>,
     /// Structural positions in a sibling list filtered by complex selectors.
-    pub filtered_nth: Vec<FilteredNth>,
+    pub filtered_nth: Rare<FilteredNth>,
     /// Inherited content-language and direction tests (`:lang()`, `:dir()`).
-    pub languages: Vec<Language>,
+    pub languages: Rare<Language>,
     /// `:has()` lists, tested from this element.
-    pub has: Vec<Has>,
+    pub has: Rare<Has>,
     /// Two distinct IDs in one compound cannot both match.
     pub impossible: bool,
 }
 
 /// The box a selector styles: the element it matches, or one generated inside it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum PseudoElement {
     #[default]
     None = 0,
@@ -371,6 +358,67 @@ pub enum PseudoElement {
     BeforeMarker = 4,
     /// `::after::marker` of a generated list item.
     AfterMarker = 5,
+    /// `::selection`: the text a user selected in the element, colored without a box of its own.
+    Selection = 6,
+    /// `::placeholder` of a text field: the element the field shows its text in, while that's its placeholder. A
+    /// selector ending in it is `:placeholder-shown > ruin-text`, and styles that element as any other.
+    Placeholder = 7,
+    /// `::scroll-marker-group` of a scroll container, beside it: it holds the markers of what's in it.
+    ScrollMarkerGroup = 8,
+    /// `::scroll-marker`, in the group of the scroll container its element is in.
+    ScrollMarker = 9,
+    /// `::scroll-button()` of a scroll container, by the side it scrolls to on the page: only selectors name
+    /// buttons so, and the button itself is one of the four after these.
+    ScrollButtonUp = 10,
+    ScrollButtonRight = 11,
+    ScrollButtonDown = 12,
+    ScrollButtonLeft = 13,
+    /// `::scroll-button()`, by the side it scrolls to in the scroll container's writing mode, in box order.
+    ScrollButtonBlockStart = 14,
+    ScrollButtonInlineStart = 15,
+    ScrollButtonInlineEnd = 16,
+    ScrollButtonBlockEnd = 17,
+    /// `::first-letter`: the letter a block's text starts with, and the punctuation around it.
+    FirstLetter = 18,
+    /// `::first-line`: a block's first line of text, wherever it breaks.
+    FirstLine = 19,
+    /// `::target-text`: the text a link's `#:~:text=` leads to.
+    TargetText = 20,
+    /// `::spelling-error`: text the app marks as misspelled.
+    SpellingError = 21,
+    /// `::grammar-error`: text it marks as ungrammatical.
+    GrammarError = 22,
+    /// `::highlight(name)`: text it highlights under a name, which the selector has in its [`PartTest::Named`].
+    Highlight = 23,
+    /// `::scroll-button(*)`: the four of them.
+    ScrollButtons = 24,
+    /// A part of a form control (`::checkmark`, `::picker(select)`, `::-ruin-slider-thumb`): an element in the control,
+    /// which the selector ends in and styles as any other.
+    ControlPart = 25,
+    /// `::backdrop`, under an element over the page (a modal dialog, a popover) and over all the rest.
+    Backdrop = 26,
+    /// `::-webkit-scrollbar` and its parts, on a page of the web's: which part, and what's asked of it, are the selector's
+    /// [`PartTest`]s.
+    Scrollbar = 27,
+}
+
+impl PseudoElement {
+    /// What tells a matched rule for it from the element's own rules: 0 for those of an element, `::placeholder`'s
+    /// and a control's parts' among them.
+    pub(crate) fn kind(self) -> u32 {
+        match self {
+            PseudoElement::Placeholder | PseudoElement::ControlPart => 0,
+            other => other as u32,
+        }
+    }
+
+    /// Whether it styles text where it is, without a box of its own: `::selection`, `::highlight()` and their like.
+    pub fn is_highlight(self) -> bool {
+        matches!(
+            self,
+            Self::Selection | Self::TargetText | Self::SpellingError | Self::GrammarError | Self::Highlight
+        )
+    }
 }
 
 /// A complex selector, stored right to left: `parts[0]` is the subject, and `parts[i].1` says how `parts[i + 1]`
@@ -382,11 +430,47 @@ pub struct Selector {
     pub specificity: u32,
     /// What it styles: the subject itself or one of its supported generated pseudo-elements.
     pub element: PseudoElement,
+    /// What it asks of the pseudo-element itself: `:hover` in `::scroll-button(right):hover`, or the name in
+    /// `::highlight(found)`.
+    pub part: Vec<PartTest>,
+}
+
+impl Compound {
+    /// Whether an element with `element`'s tag and classes may match, whatever else is so of it.
+    pub(crate) fn may_match(&self, element: &crate::dom::Element) -> bool {
+        !self.impossible
+            && self.tag.is_none_or(|t| t == element.tag)
+            && self.classes.iter().all(|&c| element.has_class(c))
+    }
+
+    /// Whether it tests nothing but an element's tag and classes.
+    pub(crate) fn names_only(&self) -> bool {
+        self.id.is_none()
+            && self.attrs.is_empty()
+            && self.pseudos.is_empty()
+            && self.logical.is_empty()
+            && self.filtered_nth.is_empty()
+            && self.languages.is_empty()
+            && self.has.is_empty()
+    }
 }
 
 impl Selector {
     pub fn subject(&self) -> &Compound {
         &self.parts[0].0
+    }
+
+    /// Whether it styles a pseudo-element, which the lists of `:is()` and its kin can't name.
+    pub fn is_pseudo_element(&self) -> bool {
+        self.element != PseudoElement::None
+    }
+
+    /// The name in its `::highlight(name)`.
+    pub fn highlight_name(&self) -> Option<Atom> {
+        self.part.iter().find_map(|t| match t {
+            PartTest::Named(name) => Some(*name),
+            _ => None,
+        })
     }
 }
 
@@ -417,17 +501,41 @@ pub fn parse_list_reported(
     atoms: &mut Atoms,
     warnings: &mut Vec<SelectorError>,
 ) -> Result<Vec<Selector>, SelectorError> {
-    logical::items(toks)
-        .map(|part| parse_one(part, atoms, 0, warnings))
-        .collect()
+    let mut list = Vec::with_capacity(logical::items(toks).count());
+    for part in logical::items(toks) {
+        let (one, another) = parse_any(part, atoms, 0, warnings)?;
+        list.push(one);
+        list.extend(another);
+    }
+    Ok(list)
 }
 
+/// Adds to a list that's kept as long as its sheet and rarely has more than one or two: with no room to spare, where a
+/// `Vec` starts with room for four.
+fn push<T>(list: &mut Vec<T>, item: T) {
+    if list.len() < 4 {
+        list.reserve_exact(1);
+    }
+    list.push(item);
+}
+
+/// Parses a selector in another's function, which takes no pseudo-elements: its caller refuses one that has any.
 fn parse_one(
     toks: &[Token<'_>],
     atoms: &mut Atoms,
     depth: u32,
     warnings: &mut Vec<SelectorError>,
 ) -> Result<Selector, SelectorError> {
+    Ok(parse_any(toks, atoms, depth, warnings)?.0)
+}
+
+/// Parses a selector, which may stand for two: the thumb of a slider and of a switch are different elements.
+fn parse_any(
+    toks: &[Token<'_>],
+    atoms: &mut Atoms,
+    depth: u32,
+    warnings: &mut Vec<SelectorError>,
+) -> Result<(Selector, Option<Selector>), SelectorError> {
     let toks = trim_ws(toks);
     let Some(first) = toks.first() else {
         return Err(err(Span::default(), "empty selector", Some("remove the extra comma")));
@@ -440,8 +548,26 @@ fn parse_one(
     let mut i = 0;
     let (mut ids, mut classes, mut types) = (0u32, 0u32, 0u32);
     let mut element = PseudoElement::None;
+    let mut part_tests = Vec::new();
+    // The part of a control it's for, with the control and how what's before that relates to it. `cur` is the part's own
+    // compound from there on.
+    let mut control: Option<(control::Part, Compound, Combinator)> = None;
     while i < toks.len() {
         let t = toks[i];
+        if control.is_some()
+            && element == PseudoElement::None
+            && let Some(never) = control::follows(&toks[i..])?
+        {
+            cur.impossible = true;
+            warnings.push(never);
+        }
+        if element.has_state() && matches!(t.tok, Tok::Colon) {
+            let (test, count, next) = part::test(toks, i)?;
+            classes += count;
+            part_tests.push(test);
+            i = next;
+            continue;
+        }
         if element != PseudoElement::None {
             if matches!(element, PseudoElement::Before | PseudoElement::After)
                 && matches!(toks.get(i).map(|t| t.tok), Some(Tok::Colon))
@@ -473,6 +599,10 @@ fn parse_one(
                 };
                 if !cur_empty {
                     let comb = pending.take().unwrap_or(Combinator::Descendant);
+                    // Another follows, or this is an error. A compound is big, so there's no room for more.
+                    if parts.len() < 8 {
+                        parts.reserve_exact(2);
+                    }
                     parts.push((std::mem::take(&mut cur), comb));
                     cur_empty = true;
                 }
@@ -525,14 +655,28 @@ fn parse_one(
                 _ => return Err(err(t.span, "`.` must be followed by a class name", None)),
             },
             Tok::Colon => {
-                // `::before` and `::after`, and their one-colon spellings from before there were two.
+                // `::before`, `::after`, `::first-letter` and `::first-line`, and their one-colon spellings from before
+                // there were two.
                 let double = toks.get(i + 1).map(|t| t.tok) == Some(Tok::Colon);
                 let at = i + 1 + double as usize;
                 let named = match toks.get(at).map(|t| t.tok) {
-                    Some(Tok::Ident(n)) if crate::style::token::name_eq(n, "before") => Some(PseudoElement::Before),
-                    Some(Tok::Ident(n)) if crate::style::token::name_eq(n, "after") => Some(PseudoElement::After),
-                    Some(Tok::Ident(n)) if double && crate::style::token::name_eq(n, "marker") => {
-                        Some(PseudoElement::Marker)
+                    Some(Tok::Ident(n)) => part::named(n, double),
+                    Some(Tok::Function(n)) if double && crate::style::token::name_eq(n, "highlight") => {
+                        let (name, next) = part::highlight(toks, at, atoms)?;
+                        element = PseudoElement::Highlight;
+                        part_tests.push(PartTest::Named(name));
+                        types += 1;
+                        i = next;
+                        cur_empty = false;
+                        continue;
+                    }
+                    Some(Tok::Function(n)) if double && crate::style::token::name_eq(n, "scroll-button") => {
+                        let (button, next) = part::button(toks, at)?;
+                        element = button;
+                        types += 1;
+                        i = next;
+                        cur_empty = false;
+                        continue;
                     }
                     _ => None,
                 };
@@ -543,7 +687,38 @@ fn parse_one(
                     cur_empty = false;
                     continue;
                 }
+                if double
+                    && control.is_none()
+                    && let Some(part) = crate::style::view_transition::pseudo_element(toks, at, atoms)
+                {
+                    let (compound, counts, next) = part.map_err(|message| err(t.span, message, None))?;
+                    // Of the element before it, or any.
+                    if !cur_empty {
+                        let comb = pending.take().unwrap_or(Combinator::Descendant);
+                        parts.push((std::mem::take(&mut cur), comb));
+                    } else if pending.is_none() && !parts.is_empty() {
+                        pending = Some(Combinator::Descendant);
+                    }
+                    cur = compound;
+                    types += u32::from(counts);
+                    i = next;
+                    cur_empty = false;
+                    continue;
+                }
+                if double && let Some((p, len)) = control::named(&toks[at.min(toks.len())..]) {
+                    let how = pending.take().unwrap_or(Combinator::Descendant);
+                    control = Some((p, std::mem::take(&mut cur), how));
+                    types += 1;
+                    i = at + len;
+                    cur_empty = false;
+                    continue;
+                }
                 if double {
+                    let meant = match toks.get(at).map(|t| t.tok) {
+                        Some(Tok::Ident(n) | Tok::Function(n)) => control::meant(&lowercase(n)),
+                        _ => None,
+                    };
+                    let meant = meant.map(|m| format!("write `{m}`"));
                     let name = match toks.get(at).map(|t| t.tok) {
                         Some(Tok::Ident(n) | Tok::Function(n)) => format!("`::{}`", lowercase(n)),
                         _ => "that pseudo-element".to_owned(),
@@ -551,9 +726,9 @@ fn parse_one(
                     return Err(err(
                         t.span,
                         format!("{name} isn't a pseudo-element Ruin supports"),
-                        Some(
-                            "Ruin supports ::before, ::after, ::marker, ::before::marker and ::after::marker; use a real element for anything else",
-                        ),
+                        Some(meant.as_deref().unwrap_or(
+                            "Ruin supports ::before, ::after, ::marker, ::before::marker, ::after::marker, ::first-letter, ::first-line, ::placeholder, ::selection, ::highlight(), ::target-text, ::spelling-error, ::grammar-error, ::backdrop, ::scroll-button(), ::scroll-marker, ::scroll-marker-group, ::view-transition's and the parts of controls: ::checkmark, ::picker-icon, ::picker(select), ::-ruin-slider-track, ::-ruin-slider-fill and ::-ruin-slider-thumb; use a real element for anything else",
+                        )),
                     ));
                 }
                 let (name, span) = match toks.get(i + 1) {
@@ -577,6 +752,22 @@ fn parse_one(
                             classes += (specificity >> 10) & 1023;
                             types += specificity & 1023;
                             cur.logical.push(logic);
+                            i = close + 1;
+                            cur_empty = false;
+                            continue;
+                        }
+                        if n == "active-view-transition-type" {
+                            let close = logical::close(toks, i + 1)?;
+                            let of = crate::style::view_transition::active_type(&toks[i + 2..close], atoms)
+                                .ok_or_else(|| {
+                                    err(
+                                        *span,
+                                        "`:active-view-transition-type()` takes the types to test for",
+                                        Some("`:active-view-transition-type(forwards, backwards)`"),
+                                    )
+                                })?;
+                            cur.logical.push(Logical::Is(of));
+                            classes += 1;
                             i = close + 1;
                             cur_empty = false;
                             continue;
@@ -609,10 +800,10 @@ fn parse_one(
                             // `:nav-blocked(left)`: blocked that way alone.
                             let close = toks[i..]
                                 .iter()
-                                .position(|t| t.tok == Tok::RParen)
+                                .position(|t| matches!(t.tok, Tok::RParen))
                                 .map(|p| i + p)
                                 .ok_or_else(|| err(*span, "`:nav-blocked(` is never closed", None))?;
-                            let mut args = toks[i + 2..close].iter().filter(|t| t.tok != Tok::Whitespace);
+                            let mut args = toks[i + 2..close].iter().filter(|t| !matches!(t.tok, Tok::Whitespace));
                             let side = match (args.next().map(|t| t.tok), args.next()) {
                                 (Some(Tok::Ident(w)), None) => [
                                     ("up", ElementState::NAV_BLOCKED_UP),
@@ -632,7 +823,7 @@ fn parse_one(
                                     Some("`:nav-blocked` alone matches a move blocked any way"),
                                 ));
                             };
-                            cur.pseudos.push(Pseudo::NavBlocked(side));
+                            push(&mut cur.pseudos, Pseudo::NavBlocked(side));
                             classes += 1;
                             i = close + 1;
                             cur_empty = false;
@@ -641,7 +832,7 @@ fn parse_one(
                         if n == "state" {
                             // `:state(open)`: a custom state the app turns on.
                             let close = logical::close(toks, i + 1)?;
-                            let mut args = toks[i + 2..close].iter().filter(|t| t.tok != Tok::Whitespace);
+                            let mut args = toks[i + 2..close].iter().filter(|t| !matches!(t.tok, Tok::Whitespace));
                             let state = match (args.next().map(|t| t.tok), args.next()) {
                                 (Some(Tok::Ident(w)), None) => atoms.intern(w),
                                 _ => {
@@ -652,20 +843,20 @@ fn parse_one(
                                     ));
                                 }
                             };
-                            cur.pseudos.push(Pseudo::State(state));
+                            push(&mut cur.pseudos, Pseudo::State(state));
                             classes += 1;
                             i = close + 1;
                             cur_empty = false;
                             continue;
                         }
-                        if n == "drop" {
-                            // `:drop(active)`, the target a drag would land on; `:drop(valid)`, any that takes it.
+                        if matches!(n, "-ruin-drop" | "drop") {
+                            // `:-ruin-drop(active)`, the target a drag would land on; `(valid)`, any that takes it.
                             let close = toks[i..]
                                 .iter()
-                                .position(|t| t.tok == Tok::RParen)
+                                .position(|t| matches!(t.tok, Tok::RParen))
                                 .map(|p| i + p)
-                                .ok_or_else(|| err(*span, "`:drop(` is never closed", None))?;
-                            let mut args = toks[i + 2..close].iter().filter(|t| t.tok != Tok::Whitespace);
+                                .ok_or_else(|| err(*span, format!("`:{n}(` is never closed"), None))?;
+                            let mut args = toks[i + 2..close].iter().filter(|t| !matches!(t.tok, Tok::Whitespace));
                             let pseudo = match (args.next().map(|t| t.tok), args.next()) {
                                 (Some(Tok::Ident(w)), None) if crate::style::token::name_eq(w, "active") => {
                                     Pseudo::DropActive
@@ -674,12 +865,12 @@ fn parse_one(
                                 _ => {
                                     return Err(err(
                                         *span,
-                                        "`:drop()` takes `active` or `valid`",
-                                        Some("`:drop(active)` is the target a drag would land on"),
+                                        format!("`:{n}()` takes `active` or `valid`"),
+                                        Some("`:-ruin-drop(active)` is the target a drag would land on"),
                                     ));
                                 }
                             };
-                            cur.pseudos.push(pseudo);
+                            push(&mut cur.pseudos, pseudo);
                             classes += 1;
                             i = close + 1;
                             cur_empty = false;
@@ -689,10 +880,10 @@ fn parse_one(
                             // One user, a whole number from 1, up to the `)`.
                             let close = toks[i..]
                                 .iter()
-                                .position(|t| t.tok == Tok::RParen)
+                                .position(|t| matches!(t.tok, Tok::RParen))
                                 .map(|p| i + p)
                                 .ok_or_else(|| err(*span, format!("`:{n}(` is never closed"), None))?;
-                            let mut args = toks[i + 2..close].iter().filter(|t| t.tok != Tok::Whitespace);
+                            let mut args = toks[i + 2..close].iter().filter(|t| !matches!(t.tok, Tok::Whitespace));
                             let user = match (args.next().map(|t| t.tok), args.next()) {
                                 (Some(Tok::Number(v)), None)
                                     if v.fract() == 0.0 && (1.0..=USERS as f32).contains(&v) =>
@@ -707,7 +898,7 @@ fn parse_one(
                                     ));
                                 }
                             };
-                            cur.pseudos.push(Pseudo::By(state, 1 << (user - 1)));
+                            push(&mut cur.pseudos, Pseudo::By(state, 1 << (user - 1)));
                             classes += 1;
                             i = close + 1;
                             cur_empty = false;
@@ -729,7 +920,7 @@ fn parse_one(
                                 classes += (specificity >> 10) & 1023;
                                 types += specificity & 1023;
                             } else {
-                                cur.pseudos.push(Pseudo::Nth { a, b, last, of_type });
+                                push(&mut cur.pseudos, Pseudo::Nth { a, b, last, of_type });
                             }
                             classes += 1;
                             i = close + 1;
@@ -746,8 +937,15 @@ fn parse_one(
                     }
                     _ => return Err(err(t.span, "`:` must be followed by a pseudo-class", None)),
                 };
+                if name == "active-view-transition" {
+                    cur.attrs.push(crate::style::view_transition::active(atoms));
+                    classes += 1;
+                    i += 2;
+                    cur_empty = false;
+                    continue;
+                }
                 match PSEUDOS.iter().find(|(n, _)| *n == name.as_str()) {
-                    Some(&(_, p)) => cur.pseudos.push(p),
+                    Some(&(_, p)) => push(&mut cur.pseudos, p),
                     None => {
                         let list = PSEUDOS
                             .iter()
@@ -771,7 +969,7 @@ fn parse_one(
             Tok::LBracket => {
                 let close = toks[i..]
                     .iter()
-                    .position(|t| t.tok == Tok::RBracket)
+                    .position(|t| matches!(t.tok, Tok::RBracket))
                     .map(|p| i + p)
                     .ok_or_else(|| err(t.span, "`[` is never closed", None))?;
                 cur.attrs.push(attribute(&toks[i + 1..close], t.span, atoms)?);
@@ -786,21 +984,53 @@ fn parse_one(
     if cur_empty {
         return Err(err(first.span, "selector ends with a combinator", None));
     }
-    parts.push((cur, pending.unwrap_or(Combinator::Descendant)));
-    // Right to left, in place: each compound's combinator then says how the next (leftward) compound relates to it.
-    parts.reverse();
-    Ok(Selector {
-        parts,
-        specificity: (ids.min(1023) << 20) | (classes.min(1023) << 10) | types.min(1023),
-        element,
-    })
+    if element == PseudoElement::Placeholder {
+        // The element the field shows its text in, while that's the placeholder.
+        push(&mut cur.pseudos, Pseudo::PlaceholderShown);
+        parts.reserve_exact(2);
+        let field = std::mem::replace(
+            &mut cur,
+            Compound {
+                tag: Some(atoms.intern("ruin-text")),
+                ..Compound::default()
+            },
+        );
+        parts.push((field, pending.unwrap_or(Combinator::Descendant)));
+        pending = Some(Combinator::Child);
+    }
+    if control.is_some() && element == PseudoElement::None {
+        element = PseudoElement::ControlPart;
+    }
+    let specificity = (ids.min(1023) << 20) | (classes.min(1023) << 10) | types.min(1023);
+    let finish = |mut parts: Vec<(Compound, Combinator)>, last: Compound, how: Combinator| {
+        parts.reserve_exact(1);
+        parts.push((last, how));
+        // Right to left, in place: each compound's combinator then says how the next (leftward) compound relates to it.
+        parts.reverse();
+        Selector {
+            parts,
+            specificity,
+            element,
+            part: part_tests.clone(),
+        }
+    };
+    let Some((part, host, how)) = control else {
+        return Ok((finish(parts, cur, pending.unwrap_or(Combinator::Descendant)), None));
+    };
+    let another = (part == control::Part::SliderThumb).then(|| {
+        let mut parts = parts.clone();
+        let last = control::descend(&mut parts, (host.clone(), how), part, cur.clone(), true, atoms);
+        finish(parts, last, Combinator::Child)
+    });
+    let last = control::descend(&mut parts, (host, how), part, cur, false, atoms);
+    Ok((finish(parts, last, Combinator::Child), another))
 }
 
 fn trim_ws<'t, 'a>(mut toks: &'t [Token<'a>]) -> &'t [Token<'a>] {
-    while toks.first().is_some_and(|t| t.tok == Tok::Whitespace) {
+    while toks.first().is_some_and(|t| matches!(t.tok, Tok::Whitespace)) {
         toks = &toks[1..];
     }
-    while toks.last().is_some_and(|t| t.tok == Tok::Whitespace) {
+    while toks.last().is_some_and(|t| matches!(t.tok, Tok::Whitespace)) {
         toks = &toks[..toks.len() - 1];
     }
     toks
@@ -819,6 +1049,8 @@ pub struct MatchAtoms {
     directions: RefCell<language::Cache>,
     /// The anchor of the `:has()` being tested, which [`Pseudo::Scope`] matches.
     scope: Cell<Option<NodeId>>,
+    /// The root of the `@scope` being tried, which [`Pseudo::ScopeRoot`] matches.
+    root: Cell<Option<NodeId>>,
 }
 
 impl MatchAtoms {
@@ -836,6 +1068,7 @@ impl MatchAtoms {
             languages: RefCell::default(),
             directions: RefCell::default(),
             scope: Cell::new(None),
+            root: Cell::new(None),
         }
     }
 }
@@ -859,6 +1092,14 @@ const NTH_RECENT: usize = 8;
 /// Whether `sel` matches element `node`.
 pub fn matches(sel: &Selector, tree: &Tree, node: NodeId, ma: &MatchAtoms) -> bool {
     match_from(sel, 0, tree, node, ma, None)
+}
+
+/// [`matches`], with `root` as `:scope`: nothing's kept, as what matches is of that root.
+pub(crate) fn matches_scoped(sel: &Selector, tree: &Tree, node: NodeId, ma: &MatchAtoms, root: NodeId) -> bool {
+    let outer = ma.root.replace(Some(root));
+    let found = match_from(sel, 0, tree, node, ma, None);
+    ma.root.set(outer);
+    found
 }
 
 fn match_from(sel: &Selector, idx: usize, tree: &Tree, node: NodeId, ma: &MatchAtoms, key: Option<[u32; 3]>) -> bool {
@@ -961,8 +1202,11 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
     }
     let n = tree.node(node);
     let Some(e) = n.element() else { return false };
-    if c.tag.is_some_and(|t| t != e.tag) {
-        return false;
+    match c.tag {
+        Some(t) if t != e.tag => return false,
+        // `*` is no pseudo-element.
+        None if ma.forms.views.contains(&e.tag) => return false,
+        _ => {}
     }
     if c.id.is_some() && c.id != e.id {
         return false;
@@ -987,12 +1231,15 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
             Pseudo::Disabled => e.attr(ma.forms.disabled).is_some(),
             Pseudo::Enabled => e.attr(ma.forms.disabled).is_none(),
             Pseudo::Checked => n.state.contains(ElementState::CHECKED),
-            Pseudo::Open => n.state.contains(ElementState::OPEN),
+            Pseudo::Open => forms::open(n, e, &ma.forms),
+            Pseudo::Modal => n.state.contains(ElementState::MODAL),
+            Pseudo::PopoverOpen => n.state.contains(ElementState::POPOVER_OPEN),
             Pseudo::PlaceholderShown => n.state.contains(ElementState::PLACEHOLDER_SHOWN),
             Pseudo::Dragging => n.state.contains(ElementState::DRAGGING),
             Pseudo::Drop => n.state.contains(ElementState::DROP),
             Pseudo::DropActive => n.state.contains(ElementState::DROP_ACTIVE),
             Pseudo::NavBlocked(sides) => n.state.intersects(*sides),
+            Pseudo::TargetPlace(place) => n.state.contains(*place),
             Pseudo::FirstChild => !element_siblings(tree, node, false),
             Pseudo::LastChild => !element_siblings(tree, node, true),
             Pseudo::OnlyChild => !element_siblings(tree, node, false) && !element_siblings(tree, node, true),
@@ -1002,7 +1249,8 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
             Pseudo::OnlyOfType => {
                 position(tree, node, true, true, ma) == 1 && position(tree, node, false, true, ma) == 1
             }
-            Pseudo::Root => n
+            Pseudo::ScopeRoot if ma.root.get().is_some() => ma.root.get() == Some(node),
+            Pseudo::Root | Pseudo::ScopeRoot => n
                 .parent()
                 .is_some_and(|p| matches!(tree.node(p).kind, NodeKind::Document)),
             Pseudo::Scope => ma.scope.get() == Some(node),
@@ -1013,248 +1261,12 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
             return false;
         }
     }
-    c.languages.iter().all(|language| language.matches(tree, node, ma))
+    // Asked first, as almost no selector has one, and this runs for each that may match.
+    (c.languages.is_empty() || c.languages.iter().all(|language| language.matches(tree, node, ma)))
         && c.logical.iter().all(|logic| logic.matches(tree, node, ma, key))
         && c.filtered_nth.iter().all(|nth| nth.matches(tree, node, ma, key))
         && c.has.iter().all(|has| has.matches(tree, node, ma))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::dom::{SourceId, parse};
-    use crate::style::token::tokenize;
-
-    fn sel(s: &str, atoms: &mut Atoms) -> Result<Vec<Selector>, SelectorError> {
-        parse_list(&tokenize(s), atoms)
-    }
-
-    #[test]
-    fn specificity_orders_like_css() {
-        let mut a = Atoms::default();
-        let s = |src: &str, a: &mut Atoms| sel(src, a).unwrap()[0].specificity;
-        assert!(s("#x", &mut a) > s(".a.b.c", &mut a));
-        assert!(s(".a", &mut a) > s("div span", &mut a));
-        assert_eq!(s("div > p.x:hover[data-y]", &mut a), (3 << 10) | 2);
-    }
-
-    #[test]
-    fn pseudo_elements_end_a_selector_and_count_as_a_type() {
-        let mut a = Atoms::default();
-        let one = sel("a.x:hover::before", &mut a).unwrap();
-        assert_eq!(one[0].element, PseudoElement::Before);
-        assert_eq!(one[0].specificity, (2 << 10) | 2);
-        assert_eq!(sel("p:after", &mut a).unwrap()[0].element, PseudoElement::After);
-        let bare = sel("::AFTER", &mut a).unwrap();
-        assert_eq!(bare[0].element, PseudoElement::After);
-        assert_eq!(bare[0].subject(), &Compound::default());
-        assert_eq!(sel("p", &mut a).unwrap()[0].element, PseudoElement::None);
-    }
-
-    #[test]
-    fn refuses_with_reasons() {
-        let mut a = Atoms::default();
-        assert!(sel("a + > b", &mut a).is_err());
-        assert!(
-            sel("p::placeholder", &mut a)
-                .unwrap_err()
-                .message
-                .contains("isn't a pseudo-element")
-        );
-        assert!(
-            sel("p::before:hover", &mut a)
-                .unwrap_err()
-                .message
-                .contains("must end its selector")
-        );
-        assert!(
-            sel("li:nth-of-type(2 of .x)", &mut a)
-                .unwrap_err()
-                .message
-                .contains("of selector list")
-        );
-        assert!(sel("li:nth-child(2n+)", &mut a).is_err());
-        assert!(sel("li:nth-child(1.5)", &mut a).is_err());
-        assert!(sel("li:nth-child()", &mut a).is_err());
-        assert_eq!(
-            sel(":hovr", &mut a).unwrap_err().help.as_deref(),
-            Some("did you mean `:hover`?")
-        );
-        assert!(sel("a,", &mut a).is_err());
-        assert!(sel("> a", &mut a).is_err());
-    }
-
-    /// `:hover-by(n)` and the others name one user, a whole number from 1 to 8, and count as a pseudo-class.
-    #[test]
-    fn user_pseudo_classes() {
-        let mut a = Atoms::default();
-        let one = sel("button:focus-within-by( 2 ).x", &mut a).unwrap();
-        assert_eq!(one[0].subject().pseudos, [Pseudo::By(ElementState::FOCUS_WITHIN, 0b10)]);
-        assert_eq!(one[0].specificity, (2 << 10) | 1);
-        assert_eq!(sel(":hover-by(8), :active-by(1)", &mut a).unwrap().len(), 2);
-        for bad in [
-            ":hover-by(0)",
-            ":hover-by(9)",
-            ":hover-by(1.5)",
-            ":hover-by(x)",
-            ":hover-by()",
-            ":hover-by(1 2)",
-        ] {
-            let e = sel(bad, &mut a).unwrap_err();
-            assert!(e.message.contains("takes a user"), "{bad}: {}", e.message);
-        }
-        assert!(sel(":hover-by(1", &mut a).is_err());
-    }
-
-    #[test]
-    fn matches_against_a_tree() {
-        let mut atoms = Atoms::default();
-        let html = r#"<main id="m"><ul class="list"><li class="a">1</li><li data-k="x y" disabled>2</li></ul></main>"#;
-        let m = parse(SourceId(0), html, &mut atoms);
-        let ma = MatchAtoms::new(&mut atoms);
-        let t = &m.tree;
-        let lis: Vec<_> = t
-            .descendants(t.root())
-            .filter(|&n| t.element(n).is_some_and(|e| atoms.name(e.tag) == "li"))
-            .collect();
-        let check = |s: &str, atoms: &mut Atoms| -> Vec<bool> {
-            let sel = &sel(s, atoms).unwrap()[0];
-            lis.iter().map(|&n| matches(sel, t, n, &ma)).collect()
-        };
-        assert_eq!(check("li", &mut atoms), [true, true]);
-        assert_eq!(check("#m li.a", &mut atoms), [true, false]);
-        assert_eq!(check("main > li", &mut atoms), [false, false]);
-        assert_eq!(check(".list > li:last-child", &mut atoms), [false, true]);
-        assert_eq!(check("[data-k~=y]", &mut atoms), [false, true]);
-        assert_eq!(check("li:disabled", &mut atoms), [false, true]);
-        assert_eq!(check(":root li:first-child", &mut atoms), [true, false]);
-    }
-
-    #[test]
-    fn reads_positions() {
-        let ab = |s: &str| an_plus_b(&tokenize(s));
-        for (src, want) in [
-            ("odd", (2, 1)),
-            ("EVEN", (2, 0)),
-            ("3", (0, 3)),
-            ("+3", (0, 3)),
-            ("-2", (0, -2)),
-            ("n", (1, 0)),
-            ("-n+3", (-1, 3)),
-            ("2n+1", (2, 1)),
-            ("2n + 1", (2, 1)),
-            ("2n-1", (2, -1)),
-            ("2n - 1", (2, -1)),
-            ("+n", (1, 0)),
-            ("-3n", (-3, 0)),
-            ("10n+0", (10, 0)),
-        ] {
-            assert_eq!(ab(src), Some(want), "{src}");
-        }
-        for bad in [
-            "", "2n+", "n2", "1.5", "2m+1", "odd 1", "2n+1n", "+ 3", "- n + 3", "3 2",
-        ] {
-            assert_eq!(ab(bad), None, "{bad}");
-        }
-    }
-
-    /// Positions remembered over a pass are the ones counted afresh, whatever order elements are asked about
-    /// in: siblings in turn (as the cascade goes), backwards, or jumping about, in lists nested in each other.
-    #[test]
-    fn remembered_positions_are_counted_ones() {
-        let mut atoms = Atoms::default();
-        let mut html = String::from("<div>");
-        let mut seed = 7u32;
-        let mut next = || {
-            seed ^= seed << 13;
-            seed ^= seed >> 17;
-            seed ^= seed << 5;
-            seed
-        };
-        for i in 0..60 {
-            html.push_str(match next() % 5 {
-                0 => "<p>x</p>",
-                1 => "text",
-                2 => "<ul><li>a</li><b>b</b><li>c</li></ul>",
-                _ => "<li>y</li>",
-            });
-            if i % 17 == 0 {
-                html.push_str("<section><li>1</li><li>2</li>t<p>3</p><li>4</li></section>");
-            }
-        }
-        html.push_str("</div>");
-        let m = parse(SourceId(0), &html, &mut atoms);
-        let t = &m.tree;
-        let els: Vec<_> = t.descendants(t.root()).filter(|&n| t.element(n).is_some()).collect();
-        let sels: Vec<Selector> = [
-            ":nth-child(odd)",
-            ":nth-child(3n+2)",
-            ":nth-last-child(-n+4)",
-            ":nth-of-type(2n)",
-            ":nth-last-of-type(3)",
-            ":first-of-type",
-            ":last-of-type",
-            ":only-of-type",
-        ]
-        .iter()
-        .map(|s| sel(s, &mut atoms).unwrap().remove(0))
-        .collect();
-        let fresh = |atoms: &mut Atoms, n| -> Vec<bool> {
-            sels.iter().map(|s| matches(s, t, n, &MatchAtoms::new(atoms))).collect()
-        };
-        let want: Vec<Vec<bool>> = els.iter().map(|&n| fresh(&mut atoms, n)).collect();
-        let mut orders: Vec<Vec<usize>> = vec![(0..els.len()).collect(), (0..els.len()).rev().collect()];
-        let mut jumpy: Vec<usize> = (0..els.len()).collect();
-        for i in (1..jumpy.len()).rev() {
-            jumpy.swap(i, next() as usize % (i + 1));
-        }
-        orders.push(jumpy);
-        for order in orders {
-            let ma = MatchAtoms::new(&mut atoms);
-            for &i in &order {
-                let got: Vec<bool> = sels.iter().map(|s| matches(s, t, els[i], &ma)).collect();
-                assert_eq!(got, want[i], "element {i}");
-            }
-        }
-    }
-
-    #[test]
-    fn counts_siblings() {
-        let mut atoms = Atoms::default();
-        let html = "<ul><li>1</li><p>a</p><li>2</li>text<li>3</li><p>b</p><li>4</li><li>5</li></ul>";
-        let m = parse(SourceId(0), html, &mut atoms);
-        let ma = MatchAtoms::new(&mut atoms);
-        let t = &m.tree;
-        let kids: Vec<_> = t
-            .descendants(t.root())
-            .filter(|&n| t.element(n).is_some_and(|e| matches!(atoms.name(e.tag), "li" | "p")))
-            .collect();
-        assert_eq!(kids.len(), 7);
-        let check = |s: &str, atoms: &mut Atoms| -> String {
-            let sel = &sel(s, atoms).unwrap()[0];
-            kids.iter()
-                .map(|&n| if matches(sel, t, n, &ma) { '1' } else { '.' })
-                .collect()
-        };
-        // In order: li p li li p li li; text between doesn't count.
-        assert_eq!(check(":nth-child(odd)", &mut atoms), "1.1.1.1");
-        assert_eq!(check(":nth-child(even)", &mut atoms), ".1.1.1.");
-        assert_eq!(check(":nth-child(3)", &mut atoms), "..1....");
-        assert_eq!(check(":nth-child(-n+3)", &mut atoms), "111....");
-        assert_eq!(check(":nth-child(3n+1)", &mut atoms), "1..1..1");
-        assert_eq!(check(":nth-child(n+5)", &mut atoms), "....111");
-        assert_eq!(check(":nth-child(0)", &mut atoms), ".......");
-        assert_eq!(check(":nth-last-child(2)", &mut atoms), ".....1.");
-        assert_eq!(check("li:nth-of-type(2)", &mut atoms), "..1....");
-        assert_eq!(check("li:nth-of-type(odd)", &mut atoms), "1..1..1");
-        assert_eq!(check(":nth-last-of-type(1)", &mut atoms), "....1.1");
-        assert_eq!(check(":first-of-type", &mut atoms), "11.....");
-        assert_eq!(check(":last-of-type", &mut atoms), "....1.1");
-        assert_eq!(check(":only-of-type", &mut atoms), ".......");
-        // Each is a class's worth of specificity.
-        assert_eq!(
-            sel("li:nth-child(2n)", &mut atoms).unwrap()[0].specificity,
-            (1 << 10) | 1
-        );
-    }
-}
+mod tests;

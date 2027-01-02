@@ -2,7 +2,9 @@
 
 use std::sync::Arc;
 
-use crate::style::values::{Color, ColorValue, Gradient, Length};
+use super::ShapeBox;
+use crate::style::shape::ShapePath;
+use crate::style::values::{Color, ColorValue, Length, LengthAuto};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FillRule {
@@ -96,26 +98,105 @@ pub enum SvgFill {
     },
 }
 
-/// `clip-path`.
+/// `clip-path`, and the older `clip` with it, as so few elements have one.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum ClipPathValue {
     #[default]
     None,
     /// `url(#id)`: the `clipPath` element with that id.
     Url(Arc<str>),
-    /// A basic shape, in the element's border box (an svg shape's bounding box).
-    Shape(Arc<BasicShape>),
+    /// A basic shape, in that box of the element's.
+    Shape(Arc<BasicShape>, GeometryBox),
+    /// That box, with its rounded corners.
+    Box(GeometryBox),
+    /// `clip: rect()`, and the `clip-path` beside it.
+    Clipped(Arc<ClipRect>),
 }
 
-/// `mask` and `mask-image`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub enum MaskValue {
+/// `clip: rect()` of an element: what an absolutely positioned box shows of itself and all that's in it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClipRect {
+    /// Where its top, right, bottom and left edges are, from the top and the left of the border box; `auto` is that
+    /// box's own edge.
+    pub edges: [LengthAuto; 4],
+    /// `clip-path`, never another of these.
+    pub path: ClipPathValue,
+}
+
+impl ClipPathValue {
+    /// `clip-path` alone.
+    #[inline]
+    pub fn path(&self) -> &ClipPathValue {
+        match self {
+            Self::Clipped(c) => &c.path,
+            v => v,
+        }
+    }
+
+    /// The edges of `clip: rect()`, or `None` for `auto`.
+    pub fn rect(&self) -> Option<&[LengthAuto; 4]> {
+        match self {
+            Self::Clipped(c) => Some(&c.edges),
+            _ => None,
+        }
+    }
+
+    /// Sets `clip-path`, and leaves `clip` as it is.
+    pub fn set_path(&mut self, path: ClipPathValue) {
+        match self {
+            Self::Clipped(c) => Arc::make_mut(c).path = path,
+            v => *v = path,
+        }
+    }
+
+    /// Sets `clip`, and leaves `clip-path` as it is.
+    pub fn set_rect(&mut self, edges: Option<[LengthAuto; 4]>) {
+        let path = self.path().clone();
+        *self = match edges {
+            Some(edges) => Self::Clipped(Arc::new(ClipRect { edges, path })),
+            None => path,
+        };
+    }
+}
+
+/// The box a `clip-path` is, or its shape is in: `<geometry-box>`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GeometryBox {
+    Margin,
     #[default]
-    None,
-    /// `url(#id)`: the svg `mask` element with that id.
-    Url(Arc<str>),
-    /// A gradient, whose alpha masks the border box.
-    Image(Arc<Gradient>),
+    Border,
+    /// Along the middle of the borders.
+    HalfBorder,
+    Padding,
+    Content,
+    /// An svg element's bounds, without its stroke.
+    Fill,
+    /// An svg element's bounds, with its stroke.
+    Stroke,
+    /// The svg viewport an svg element is in.
+    View,
+}
+
+impl GeometryBox {
+    /// The box it is of an element with a CSS box, which has none of the svg ones.
+    pub fn of_css_box(self) -> ShapeBox {
+        match self {
+            Self::Margin => ShapeBox::Margin,
+            Self::Border | Self::Stroke | Self::View => ShapeBox::Border,
+            Self::HalfBorder => ShapeBox::HalfBorder,
+            Self::Padding => ShapeBox::Padding,
+            Self::Content | Self::Fill => ShapeBox::Content,
+        }
+    }
+
+    /// The box it is of an svg element, which has none of the CSS ones: `Fill`, `Stroke` or `View`.
+    pub fn of_svg(self) -> GeometryBox {
+        match self {
+            Self::Margin | Self::Border | Self::HalfBorder | Self::Stroke => Self::Stroke,
+            Self::Padding | Self::Content | Self::Fill => Self::Fill,
+            Self::View => Self::View,
+        }
+    }
 }
 
 /// `mask-type`: whether a `mask` element masks by its luminance or its alpha.
@@ -146,12 +227,18 @@ pub enum BasicShape {
     },
     Polygon {
         rule: FillRule,
+        /// The radius its corners are rounded by, as far as their sides leave room for.
+        round: Length,
         points: Arc<[(Length, Length)]>,
     },
     /// SVG path data, in pixels from the reference box's corner.
     Path {
         rule: FillRule,
         d: Arc<str>,
+    },
+    Shape {
+        rule: FillRule,
+        path: Arc<ShapePath>,
     },
 }
 
@@ -161,6 +248,8 @@ pub enum ShapeRadius {
     Length(Length),
     ClosestSide,
     FarthestSide,
+    ClosestCorner,
+    FarthestCorner,
 }
 
 #[derive(Clone, Debug, PartialEq)]

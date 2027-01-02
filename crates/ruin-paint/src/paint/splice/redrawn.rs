@@ -199,7 +199,7 @@ pub(super) fn draw(
 ) {
     let layout = b.layout;
     holders.reset();
-    roots.sort_unstable_by_key(|r| (r.drawn, r.at));
+    roots.order_by_key(|r| (r.drawn, r.at));
     for root in roots.iter().rev().take_while(|r| r.drawn) {
         let (s, e) = (root.at, root.end);
         if root.empty {
@@ -207,8 +207,7 @@ pub(super) fn draw(
             near.find_placed(index, holders, root.new as usize, s);
         }
         b.cmds.clear();
-        let (db, dt, sorted) = (index.drawn_boxes.len(), index.drawn_texts.len(), index.node_texts.len());
-        let ds = index.scenes.len();
+        let marks = redraw::Marks::of(index);
         b.glyphs = std::mem::take(&mut list.glyphs);
         b.index = Some(std::mem::take(index));
         (b.origin, b.space, b.unit) = (PaintIndex::origin(layout, root.space), root.space, root.new_unit);
@@ -216,9 +215,7 @@ pub(super) fn draw(
         *index = b.index.take().expect("the index lent to the builder");
         list.glyphs = std::mem::take(&mut b.glyphs);
         let n = b.cmds.len() as u32;
-        let new_boxes = index.drawn_boxes.split_off(db);
-        let new_texts = index.drawn_texts.split_off(dt);
-        let new_scenes = index.scenes.split_off(ds);
+        let new = redraw::Drawn::since(&marks, index);
         // What was after it moves past what goes in, then it goes in.
         if root.empty {
             resize::insert(list, index, near, root.new as usize, s, n, &mut []);
@@ -230,28 +227,7 @@ pub(super) fn draw(
                 index.dead += glyphs.len();
             }
         }
-        for &j in &new_boxes {
-            index.boxes[j as usize].add(s);
-        }
-        for &t in &new_texts {
-            let range = &mut index.texts[t as usize];
-            *range = range.start + s..range.end + s;
-        }
-        index.drawn_boxes.extend(new_boxes);
-        index.drawn_texts.extend(new_texts);
-        index.scenes.extend(new_scenes.into_iter().map(|mut d| {
-            d.cmds = d.cmds.start + s..d.cmds.end + s;
-            d
-        }));
-        let mut drew = index.node_texts.split_off(sorted);
-        drew.sort_unstable();
-        drew.dedup();
-        for x in drew {
-            let at = index.node_texts.partition_point(|&y| y < x);
-            if index.node_texts.get(at) != Some(&x) {
-                index.node_texts.insert(at, x);
-            }
-        }
+        new.place(index, s);
     }
 }
 

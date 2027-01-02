@@ -10,7 +10,9 @@
 //! effect animating) rewrites the records that hold them in place, as a patch, instead of building again.
 
 use super::*;
-use crate::paint::{FilterStep, MAX_BLUR_REACH, blur_reach, mul_matrix, scaled_filter_reach, shadow_matrix};
+use crate::paint::{
+    FilterStep, MAX_BLUR_REACH, blur_reach, filter_scale, mul_matrix, scaled_filter_reach, shadow_matrix,
+};
 
 /// A filter open while building: its steps, how much the transform it opened in scales distances, and the clip
 /// it opened in (what its result composites through).
@@ -64,7 +66,7 @@ fn roomy_reach(steps: &[FilterStep], scale: f32, room: f32) -> i32 {
                     + blur_reach(roomy_sigma(sigma * scale, room)) as i32
             }
         })
-        .sum()
+        .fold(0, i32::saturating_add)
 }
 
 /// What a filter built into passes left ([`Build::pop_filter`]): the steps it was built with, how far its passes
@@ -369,6 +371,15 @@ pub(crate) fn blur_taps(cold: &Cold) -> u64 {
     }
 }
 
+/// The factor a [`BLUR`] that shrinks ([`BLUR_SHRINK`]) does it by: its param, or its chain's in an animated blur's
+/// ([`BLUR_GATED`]), drawn now or not.
+pub(crate) fn shrinks_by(cold: &Cold) -> i32 {
+    match cold.flags & BLUR_GATED {
+        0 => cold.param as i32,
+        _ => (cold.flags >> BLUR_LEVEL_SHIFT & 0xff) as i32,
+    }
+}
+
 /// The param a [`BLUR`] draws with: its own, or for one in an animated blur's chain ([`BLUR_GATED`]) what its
 /// sigma makes it, `None` while that sigma's level isn't its chain's (`gated_blur` in paint.wgsl).
 pub(crate) fn gated_blur(cold: &Cold) -> Option<f32> {
@@ -435,10 +446,10 @@ impl Build {
         // Its passes are where it is now: a transition can't move what's inside alone.
         self.pin_motions();
         self.bounds_through_transforms();
-        let scale = self.xf().scale;
+        let scale = filter_scale(self.xf().scale);
         let room = if self.roomy { FILTER_ROOM } else { 1.0 };
         let reach = roomy_reach(steps, scale, room) as f32;
-        let parent = self.passes[self.open.last().expect("the root pass is open").0].bounds;
+        let parent = self.pass_bounds();
         let c = intersect(self.clip_bounds(), parent.map(|v| v as f32));
         let e = [c[0] - reach, c[1] - reach, c[2] + reach, c[3] + reach];
         let outer = self.clip;
@@ -501,7 +512,10 @@ impl Build {
             drawn[2].ceil() as i32,
             drawn[3].ceil() as i32,
         ];
-        let b = intersect_px(content, grow(view, roomy_reach(&f.steps, f.scale, f.room)));
+        let b = self.fit(intersect_px(
+            content,
+            grow(view, roomy_reach(&f.steps, f.scale, f.room)),
+        ));
         if empty_px(b) {
             return;
         }
@@ -539,30 +553,32 @@ impl Build {
         // their size wherever a patch moves it ([`BackdropPlace`]): a card that follows the pointer. One that changed
         // size before has room to grow ([`backdrop_room`]) where that stays inside its pass.
         self.pin_motions();
-        let scale = self.xf().scale;
+        let scale = filter_scale(self.xf().scale);
         let (parent, ..) = *self.open.last().expect("the root pass is open");
         let reach = animation
             .as_ref()
             .map_or_else(|| steps_reach(steps, scale), |a| a.reach(scale));
         let unit = backdrop_unit(steps, scale);
-        let placed = (self.xform != 0 && !self.loose() && self.flat() && animation.is_none())
-            .then(|| {
-                let (c, shown) = mask_clip_box(&self.clips, &self.xf_info, self.clip);
-                let inside = |v: &[i32; 4]| inside_px(grow(*v, reach), self.passes[parent].bounds);
-                let tight = backdrop_view(c, shown, unit)?;
-                let roomy = self.roomy.then(|| backdrop_room(tight, unit)).filter(inside);
-                roomy.or_else(|| Some(tight).filter(inside))
-            })
-            .flatten();
+        let within = self.pass_bounds();
+        let placed =
+            (self.xform != 0 && !self.loose() && self.flat() && animation.is_none() && self.sheet_here().is_none())
+                .then(|| {
+                    let (c, shown) = mask_clip_box(&self.clips, &self.xf_info, self.clip);
+                    let inside = |v: &[i32; 4]| inside_px(grow(*v, reach), within);
+                    let tight = backdrop_view(c, shown, unit)?;
+                    let roomy = self.roomy.then(|| backdrop_room(tight, unit)).filter(inside);
+                    roomy.or_else(|| Some(tight).filter(inside))
+                })
+                .flatten();
         if self.loose() || placed.is_some() {
             self.keep_same_scale();
         } else {
             self.bounds_through_transforms();
         }
-        let Some(view) = placed.or_else(|| self.clip_pass_bounds()) else {
+        let Some(view) = placed.or_else(|| self.clip_pass_bounds()).map(|v| self.fit(v)) else {
             return;
         };
-        let b = intersect_px(grow(view, reach), self.passes[parent].bounds);
+        let b = self.fit(intersect_px(grow(view, reach), within));
         if empty_px(b) {
             return;
         }
@@ -580,7 +596,12 @@ impl Build {
         });
         let backdrop = self.backdrops.len();
         self.passes[parent].items.push(PassItem::Backdrop(backdrop));
-        self.backdrops.push(BackdropPasses { copy, end: copy + 1 });
+        let through = self.sheet_here().map_or(0, |s| s.composite);
+        self.backdrops.push(BackdropPasses {
+            copy,
+            end: copy + 1,
+            through,
+        });
         if let Some(animation) = animation {
             self.animated_filter_passes(copy, b.map(|v| v as f32), view, scale, animation);
         } else {
@@ -616,7 +637,7 @@ impl Build {
     /// draws, the result composites into its pass, and every instance they drew is composited where a move can
     /// find it; or else bounds the backdrop through the transforms around it, as one not placed is.
     fn place_backdrop(&mut self, place: BackdropPlace) {
-        let BackdropPasses { copy, end } = self.backdrops[place.backdrop as usize];
+        let BackdropPasses { copy, end, .. } = self.backdrops[place.backdrop as usize];
         let ours = |items: &[PassItem]| {
             items
                 .iter()
@@ -653,7 +674,7 @@ impl Build {
             .iter()
             .map(|step| roomy_reach(std::slice::from_ref(step), s, room))
             .collect();
-        let after = |k: usize| reaches[k..].iter().sum::<i32>();
+        let after = |k: usize| reaches[k..].iter().fold(0, |a: i32, &b| a.saturating_add(b));
         let mut cur = Blurred::whole(src, src_b);
         let mut m: Option<[f32; 16]> = None;
         for (k, step) in steps.iter().enumerate() {
@@ -735,7 +756,7 @@ impl Build {
                         cur_b[3].max(moved[3]),
                     ];
                     let shows = grow(view, after(k + 1));
-                    let d_b = intersect_px(both, shows);
+                    let d_b = self.fit(intersect_px(both, shows));
                     if empty_px(d_b) {
                         return None;
                     }

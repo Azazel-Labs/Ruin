@@ -70,8 +70,7 @@ impl From<MinTrackSizingFunction> for MaxTrackSizingFunction {
 }
 
 impl MaxTrackSizingFunction {
-    /// An absolute length in some abstract units. Users of Taffy may define what they correspond
-    /// to in their application (pixels, logical pixels, mm, etc) as they see fit.
+    /// An absolute length, in whatever units the caller lays out in (pixels, logical pixels, mm, etc).
     #[inline(always)]
     pub const fn length(val: f32) -> Self {
         Self(CompactLength::length(val))
@@ -143,7 +142,7 @@ impl MaxTrackSizingFunction {
     }
 
     /// A `calc()` value. The value passed here is treated as an opaque handle to
-    /// the actual calc representation and may be a pointer, index, etc.
+    /// the actual calc representation, such as an index.
     ///
     /// The low 3 bits are used as a tag value and will be returned as 0.
     #[inline]
@@ -152,7 +151,7 @@ impl MaxTrackSizingFunction {
     }
 
     /// A `fit-content()` track sizing function whose limit is a `calc()` value. The value passed here is treated
-    /// as an opaque handle to the actual calc representation and may be a pointer, index, etc.
+    /// as an opaque handle to the actual calc representation, such as an index.
     ///
     /// The low 3 bits are used as a tag value and will be returned as 0.
     #[inline]
@@ -301,7 +300,7 @@ impl MaxTrackSizingFunction {
     ///
     /// This is useful when integrating with other libraries (e.g. for style inspection or
     /// serialization) as it allows the value to be pattern-matched without having to work
-    /// with the raw [`CompactLength`] tagged-pointer representation directly.
+    /// with the raw [`CompactLength`] representation directly.
     pub fn expand(self) -> ExpandedMaxTrackSizingFunction {
         match self.0.tag() {
             CompactLength::LENGTH_TAG => ExpandedMaxTrackSizingFunction::Length(self.0.value()),
@@ -344,7 +343,7 @@ pub enum ExpandedMaxTrackSizingFunction {
     FitContentCalc(CalcHandle),
     /// A fraction of the leftover space (see [`MaxTrackSizingFunction::fr`])
     Fr(f32),
-    /// A `calc()` value (see [`MaxTrackSizingFunction::calc`]). The pointer is an opaque handle to
+    /// A `calc()` value (see [`MaxTrackSizingFunction::calc`]). It's an opaque handle to
     /// the calc representation, exactly as passed to the constructor.
     Calc(CalcHandle),
 }
@@ -437,8 +436,7 @@ impl From<MaxTrackSizingFunction> for MinTrackSizingFunction {
 }
 
 impl MinTrackSizingFunction {
-    /// An absolute length in some abstract units. Users of Taffy may define what they correspond
-    /// to in their application (pixels, logical pixels, mm, etc) as they see fit.
+    /// An absolute length, in whatever units the caller lays out in (pixels, logical pixels, mm, etc).
     #[inline(always)]
     pub const fn length(val: f32) -> Self {
         Self(CompactLength::length(val))
@@ -474,7 +472,7 @@ impl MinTrackSizingFunction {
     }
 
     /// A `calc()` value. The value passed here is treated as an opaque handle to
-    /// the actual calc representation and may be a pointer, index, etc.
+    /// the actual calc representation, such as an index.
     ///
     /// The low 3 bits are used as a tag value and will be returned as 0.
     #[inline]
@@ -567,7 +565,7 @@ impl MinTrackSizingFunction {
     ///
     /// This is useful when integrating with other libraries (e.g. for style inspection or
     /// serialization) as it allows the value to be pattern-matched without having to work
-    /// with the raw [`CompactLength`] tagged-pointer representation directly.
+    /// with the raw [`CompactLength`] representation directly.
     pub fn expand(self) -> ExpandedMinTrackSizingFunction {
         match self.0.tag() {
             CompactLength::LENGTH_TAG => ExpandedMinTrackSizingFunction::Length(self.0.value()),
@@ -597,7 +595,7 @@ pub enum ExpandedMinTrackSizingFunction {
     MinContent,
     /// The `max-content` keyword (see [`MinTrackSizingFunction::max_content`])
     MaxContent,
-    /// A `calc()` value (see [`MinTrackSizingFunction::calc`]). The pointer is an opaque handle to
+    /// A `calc()` value (see [`MinTrackSizingFunction::calc`]). It's an opaque handle to
     /// the calc representation, exactly as passed to the constructor.
     Calc(CalcHandle),
 }
@@ -816,14 +814,86 @@ pub enum GridTemplateComponent<S: CheapCloneStr> {
     /// Automatically generate grid tracks to fit the available space using the specified definite track lengths
     /// Only valid if every track in template (not just the repetition) has a fixed size.
     Repeat(GridTemplateRepetition<S>),
+    /// `subgrid`: the tracks are those the box spans in the grid it's an item of. It's the list's only entry.
+    Subgrid(SubgridLines<S>),
+}
+
+/// What `subgrid` says of the lines a grid shares with the grid it's an item of.
+///
+/// See <https://drafts.csswg.org/css-grid-2/#subgrid-listing>
+#[derive(Clone, PartialEq, Debug)]
+pub struct SubgridLines<S: CheapCloneStr> {
+    /// Names for the lines, from the first on
+    pub names: Vec<SubgridNames<S>>,
+    /// Whether its gaps are the other grid's (`normal`), whatever [`Style::gap`] says
+    pub inherits_gap: bool,
+}
+
+/// Names for some of a subgrid's lines, one after another
+#[derive(Clone, PartialEq, Debug)]
+pub struct SubgridNames<S: CheapCloneStr> {
+    /// How often they're repeated: `AutoFill` is as often as there are lines for
+    pub count: RepetitionCount,
+    /// The names of each line
+    pub lines: Vec<Vec<S>>,
+}
+
+impl<S: CheapCloneStr> SubgridLines<S> {
+    /// How many tracks it spans when it doesn't say: as many as it has names for, and at least one.
+    pub fn automatic_span(&self) -> u16 {
+        let lines = self.names.iter().fold(0usize, |lines, names| {
+            let count = match names.count {
+                RepetitionCount::Count(count) => count as usize,
+                RepetitionCount::AutoFill | RepetitionCount::AutoFit => 1,
+            };
+            lines.saturating_add(count.saturating_mul(names.lines.len()))
+        });
+        lines.saturating_sub(1).clamp(1, MAX_GRID_TRACKS as usize) as u16
+    }
+
+    /// The names of each of `count` lines, with what's repeated repeated: fewer than that where it names fewer.
+    pub(crate) fn lines(&self, count: usize) -> impl Iterator<Item = &[S]> {
+        let mut fixed = 0usize;
+        let mut each = 1;
+        for names in &self.names {
+            match names.count {
+                RepetitionCount::Count(n) => {
+                    fixed = fixed.saturating_add((n as usize).saturating_mul(names.lines.len()));
+                }
+                RepetitionCount::AutoFill | RepetitionCount::AutoFit => each = names.lines.len().max(1),
+            }
+        }
+        let filled = count.saturating_sub(fixed) / each;
+        self.names
+            .iter()
+            .flat_map(move |names| {
+                let times = match names.count {
+                    RepetitionCount::Count(n) => n as usize,
+                    RepetitionCount::AutoFill | RepetitionCount::AutoFit => filled,
+                };
+                (0..times).flat_map(|_| names.lines.iter().map(|line| line.as_slice()))
+            })
+            .take(count)
+    }
 }
 
 impl<S: CheapCloneStr> GridTemplateComponent<S> {
-    /// Convert a `GridTemplateComponent` into a `GridTemplateComponentRef`
+    /// What `subgrid` says of the lines, if that's what the whole list is
+    #[inline]
+    pub fn subgrid(list: &[Self]) -> Option<&SubgridLines<S>> {
+        match list.first() {
+            Some(Self::Subgrid(lines)) => Some(lines),
+            _ => None,
+        }
+    }
+
+    /// Convert a `GridTemplateComponent` into a `GridTemplateComponentRef`. `subgrid` has no tracks of its own, and gives
+    /// an `auto` one in their place: ask [`GridTemplateComponent::subgrid`] first
     pub fn as_component_ref(&self) -> GenericGridTemplateComponent<S, &GridTemplateRepetition<S>> {
         match self {
             GridTemplateComponent::Single(size) => GenericGridTemplateComponent::Single(*size),
             GridTemplateComponent::Repeat(repetition) => GenericGridTemplateComponent::Repeat(repetition),
+            GridTemplateComponent::Subgrid(_) => GenericGridTemplateComponent::Single(TrackSizingFunction::AUTO),
         }
     }
 }

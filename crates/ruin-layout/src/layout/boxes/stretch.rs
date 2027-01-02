@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// How many boxes in each other's lines a share of a height is taken in (see [`Boxes::deep_in_lines`]).
+const DEEPEST: usize = 8;
+
 impl Boxes {
     /// Forgets how leaf `n` and the boxes holding it stretch: its text changed, and they kept what they
     /// measured.
@@ -14,19 +17,19 @@ impl Boxes {
     }
 
     /// Keeps what box `n` was just laid out with if it's of a fixed size, to lay it out again on its own; lets
-    /// go of what it kept if not.
-    pub(crate) fn keep_input(&mut self, n: NodeId, input: LayoutInput) {
+    /// go of what it kept if not, or if its lines count towards a clamp around it (`clamped`).
+    pub(crate) fn keep_input(&mut self, n: NodeId, input: LayoutInput, clamped: bool) {
         let i = index(n);
         let kept = self.nodes[i].input;
-        if fixed_size(&self.styles[self.style_of[i] as usize]) {
+        if !clamped && fixed_size(&self.styles[self.style_of[i] as usize]) {
             if kept != NONE {
-                self.inputs[kept as usize] = input;
+                self.inputs[kept as usize] = (input, false);
             } else if let Some(k) = self.free_inputs.pop() {
-                self.inputs[k as usize] = input;
+                self.inputs[k as usize] = (input, false);
                 self.nodes[i].input = k;
             } else {
                 self.nodes[i].input = self.inputs.len() as u32;
-                self.inputs.push(input);
+                self.inputs.push((input, false));
             }
         } else if kept != NONE {
             self.free_inputs.push(kept);
@@ -34,10 +37,23 @@ impl Boxes {
         }
     }
 
-    /// Forgets how box `i` stretches.
+    /// Notes of box `n`, just laid out as `output`, whether a box in it is placed by one that holds it, if what it was
+    /// laid out with is kept.
+    #[inline]
+    pub(crate) fn keep_held(&mut self, n: NodeId, output: &LayoutOutput) {
+        if !output.oof_candidates.is_empty() {
+            let kept = self.nodes[index(n)].input;
+            if let Some((_, held)) = self.inputs.get_mut(kept as usize) {
+                *held = true;
+            }
+        }
+    }
+
+    /// Forgets how box `i` stretches, and how a grid's items fit and are laid out.
     pub(crate) fn unstretch(&mut self, i: usize) {
         let node = &mut self.nodes[i];
         node.stretch_from = f32::INFINITY;
+        node.all_alike = false;
         let e = std::mem::replace(&mut node.elastic, NONE);
         if e != NONE {
             self.free_elastics.push(e);
@@ -127,6 +143,13 @@ impl Boxes {
                 if l.size.width + margins > inner - SAME {
                     return f32::INFINITY;
                 }
+                // So may one whose text wraps or is fitted to it (`text-fit`), which grows with more room.
+                let node = &self.nodes[index(k)];
+                let text = matches!(node.kind, Kind::Text(_) | Kind::TextBox(..));
+                if text && node.stretch_from == f32::INFINITY && ks.size.width == crate::flow::Dimension::fit_content()
+                {
+                    return f32::INFINITY;
+                }
                 from = from.max(l.size.width + margins + SAME);
             } else {
                 let k_from = self.nodes[index(k)].stretch_from;
@@ -197,6 +220,9 @@ impl Boxes {
             }
             self.clear_cache(i);
             self.forget_asked(i);
+            // The boxes holding it keep what they measured of it: what it's asked from here on isn't all they were laid
+            // out from, so it keeps no records until it changes (see [`Boxes::asked`]).
+            self.nodes[i].full = self.nodes[i].watched;
             let e = std::mem::replace(&mut self.nodes[i].elastic, NONE);
             if e != NONE {
                 self.free_elastics.push(e);
@@ -223,6 +249,20 @@ impl Boxes {
         node.len > 0 && matches!(node.kind, Kind::Text(_) | Kind::TextBox(..))
     }
 
+    /// Whether leaf `n` is in the lines of more than [`DEEPEST`] boxes in each other's lines. A share of a height is
+    /// none there, as one of a height that isn't known: a box as wide as its height makes it would come out at two
+    /// widths for each of the box it's in, one to find that box's height and one at that height, and so at a thousand in
+    /// ten of them.
+    pub(crate) fn deep_in_lines(&self, n: NodeId) -> bool {
+        let mut around = 0;
+        let mut at = self.nodes[index(n)].parent;
+        while let Some(k) = at {
+            at = self.nodes[index(k)].parent;
+            around += at.is_some_and(|p| self.has_inline_boxes(p)) as usize;
+        }
+        around > DEEPEST
+    }
+
     /// Whether the inline boxes of leaf `n` are as big at any width it's given that they fit in: placed in flow,
     /// with nothing across them a share of that width.
     pub(crate) fn boxes_hold(&self, n: NodeId) -> bool {
@@ -233,6 +273,8 @@ impl Boxes {
             let (p, b) = (&ks.padding, &ks.border);
             let edges = [p.left, p.right, p.top, p.bottom, b.left, b.right, b.top, b.bottom];
             !ks.position.is_out_of_flow()
+                && unlimited(ks.inset.left.into_raw())
+                && unlimited(ks.inset.right.into_raw())
                 && edges.iter().all(|e| tag(e.into_raw()) == LENGTH)
                 && unlimited(ks.margin.left.into_raw())
                 && unlimited(ks.margin.right.into_raw())
@@ -242,6 +284,25 @@ impl Boxes {
                     || width == crate::flow::Dimension::fit_content()
                     || width == crate::flow::Dimension::max_content())
         })
+    }
+
+    /// Whether box `n`'s height, or a limit of it, is a share of the height of the box it's in.
+    pub(crate) fn shares_height(&self, n: NodeId) -> bool {
+        let s = self.style_at(n);
+        let raw = [
+            s.size.height.into_raw(),
+            s.min_size.height.into_raw(),
+            s.max_size.height.into_raw(),
+        ];
+        !raw.iter().all(|&h| matches!(tag(h), LENGTH | AUTO))
+    }
+
+    /// Whether box `n` measures by the height of the box it's in: it takes a share of it, or it's a text whose inline
+    /// boxes do, which are shares of the same box. So may those of what's in an inline element be.
+    pub(crate) fn by_parents_height(&self, n: NodeId) -> bool {
+        self.shares_height(n)
+            || self.style_at(n).contain.contains(crate::flow::Contain::SHARES_THROUGH)
+            || matches!(self.kind(n), Kind::Text(_)) && self.kids_of(n).iter().any(|&k| self.shares_height(k))
     }
 
     /// Lets go of leaf node `i`'s records.
@@ -258,6 +319,13 @@ impl Boxes {
         }
         self.asked[last as usize].next = self.free;
         self.free = first;
+    }
+
+    /// Has leaf `n` keep no records of what it was asked: other lines in it than were there change what's laid out around
+    /// it, whatever its size.
+    pub(crate) fn keep_none(&mut self, n: NodeId) {
+        self.forget_asked(index(n));
+        self.nodes[index(n)].full = true;
     }
 
     /// Keeps what leaf `n` is asked from now on, for [`Boxes::asked`].

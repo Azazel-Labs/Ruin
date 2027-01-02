@@ -158,11 +158,11 @@ pub fn mono_root(a: f32, c: f32, b: f32, y: f32) -> f32 {
     t.clamp(0.0, 1.0)
 }
 
-/// Where an edge monotone in y (a line from `a` to `b`, or a quadratic curve through `c` when `quad`) crosses the
+/// Where an edge monotone in y (a line from `a` to `b`, or a quadratic curve through `c` when it has one) crosses the
 /// row through `p` (paths.wgsl `edge_crossing`): which way it goes, 1 down and -1 up for a row at a height in [its
 /// top, its bottom), 0 for none; and whether it crosses strictly right of `p`. A ray from `p` toward +x crosses
 /// it if so, one toward -x if not ([`winding`]); and `p` is on its left if so going down, if not going up.
-pub fn edge_crossing(p: Point, a: Point, c: Point, b: Point, quad: bool) -> (i32, bool) {
+pub fn edge_crossing(p: Point, a: Point, c: Option<Point>, b: Point) -> (i32, bool) {
     let dir = if a[1] <= p[1] && b[1] > p[1] {
         1
     } else if a[1] > p[1] && b[1] <= p[1] {
@@ -170,34 +170,45 @@ pub fn edge_crossing(p: Point, a: Point, c: Point, b: Point, quad: bool) -> (i32
     } else {
         return (0, false);
     };
-    let (lo, hi) = match quad {
-        true => (a[0].min(c[0]).min(b[0]), a[0].max(c[0]).max(b[0])),
-        false => (a[0].min(b[0]), a[0].max(b[0])),
+    let (lo, hi) = match c {
+        Some(c) => (a[0].min(c[0]).min(b[0]), a[0].max(c[0]).max(b[0])),
+        None => (a[0].min(b[0]), a[0].max(b[0])),
     };
     let right = if p[0] >= hi {
         false
     } else if p[0] < lo {
         true
     } else {
-        let x = match quad {
-            true => {
+        let x = match c {
+            Some(c) => {
                 let t = mono_root(a[1], c[1], b[1], p[1]);
                 let u = 1.0 - t;
                 a[0] * (u * u) + c[0] * (2.0 * u * t) + b[0] * (t * t)
             }
-            false => a[0] + (p[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0]),
+            None => a[0] + (p[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0]),
         };
         x > p[0]
     };
     (dir, right)
 }
 
-/// How an edge crossing as [`edge_crossing`] has it winds around its point, counted along a ray toward +x, or
-/// toward -x when `left` (paths.wgsl `winding`): the two rays count the same around a closed path.
-pub fn winding(dir: i32, right: bool, left: bool) -> i32 {
-    match (left, right) {
-        (false, true) => dir,
-        (true, false) => -dir,
+/// Which way [`winding`] counts edges from its point.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Ray {
+    /// Toward +x.
+    Right,
+    /// Toward -x.
+    Left,
+}
+
+ruin_css::when!(Ray: Left else Right);
+
+/// How an edge crossing as [`edge_crossing`] has it winds around its point, counted along `ray` (paths.wgsl
+/// `winding`): the two rays count the same around a closed path.
+pub fn winding((dir, right): (i32, bool), ray: Ray) -> i32 {
+    match (ray, right) {
+        (Ray::Right, true) => dir,
+        (Ray::Left, false) => -dir,
         _ => 0,
     }
 }
