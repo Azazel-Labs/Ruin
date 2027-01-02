@@ -1,4 +1,4 @@
-<!-- From README.md 651c4805eb455521b33d26290919225569d222c0, 2027-01-01. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 503c83b0bde18bd3056d2f8469c286f1ddd030af, 2027-01-02. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 <!-- /languages -->
 
-> 本页由机器翻译自 2027-01-01 的[英文 README](../../README.md)。如有出入，以英文版为准。发现错误？[请告诉我们](https://github.com/Azazel-Labs/Ruin/issues)，或直接修改本页。
+> 本页由机器翻译自 2027-01-02 的[英文 README](../../README.md)。如有出入，以英文版为准。发现错误？[请告诉我们](https://github.com/Azazel-Labs/Ruin/issues)，或直接修改本页。
 
 <img alt="A poster drawn by Ruin: the word Ruin in heavy black type on cream under 'Leave a mark', the line 'UI for games, apps and gadgets. GPU, CPU, tinyU. Redrawn only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="../../docs/readme/hero.png" width="100%">
 
@@ -127,8 +127,8 @@ HUD、调试面板、编辑器和应用共用一套 UI 系统，你在哪里发�
 手机应用、电视、电子书阅读器、手表、汽车、头显、智能眼镜、掌机、Stream Deck 和小不点们，目前都只在模拟器里跑过，按键手机只在设置成那种手机的浏览器里跑过，也还没有人试过真正的手柄或 Steam Deck。你有吗？[告诉我们效果怎么样](#tried-by-humans)。
 
 - ✍️ **三种写法，随意混用。** 画面和菜单用 HTML 和 CSS，调试面板和工具用立即模式，应用用保留式控件，配上编译时检查的 `ui!` 宏。
-- 🔗 **能调用你代码的标记。** `{money(gold)}` 显示一个值，`{if ready}…{/if}` 决定显示什么，`on:activated="{buy(item.id)}"` 调用你的处理函数，在 Rust、C、C#、Lua、Python、Godot 或脚本里都行（[怎么做](../../docs/binding.md)）。
-- 📐 **按 Web 自己的标准排版。** 弹性盒、网格、浮动、定位和行内文字，都用浏览器厂商共用的测试来检查。在 21,317 个不需要 JavaScript 的 CSS 测试里，Ruin 通过了将近四分之三（[测些什么](#web-standards)）。
+- 🔗 **能调用你代码的标记。** `{{money(gold)}}` 显示一个值，`{{if ready}}…{{/if}}` 决定显示什么，`on:activated="{{buy(item.id)}}"` 调用你的处理函数，在 Rust、C、C#、Lua、Python、Godot 或脚本里都行（[怎么做](../../docs/binding.md)）。
+- 📐 **按 Web 自己的标准排版。** 弹性盒、网格、浮动、定位和行内文字，都用浏览器厂商共用的测试来检查。在 21,317 个不需要 JavaScript 的 CSS 测试里，Ruin 通过了超过四分之三（[测些什么](#web-standards)）。
 - ⚡ **快，每一帧都快。** 只有变化波及的地方才会重新计算样式、排版和绘制。过渡、关键帧和 3D 翻转跟着 GPU 的时钟走，完全不用重新排版。什么都没变的一帧用不了 1 微秒。
 - 🎮 **为游戏而生。** Ruin 自己的窗口[能读取手柄](../../docs/guide.md#gamepads-in-the-window)，页面会显示玩家手里那个手柄的[按键](../../docs/input.md#pictures-of-the-buttons)。分屏时，每位玩家都有自己的文字光标和屏幕键盘；`ruin check --deck` 能找出在 Steam Deck 上太小的文字。在你的引擎里，它可以用你的任务系统和你的渲染器。
 - 🛰️ **立在游戏世界里的 UI。** 在[上面除 macroquad 以外的所有引擎](../../docs/world.md)里，页面都可以挂在 3D 场景中：直接画进场景的那一帧，中间没有纹理，所以从多远看都清晰。它可以环绕着读它的人弯曲，图层可以悬浮，游戏里的东西可以挡在它前面。在 Unreal 里，拉杆或仪表可以是[那个世界里真正的物体](../../examples/unreal/README.md#controls-the-game-draws)。[Cold Berth](../../examples/unreal/README.md#cold-berth) 就是一个没有别的 HUD 的游戏。
@@ -395,8 +395,8 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
   #pay { appearance: host(big-button); transition: --in 70ms; }
   #pay:active { --in: 1; }
 </style>
-<input id="dimmer" type="range" min="25" max="160" value="{light}">
-<button id="pay" on:activated="{deal()}">Buy</button>
+<input id="dimmer" type="range" min="25" max="160" value="{{light}}">
+<button id="pay" on:activated="{{deal()}}">Buy</button>
 ```
 
 - **控件归 Ruin 管。** `appearance: host(...)` 告诉它，那里什么都不要画。滑块的值、悬停、按下、焦点、鼠标和手柄仍然由它负责，按钮被按下时也由它来调用游戏。
@@ -546,11 +546,11 @@ cargo add ruin --features window,im,widgets
 
 - 🔊 **屏幕阅读器。** 每个页面都会说出上面有什么：名称、角色、值、表格，以及刚刚变了什么。测试会在 Chrome 自己的无障碍树里查找这一切，并检查 Unity、Unreal 和 Bevy 收到了什么。真正的屏幕阅读器 Orca 已经在 Linux 上 Ruin 的窗口里和 Chrome 里朗读过页面。
 - ⌨️ **不需要鼠标。** Tab、方向键或手柄都能在控件之间移动，共用一块屏幕的玩家各有各的焦点。
-- 🌍 **玩家的语言。** 页面里的 `{t('menu.start')}` 会向你的代码要文字，页面能在运行时切换语言。同一个页面可以从右到左，文字可以竖排，也可以缩小来装下更长的译文。[做法](../../docs/localization.md)
+- 🌍 **玩家的语言。** 页面里的 `{{t('menu.start')}}` 会向你的代码要文字，页面能在运行时切换语言。同一个页面可以从右到左，文字可以竖排，也可以缩小来装下更长的译文。[做法](../../docs/localization.md)
 - 🎚️ **玩家自己的设置。** 有人让系统减少动态效果或提高对比度，这里和浏览器一样会照做：`@media (prefers-reduced-motion: reduce)` 在 Ruin 的窗口里和网页上都有效。窗口也知道他们想要多大的字。
 - 🔎 **发布前检查一遍。** `ruin check --access` 会找出没有名称的控件、太淡的文字和太小的按钮。
 
-**还没有的：** macroquad、Lumina、音频插件和主机上的屏幕阅读器支持，译文里的复数和日期，泰语、老挝语、高棉语和缅甸语在词与词之间的换行，以及 Windows 的对比度主题。
+**还没有的：** macroquad、Lumina、音频插件和主机上的屏幕阅读器支持，译文里的复数和日期，以及 Windows 的对比度主题。
 
 **还没试过的：** 我们亲耳听过的屏幕阅读器只有 Orca。Godot 的阅读器也会收到页面内容，但那边还没有测试去读。如果你用 NVDA、讲述人、VoiceOver、TalkBack、切换控制或盲文点显器，[告诉我们效果怎么样](#tried-by-humans)。我们宁愿听到它不好用，也不想猜它好用。
 
@@ -741,23 +741,23 @@ cargo add ruin --features window,im,widgets
 
 ## 很快，而且有数据
 
-画完一帧要多久？在 **CPU 模式**下，每次发布时 CI 都在同一台 Linux 机器上跑完所有场景。Ruin 和 ThorVG 直接在 CPU 上绘制。Dear ImGui、egui 和 RmlUi 在这颗 CPU 上使用软件图形驱动。ThorVG 画的是手工摆好的布局。不同版本之间，运行器的 CPU 可能会变。
+画完一帧要多久？在 **CPU 模式**下，每次发布时 CI 都在同一台 Linux 机器上跑完所有场景。Ruin 直接在 CPU 上绘制。Dear ImGui、egui 和 RmlUi 在这颗 CPU 上使用软件图形驱动。不同版本之间，运行器的 CPU 可能会变。
 
-每一格显示最新的中位数（微秒），以及它与该行最快时间相比用了多久。**1× 最快，2× 要花两倍的时间。** 差距越大，倍数的颜色就越从绿变黄。下面的线是这个库在各个版本中的走势，越低越快。短横线表示没有结果。
+每一格显示最新的中位数（微秒），以及它与该行最快时间相比用了多久。**1× 最快，2× 要花两倍的时间。** 差距越大，倍数的颜色就越从绿变黄。下面的线是这个库在各个版本中的走势，越低越快。短横线表示没有结果。**Nothing changed**（没有变化）这一行没有倍数：Ruin 检查有没有变化，发现没有，就什么也不画。
 
-<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui, RmlUi and ThorVG by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui and RmlUi by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
 
 在[性能历史](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-1x&measure=complete_us#detail-title)里选 **Version** 可以查某个版本，选 **Hardware** 可以在同一套配置上比较各个版本。另请参阅[每个场景怎么计时](../../bench/README.md#completed-rendering-and-the-software-fallback)和[准备一帧的 CPU 时间](../../bench/README.md#frame-preparation)。
 
 **GPU 模式即将推出。** 我们还没有装好[用来做性能分析的 Linux 电脑](../../bench/README.md#gpu-mode)。我们会分别测量两件事：在屏幕外更新并画好一帧的时间，以及你要等多久才能[在屏幕上](../../bench/README.md#comparing-pages-on-screen)看到变化。
 
-<a href="../../bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui, RmlUi and ThorVG offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
+<a href="../../bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui and RmlUi offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
 
 <a id="web-standards"></a>
 
 ## Web 标准
 
-浏览器厂商共用一套针对 Web 标准的测试，[web-platform-tests](https://github.com/web-platform-tests/wpt)。Ruin 会运行其中不需要 JavaScript 的 CSS 测试：每个测试都检查一个页面和另一个用更简单的 CSS 写成的页面，是不是每个像素都一样。2026 年 12 月 30 日，Ruin 通过了 **21,317 个中的 15,735 个**，也就是 74%：弹性盒 933 个中的 815 个，背景 487 个中的 394 个，网格 1,678 个中的 1,350 个。这些测试覆盖整个 CSS，包括分页这类 Ruin 没有的东西。
+浏览器厂商共用一套针对 Web 标准的测试，[web-platform-tests](https://github.com/web-platform-tests/wpt)。Ruin 会运行其中不需要 JavaScript 的 CSS 测试：每个测试都检查一个页面和另一个用更简单的 CSS 写成的页面，是不是每个像素都一样。2027 年 1 月 1 日，Ruin 通过了 **21,317 个中的 16,166 个**，也就是 76%：弹性盒 933 个中的 827 个，背景 487 个中的 395 个，网格 1,678 个中的 1,378 个。这些测试覆盖整个 CSS，包括分页这类 Ruin 没有的东西。
 
 [按 CSS 领域分类的结果](https://azazel-labs.github.io/Ruin/conform/#standards)来自一次全新的运行，`main` 每次改动都会重新跑；如果原来通过的测试不再通过，每晚的检查就会失败。
 

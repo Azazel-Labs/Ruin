@@ -1,4 +1,4 @@
-<!-- From README.md 651c4805eb455521b33d26290919225569d222c0, 2027-01-01. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 503c83b0bde18bd3056d2f8469c286f1ddd030af, 2027-01-02. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 <!-- /languages -->
 
-> Trang này được dịch máy từ [README tiếng Anh](../../README.md) ngày 2027-01-01. Nếu có khác biệt, bản tiếng Anh là đúng. Thấy lỗi? [Hãy báo cho chúng tôi](https://github.com/Azazel-Labs/Ruin/issues) hoặc sửa trực tiếp trang này.
+> Trang này được dịch máy từ [README tiếng Anh](../../README.md) ngày 2027-01-02. Nếu có khác biệt, bản tiếng Anh là đúng. Thấy lỗi? [Hãy báo cho chúng tôi](https://github.com/Azazel-Labs/Ruin/issues) hoặc sửa trực tiếp trang này.
 
 <img alt="A poster drawn by Ruin: the word Ruin in heavy black type on cream under 'Leave a mark', the line 'UI for games, apps and gadgets. GPU, CPU, tinyU. Redrawn only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="../../docs/readme/hero.png" width="100%">
 
@@ -127,8 +127,8 @@ Một hệ thống UI duy nhất cho HUD, bảng gỡ lỗi, trình biên tập 
 Ứng dụng điện thoại, TV, máy đọc sách, đồng hồ, ô tô, kính thực tế ảo, kính thông minh, máy chơi game cầm tay, Stream Deck và mấy thứ tí hon đến nay mới chỉ chạy trong trình giả lập và mô phỏng, điện thoại phím bấm thì mới chỉ trong một trình duyệt được đặt giống như thế, và chưa ai thử tay cầm thật hay Steam Deck. Bạn có không? [Kể cho chúng tôi nghe nó chạy thế nào](#tried-by-humans).
 
 - ✍️ **Ba cách viết, trộn tùy ý.** HTML và CSS cho màn hình và menu, kiểu tức thời cho bảng gỡ lỗi và công cụ, widget được giữ lại cho ứng dụng, với macro `ui!` được kiểm tra khi biên dịch.
-- 🔗 **Mã đánh dấu gọi được mã của bạn.** `{money(gold)}` hiển thị một giá trị, `{if ready}…{/if}` chọn những gì xuất hiện, và `on:activated="{buy(item.id)}"` gọi trình xử lý của bạn, bằng Rust, C, C#, Lua, Python, Godot hoặc script ([cách làm](../../docs/binding.md)).
-- 📐 **Dàn trang theo chính tiêu chuẩn của web.** Flexbox, grid, float, định vị và văn bản trong dòng, được kiểm tra bằng bộ bài kiểm tra mà các hãng trình duyệt dùng chung. Ruin vượt qua gần ba phần tư trong số 21.317 bài kiểm tra CSS không cần JavaScript ([chúng kiểm tra những gì](#web-standards)).
+- 🔗 **Mã đánh dấu gọi được mã của bạn.** `{{money(gold)}}` hiển thị một giá trị, `{{if ready}}…{{/if}}` chọn những gì xuất hiện, và `on:activated="{{buy(item.id)}}"` gọi trình xử lý của bạn, bằng Rust, C, C#, Lua, Python, Godot hoặc script ([cách làm](../../docs/binding.md)).
+- 📐 **Dàn trang theo chính tiêu chuẩn của web.** Flexbox, grid, float, định vị và văn bản trong dòng, được kiểm tra bằng bộ bài kiểm tra mà các hãng trình duyệt dùng chung. Ruin vượt qua hơn ba phần tư trong số 21.317 bài kiểm tra CSS không cần JavaScript ([chúng kiểm tra những gì](#web-standards)).
 - ⚡ **Nhanh, và nhanh ở mọi khung hình.** Kiểu dáng, dàn trang và vẽ chỉ làm lại ở nơi thay đổi chạm tới. Chuyển tiếp, keyframe và lật 3D chạy theo đồng hồ của GPU, hoàn toàn không phải dàn trang lại. Khung hình không có gì thay đổi tốn chưa đến một micro giây.
 - 🎮 **Làm ra cho game.** Cửa sổ của chính Ruin [đọc được tay cầm](../../docs/guide.md#gamepads-in-the-window), và trang hiển thị đúng [các nút](../../docs/input.md#pictures-of-the-buttons) của tay cầm mà người chơi đang giữ. Khi chia màn hình, mỗi người chơi có con trỏ văn bản và bàn phím ảo riêng, còn `ruin check --deck` tìm ra chữ quá nhỏ trên Steam Deck. Trong engine của bạn, nó có thể dùng hệ thống job và trình kết xuất của bạn.
 - 🛰️ **UI đứng ngay trong thế giới game.** Trong [mọi engine ở trên trừ macroquad](../../docs/world.md), một trang có thể treo trong cảnh 3D của bạn: được vẽ thẳng vào khung hình của cảnh mà không qua texture trung gian, nên sắc nét từ mọi khoảng cách, uốn cong quanh người đọc, với các lớp lơ lửng và đồ vật của game che phía trước. Trong Unreal, cần gạt hay đồng hồ đo có thể là [vật thể thật của thế giới đó](../../examples/unreal/README.md#controls-the-game-draws). [Cold Berth](../../examples/unreal/README.md#cold-berth) là một game không có HUD nào khác.
@@ -395,8 +395,8 @@ Cần gạt và nút là mesh của chính Unreal, với ánh sáng và bóng đ
   #pay { appearance: host(big-button); transition: --in 70ms; }
   #pay:active { --in: 1; }
 </style>
-<input id="dimmer" type="range" min="25" max="160" value="{light}">
-<button id="pay" on:activated="{deal()}">Buy</button>
+<input id="dimmer" type="range" min="25" max="160" value="{{light}}">
+<button id="pay" on:activated="{{deal()}}">Buy</button>
 ```
 
 - **Ruin giữ phần điều khiển.** `appearance: host(...)` bảo nó đừng vẽ gì ở đó. Nó vẫn giữ giá trị của thanh trượt, xử lý rê chuột, nhấn, tiêu điểm, chuột và tay cầm, và gọi game khi nút được nhấn.
@@ -546,11 +546,11 @@ Một menu mà ai đó không thể đọc, với tới hay nghe được là m�
 
 - 🔊 **Trình đọc màn hình.** Trang nào cũng nói ra những gì có trên nó: tên, vai trò, giá trị, bảng, và điều gì vừa thay đổi. Các bài kiểm thử tìm tất cả những thứ đó trong chính cây trợ năng của Chrome, và kiểm tra những gì Unity, Unreal và Bevy được báo cho biết. Orca, một trình đọc màn hình thật, đã đọc to các trang trong cửa sổ của Ruin trên Linux và trong Chrome.
 - ⌨️ **Không cần chuột.** Tab, các phím mũi tên hoặc tay cầm đi từ điều khiển này sang điều khiển khác, và những người chơi chung một màn hình đều có tiêu điểm riêng.
-- 🌍 **Ngôn ngữ của người chơi.** `{t('menu.start')}` trong một trang hỏi mã của bạn để lấy lời, và trang đổi ngôn ngữ ngay khi đang chạy. Cũng trang đó có thể đi từ phải sang trái, dòng chữ có thể đứng dọc, và chữ có thể co lại cho vừa một bản dịch dài hơn. [Cách làm](../../docs/localization.md)
+- 🌍 **Ngôn ngữ của người chơi.** `{{t('menu.start')}}` trong một trang hỏi mã của bạn để lấy lời, và trang đổi ngôn ngữ ngay khi đang chạy. Cũng trang đó có thể đi từ phải sang trái, dòng chữ có thể đứng dọc, và chữ có thể co lại cho vừa một bản dịch dài hơn. [Cách làm](../../docs/localization.md)
 - 🎚️ **Cài đặt của chính người chơi.** Ai đã yêu cầu hệ điều hành giảm chuyển động hay tăng tương phản đều được lắng nghe, như trong trình duyệt: `@media (prefers-reduced-motion: reduce)` hoạt động trong cửa sổ của Ruin và trên web. Cửa sổ cũng biết họ muốn chữ to cỡ nào.
 - 🔎 **Kiểm tra trước khi phát hành.** `ruin check --access` tìm ra những điều khiển không có tên, chữ quá mờ và nút quá nhỏ.
 
-**Chưa có:** trình đọc màn hình trong macroquad, Lumina, plugin âm thanh và trên máy console, số nhiều và ngày tháng trong bản dịch, ngắt dòng giữa các từ tiếng Thái, Lào, Khmer và Miến Điện, cùng các chủ đề tương phản của Windows.
+**Chưa có:** trình đọc màn hình trong macroquad, Lumina, plugin âm thanh và trên máy console, số nhiều và ngày tháng trong bản dịch, cùng các chủ đề tương phản của Windows.
 
 **Chưa thử:** Orca là trình đọc màn hình duy nhất chúng tôi đã nghe. Trình đọc của Godot cũng được báo trên trang có gì, nhưng chưa có bài kiểm thử nào đọc trang ở đó. Nếu bạn dùng NVDA, Narrator, VoiceOver, TalkBack, công tắc hay màn hình chữ nổi, [kể cho chúng tôi nghe nó thế nào](#tried-by-humans). Chúng tôi thà nghe rằng nó dở còn hơn đoán rằng nó tốt.
 
@@ -741,23 +741,23 @@ Mỗi tài khoản có một lượt chấm cho mỗi nơi, tính lượt mới 
 
 ## Nhanh, và có đo đạc
 
-Mất bao lâu để vẽ xong một khung hình? Ở **chế độ CPU**, với mỗi bản phát hành, CI chạy mọi cảnh trên cùng một máy Linux. Ruin và ThorVG vẽ trực tiếp trên CPU. Dear ImGui, egui và RmlUi dùng trình điều khiển đồ họa bằng phần mềm trên CPU đó. ThorVG vẽ một bố cục được đặt bằng tay. CPU của máy chạy có thể thay đổi giữa các bản phát hành.
+Mất bao lâu để vẽ xong một khung hình? Ở **chế độ CPU**, với mỗi bản phát hành, CI chạy mọi cảnh trên cùng một máy Linux. Ruin vẽ trực tiếp trên CPU. Dear ImGui, egui và RmlUi dùng trình điều khiển đồ họa bằng phần mềm trên CPU đó. CPU của máy chạy có thể thay đổi giữa các bản phát hành.
 
-Mỗi ô cho thấy trung vị mới nhất tính bằng micro giây và thời gian đó so với thời gian nhanh nhất trong hàng. **1× là nhanh nhất. 2× là lâu gấp đôi.** Các hệ số chuyển từ xanh lục sang vàng khi khoảng cách tăng lên. Đường bên dưới theo dõi thư viện đó qua các bản phát hành. Đi xuống là nhanh hơn. Dấu gạch ngang nghĩa là không có kết quả.
+Mỗi ô cho thấy trung vị mới nhất tính bằng micro giây và thời gian đó so với thời gian nhanh nhất trong hàng. **1× là nhanh nhất. 2× là lâu gấp đôi.** Các hệ số chuyển từ xanh lục sang vàng khi khoảng cách tăng lên. Đường bên dưới theo dõi thư viện đó qua các bản phát hành. Đi xuống là nhanh hơn. Dấu gạch ngang nghĩa là không có kết quả. Hàng **Nothing changed** (không có gì thay đổi) không có hệ số: Ruin tìm thay đổi, không thấy gì và không vẽ gì.
 
-<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui, RmlUi and ThorVG by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui and RmlUi by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
 
 Chọn **Version** trong [lịch sử hiệu năng](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-1x&measure=complete_us#detail-title) để tra một bản phát hành, hoặc **Hardware** để so sánh các bản phát hành trên cùng một cấu hình. Xem thêm [cách đo từng cảnh](../../bench/README.md#completed-rendering-and-the-software-fallback) và [thời gian CPU để chuẩn bị một khung hình](../../bench/README.md#frame-preparation).
 
 **Chế độ GPU sắp có.** Chúng tôi chưa lắp [máy Linux chuyên đo hiệu năng](../../bench/README.md#gpu-mode). Chúng tôi sẽ đo thời gian cập nhật và vẽ một khung hình ngoài màn hình, tách riêng với thời gian bạn chờ để thấy một thay đổi [trên màn hình](../../bench/README.md#comparing-pages-on-screen).
 
-<a href="../../bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui, RmlUi and ThorVG offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
+<a href="../../bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui and RmlUi offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
 
 <a id="web-standards"></a>
 
 ## Tiêu chuẩn web
 
-Các hãng trình duyệt dùng chung một bộ bài kiểm tra cho các tiêu chuẩn web, [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin chạy những bài kiểm tra CSS trong đó không cần JavaScript: mỗi bài kiểm tra xem một trang có hiện ra giống hệt, đến từng điểm ảnh, một trang thứ hai viết bằng CSS đơn giản hơn hay không. Ngày 30 tháng 12 năm 2026, Ruin vượt qua **15.735 trên 21.317**, tức 74%: flexbox 815 trên 933, nền 394 trên 487 và grid 1.350 trên 1.678. Các bài kiểm tra bao phủ toàn bộ CSS, kể cả những thứ Ruin không có, như ngắt trang.
+Các hãng trình duyệt dùng chung một bộ bài kiểm tra cho các tiêu chuẩn web, [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin chạy những bài kiểm tra CSS trong đó không cần JavaScript: mỗi bài kiểm tra xem một trang có hiện ra giống hệt, đến từng điểm ảnh, một trang thứ hai viết bằng CSS đơn giản hơn hay không. Ngày 1 tháng 1 năm 2027, Ruin vượt qua **16.166 trên 21.317**, tức 76%: flexbox 827 trên 933, nền 395 trên 487 và grid 1.378 trên 1.678. Các bài kiểm tra bao phủ toàn bộ CSS, kể cả những thứ Ruin không có, như ngắt trang.
 
 [Kết quả theo từng mảng CSS](https://azazel-labs.github.io/Ruin/conform/#standards) đến từ một lần chạy mới mỗi khi `main` thay đổi, và đợt kiểm tra hằng đêm sẽ báo lỗi nếu một bài từng đạt không còn đạt nữa.
 

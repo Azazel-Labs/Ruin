@@ -1,4 +1,4 @@
-<!-- From README.md 651c4805eb455521b33d26290919225569d222c0, 2027-01-01. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 503c83b0bde18bd3056d2f8469c286f1ddd030af, 2027-01-02. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 <!-- /languages -->
 
-> ይህ ገጽ በ2027-01-01 ከነበረው [የእንግሊዝኛ README](../../README.md) በማሽን የተተረጎመ ነው። ልዩነት ካለ ትክክለኛው የእንግሊዝኛው ነው። ስህተት አገኛችሁ? [አሳውቁን](https://github.com/Azazel-Labs/Ruin/issues) ወይም ይህን ገጽ ራሳችሁ አርሙት።
+> ይህ ገጽ በ2027-01-02 ከነበረው [የእንግሊዝኛ README](../../README.md) በማሽን የተተረጎመ ነው። ልዩነት ካለ ትክክለኛው የእንግሊዝኛው ነው። ስህተት አገኛችሁ? [አሳውቁን](https://github.com/Azazel-Labs/Ruin/issues) ወይም ይህን ገጽ ራሳችሁ አርሙት።
 
 <img alt="A poster drawn by Ruin: the word Ruin in heavy black type on cream under 'Leave a mark', the line 'UI for games, apps and gadgets. GPU, CPU, tinyU. Redrawn only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="../../docs/readme/hero.png" width="100%">
 
@@ -127,8 +127,8 @@
 የስልክ መተግበሪያዎቹ፣ ቴሌቪዥኖቹ፣ ኢ-ሪደሮቹ፣ ሰዓቶቹ፣ መኪናዎቹ፣ የራስ መነጽሮቹ፣ ስማርት መነጽሮቹ፣ የእጅ ኮንሶሎቹ፣ Stream Deck እና ትናንሾቹ ነገሮች እስካሁን የሠሩት በኢሙሌተሮችና በሲሙሌተሮች ውስጥ ብቻ ነው፤ ባለ አዝራር ስልኮቹ ደግሞ እንደ እነሱ በተዘጋጀ ብራውዘር ውስጥ ብቻ፤ እውነተኛ ጌምፓድ ወይም Steam Deck እስካሁን ማንም አልሞከረም። አላችሁ? [እንዴት እንደነበር ንገሩን](#tried-by-humans)።
 
 - ✍️ **ሦስት የአጻጻፍ መንገዶች፣ እንደልብ የሚቀላቀሉ።** ለስክሪኖችና ለምናሌዎች HTML እና CSS፣ ለስህተት ማረሚያ ፓነሎችና ለመሣሪያዎች immediate mode፣ ለመተግበሪያዎች ደግሞ በማጠናቀር ጊዜ በሚመረመር `ui!` ማክሮ የሚጻፉ retained ዊጀቶች።
-- 🔗 **ኮዳችሁን የሚጠራ ማርክአፕ።** `{money(gold)}` ዋጋ ያሳያል፣ `{if ready}…{/if}` ምን እንደሚታይ ይመርጣል፣ `on:activated="{buy(item.id)}"` ደግሞ የእናንተን ተቀባይ ይጠራል፣ በRust፣ C፣ C#፣ Lua፣ Python፣ Godot ወይም በስክሪፕት ([እንዴት](../../docs/binding.md))።
-- 📐 **በድሩ የራሱ ደረጃዎች የሚሠራ አቀማመጥ።** Flexbox፣ ግሪድ፣ ፍሎት፣ ፖዚሽን እና በመስመር ውስጥ ያለ ጽሑፍ፣ የብራውዘር ሠሪዎች በጋራ በሚጠቀሙባቸው ፈተናዎች ይለካሉ። JavaScript ከማይፈልጉት 21,317 የCSS ፈተናዎች Ruin ወደ ሦስት አራተኛ የሚጠጋውን ያልፋል ([ምን ምን እንደሚሸፍኑ](#web-standards))።
+- 🔗 **ኮዳችሁን የሚጠራ ማርክአፕ።** `{{money(gold)}}` ዋጋ ያሳያል፣ `{{if ready}}…{{/if}}` ምን እንደሚታይ ይመርጣል፣ `on:activated="{{buy(item.id)}}"` ደግሞ የእናንተን ተቀባይ ይጠራል፣ በRust፣ C፣ C#፣ Lua፣ Python፣ Godot ወይም በስክሪፕት ([እንዴት](../../docs/binding.md))።
+- 📐 **በድሩ የራሱ ደረጃዎች የሚሠራ አቀማመጥ።** Flexbox፣ ግሪድ፣ ፍሎት፣ ፖዚሽን እና በመስመር ውስጥ ያለ ጽሑፍ፣ የብራውዘር ሠሪዎች በጋራ በሚጠቀሙባቸው ፈተናዎች ይለካሉ። JavaScript ከማይፈልጉት 21,317 የCSS ፈተናዎች Ruin ከሦስት አራተኛ በላይ የሚሆኑትን ያልፋል ([ምን ምን እንደሚሸፍኑ](#web-standards))።
 - ⚡ **ፈጣን፣ በእያንዳንዱ ፍሬምም ፈጣን።** ስታይሉ፣ አቀማመጡ ወይም ሥዕሉ እንደገና የሚሠራው ለውጡ የሚደርስበት ብቻ ነው። ሽግግሮች፣ ኪፍሬሞችና 3D ግልበጣዎች በGPU ሰዓት ይሄዳሉ፣ ምንም እንደገና አይደረደርም። ምንም የማይከሰትበት ፍሬም ከአንድ ማይክሮሰከንድ በታች ይወስዳል።
 - 🎮 **ለጌሞች የተሠራ።** የRuin የራሱ መስኮት [ጌምፓዶችን ያነባል](../../docs/guide.md#gamepads-in-the-window)፣ ገጾችም በተጫዋቹ እጅ ያለውን ጌምፓድ [አዝራሮች](../../docs/input.md#pictures-of-the-buttons) ያሳያሉ። በተከፈለ ስክሪን ላይ እያንዳንዱ ተጫዋች የራሱን የጽሑፍ ጠቋሚና የስክሪን ላይ የቁልፍ ሰሌዳ ያገኛል፣ `ruin check --deck` ደግሞ ለSteam Deck ያነሰ ጽሑፍን ያገኛል። በሞተራችሁ ውስጥ Ruin የእናንተን የሥራ ሥርዓትና የእናንተን ሠዓሊ መጠቀም ይችላል።
 - 🛰️ **በዓለሙ ውስጥ የሚቆም UI።** [ከmacroquad በስተቀር ከላይ ባሉት ሞተሮች ሁሉ](../../docs/world.md) ገጽ በ3D ትዕይንቱ ውስጥ መንጠልጠል ይችላል፣ በመሃል ምንም ቴክስቸር ሳይኖር በቀጥታ በፍሬሙ ውስጥ ይሣላል፦ ከየትኛውም ርቀት የጠራ፣ በአንባቢው ዙሪያ የታጠፈ፣ ንብርብሮቹ ከእሱ ወጣ ብለው የቆሙ፣ የጌሙም ነገሮች ከፊቱ የሚያልፉ። በUnreal ውስጥ ማንሻው ወይም መለኪያው [እዚያው ያለ እውነተኛ ዕቃ](../../examples/unreal/README.md#controls-the-game-draws) ሊሆን ይችላል፦ [Cold Berth](../../examples/unreal/README.md#cold-berth) ሌላ ምንም HUD የሌለው ጌም ነው።
@@ -395,8 +395,8 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
   #pay { appearance: host(big-button); transition: --in 70ms; }
   #pay:active { --in: 1; }
 </style>
-<input id="dimmer" type="range" min="25" max="160" value="{light}">
-<button id="pay" on:activated="{deal()}">Buy</button>
+<input id="dimmer" type="range" min="25" max="160" value="{{light}}">
+<button id="pay" on:activated="{{deal()}}">Buy</button>
 ```
 
 - **መቆጣጠሪያው የRuin ነው።** `appearance: host(...)` እዚያ ምንም እንዳይሥል ይነግረዋል። የተንሸራታቹን ዋጋ አሁንም ይይዛል፣ መዳፊት ማሳረፍን፣ መጫንን፣ ትኩረትን፣ መዳፊቱንና ጌምፓዱን ያስተናግዳል፣ አዝራሩ ሲጫንም ጌሙን ይጠራል።
@@ -546,11 +546,11 @@ cargo add ruin --features window,im,widgets
 
 - 🔊 **ስክሪን አንባቢዎች።** እያንዳንዱ ገጽ በላዩ ምን እንዳለ ይናገራል፦ ስሞች፣ ሚናዎች፣ እሴቶች፣ ሠንጠረዦች፣ አሁን ምን እንደተለወጠም። ፈተናዎች ይህን ሁሉ በChrome የራሱ የተደራሽነት ዛፍ ውስጥ ይፈልጋሉ፣ ለUnity፣ ለUnreal እና ለBevy ምን እንደሚነገራቸውም ይፈትሻሉ። እውነተኛ ስክሪን አንባቢ የሆነው Orca በLinux ላይ በRuin መስኮት ውስጥና በChrome ውስጥ ገጾችን ጮክ ብሎ አንብቧል።
 - ⌨️ **መዳፊት አያስፈልግም።** Tab፣ የቀስት አዝራሮች ወይም ጌምፓድ ከአንዱ መቆጣጠሪያ ወደ ሌላው ይሄዳሉ፣ አንድ ስክሪን የሚጋሩ ተጫዋቾችም እያንዳንዳቸው የራሳቸው ትኩረት አላቸው።
-- 🌍 **የተጫዋቾቻችሁ ቋንቋዎች።** በገጽ ውስጥ `{t('menu.start')}` ቃላቱን ከኮዳችሁ ይጠይቃል፣ ገጹም እየሠራ ሳለ ቋንቋ ይቀይራል። ያው ገጽ ከቀኝ ወደ ግራ ይሄዳል፣ መስመሮች ቀጥ ብለው መቆም ይችላሉ፣ ረዘም ያለ ትርጉም እንዲገባም ጽሑፉ ሊያንስ ይችላል። [እንዴት](../../docs/localization.md)
+- 🌍 **የተጫዋቾቻችሁ ቋንቋዎች።** በገጽ ውስጥ `{{t('menu.start')}}` ቃላቱን ከኮዳችሁ ይጠይቃል፣ ገጹም እየሠራ ሳለ ቋንቋ ይቀይራል። ያው ገጽ ከቀኝ ወደ ግራ ይሄዳል፣ መስመሮች ቀጥ ብለው መቆም ይችላሉ፣ ረዘም ያለ ትርጉም እንዲገባም ጽሑፉ ሊያንስ ይችላል። [እንዴት](../../docs/localization.md)
 - 🎚️ **የተጫዋቹ የራሱ ቅንብሮች።** ሥርዓቱን ያነሰ እንቅስቃሴ ወይም የበለጠ ንጽጽር የጠየቀ ሰው እንደ ብራውዘር ይሰማል፦ `@media (prefers-reduced-motion: reduce)` በRuin መስኮት ውስጥና በድሩ ላይ ይሠራል። መስኮቱ ጽሑፉን በምን መጠን እንደሚፈልጉም ያውቃል።
 - 🔎 **ከመልቀቃችሁ በፊት ምርመራ።** `ruin check --access` ስም የሌላቸውን መቆጣጠሪያዎች፣ በጣም የደበዘዘ ጽሑፍንና በጣም ትንንሽ አዝራሮችን ያገኛል።
 
-**ገና የሌለ፦** በmacroquad፣ በLumina፣ በኦዲዮ ፕለጊኖችና በኮንሶሎች ላይ ስክሪን አንባቢዎች፣ በትርጉሞች ውስጥ ብዙ ቁጥርና ቀኖች፣ በታይ፣ በላኦ፣ በክመርና በበርማ ቃላት መካከል የመስመር መቁረጫዎች፣ እንዲሁም የWindows የንጽጽር ገጽታዎች።
+**ገና የሌለ፦** በmacroquad፣ በLumina፣ በኦዲዮ ፕለጊኖችና በኮንሶሎች ላይ ስክሪን አንባቢዎች፣ በትርጉሞች ውስጥ ብዙ ቁጥርና ቀኖች፣ እንዲሁም የWindows የንጽጽር ገጽታዎች።
 
 **ገና ያልተሞከረ፦** ያዳመጥነው ብቸኛ ስክሪን አንባቢ Orca ነው። ለGodot አንባቢም በገጹ ላይ ምን እንዳለ ይነገረዋል፣ ግን እዚያ ገጽ የሚያነብ ፈተና የለም። NVDA፣ Narrator፣ VoiceOver፣ TalkBack፣ ማብሪያ ወይም የብሬል ማሳያ የምትጠቀሙ ከሆነ [እንዴት እንደነበር ንገሩን](#tried-by-humans)። ጥሩ ነው ብለን ከመገመት መጥፎ ነው ሲባል መስማት እንመርጣለን።
 
@@ -741,23 +741,23 @@ cargo add ruin --features window,im,widgets
 
 ## ፈጣን፣ ደግሞም የተለካ
 
-አንድ ፍሬም ስሎ ለመጨረስ ምን ያህል ጊዜ ይወስዳል? በ**CPU ሁነታ**፣ CI ለእያንዳንዱ እትም ሁሉንም ትዕይንቶች በአንድ የLinux ማሽን ላይ ያስኬዳል። Ruin እና ThorVG በቀጥታ በCPU ላይ ይስላሉ። Dear ImGui፣ egui እና RmlUi በዚያው CPU ላይ የሶፍትዌር ግራፊክስ ድራይቨሮችን ይጠቀማሉ። ThorVG በእጅ የተቀመጠ አቀማመጥ ይስላል። የማሽኑ CPU ከእትም ወደ እትም ሊቀየር ይችላል።
+አንድ ፍሬም ስሎ ለመጨረስ ምን ያህል ጊዜ ይወስዳል? በ**CPU ሁነታ**፣ CI ለእያንዳንዱ እትም ሁሉንም ትዕይንቶች በአንድ የLinux ማሽን ላይ ያስኬዳል። Ruin በቀጥታ በCPU ላይ ይስላል። Dear ImGui፣ egui እና RmlUi በዚያው CPU ላይ የሶፍትዌር ግራፊክስ ድራይቨሮችን ይጠቀማሉ። የማሽኑ CPU ከእትም ወደ እትም ሊቀየር ይችላል።
 
-እያንዳንዱ ሳጥን የቅርብ ጊዜውን መካከለኛ ዋጋ በማይክሮ ሰከንድ፣ እንዲሁም በዚያ ረድፍ ካለው ፈጣን ጊዜ ጋር ሲነጻጸር ምን ያህል እንደወሰደ ያሳያል። **1× ከሁሉም ፈጣኑ ነው። 2× እጥፍ ጊዜ ይወስዳል።** ልዩነቱ ሲሰፋ የብዜቶቹ ቀለም ከአረንጓዴ ወደ ቢጫ ይቀየራል። ከታች ያለው መስመር ያንን ላይብረሪ ከእትም ወደ እትም ይከታተላል። ወደ ታች ማለት ይበልጥ ፈጣን ነው። ሰረዝ ውጤት የለም ማለት ነው።
+እያንዳንዱ ሳጥን የቅርብ ጊዜውን መካከለኛ ዋጋ በማይክሮ ሰከንድ፣ እንዲሁም በዚያ ረድፍ ካለው ፈጣን ጊዜ ጋር ሲነጻጸር ምን ያህል እንደወሰደ ያሳያል። **1× ከሁሉም ፈጣኑ ነው። 2× እጥፍ ጊዜ ይወስዳል።** ልዩነቱ ሲሰፋ የብዜቶቹ ቀለም ከአረንጓዴ ወደ ቢጫ ይቀየራል። ከታች ያለው መስመር ያንን ላይብረሪ ከእትም ወደ እትም ይከታተላል። ወደ ታች ማለት ይበልጥ ፈጣን ነው። ሰረዝ ውጤት የለም ማለት ነው። **Nothing changed** (ምንም አልተቀየረም) የሚለው ረድፍ ብዜቶች የሉትም፦ Ruin ለውጦችን ይፈልጋል፣ ምንም አያገኝም፣ ምንም አይስልም።
 
-<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui, RmlUi and ThorVG by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui and RmlUi by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
 
 አንድን እትም ለማየት [በአፈጻጸም ታሪኩ](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-1x&measure=complete_us#detail-title) ውስጥ **Version** የሚለውን ምረጡ፣ ወይም እትሞችን በአንድ ዓይነት ማሽን ላይ ለማወዳደር **Hardware** የሚለውን። [እያንዳንዱ ትዕይንት እንዴት እንደሚለካ](../../bench/README.md#completed-rendering-and-the-software-fallback) እና [ፍሬም ለማዘጋጀት የሚወስደውን የCPU ጊዜ](../../bench/README.md#frame-preparation) ተመልከቱ።
 
 **የGPU ሁነታ በቅርቡ ይመጣል።** [አፈጻጸም የሚለካውን የLinux ኮምፒውተር](../../bench/README.md#gpu-mode) ገና አልሠራነውም። ፍሬምን አድሶ ከስክሪን ውጭ ለመሳል የሚወስደውን ጊዜ፣ ለውጥን [በስክሪን ላይ](../../bench/README.md#comparing-pages-on-screen) ለማየት ከምትጠብቁት ጊዜ ለይተን እንለካለን።
 
-<a href="../../bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui, RmlUi and ThorVG offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
+<a href="../../bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui and RmlUi offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
 
 <a id="web-standards"></a>
 
 ## የድር ደረጃዎች
 
-የብራውዘር ሠሪዎች ለድሩ ደረጃዎች አንድ የጋራ የፈተና ስብስብ አላቸው፣ [web-platform-tests](https://github.com/web-platform-tests/wpt)። Ruin ከእነዚህ ውስጥ JavaScript የማይፈልጉትን የCSS ፈተናዎች ያስኬዳል፦ እያንዳንዱ በቀለለ CSS ከተጻፈ ሁለተኛ ገጽ ጋር ፒክሰል በፒክሰል መመሳሰል ያለበት ገጽ ነው። በዲሴምበር 30፣ 2026 Ruin **ከ21,317 ውስጥ 15,735** አልፏል፣ ማለትም 74%። ይህም ለflexbox ከ933 815፣ ለጀርባዎች ከ487 394፣ ለግሪድ ደግሞ ከ1,678 1,350 ነው። ፈተናዎቹ ሙሉውን CSS ይሸፍናሉ፣ ስለዚህ እንደ የገጽ መቁረጫዎች ያሉ Ruin የሌሉትንም ያካትታሉ።
+የብራውዘር ሠሪዎች ለድሩ ደረጃዎች አንድ የጋራ የፈተና ስብስብ አላቸው፣ [web-platform-tests](https://github.com/web-platform-tests/wpt)። Ruin ከእነዚህ ውስጥ JavaScript የማይፈልጉትን የCSS ፈተናዎች ያስኬዳል፦ እያንዳንዱ በቀለለ CSS ከተጻፈ ሁለተኛ ገጽ ጋር ፒክሰል በፒክሰል መመሳሰል ያለበት ገጽ ነው። በጃንዋሪ 1፣ 2027 Ruin **ከ21,317 ውስጥ 16,166** አልፏል፣ ማለትም 76%። ይህም ለflexbox ከ933 827፣ ለጀርባዎች ከ487 395፣ ለግሪድ ደግሞ ከ1,678 1,378 ነው። ፈተናዎቹ ሙሉውን CSS ይሸፍናሉ፣ ስለዚህ እንደ የገጽ መቁረጫዎች ያሉ Ruin የሌሉትንም ያካትታሉ።
 
 [ለእያንዳንዱ የCSS ክፍል ያሉት ውጤቶች](https://azazel-labs.github.io/Ruin/conform/#standards) `main` በተለወጠ ቁጥር ከሚደረግ አዲስ ሙከራ ይመጣሉ፣ ያልፍ የነበረ ፈተና ማለፉን ሲያቆምም የሌሊቱ ምርመራ ይወድቃል።
 

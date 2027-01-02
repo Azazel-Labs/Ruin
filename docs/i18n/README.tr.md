@@ -1,4 +1,4 @@
-<!-- From README.md 651c4805eb455521b33d26290919225569d222c0, 2027-01-01. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 503c83b0bde18bd3056d2f8469c286f1ddd030af, 2027-01-02. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 <!-- /languages -->
 
-> Bu sayfa, [İngilizce README](../../README.md) dosyasının 2027-01-01 tarihli hâlinin makine çevirisidir. Farklılık varsa İngilizcesi geçerlidir. Hata mı gördünüz? [Bize bildirin](https://github.com/Azazel-Labs/Ruin/issues) ya da bu sayfayı düzeltin.
+> Bu sayfa, [İngilizce README](../../README.md) dosyasının 2027-01-02 tarihli hâlinin makine çevirisidir. Farklılık varsa İngilizcesi geçerlidir. Hata mı gördünüz? [Bize bildirin](https://github.com/Azazel-Labs/Ruin/issues) ya da bu sayfayı düzeltin.
 
 <img alt="A poster drawn by Ruin: the word Ruin in heavy black type on cream under 'Leave a mark', the line 'UI for games, apps and gadgets. GPU, CPU, tinyU. Redrawn only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="../../docs/readme/hero.png" width="100%">
 
@@ -127,8 +127,8 @@ HUD, hata ayıklama panelleri, editör ve uygulama için tek bir UI sistemi, ür
 Telefon uygulamaları, televizyonlar, e-okuyucular, saatler, arabalar, başlıklar, akıllı gözlükler, el konsolları, Stream Deck ve minik şeyler şimdiye kadar yalnızca emülatör ve simülatörlerde çalıştı, tuşlu telefonlar ise yalnızca öyle ayarlanmış bir tarayıcıda; gerçek bir oyun kolunu ya da Steam Deck’i de henüz kimse denemedi. Sizde var mı? [Nasıl gittiğini anlatın](#tried-by-humans).
 
 - ✍️ **Yazmanın üç yolu, dilediğiniz gibi karışık.** Ekranlar ve menüler için HTML ve CSS, hata ayıklama panelleri ve araçlar için anlık mod, uygulamalar için de derlemede denetlenen `ui!` makrosuyla kalıcı widget’lar.
-- 🔗 **Kodunuzu çağıran işaretleme.** `{money(gold)}` bir değer gösterir, `{if ready}…{/if}` neyin görüneceğini seçer, `on:activated="{buy(item.id)}"` ise işleyicinizi çağırır; Rust, C, C#, Lua, Python, Godot ya da bir betikte ([nasıl](../../docs/binding.md)).
-- 📐 **Web’in kendi standartlarına göre yerleşim.** Flexbox, grid, float, konumlandırma ve satır içi metin, tarayıcı üreticilerinin paylaştığı testlerle sınanır. Ruin, JavaScript gerektirmeyen 21.317 CSS testinin neredeyse dörtte üçünü geçiyor ([neleri kapsıyorlar](#web-standards)).
+- 🔗 **Kodunuzu çağıran işaretleme.** `{{money(gold)}}` bir değer gösterir, `{{if ready}}…{{/if}}` neyin görüneceğini seçer, `on:activated="{{buy(item.id)}}"` ise işleyicinizi çağırır; Rust, C, C#, Lua, Python, Godot ya da bir betikte ([nasıl](../../docs/binding.md)).
+- 📐 **Web’in kendi standartlarına göre yerleşim.** Flexbox, grid, float, konumlandırma ve satır içi metin, tarayıcı üreticilerinin paylaştığı testlerle sınanır. Ruin, JavaScript gerektirmeyen 21.317 CSS testinin dörtte üçünden fazlasını geçiyor ([neleri kapsıyorlar](#web-standards)).
 - ⚡ **Hızlı, hem de her karede.** Yalnızca değişikliğin ulaştığı yerin stili, yerleşimi ya da boyası yenilenir. Geçişler, anahtar kareler ve 3B dönüşler GPU’nun saatiyle işler, hiçbir şey yeniden yerleştirilmez. Hiçbir şeyin değişmediği bir kare bir mikrosaniyeden az sürer.
 - 🎮 **Oyunlar için yapıldı.** Ruin’in kendi penceresi [oyun kollarını okur](../../docs/guide.md#gamepads-in-the-window), sayfalar da oyuncunun elindekinin [düğmelerini](../../docs/input.md#pictures-of-the-buttons) gösterir. Bölünmüş ekranda her oyuncunun kendi metin imleci ve kendi ekran klavyesi olur, `ruin check --deck` ise Steam Deck için fazla küçük metinleri bulur. Motorunuzda Ruin, sizin iş sisteminizi ve sizin çizicinizi kullanabilir.
 - 🛰️ **Dünyanın içinde duran UI.** [macroquad dışında yukarıdaki her motorda](../../docs/world.md) bir sayfa 3B sahnede asılı durabilir, arada bir doku olmadan doğrudan sahnenin karesine çizilir: her mesafeden keskin, okuyanın çevresinde kıvrılmış, katmanları öne çıkmış ve oyunun nesneleri önünde. Unreal’da kolu ya da göstergesi [oradaki gerçek bir nesne](../../examples/unreal/README.md#controls-the-game-draws) olabilir: [Cold Berth](../../examples/unreal/README.md#cold-berth), başka HUD’ı olmayan bir oyundur.
@@ -395,8 +395,8 @@ Kol ve düğme, üzerlerinde Unreal’ın ışıkları ve gölgeleriyle, Unreal�
   #pay { appearance: host(big-button); transition: --in 70ms; }
   #pay:active { --in: 1; }
 </style>
-<input id="dimmer" type="range" min="25" max="160" value="{light}">
-<button id="pay" on:activated="{deal()}">Buy</button>
+<input id="dimmer" type="range" min="25" max="160" value="{{light}}">
+<button id="pay" on:activated="{{deal()}}">Buy</button>
 ```
 
 - **Denetim Ruin’dedir.** `appearance: host(...)`, oraya hiçbir şey boyamamasını söyler. Ruin yine de kaydırıcının değerini tutar; üzerine gelmeyi, basmayı, odağı, fareyi ve oyun kolunu yönetir, düğmeye basılınca da oyunu çağırır.
@@ -546,11 +546,11 @@ Birinin okuyamadığı, erişemediği ya da duyamadığı bir menü, kilitli bir
 
 - 🔊 **Ekran okuyucular.** Her sayfa üzerinde ne olduğunu söyler: adlar, roller, değerler, tablolar ve az önce ne değiştiği. Testler bunların hepsini Chrome’un kendi erişilebilirlik ağacında arar ve Unity, Unreal ile Bevy’ye ne söylendiğini denetler. Gerçek bir ekran okuyucu olan Orca, Linux’ta Ruin’in penceresinde ve Chrome’da sayfaları sesli okudu.
 - ⌨️ **Fare gerekmez.** Tab, ok tuşları ya da oyun kolu denetimden denetime geçer; aynı ekranı paylaşan oyuncuların her birinin kendi odağı vardır.
-- 🌍 **Oyuncularınızın dilleri.** Bir sayfadaki `{t('menu.start')}` sözcükleri kodunuza sorar, sayfa da çalışırken dil değiştirir. Aynı sayfa sağdan sola gider, satırlar dik durabilir, metin de daha uzun bir çeviri sığsın diye küçülebilir. [Nasıl](../../docs/localization.md)
+- 🌍 **Oyuncularınızın dilleri.** Bir sayfadaki `{{t('menu.start')}}` sözcükleri kodunuza sorar, sayfa da çalışırken dil değiştirir. Aynı sayfa sağdan sola gider, satırlar dik durabilir, metin de daha uzun bir çeviri sığsın diye küçülebilir. [Nasıl](../../docs/localization.md)
 - 🎚️ **Oyuncunun kendi ayarları.** Sisteminden daha az hareket ya da daha çok kontrast isteyenin sözü, tarayıcıdaki gibi dinlenir: `@media (prefers-reduced-motion: reduce)` Ruin’in penceresinde ve web’de çalışır. Pencere, metni hangi boyutta istediklerini de bilir.
 - 🔎 **Yayımlamadan önce bir denetim.** `ruin check --access` adı olmayan denetimleri, fazla soluk metni ve fazla küçük düğmeleri bulur.
 
-**Henüz yok:** macroquad, Lumina, ses eklentileri ve konsollarda ekran okuyucular, çevirilerde çoğullar ve tarihler, Tayca, Laoca, Kmerce ve Birmancada sözcükler arasında satır sonları ve Windows’un karşıtlık temaları.
+**Henüz yok:** macroquad, Lumina, ses eklentileri ve konsollarda ekran okuyucular, çevirilerde çoğullar ve tarihler ve Windows’un karşıtlık temaları.
 
 **Henüz denenmedi:** Orca, dinlediğimiz tek ekran okuyucu. Godot’nunkine de sayfada ne olduğu söyleniyor, ama orada bir sayfa okuyan test yok. NVDA, Ekran Okuyucusu, VoiceOver, TalkBack, anahtar denetimi ya da braille ekran kullanıyorsanız [nasıl gittiğini anlatın](#tried-by-humans). İyi olduğunu varsaymaktansa kötü olduğunu duymayı yeğleriz.
 
@@ -741,23 +741,23 @@ Her hesap, her yer için bir kez, en yeni puanıyla, altı ay boyunca sayılır.
 
 ## Hızlı ve ölçülmüş
 
-Bir kareyi çizip bitirmek ne kadar sürer? **CPU modunda** CI, her sürümde bütün sahneleri tek bir Linux makinesinde çalıştırır. Ruin ve ThorVG doğrudan CPU’da çizer. Dear ImGui, egui ve RmlUi o CPU’da yazılımsal grafik sürücüleri kullanır. ThorVG, elle yerleştirilmiş bir düzeni çizer. Makinenin CPU’su sürümden sürüme değişebilir.
+Bir kareyi çizip bitirmek ne kadar sürer? **CPU modunda** CI, her sürümde bütün sahneleri tek bir Linux makinesinde çalıştırır. Ruin doğrudan CPU’da çizer. Dear ImGui, egui ve RmlUi o CPU’da yazılımsal grafik sürücüleri kullanır. Makinenin CPU’su sürümden sürüme değişebilir.
 
-Her hücre, mikrosaniye cinsinden en son ortanca değeri ve bunun o satırdaki en hızlı süreye göre ne kadar sürdüğünü gösterir. **1× en hızlısıdır. 2× iki kat uzun sürer.** Fark büyüdükçe çarpanlar yeşilden sarıya döner. Alttaki çizgi o kütüphaneyi sürümler boyunca izler. Aşağısı daha hızlıdır. Kısa çizgi, sonuç olmadığı anlamına gelir.
+Her hücre, mikrosaniye cinsinden en son ortanca değeri ve bunun o satırdaki en hızlı süreye göre ne kadar sürdüğünü gösterir. **1× en hızlısıdır. 2× iki kat uzun sürer.** Fark büyüdükçe çarpanlar yeşilden sarıya döner. Alttaki çizgi o kütüphaneyi sürümler boyunca izler. Aşağısı daha hızlıdır. Kısa çizgi, sonuç olmadığı anlamına gelir. **Nothing changed** (hiçbir şey değişmedi) satırında çarpan yoktur: Ruin değişiklik arar, bulamaz ve hiçbir şey çizmez.
 
-<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui, RmlUi and ThorVG by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui and RmlUi by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
 
 Bir sürüme bakmak için [performans geçmişinde](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-1x&measure=complete_us#detail-title) **Version**, sürümleri tek bir donanımda karşılaştırmak için **Hardware** seçin. [Her sahnenin nasıl ölçüldüğüne](../../bench/README.md#completed-rendering-and-the-software-fallback) ve [bir kareyi hazırlamanın CPU süresine](../../bench/README.md#frame-preparation) de bakın.
 
 **GPU modu yakında geliyor.** [Linux’lu profil çıkarma bilgisayarını](../../bench/README.md#gpu-mode) henüz kurmadık. Bir kareyi güncelleyip ekran dışında çizme süresini, bir değişikliği [ekranda](../../bench/README.md#comparing-pages-on-screen) görmek için ne kadar beklediğinizden ayrı ölçeceğiz.
 
-<a href="../../bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui, RmlUi and ThorVG offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
+<a href="../../bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui and RmlUi offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
 
 <a id="web-standards"></a>
 
 ## Web standartları
 
-Tarayıcı üreticileri web standartları için ortak bir test takımı paylaşır: [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin, bunun JavaScript gerektirmeyen CSS testlerini çalıştırır: her biri, daha basit CSS ile yazılmış ikinci bir sayfayla pikseli pikseline aynı çıkması gereken bir sayfadır. 30 Aralık 2026’da Ruin **21.317 testin 15.735’ini**, yani %74’ünü geçti. Bu, flexbox’ta 933’te 815, arka planlarda 487’de 394 ve grid’de 1.678’de 1.350 demektir. Testler CSS’in tamamını kapsar, dolayısıyla sayfa sonları gibi Ruin’de olmayanları da.
+Tarayıcı üreticileri web standartları için ortak bir test takımı paylaşır: [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin, bunun JavaScript gerektirmeyen CSS testlerini çalıştırır: her biri, daha basit CSS ile yazılmış ikinci bir sayfayla pikseli pikseline aynı çıkması gereken bir sayfadır. 1 Ocak 2027’de Ruin **21.317 testin 16.166’sını**, yani %76’sını geçti. Bu, flexbox’ta 933’te 827, arka planlarda 487’de 395 ve grid’de 1.678’de 1.378 demektir. Testler CSS’in tamamını kapsar, dolayısıyla sayfa sonları gibi Ruin’de olmayanları da.
 
 [CSS’in her bölümünün sonuçları](https://azazel-labs.github.io/Ruin/conform/#standards), `main` her değiştiğinde yapılan yeni bir çalıştırmadan gelir; geçen bir test artık geçmediğinde gece denetimi başarısız olur.
 

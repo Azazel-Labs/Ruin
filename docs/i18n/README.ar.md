@@ -1,4 +1,4 @@
-<!-- From README.md 651c4805eb455521b33d26290919225569d222c0, 2027-01-01. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 503c83b0bde18bd3056d2f8469c286f1ddd030af, 2027-01-02. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 <!-- /languages -->
 
-> هذه الصفحة ترجمة آلية لملف [README الإنجليزي](../../README.md) بتاريخ <span dir="ltr">2027-01-01</span>. عند الاختلاف، النص الإنجليزي هو الصحيح. وجدت خطأ؟ [أخبرنا](https://github.com/Azazel-Labs/Ruin/issues) أو صحّح هذه الصفحة.
+> هذه الصفحة ترجمة آلية لملف [README الإنجليزي](../../README.md) بتاريخ <span dir="ltr">2027-01-02</span>. عند الاختلاف، النص الإنجليزي هو الصحيح. وجدت خطأ؟ [أخبرنا](https://github.com/Azazel-Labs/Ruin/issues) أو صحّح هذه الصفحة.
 
 <div dir="rtl">
 
@@ -129,8 +129,8 @@
 تطبيقات الهاتف وأجهزة التلفاز وقارئات الكتب الإلكترونية والساعات والسيارات ونظارات الواقع الافتراضي والنظارات الذكية وأجهزة الألعاب المحمولة وجهاز Stream Deck والأجهزة الصغيرة جدًا لم تعمل حتى الآن إلا في المحاكيات، والهواتف ذات الأزرار لم تعمل إلا في متصفح مضبوط على هيئتها، ولم يجرّب أحد بعد ذراع ألعاب حقيقية أو جهاز Steam Deck. هل لديك واحد؟ [أخبرنا كيف كانت التجربة](#tried-by-humans).
 
 - ✍️ **ثلاث طرق للكتابة، امزجها كما تشاء.** HTML وCSS للشاشات والقوائم، والنمط الفوري للوحات التنقيح والأدوات، وعناصر الواجهة الباقية للتطبيقات، مع الماكرو <span dir="ltr">`ui!`</span> الذي يُفحص عند الترجمة.
-- 🔗 **ترميز يستدعي شيفرتك.** يعرض <span dir="ltr">`{money(gold)}`</span> قيمة، ويختار <span dir="ltr">`{if ready}…{/if}`</span> ما يظهر، ويستدعي <span dir="ltr">`on:activated="{buy(item.id)}"`</span> معالجك، في Rust أو C أو C#‎ أو Lua أو Python أو Godot أو نص برمجي ([كيف](../../docs/binding.md)).
-- 📐 **تنسيق وفق معايير الويب نفسها.** الصناديق المرنة والشبكات والعناصر العائمة والتموضع والنص السطري، نفحصها كلها باختبارات يتشاركها صانعو المتصفحات. ينجح Ruin في ما يقارب ثلاثة أرباع اختبارات CSS البالغة 21,317 التي لا تحتاج إلى JavaScript ([ماذا تغطي](#web-standards)).
+- 🔗 **ترميز يستدعي شيفرتك.** يعرض <span dir="ltr">`{{money(gold)}}`</span> قيمة، ويختار <span dir="ltr">`{{if ready}}…{{/if}}`</span> ما يظهر، ويستدعي <span dir="ltr">`on:activated="{{buy(item.id)}}"`</span> معالجك، في Rust أو C أو C#‎ أو Lua أو Python أو Godot أو نص برمجي ([كيف](../../docs/binding.md)).
+- 📐 **تنسيق وفق معايير الويب نفسها.** الصناديق المرنة والشبكات والعناصر العائمة والتموضع والنص السطري، نفحصها كلها باختبارات يتشاركها صانعو المتصفحات. ينجح Ruin في أكثر من ثلاثة أرباع اختبارات CSS البالغة 21,317 التي لا تحتاج إلى JavaScript ([ماذا تغطي](#web-standards)).
 - ⚡ **سريع، وسريع في كل إطار.** لا يُعاد حساب الأنماط والتنسيق والرسم إلا حيث يصل التغيير. الانتقالات والإطارات المفتاحية والتقليب ثلاثي الأبعاد تعمل على ساعة بطاقة الرسوميات دون أي إعادة تنسيق. والإطار الذي لا يغيّر شيئًا يكلّف أقل من ميكروثانية.
 - 🎮 **صُنع للألعاب.** نوافذ Ruin نفسها [تقرأ أذرع الألعاب](../../docs/guide.md#gamepads-in-the-window)، والصفحات تعرض [أزرار](../../docs/input.md#pictures-of-the-buttons) الذراع التي يمسكها اللاعب. وعند تقسيم الشاشة يحصل كل لاعب على مؤشر نص ولوحة مفاتيح على الشاشة خاصين به، ويجد <span dir="ltr">`ruin check --deck`</span> النصوص الصغيرة جدًا على Steam Deck. وفي محركك يستطيع استخدام نظام المهام والعارض الخاصين بك.
 - 🛰️ **واجهات تقف داخل العالم.** في [كل المحركات أعلاه ما عدا macroquad](../../docs/world.md) يمكن تعليق الصفحة داخل مشهدك ثلاثي الأبعاد: تُرسم مباشرة في إطار المشهد بلا نسيج وسيط، فتبقى حادة من أي مسافة، وتنحني حول قارئها، بطبقات تطفو وأشياء من اللعبة تمر أمامها. وفي Unreal يمكن أن تكون الرافعة أو العدّاد [أشياء حقيقية في ذلك العالم](../../examples/unreal/README.md#controls-the-game-draws). و[Cold Berth](../../examples/unreal/README.md#cold-berth) لعبة ليس فيها أي شاشة معلومات أخرى.
@@ -419,8 +419,8 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
   #pay { appearance: host(big-button); transition: --in 70ms; }
   #pay:active { --in: 1; }
 </style>
-<input id="dimmer" type="range" min="25" max="160" value="{light}">
-<button id="pay" on:activated="{deal()}">Buy</button>
+<input id="dimmer" type="range" min="25" max="160" value="{{light}}">
+<button id="pay" on:activated="{{deal()}}">Buy</button>
 ```
 
 </div>
@@ -576,11 +576,11 @@ cargo add ruin --features window,im,widgets
 
 - 🔊 **قارئات الشاشة.** تقول كل صفحة ما عليها: الأسماء والأدوار والقيم والجداول وما تغيّر للتو. تبحث الاختبارات عن ذلك كله في شجرة إمكانية الوصول الخاصة بمتصفح Chrome، وتتحقق مما يُقال لمحركات Unity وUnreal وBevy. وقد قرأ Orca، وهو قارئ شاشة حقيقي، صفحات بصوت عالٍ في نافذة Ruin على Linux وفي Chrome.
 - ⌨️ **لا حاجة إلى فأرة.** ينتقل مفتاح Tab أو الأسهم أو ذراع الألعاب من عنصر إلى آخر، ولكل لاعب يشارك الشاشة تركيزه الخاص.
-- 🌍 **لغات لاعبيك.** تطلب <span dir="ltr">`{t('menu.start')}`</span> في الصفحة الكلمات من شيفرتك، وتغيّر الصفحة لغتها وهي تعمل. الصفحة نفسها تسير من اليمين إلى اليسار، ويمكن أن تقف الأسطر عموديًا، ويمكن أن يصغر النص ليتسع المكان لترجمة أطول. [الطريقة](../../docs/localization.md)
+- 🌍 **لغات لاعبيك.** تطلب <span dir="ltr">`{{t('menu.start')}}`</span> في الصفحة الكلمات من شيفرتك، وتغيّر الصفحة لغتها وهي تعمل. الصفحة نفسها تسير من اليمين إلى اليسار، ويمكن أن تقف الأسطر عموديًا، ويمكن أن يصغر النص ليتسع المكان لترجمة أطول. [الطريقة](../../docs/localization.md)
 - 🎚️ **إعدادات اللاعب نفسه.** من طلب من نظامه حركة أقل أو تباينًا أكبر يُستجاب له كما في المتصفح: تعمل <span dir="ltr">`@media (prefers-reduced-motion: reduce)`</span> في نافذة Ruin وعلى الويب. وتعرف النافذة أيضًا حجم النص الذي يريده.
 - 🔎 **فحص قبل الإصدار.** يعثر <span dir="ltr">`ruin check --access`</span> على عناصر التحكم التي بلا اسم، والنص الباهت جدًا، والأزرار الصغيرة جدًا.
 
-**غير موجود بعد:** قارئات الشاشة في macroquad وLumina وإضافات الصوت وعلى أجهزة الألعاب المنزلية، وصيغ الجمع والتواريخ في الترجمات، وفواصل الأسطر بين كلمات التايلندية واللاوية والخميرية والبورمية، وسمات التباين في Windows.
+**غير موجود بعد:** قارئات الشاشة في macroquad وLumina وإضافات الصوت وعلى أجهزة الألعاب المنزلية، وصيغ الجمع والتواريخ في الترجمات، وسمات التباين في Windows.
 
 **لم يُجرَّب بعد:** Orca هو قارئ الشاشة الوحيد الذي استمعنا إليه. ويُخبَر قارئ Godot أيضًا بما على الصفحة، لكن لا اختبار يقرأ صفحة هناك. إن كنت تستخدم NVDA أو Narrator أو VoiceOver أو TalkBack أو مفتاح تحويل أو شاشة برايل، [فأخبرنا كيف كانت التجربة](#tried-by-humans). نفضّل أن نسمع أنه سيئ على أن نخمّن أنه جيد.
 
@@ -771,23 +771,23 @@ cargo add ruin --features window,im,widgets
 
 ## سريع، وبالقياس
 
-كم يستغرق إكمال رسم إطار واحد؟ في **وضع المعالج**، يشغّل CI كل المشاهد على جهاز Linux واحد عند كل إصدار. يرسم Ruin وThorVG مباشرة على المعالج. ويستخدم Dear ImGui وegui وRmlUi برامج تشغيل رسومية برمجية على ذلك المعالج. ويرسم ThorVG تخطيطًا وُضعت عناصره يدويًا. وقد يتغير معالج جهاز التشغيل بين إصدار وآخر.
+كم يستغرق إكمال رسم إطار واحد؟ في **وضع المعالج**، يشغّل CI كل المشاهد على جهاز Linux واحد عند كل إصدار. يرسم Ruin مباشرة على المعالج. ويستخدم Dear ImGui وegui وRmlUi برامج تشغيل رسومية برمجية على ذلك المعالج. وقد يتغير معالج جهاز التشغيل بين إصدار وآخر.
 
-تعرض كل خانة أحدث قيمة وسيط بالميكروثانية، وكم استغرق الأمر مقارنة بأسرع زمن في ذلك الصف. **1× هو الأسرع. 2× يستغرق ضعف الوقت.** تتحول المضاعِفات من الأخضر إلى الأصفر كلما كبر الفارق. ويتتبع الخط في الأسفل تلك المكتبة عبر الإصدارات. النزول يعني أسرع. والشرطة تعني أنه لا توجد نتيجة.
+تعرض كل خانة أحدث قيمة وسيط بالميكروثانية، وكم استغرق الأمر مقارنة بأسرع زمن في ذلك الصف. **1× هو الأسرع. 2× يستغرق ضعف الوقت.** تتحول المضاعِفات من الأخضر إلى الأصفر كلما كبر الفارق. ويتتبع الخط في الأسفل تلك المكتبة عبر الإصدارات. النزول يعني أسرع. والشرطة تعني أنه لا توجد نتيجة. ولا مضاعِفات في صف **Nothing changed** (لم يتغير شيء): يبحث Ruin عن تغييرات، فلا يجد شيئًا ولا يرسم شيئًا.
 
-<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui, RmlUi and ThorVG by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui and RmlUi by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
 
 اختر **Version** في [سجل الأداء](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-1x&measure=complete_us#detail-title) للبحث عن إصدار، أو **Hardware** لمقارنة الإصدارات على جهاز واحد. انظر أيضًا [كيف يُقاس كل مشهد](../../bench/README.md#completed-rendering-and-the-software-fallback) و[زمن المعالج لتحضير إطار](../../bench/README.md#frame-preparation).
 
 **وضع بطاقة الرسوميات قادم قريبًا.** لم نجمّع بعد [حاسوب Linux المخصص لقياس الأداء](../../bench/README.md#gpu-mode). سنقيس زمن تحديث إطار ورسمه خارج الشاشة على حدة، ومدة انتظارك حتى ترى تغييرًا [على الشاشة](../../bench/README.md#comparing-pages-on-screen) على حدة.
 
-<a href="../../bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui, RmlUi and ThorVG offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
+<a href="../../bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui and RmlUi offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
 
 <a id="web-standards"></a>
 
 ## معايير الويب
 
-يتشارك صانعو المتصفحات مجموعة اختبارات لمعايير الويب هي [web-platform-tests](https://github.com/web-platform-tests/wpt). يشغّل Ruin منها اختبارات CSS التي لا تحتاج إلى JavaScript: يتحقق كل اختبار من أن صفحة تظهر مطابقة تمامًا، حتى آخر بكسل، لصفحة ثانية مكتوبة بلغة CSS أبسط. في 30 ديسمبر 2026 نجح Ruin في **15,735 من 21,317**، أي 74%: الصناديق المرنة 815 من 933، والخلفيات 394 من 487، والشبكات 1,350 من 1,678. تغطي الاختبارات CSS كله، بما فيه أشياء ليست في Ruin مثل فواصل الصفحات.
+يتشارك صانعو المتصفحات مجموعة اختبارات لمعايير الويب هي [web-platform-tests](https://github.com/web-platform-tests/wpt). يشغّل Ruin منها اختبارات CSS التي لا تحتاج إلى JavaScript: يتحقق كل اختبار من أن صفحة تظهر مطابقة تمامًا، حتى آخر بكسل، لصفحة ثانية مكتوبة بلغة CSS أبسط. في 1 يناير 2027 نجح Ruin في **16,166 من 21,317**، أي 76%: الصناديق المرنة 827 من 933، والخلفيات 395 من 487، والشبكات 1,378 من 1,678. تغطي الاختبارات CSS كله، بما فيه أشياء ليست في Ruin مثل فواصل الصفحات.
 
 تأتي [النتائج بحسب مجالات CSS](https://azazel-labs.github.io/Ruin/conform/#standards) من تشغيل جديد كلما تغيّر <span dir="ltr">`main`</span>، ويفشل فحص ليلي إذا توقف اختبار كان ناجحًا عن النجاح.
 

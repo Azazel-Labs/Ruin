@@ -1,4 +1,4 @@
-<!-- From README.md 651c4805eb455521b33d26290919225569d222c0, 2027-01-01. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 503c83b0bde18bd3056d2f8469c286f1ddd030af, 2027-01-02. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 <!-- /languages -->
 
-> Cette page est une traduction automatique du [README anglais](../../README.md) du 2027-01-01. En cas de différence, c’est l’anglais qui fait foi. Une erreur ? [Signalez-la](https://github.com/Azazel-Labs/Ruin/issues) ou corrigez cette page.
+> Cette page est une traduction automatique du [README anglais](../../README.md) du 2027-01-02. En cas de différence, c’est l’anglais qui fait foi. Une erreur ? [Signalez-la](https://github.com/Azazel-Labs/Ruin/issues) ou corrigez cette page.
 
 <img alt="A poster drawn by Ruin: the word Ruin in heavy black type on cream under 'Leave a mark', the line 'UI for games, apps and gadgets. GPU, CPU, tinyU. Redrawn only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="../../docs/readme/hero.png" width="100%">
 
@@ -127,8 +127,8 @@ Un seul système d’UI pour le HUD, les panneaux de débogage, l’éditeur et 
 Les applis de téléphone, les télés, les liseuses, les montres, les voitures, les casques, les lunettes connectées, les consoles portables, le Stream Deck et les tout petits appareils n’ont tourné pour l’instant que dans des émulateurs et des simulateurs, les téléphones à touches seulement dans un navigateur réglé comme l’un d’eux, et personne n’a encore essayé avec une vraie manette ou un vrai Steam Deck. Tu en as ? [Raconte-nous comment ça s’est passé](#tried-by-humans).
 
 - ✍️ **Trois façons de l’écrire, à mélanger librement.** HTML et CSS pour les écrans et les menus, le mode immédiat pour les panneaux de débogage et les outils, et des widgets persistants avec une macro `ui!` vérifiée à la compilation pour les applis.
-- 🔗 **Un balisage qui appelle ton code.** `{money(gold)}` affiche une valeur, `{if ready}…{/if}` choisit ce qui apparaît, et `on:activated="{buy(item.id)}"` appelle ton gestionnaire, en Rust, C, C#, Lua, Python, Godot ou dans un script ([comment](../../docs/binding.md)).
-- 📐 **Une mise en page selon les standards du web.** Flexbox, grilles, flottants, positionnement et texte en ligne, soumis aux tests que partagent les fabricants de navigateurs. Ruin réussit près des trois quarts des 21 317 tests CSS qui se passent de JavaScript ([ce qu’ils couvrent](#web-standards)).
+- 🔗 **Un balisage qui appelle ton code.** `{{money(gold)}}` affiche une valeur, `{{if ready}}…{{/if}}` choisit ce qui apparaît, et `on:activated="{{buy(item.id)}}"` appelle ton gestionnaire, en Rust, C, C#, Lua, Python, Godot ou dans un script ([comment](../../docs/binding.md)).
+- 📐 **Une mise en page selon les standards du web.** Flexbox, grilles, flottants, positionnement et texte en ligne, soumis aux tests que partagent les fabricants de navigateurs. Ruin réussit plus des trois quarts des 21 317 tests CSS qui se passent de JavaScript ([ce qu’ils couvrent](#web-standards)).
 - ⚡ **Rapide, et rapide à chaque image.** Seul ce qu’un changement atteint est restylé, remis en page ou repeint. Les transitions, les keyframes et les retournements 3D suivent l’horloge du GPU sans rien remettre en page. Une image où rien ne change prend moins d’une microseconde.
 - 🎮 **Fait pour les jeux.** La fenêtre de Ruin [lit les manettes](../../docs/guide.md#gamepads-in-the-window), et les pages montrent [les boutons](../../docs/input.md#pictures-of-the-buttons) de celle que le joueur a en main. En écran partagé, chacun a son curseur de texte et son clavier à l’écran, et `ruin check --deck` trouve les textes trop petits pour un Steam Deck. Dans ton moteur, Ruin peut utiliser ton système de jobs et ton moteur de rendu.
 - 🛰️ **Une UI qui se tient dans le monde.** Dans [tous les moteurs ci-dessus sauf macroquad](../../docs/world.md), une page peut flotter dans la scène 3D, dessinée directement dans son image, sans texture entre les deux : nette à toute distance, courbée autour de qui la lit, ses calques en relief et les objets du jeu devant elle. Dans Unreal, son levier ou sa jauge peut être [un vrai objet du monde](../../examples/unreal/README.md#controls-the-game-draws) : [Cold Berth](../../examples/unreal/README.md#cold-berth) est un jeu sans autre HUD.
@@ -395,8 +395,8 @@ Le levier et le bouton sont des meshes d’Unreal, avec ses lumières et ses omb
   #pay { appearance: host(big-button); transition: --in 70ms; }
   #pay:active { --in: 1; }
 </style>
-<input id="dimmer" type="range" min="25" max="160" value="{light}">
-<button id="pay" on:activated="{deal()}">Buy</button>
+<input id="dimmer" type="range" min="25" max="160" value="{{light}}">
+<button id="pay" on:activated="{{deal()}}">Buy</button>
 ```
 
 - **Ruin a le contrôle.** `appearance: host(...)` lui dit de ne rien peindre à cet endroit. Il garde quand même la valeur du curseur, gère le survol, l’appui, le focus, la souris et la manette, et appelle le jeu quand on appuie sur le bouton.
@@ -546,11 +546,11 @@ Un menu que quelqu’un ne peut pas lire, atteindre ou entendre est une porte fe
 
 - 🔊 **Lecteurs d’écran.** Chaque page dit ce qu’elle contient : noms, rôles, valeurs, tableaux, et ce qui vient de changer. Des tests cherchent tout cela dans l’arbre d’accessibilité de Chrome lui-même, et vérifient ce qui est dit à Unity, Unreal et Bevy. Orca, un vrai lecteur d’écran, a lu des pages à voix haute dans la fenêtre de Ruin sous Linux et dans Chrome.
 - ⌨️ **Pas besoin de souris.** Tab, les flèches ou une manette vont d’un contrôle à l’autre, et les joueurs qui partagent un écran ont chacun leur propre focus.
-- 🌍 **Les langues de tes joueurs.** `{t('menu.start')}` dans une page demande les mots à ton code, et la page change de langue pendant qu’elle tourne. La même page va de droite à gauche, les lignes peuvent être verticales, et le texte peut rétrécir pour laisser entrer une traduction plus longue. [Comment](../../docs/localization.md)
+- 🌍 **Les langues de tes joueurs.** `{{t('menu.start')}}` dans une page demande les mots à ton code, et la page change de langue pendant qu’elle tourne. La même page va de droite à gauche, les lignes peuvent être verticales, et le texte peut rétrécir pour laisser entrer une traduction plus longue. [Comment](../../docs/localization.md)
 - 🎚️ **Les réglages du joueur.** Celui qui a demandé à son système moins de mouvement ou plus de contraste est entendu, comme dans un navigateur : `@media (prefers-reduced-motion: reduce)` marche dans la fenêtre de Ruin et sur le web. La fenêtre connaît aussi la taille de texte qu’il veut.
 - 🔎 **Une vérification avant de livrer.** `ruin check --access` trouve les contrôles sans nom, le texte trop pâle et les boutons trop petits.
 
-**Pas encore là :** les lecteurs d’écran dans macroquad, Lumina, les plugins audio et sur consoles, les pluriels et les dates dans les traductions, les retours à la ligne entre les mots du thaï, du lao, du khmer et du birman, et les thèmes de contraste de Windows.
+**Pas encore là :** les lecteurs d’écran dans macroquad, Lumina, les plugins audio et sur consoles, les pluriels et les dates dans les traductions, et les thèmes de contraste de Windows.
 
 **Pas encore essayé :** Orca est le seul lecteur d’écran que nous ayons écouté. Celui de Godot reçoit aussi le contenu des pages, mais aucun test n’en lit une là-bas. Si tu utilises NVDA, Narrateur, VoiceOver, TalkBack, un contacteur ou une plage braille, [dis-nous comment ça s’est passé](#tried-by-humans). Nous préférons entendre que c’est mauvais plutôt que supposer que c’est bon.
 
@@ -741,23 +741,23 @@ Chaque compte compte une fois par endroit, avec sa note la plus récente, pendan
 
 ## Rapide, mesures à l’appui
 
-Combien de temps faut-il pour finir de dessiner une image ? En **mode CPU**, la CI exécute toutes les scènes sur une même machine Linux à chaque version. Ruin et ThorVG dessinent directement sur le CPU. Dear ImGui, egui et RmlUi utilisent des pilotes graphiques logiciels sur ce CPU. ThorVG dessine une mise en page placée à la main. Le CPU du runner peut changer d’une version à l’autre.
+Combien de temps faut-il pour finir de dessiner une image ? En **mode CPU**, la CI exécute toutes les scènes sur une même machine Linux à chaque version. Ruin dessine directement sur le CPU. Dear ImGui, egui et RmlUi utilisent des pilotes graphiques logiciels sur ce CPU. Le CPU du runner peut changer d’une version à l’autre.
 
-Chaque case montre la dernière médiane en microsecondes et le temps mis par rapport au plus rapide de la ligne. **1× est le plus rapide. 2× prend deux fois plus de temps.** Les multiplicateurs passent du vert au jaune à mesure que l’écart grandit. La courbe en dessous suit cette bibliothèque au fil des versions. Plus bas, c’est plus rapide. Un tiret signifie qu’il n’y a pas de résultat.
+Chaque case montre la dernière médiane en microsecondes et le temps mis par rapport au plus rapide de la ligne. **1× est le plus rapide. 2× prend deux fois plus de temps.** Les multiplicateurs passent du vert au jaune à mesure que l’écart grandit. La courbe en dessous suit cette bibliothèque au fil des versions. Plus bas, c’est plus rapide. Un tiret signifie qu’il n’y a pas de résultat. **Nothing changed** (rien n’a changé) n’a pas de multiplicateurs : Ruin cherche des changements, n’en trouve aucun et ne dessine rien.
 
-<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui, RmlUi and ThorVG by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui and RmlUi by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
 
 Choisis **Version** dans l’[historique des performances](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-1x&measure=complete_us#detail-title) pour retrouver une version, ou **Hardware** pour comparer les versions sur une même configuration. Vois aussi [comment chaque scène est mesurée](../../bench/README.md#completed-rendering-and-the-software-fallback) et le [temps CPU pour préparer une image](../../bench/README.md#frame-preparation).
 
 **Le mode GPU arrive bientôt.** Nous n’avons pas encore monté le [PC Linux de profilage](../../bench/README.md#gpu-mode). Nous mesurerons le temps nécessaire pour mettre à jour et dessiner une image hors écran séparément du temps que tu attends avant de voir un changement [à l’écran](../../bench/README.md#comparing-pages-on-screen).
 
-<a href="../../bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui, RmlUi and ThorVG offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
+<a href="../../bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui and RmlUi offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
 
 <a id="web-standards"></a>
 
 ## Standards du web
 
-Les fabricants de navigateurs partagent une même suite de tests pour les standards du web, [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin exécute ses tests CSS qui se passent de JavaScript : chacun est une page qui doit donner le même résultat, au pixel près, qu’une seconde page écrite avec du CSS plus simple. Le 30 décembre 2026, Ruin en a réussi **15 735 sur 21 317**, soit 74 %. Cela fait 815 sur 933 pour flexbox, 394 sur 487 pour les arrière-plans et 1 350 sur 1 678 pour les grilles. Les tests couvrent tout CSS, donc aussi ce qui manque à Ruin, comme les sauts de page.
+Les fabricants de navigateurs partagent une même suite de tests pour les standards du web, [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin exécute ses tests CSS qui se passent de JavaScript : chacun est une page qui doit donner le même résultat, au pixel près, qu’une seconde page écrite avec du CSS plus simple. Le 1er janvier 2027, Ruin en a réussi **16 166 sur 21 317**, soit 76 %. Cela fait 827 sur 933 pour flexbox, 395 sur 487 pour les arrière-plans et 1 378 sur 1 678 pour les grilles. Les tests couvrent tout CSS, donc aussi ce qui manque à Ruin, comme les sauts de page.
 
 Les [résultats pour chaque partie de CSS](https://azazel-labs.github.io/Ruin/conform/#standards) viennent d’une nouvelle exécution chaque fois que `main` change, et une vérification nocturne échoue quand un test réussi ne l’est plus.
 

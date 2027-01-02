@@ -1,4 +1,4 @@
-<!-- From README.md 651c4805eb455521b33d26290919225569d222c0, 2027-01-01. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 503c83b0bde18bd3056d2f8469c286f1ddd030af, 2027-01-02. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 <!-- /languages -->
 
-> このページは 2027-01-01 時点の[英語版 README](../../README.md) を機械翻訳したものです。内容が異なる場合は英語版が正しいものとします。誤りを見つけたら[お知らせください](https://github.com/Azazel-Labs/Ruin/issues)。このページを直接直していただいてもかまいません。
+> このページは 2027-01-02 時点の[英語版 README](../../README.md) を機械翻訳したものです。内容が異なる場合は英語版が正しいものとします。誤りを見つけたら[お知らせください](https://github.com/Azazel-Labs/Ruin/issues)。このページを直接直していただいてもかまいません。
 
 <img alt="A poster drawn by Ruin: the word Ruin in heavy black type on cream under 'Leave a mark', the line 'UI for games, apps and gadgets. GPU, CPU, tinyU. Redrawn only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="../../docs/readme/hero.png" width="100%">
 
@@ -127,8 +127,8 @@ HUD も、デバッグパネルも、エディターも、アプリも、出荷�
 スマートフォンアプリ、テレビ、電子書籍リーダー、腕時計、車、ヘッドセット、スマートグラス、携帯ゲーム機、Stream Deck、ちいさなものは、今のところエミュレーターとシミュレーターでしか動かしていません。ボタン式の携帯電話は、それらしく設定したブラウザーだけです。本物のゲームパッドや Steam Deck も、まだ誰も試していません。持っていますか？ [どうだったか教えてください](#tried-by-humans)。
 
 - ✍️ **書き方は 3 つ、自由に混ぜられます。** 画面やメニューには HTML と CSS、デバッグパネルやツールには即時モード、アプリにはコンパイル時にチェックされる `ui!` マクロの保持型ウィジェット。
-- 🔗 **コードを呼び出すマークアップ。** `{money(gold)}` は値を表示し、`{if ready}…{/if}` は何を出すかを選び、`on:activated="{buy(item.id)}"` はハンドラーを呼びます。Rust、C、C#、Lua、Python、Godot、スクリプトのどれでも（[使い方](../../docs/binding.md)）。
-- 📐 **Web そのものの標準に沿ったレイアウト。** フレックスボックス、グリッド、フロート、位置指定、インラインテキストを、ブラウザーメーカーが共有するテストで確かめています。Ruin は、JavaScript の要らない CSS テスト 21,317 件の 4 分の 3 近くに合格しています（[何を調べるテストか](#web-standards)）。
+- 🔗 **コードを呼び出すマークアップ。** `{{money(gold)}}` は値を表示し、`{{if ready}}…{{/if}}` は何を出すかを選び、`on:activated="{{buy(item.id)}}"` はハンドラーを呼びます。Rust、C、C#、Lua、Python、Godot、スクリプトのどれでも（[使い方](../../docs/binding.md)）。
+- 📐 **Web そのものの標準に沿ったレイアウト。** フレックスボックス、グリッド、フロート、位置指定、インラインテキストを、ブラウザーメーカーが共有するテストで確かめています。Ruin は、JavaScript の要らない CSS テスト 21,317 件の 4 分の 3 以上に合格しています（[何を調べるテストか](#web-standards)）。
 - ⚡ **速い。しかも毎フレーム速い。** スタイルの計算も、レイアウトも、描画も、変化が届いたところだけやり直します。トランジション、キーフレーム、3D の回転は GPU の時計で動き、レイアウトのやり直しはありません。何も変わらないフレームは 1 マイクロ秒もかかりません。
 - 🎮 **ゲームのために。** Ruin 自身のウィンドウは[ゲームパッドを読み取り](../../docs/guide.md#gamepads-in-the-window)、ページはプレイヤーが手にしているパッドの[ボタン](../../docs/input.md#pictures-of-the-buttons)を表示します。画面分割では、プレイヤーごとにテキストカーソルとオンスクリーンキーボードがあり、`ruin check --deck` は Steam Deck には小さすぎる文字を見つけます。エンジンの中では、あなたのジョブシステムとレンダラーを使えます。
 - 🛰️ **世界の中に立つ UI。** [macroquad を除く上のすべてのエンジン](../../docs/world.md)で、ページを 3D シーンの中に掛けられます。間にテクスチャを挟まず、シーンのフレームに直接描くので、どの距離からもくっきり。読む人を囲むように曲げたり、レイヤーを浮かせたり、ゲームの物体を手前に置いたりできます。Unreal では、レバーやメーターを[その世界の本物の物体](../../examples/unreal/README.md#controls-the-game-draws)にすることもできます。[Cold Berth](../../examples/unreal/README.md#cold-berth) は、ほかに HUD のないゲームです。
@@ -395,8 +395,8 @@ Unreal、Unity、Godot、Bevy、macroquad、Lumina には、[リリースごと]
   #pay { appearance: host(big-button); transition: --in 70ms; }
   #pay:active { --in: 1; }
 </style>
-<input id="dimmer" type="range" min="25" max="160" value="{light}">
-<button id="pay" on:activated="{deal()}">Buy</button>
+<input id="dimmer" type="range" min="25" max="160" value="{{light}}">
+<button id="pay" on:activated="{{deal()}}">Buy</button>
 ```
 
 - **コントロールは Ruin が。** `appearance: host(...)` は、そこに何も描かないよう Ruin に伝えます。それでもスライダーの値を保ち、ホバー、押下、フォーカス、マウス、ゲームパッドを扱い、ボタンが押されればゲームを呼び出します。
@@ -546,11 +546,11 @@ cargo add ruin --features window,im,widgets
 
 - 🔊 **スクリーンリーダー。** どのページも、そこに何があるかを伝えます。名前、役割、値、表、そしてたった今変わったこと。テストは Chrome 自身のアクセシビリティツリーでそのすべてを探し、Unity、Unreal、Bevy に何が伝わるかも確かめます。本物のスクリーンリーダーの Orca が、Linux の Ruin のウィンドウと Chrome でページを読み上げました。
 - ⌨️ **マウスはいりません。** Tab、矢印キー、ゲームパッドで部品から部品へ移れます。ひとつの画面を分け合うプレイヤーは、それぞれ自分のフォーカスを持ちます。
-- 🌍 **プレイヤーの言葉で。** ページの `{t('menu.start')}` があなたのコードに言葉をたずね、ページは動いたまま言語を切り替えます。同じページが右から左にも流れ、縦書きにもでき、長めの翻訳が収まるように文字を縮めることもできます。[やり方](../../docs/localization.md)
+- 🌍 **プレイヤーの言葉で。** ページの `{{t('menu.start')}}` があなたのコードに言葉をたずね、ページは動いたまま言語を切り替えます。同じページが右から左にも流れ、縦書きにもでき、長めの翻訳が収まるように文字を縮めることもできます。[やり方](../../docs/localization.md)
 - 🎚️ **プレイヤー自身の設定。** 動きを減らす、コントラストを上げるとシステムに頼んだ人の希望は、ブラウザーと同じように届きます。`@media (prefers-reduced-motion: reduce)` は Ruin のウィンドウでも Web でも働きます。ウィンドウは、望む文字の大きさも知っています。
 - 🔎 **出荷前のチェック。** `ruin check --access` が、名前のない部品、薄すぎる文字、小さすぎるボタンを見つけます。
 
-**まだないもの：** macroquad、Lumina、オーディオプラグイン、ゲーム機でのスクリーンリーダー、翻訳での複数形と日付、タイ語、ラオス語、クメール語、ビルマ語の単語の間での改行、Windows のコントラストテーマ。
+**まだないもの：** macroquad、Lumina、オーディオプラグイン、ゲーム機でのスクリーンリーダー、翻訳での複数形と日付、Windows のコントラストテーマ。
 
 **まだ試していないもの：** 私たちが耳で確かめたスクリーンリーダーは Orca だけです。Godot のものにもページの内容は伝わりますが、そこでページを読むテストはありません。NVDA、ナレーター、VoiceOver、TalkBack、スイッチ、点字ディスプレイを使っているなら、[どうだったか教えてください](#tried-by-humans)。良いはずだと思い込むより、だめだったと聞くほうがいいのです。
 
@@ -741,23 +741,23 @@ cargo add ruin --features window,im,widgets
 
 ## 速さは、測って確かめています
 
-1 フレームを描き終えるまでにどのくらいかかるでしょうか。**CPU モード**では、リリースごとに、CI が 1 台の Linux マシンですべてのシーンを動かします。Ruin と ThorVG は CPU で直接描きます。Dear ImGui、egui、RmlUi は、その CPU 上でソフトウェアのグラフィックスドライバーを使います。ThorVG が描くのは、手で配置したレイアウトです。ランナーの CPU はリリースによって変わることがあります。
+1 フレームを描き終えるまでにどのくらいかかるでしょうか。**CPU モード**では、リリースごとに、CI が 1 台の Linux マシンですべてのシーンを動かします。Ruin は CPU で直接描きます。Dear ImGui、egui、RmlUi は、その CPU 上でソフトウェアのグラフィックスドライバーを使います。ランナーの CPU はリリースによって変わることがあります。
 
-各マスには、最新の中央値（マイクロ秒）と、その行でいちばん速い時間に比べてどれだけかかったかが出ています。**1× が最速です。2× は 2 倍の時間がかかります。** 差が開くほど、倍率の色は緑から黄色に変わります。下の線は、そのライブラリのリリースごとの推移です。下がるほど高速です。ダッシュは結果がないという意味です。
+各マスには、最新の中央値（マイクロ秒）と、その行でいちばん速い時間に比べてどれだけかかったかが出ています。**1× が最速です。2× は 2 倍の時間がかかります。** 差が開くほど、倍率の色は緑から黄色に変わります。下の線は、そのライブラリのリリースごとの推移です。下がるほど高速です。ダッシュは結果がないという意味です。**Nothing changed**（変更なし）の行には倍率がありません。Ruin は変更があるかを調べ、なければ何も描きません。
 
-<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui, RmlUi and ThorVG by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui and RmlUi by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
 
 [パフォーマンスの履歴](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-1x&measure=complete_us#detail-title)で **Version** を選ぶとリリースを調べられ、**Hardware** を選ぶと同じ構成でリリースどうしを比べられます。[各シーンの測り方](../../bench/README.md#completed-rendering-and-the-software-fallback)と、[フレームを準備する CPU 時間](../../bench/README.md#frame-preparation)もご覧ください。
 
 **GPU モードは近日公開です。** [プロファイリング用の Linux PC](../../bench/README.md#gpu-mode) はまだ組み立てていません。フレームを更新して画面の外で描く時間と、変化が[画面に](../../bench/README.md#comparing-pages-on-screen)見えるまで待つ時間は、別々に測ります。
 
-<a href="../../bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui, RmlUi and ThorVG offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
+<a href="../../bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui and RmlUi offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
 
 <a id="web-standards"></a>
 
 ## Web 標準
 
-ブラウザーメーカーは、Web 標準のためのテスト一式 [web-platform-tests](https://github.com/web-platform-tests/wpt) を共有しています。Ruin は、そのうち JavaScript の要らない CSS のテストを実行しています。どのテストも、あるページが、もっと単純な CSS で書いた 2 つ目のページと 1 ピクセルも違わずに表示されるかを調べるものです。2026 年 12 月 30 日の時点で、Ruin は **21,317 件中 15,735 件**、74% に合格しました。フレックスボックスは 933 件中 815 件、背景は 487 件中 394 件、グリッドは 1,678 件中 1,350 件です。テストは CSS のすべてを対象にしているので、改ページのように Ruin にないものも含まれます。
+ブラウザーメーカーは、Web 標準のためのテスト一式 [web-platform-tests](https://github.com/web-platform-tests/wpt) を共有しています。Ruin は、そのうち JavaScript の要らない CSS のテストを実行しています。どのテストも、あるページが、もっと単純な CSS で書いた 2 つ目のページと 1 ピクセルも違わずに表示されるかを調べるものです。2027 年 1 月 1 日の時点で、Ruin は **21,317 件中 16,166 件**、76% に合格しました。フレックスボックスは 933 件中 827 件、背景は 487 件中 395 件、グリッドは 1,678 件中 1,378 件です。テストは CSS のすべてを対象にしているので、改ページのように Ruin にないものも含まれます。
 
 [CSS の分野ごとの結果](https://azazel-labs.github.io/Ruin/conform/#standards)は `main` が変わるたびに新しく実行したもので、合格していたテストが通らなくなると、毎晩のチェックが失敗します。
 

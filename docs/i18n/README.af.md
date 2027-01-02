@@ -1,4 +1,4 @@
-<!-- From README.md 651c4805eb455521b33d26290919225569d222c0, 2027-01-01. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
+<!-- From README.md 503c83b0bde18bd3056d2f8469c286f1ddd030af, 2027-01-02. Correct the words here freely; scripts/readme_languages.py keeps them when README.md changes. -->
 
 <!-- languages -->
 <p align="center">
@@ -27,7 +27,7 @@
 </p>
 <!-- /languages -->
 
-> Hierdie bladsy is 'n masjienvertaling van die [Engelse README](../../README.md) van 2027-01-01. As hulle verskil, geld die Engels. Sien jy 'n fout? [Laat weet ons](https://github.com/Azazel-Labs/Ruin/issues) of maak hierdie bladsy self reg.
+> Hierdie bladsy is 'n masjienvertaling van die [Engelse README](../../README.md) van 2027-01-02. As hulle verskil, geld die Engels. Sien jy 'n fout? [Laat weet ons](https://github.com/Azazel-Labs/Ruin/issues) of maak hierdie bladsy self reg.
 
 <img alt="A poster drawn by Ruin: the word Ruin in heavy black type on cream under 'Leave a mark', the line 'UI for games, apps and gadgets. GPU, CPU, tinyU. Redrawn only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="../../docs/readme/hero.png" width="100%">
 
@@ -127,8 +127,8 @@ Een UI-stelsel vir die HUD, die ontfoutingspanele, die redigeerder en die app, w
 Die foon-apps, TV's, e-lesers, horlosies, motors, kopstukke, slimbrille, handkonsoles, die Stream Deck en die klein goedjies het tot dusver net in emulators en simulators geloop, die fone met knoppies net in 'n blaaier wat soos een opgestel is, en niemand het nog 'n regte gamepad of Steam Deck probeer nie. Het jy een? [Vertel ons hoe dit gegaan het](#tried-by-humans).
 
 - ✍️ **Drie maniere om dit te skryf, vrylik gemeng.** HTML en CSS vir skerms en kieslyste, immediate mode vir ontfoutingspanele en gereedskap, en widgets wat bly staan, met 'n `ui!`-makro wat by kompilering nagegaan word, vir apps.
-- 🔗 **Opmaak wat jou kode roep.** `{money(gold)}` wys 'n waarde, `{if ready}…{/if}` kies wat verskyn, en `on:activated="{buy(item.id)}"` roep jou hanteerder, in Rust, C, C#, Lua, Python, Godot of 'n skrip ([hoe](../../docs/binding.md)).
-- 📐 **Uitleg volgens die web se eie standaarde.** Flexbox, grid, floats, posisionering en teks in die reël, gemeet aan die toetse wat blaaiermakers deel. Ruin slaag byna driekwart van die 21 317 CSS-toetse wat geen JavaScript nodig het nie ([wat hulle dek](#web-standards)).
+- 🔗 **Opmaak wat jou kode roep.** `{{money(gold)}}` wys 'n waarde, `{{if ready}}…{{/if}}` kies wat verskyn, en `on:activated="{{buy(item.id)}}"` roep jou hanteerder, in Rust, C, C#, Lua, Python, Godot of 'n skrip ([hoe](../../docs/binding.md)).
+- 📐 **Uitleg volgens die web se eie standaarde.** Flexbox, grid, floats, posisionering en teks in die reël, gemeet aan die toetse wat blaaiermakers deel. Ruin slaag meer as driekwart van die 21 317 CSS-toetse wat geen JavaScript nodig het nie ([wat hulle dek](#web-standards)).
 - ⚡ **Vinnig, en vinnig in elke raam.** Net wat 'n verandering raak, word weer gestileer, uitgelê of geteken. Oorgange, keyframes en 3D-omdraaie loop op die GPU se klok sonder dat iets weer uitgelê word. 'n Raam waarin niks gebeur nie, neem minder as 'n mikrosekonde.
 - 🎮 **Gebou vir speletjies.** Ruin se eie venster [lees gamepads](../../docs/guide.md#gamepads-in-the-window), en bladsye wys [die knoppies](../../docs/input.md#pictures-of-the-buttons) van die een in die speler se hande. Elke speler op 'n verdeelde skerm kry 'n tekswyser en 'n skermsleutelbord, en `ruin check --deck` vind teks wat te klein is vir 'n Steam Deck. In jou enjin kan Ruin jou taakstelsel en jou renderer gebruik.
 - 🛰️ **UI wat in die wêreld staan.** In [elke enjin hierbo behalwe macroquad](../../docs/world.md) kan 'n bladsy in die 3D-toneel hang, reguit in die toneel se raam geteken met geen tekstuur tussenin nie: skerp van enige afstand, om sy leser gebuig, met sy lae wat daarvan af staan en die speletjie se goed daarvoor. In Unreal kan sy hefboom of meter ['n regte een daar](../../examples/unreal/README.md#controls-the-game-draws) wees: [Cold Berth](../../examples/unreal/README.md#cold-berth) is 'n speletjie met geen ander HUD nie.
@@ -395,8 +395,8 @@ Die hefboom en die knoppie is Unreal se eie meshes, met sy ligte en skaduwees op
   #pay { appearance: host(big-button); transition: --in 70ms; }
   #pay:active { --in: 1; }
 </style>
-<input id="dimmer" type="range" min="25" max="160" value="{light}">
-<button id="pay" on:activated="{deal()}">Buy</button>
+<input id="dimmer" type="range" min="25" max="160" value="{{light}}">
+<button id="pay" on:activated="{{deal()}}">Buy</button>
 ```
 
 - **Ruin het die kontrole.** `appearance: host(...)` sê vir dit om niks daar te teken nie. Dit hou steeds die skuiwer se waarde en hanteer hover, druk, fokus, die muis en die gamepad, en roep die speletjie wanneer die knoppie gedruk word.
@@ -546,11 +546,11 @@ Die laaste vier het tot dusver net in emulators en simulators geloop, en op 'n v
 
 - 🔊 **Skermlesers.** Elke bladsy sê wat daarop is: name, rolle, waardes, tabelle, en wat pas verander het. Toetse soek na dit alles in Chrome se eie toeganklikheidsboom, en kyk wat vir Unity, Unreal en Bevy gesê word. Orca, 'n regte skermleser, het al bladsye hardop gelees in Ruin se venster op Linux en in Chrome.
 - ⌨️ **Geen muis nodig nie.** Tab, die pyltjiesleutels of 'n gamepad gaan van kontrole na kontrole, en spelers wat 'n skerm deel, het elk hul eie fokus.
-- 🌍 **Jou spelers se tale.** `{t('menu.start')}` in 'n bladsy vra jou kode vir die woorde, en die bladsy verander van taal terwyl dit loop. Dieselfde bladsy gaan van regs na links, lyne kan regop staan, en teks kan krimp sodat 'n langer vertaling pas. [Hoe](../../docs/localization.md)
+- 🌍 **Jou spelers se tale.** `{{t('menu.start')}}` in 'n bladsy vra jou kode vir die woorde, en die bladsy verander van taal terwyl dit loop. Dieselfde bladsy gaan van regs na links, lyne kan regop staan, en teks kan krimp sodat 'n langer vertaling pas. [Hoe](../../docs/localization.md)
 - 🎚️ **Die speler se eie instellings.** Iemand wat hul stelsel vir minder beweging of meer kontras gevra het, word gehoor, soos in 'n blaaier: `@media (prefers-reduced-motion: reduce)` werk in Ruin se venster en op die web. Die venster weet ook hoe groot hulle teks wil hê.
 - 🔎 **'n Toets voor jy uitstuur.** `ruin check --access` vind kontroles sonder 'n naam, teks wat te dof is en knoppies wat te klein is.
 
-**Nog nie daar nie:** skermlesers in macroquad, Lumina, oudio-inproppe en op konsoles, meervoude en datums in vertalings, reëlbreuke tussen die woorde van Thai, Lao, Khmer en Birmaans, en Windows se kontrastemas.
+**Nog nie daar nie:** skermlesers in macroquad, Lumina, oudio-inproppe en op konsoles, meervoude en datums in vertalings en Windows se kontrastemas.
 
 **Nog nie probeer nie:** Orca is die enigste skermleser waarna ons al geluister het. Godot s'n word ook vertel wat op 'n bladsy is, maar geen toets lees een daar nie. As jy NVDA, Narrator, VoiceOver, TalkBack, 'n skakelaar of 'n brailleskerm gebruik, [sê hoe dit gegaan het](#tried-by-humans). Ons hoor liewer dat dit sleg is as om te raai dat dit goed is.
 
@@ -741,23 +741,23 @@ Elke rekening tel een keer per plek, met sy nuutste punt, vir ses maande. Lees [
 
 ## Vinnig, en gemeet
 
-Hoe lank neem dit om 'n raam klaar te teken? In **CPU-modus** laat CI vir elke vrystelling al die tonele op een Linux-masjien loop. Ruin en ThorVG teken direk op die CPU. Dear ImGui, egui en RmlUi gebruik sagteware-grafikadrywers op daardie CPU. ThorVG teken 'n uitleg wat met die hand geplaas is. Die masjien se CPU kan tussen vrystellings verander.
+Hoe lank neem dit om 'n raam klaar te teken? In **CPU-modus** laat CI vir elke vrystelling al die tonele op een Linux-masjien loop. Ruin teken direk op die CPU. Dear ImGui, egui en RmlUi gebruik sagteware-grafikadrywers op daardie CPU. Die masjien se CPU kan tussen vrystellings verander.
 
-Elke sel wys die nuutste mediaan in mikrosekondes en hoe lank dit geneem het in vergelyking met die vinnigste tyd in daardie ry. **1× is die vinnigste. 2× neem twee keer so lank.** Die vermenigvuldigers verander van groen na geel soos die gaping groei. Die lyn daaronder volg daardie biblioteek oor die vrystellings heen. Af is vinniger. 'n Strepie beteken daar is geen resultaat nie.
+Elke sel wys die nuutste mediaan in mikrosekondes en hoe lank dit geneem het in vergelyking met die vinnigste tyd in daardie ry. **1× is die vinnigste. 2× neem twee keer so lank.** Die vermenigvuldigers verander van groen na geel soos die gaping groei. Die lyn daaronder volg daardie biblioteek oor die vrystellings heen. Af is vinniger. 'n Strepie beteken daar is geen resultaat nie. **Nothing changed** (niks het verander nie) het geen vermenigvuldigers nie: Ruin soek na veranderings, vind geen nie en teken niks.
 
-<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui, RmlUi and ThorVG by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median time to finish drawing a frame in Ruin, Dear ImGui, egui and RmlUi by release from 0.219.0 on Linux x64. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
 
 Kies **Version** in die [prestasiegeskiedenis](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-1x&measure=complete_us#detail-title) om 'n vrystelling op te soek, of **Hardware** om vrystellings op een opstelling te vergelyk. Kyk ook [hoe elke toneel gemeet word](../../bench/README.md#completed-rendering-and-the-software-fallback) en na die [CPU-tyd om 'n raam voor te berei](../../bench/README.md#frame-preparation).
 
 **GPU-modus kom binnekort.** Ons het nog nie die [Linux-rekenaar vir prestasiemeting](../../bench/README.md#gpu-mode) gebou nie. Ons gaan die tyd om 'n raam by te werk en buite die skerm te teken apart meet van hoe lank jy wag om 'n verandering [op die skerm](../../bench/README.md#comparing-pages-on-screen) te sien.
 
-<a href="../../bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui, RmlUi and ThorVG offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
+<a href="../../bench/README.md#gpu-mode"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu-dark.svg"><img alt="Planned GPU comparisons on a Core i5-14400F and GeForce GTX 1650. Ruin, Dear ImGui, egui and RmlUi offscreen. Chrome, Firefox, WebKitGTK, Flutter with Impeller and Dioxus on screen, plus Safari on a Mac." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/gpu.svg"></picture></a>
 
 <a id="web-standards"></a>
 
 ## Webstandaarde
 
-Blaaiermakers deel een stel toetse vir die web se standaarde, [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin loop die CSS-toetse daarvan wat geen JavaScript nodig het nie: elkeen is 'n bladsy wat pixel vir pixel dieselfde moet uitkom as 'n tweede bladsy wat met eenvoudiger CSS geskryf is. Op 30 Desember 2026 het Ruin **15 735 van 21 317** geslaag, of 74%. Dis 815 van 933 vir flexbox, 394 van 487 vir agtergronde en 1 350 van 1 678 vir grid. Die toetse dek die hele CSS, en dus ook wat Ruin nie het nie, soos bladsybreuke.
+Blaaiermakers deel een stel toetse vir die web se standaarde, [web-platform-tests](https://github.com/web-platform-tests/wpt). Ruin loop die CSS-toetse daarvan wat geen JavaScript nodig het nie: elkeen is 'n bladsy wat pixel vir pixel dieselfde moet uitkom as 'n tweede bladsy wat met eenvoudiger CSS geskryf is. Op 1 Januarie 2027 het Ruin **16 166 van 21 317** geslaag, of 76%. Dis 827 van 933 vir flexbox, 395 van 487 vir agtergronde en 1 378 van 1 678 vir grid. Die toetse dek die hele CSS, en dus ook wat Ruin nie het nie, soos bladsybreuke.
 
 Die [resultate vir elke deel van CSS](https://azazel-labs.github.io/Ruin/conform/#standards) kom van 'n nuwe lopie elke keer as `main` verander, en 'n nagtelike kontrole faal wanneer 'n toets wat geslaag het, dit nie meer doen nie.
 
