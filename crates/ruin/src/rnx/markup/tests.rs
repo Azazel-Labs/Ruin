@@ -74,6 +74,14 @@ fn a_spread_keeps_its_place_among_the_attributes() {
 }
 
 #[test]
+fn a_comment_can_be_among_the_attributes() {
+    let expected = r#"::ruin::component(0, A, ["a", {b}, ], [])"#;
+    becomes("<A // it's <one>\n  a=\"a\" /* c=\"c\" */ b={b} // > {\n/>", expected);
+    is_wrong("<p id=\"a\" /* b>", "/*", "never closed");
+    is_wrong("<p {/* b */}>", "{", "needs no braces");
+}
+
+#[test]
 fn a_component_names_its_props_where_its_arguments_are() {
     becomes(
         "fn A({ name: String, big = f(1, 2), note?, children, ..rest }) { name }",

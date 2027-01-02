@@ -54,12 +54,7 @@ impl Doc {
         Doc::Indent(Box::new(self))
     }
 
-    /// A group, which is on several lines when something in it is.
-    pub fn group(self) -> Doc {
-        let broken = self.breaks();
-        self.group_as(broken)
-    }
-
+    /// A group, which is on several lines when it's `broken` or something in it is.
     pub fn group_as(self, broken: bool) -> Doc {
         Doc::Group {
             broken: broken || self.breaks(),
