@@ -274,6 +274,11 @@ path = "examples/hello/widgets.rs"
 required-features = ["window", "widgets"]
 
 [[example]]
+name = "asset_tree"
+path = "examples/widgets/asset_tree.rs"
+required-features = ["widgets"]
+
+[[example]]
 name = "armory"
 path = "examples/document/armory.rs"
 

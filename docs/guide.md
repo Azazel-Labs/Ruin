@@ -3023,6 +3023,8 @@ children to `Tree::rows`. Closed branches cost no child lookups. `Tree::window(r
 walks only through the requested end, even with a lazy sibling iterator. It checks preceding keys for
 duplicates, so for repeated jumps build a `Tree::index` when the branches change and borrow
 `index.window(start..end)` as you scroll. Represent loading or retry rows with distinct keys.
+The [asset browser](../crates/ruin/examples/widgets/asset_tree.rs) saves drafts even in closed folders.
+Run `cargo run -p ruin --features widgets,window --example asset_tree` to try it, or omit `window` for a headless check.
 
 Menus in both Rust front ends and the C immediate API support arrows, Home/End, Enter, nested Escape and
 Tab exit and per-user Unicode label type-ahead. Context Menu and Shift+F10 open context menus from focus. [Menu input](menus.md) describes the controls and remaining gaps.
