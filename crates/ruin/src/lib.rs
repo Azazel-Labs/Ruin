@@ -145,9 +145,11 @@
 extern crate self as ruin;
 
 mod base64;
+pub mod collections;
 #[doc(hidden)]
 pub mod cook;
 pub mod document;
+pub mod history;
 #[doc(hidden)]
 pub use ruin_css::atomic;
 #[doc(hidden)]
@@ -183,6 +185,7 @@ pub use ruin_layout::jobs;
 pub use ruin_layout::layout;
 #[doc(hidden)]
 pub mod packed;
+pub mod pages;
 pub mod render;
 pub mod shapes;
 pub mod svg;

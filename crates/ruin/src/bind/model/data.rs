@@ -219,10 +219,19 @@ pub fn find_row<K: AsRef<str>>(drawn: &[Data], now: &[Data], row: usize, key: &[
             (a, b) => a.is_none() && b.is_none(),
         })
     };
-    // The nearest, when several are alike.
+    if !key.is_empty() {
+        // A delayed action needs one owner on both sides of the refresh.
+        if drawn.iter().enumerate().any(|(i, record)| i != row && is_it(record)) {
+            return None;
+        }
+        let mut matches = now.iter().enumerate().filter(|(_, record)| is_it(record));
+        let (index, _) = matches.next()?;
+        return matches.next().is_none().then_some(index);
+    }
+    // The nearest, when several unkeyed records are alike.
     let beside = |by| [row.checked_sub(by), Some(row + by)].into_iter().flatten();
     let found = (0..=row.max(now.len())).find_map(|by| beside(by).find(|&i| now.get(i).is_some_and(is_it)));
-    if found.is_some() || !key.is_empty() {
+    if found.is_some() {
         return found;
     }
     // It changed where it is, unless what's there now is another.

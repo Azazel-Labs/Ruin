@@ -229,8 +229,21 @@ impl VirtualList {
 
     /// The first item in view, as the next sync places it.
     fn first(&self, doc: &Document) -> usize {
+        self.first_for(doc, self.rows.len())
+    }
+
+    fn first_for(&self, doc: &Document, rows: usize) -> usize {
         let offset = doc.scroll_offset(self.scroller).1.max(0.0);
-        ((offset / self.row_height) as usize).min(self.count.saturating_sub(self.rows.len()))
+        ((offset / self.row_height) as usize).min(self.count.saturating_sub(rows))
+    }
+
+    /// The range to fetch for the current scroll offset, including the extra row and any rows kept
+    /// from a taller view. Pass it to [`crate::pages::Pages::request`] before [`Self::sync`].
+    /// Check again after layout when the row height or scroll limits change.
+    pub fn window(&self, doc: &Document) -> std::ops::Range<usize> {
+        let rows = self.rows.len().max(self.needed(doc)).min(self.count);
+        let start = self.first_for(doc, rows);
+        start..start + rows
     }
 
     /// Binds every row again at the next sync: the items' data changed.
@@ -309,17 +322,24 @@ impl VirtualList {
         changed
     }
 
-    /// Adds rows until there are enough to fill the scroll container's view with one to spare, or one for
-    /// every item.
-    fn grow(&mut self, doc: &mut Document) {
+    fn needed(&self, doc: &Document) -> usize {
         let Some(view) = doc
             .current()
             .and_then(|f| f.layout.box_of(self.scroller))
             .map(|b| b.padding_box().h)
         else {
-            return;
+            return 0;
         };
-        let want = ((view / self.row_height).ceil() as usize + 1).min(self.count).max(1);
+        ((view / self.row_height).ceil() as usize)
+            .saturating_add(1)
+            .min(self.count)
+            .max(1)
+    }
+
+    /// Adds rows until there are enough to fill the scroll container's view with one to spare, or one for
+    /// every item.
+    fn grow(&mut self, doc: &mut Document) {
+        let want = self.needed(doc);
         let template = self.rows[0].node;
         while self.rows.len() < want {
             let node = doc.append_clone(self.spacer, template);

@@ -110,6 +110,8 @@ struct Field {
     text: NodeId,
     value: String,
     password: bool,
+    /// Allocated on the first reversible edit. A password field never keeps one.
+    history: Option<Box<history::TextHistory>>,
     /// Made the first time each user edits it.
     marks: [Option<Marks>; USER_COUNT],
     /// How far its text box is translated left.
@@ -142,6 +144,7 @@ impl Field {
             text,
             value,
             password: false,
+            history: None,
             marks: [None; USER_COUNT],
             scroll: 0.0,
             follow: None,
@@ -435,6 +438,9 @@ impl Document {
         self.fields.list[i].password = self
             .attr(node, "type")
             .is_some_and(|t| t.eq_ignore_ascii_case("password"));
+        if self.fields.list[i].password {
+            self.fields.list[i].history = None;
+        }
     }
 
     /// Shows field `i`'s value, or its placeholder (`:placeholder-shown`) when the value is empty.
@@ -569,6 +575,11 @@ impl Document {
     /// `max` and `step` (text that isn't a number is its default, halfway). Fails when `field` has no value to set, and for a select with no
     /// such option.
     pub fn set_value(&mut self, field: NodeId, value: &str) -> Change {
+        self.write_value(field, value, None)
+    }
+
+    /// Replace a complete value from a script or from a user's system text prompt.
+    pub(super) fn write_value(&mut self, field: NodeId, value: &str, user: Option<User>) -> Change {
         let Some(i) = self.field_index(field) else {
             if let Some(change) = self.set_select_value(field, value) {
                 return change;
@@ -581,27 +592,31 @@ impl Document {
         if self.fields.list[i].value == clean {
             return Change::Unchanged;
         }
-        self.fields.list[i].by_user = false;
+        let time = self.time();
+        let f = &mut self.fields.list[i];
+        if let Some(user) = user
+            && let Some(selection) = self.fields.edits[user.index()].filter(|e| e.field == field)
+        {
+            f.remember(
+                (user, history::Origin::Single, time),
+                selection,
+                0..f.value.len(),
+                &clean,
+            );
+            (f.by_user, f.user_changed) = (true, true);
+        } else {
+            f.by_user = false;
+            f.history = None;
+        }
         let end = clean.len();
-        self.fields.list[i].preedit.user = None;
-        self.fields.list[i].value = clean;
+        f.preedit.user = None;
+        f.value = clean;
         for e in self.fields.edits.iter_mut().flatten().filter(|e| e.field == field) {
             e.anchor = end;
             e.caret = end;
         }
         self.refresh(i);
         Change::Changed
-    }
-
-    /// [`Document::set_value`], where it's what a user wrote: the field shows its validity as if it had been typed.
-    pub(crate) fn set_value_by_user(&mut self, field: NodeId, value: &str) -> bool {
-        let changed = self.set_value(field, value).changed();
-        if changed && let Some(i) = self.field_index(field) {
-            let f = &mut self.fields.list[i];
-            (f.by_user, f.user_changed) = (true, true);
-            self.check_validity(field);
-        }
-        changed
     }
 
     /// The field `user` is editing: the one they focused, kept while they type on their on-screen keyboard. A
@@ -636,6 +651,7 @@ impl Document {
         let (anchor, caret) = (floor(v, anchor), floor(v, caret));
         if (anchor, caret) != (e.anchor, e.caret) {
             self.end_compose(user);
+            self.fields.list[i].break_run();
             self.fields.list[i].reveal = true;
         }
         self.fields.list[i].follow = Some(user);
@@ -653,12 +669,16 @@ impl Document {
         let Some(e) = self.fields.edits[user.index()] else {
             return false;
         };
-        self.replace(user, e.range(), text)
+        self.replace_as(user, e.range(), text, history::Origin::Typing)
     }
 
     /// Replaces bytes `at` of the value of the field `user` is editing with `text`; see
     /// [`Document::insert_text`].
-    fn replace(&mut self, user: User, at: Range<usize>, text: &str) -> bool {
+    pub(super) fn replace(&mut self, user: User, at: Range<usize>, text: &str) -> bool {
+        self.replace_as(user, at, text, history::Origin::Single)
+    }
+
+    fn replace_as(&mut self, user: User, at: Range<usize>, text: &str, origin: history::Origin) -> bool {
         let Some(e) = self.fields.edits[user.index()] else {
             return false;
         };
@@ -668,6 +688,7 @@ impl Document {
         let max = self
             .attr(e.field, "maxlength")
             .and_then(|m| m.trim().parse::<usize>().ok());
+        let time = self.time();
         let mut shown = std::mem::take(&mut self.fields.shown);
         shown.clear();
         let f = &mut self.fields.list[i];
@@ -679,17 +700,28 @@ impl Document {
             self.fields.shown = shown;
             return false;
         }
+        f.remember((user, origin, time), e, at.clone(), &shown);
+        let end = at.start + shown.len();
+        self.apply_field_edit(i, user, at, &shown, (end, end));
+        self.fields.shown = shown;
+        self.refresh(i);
+        true
+    }
+
+    /// Apply a cleaned edit or its exact inverse. Replaying an inverse must not truncate a prior
+    /// value that a script supplied beyond maxlength.
+    fn apply_field_edit(&mut self, i: usize, user: User, at: Range<usize>, text: &str, selection: (usize, usize)) {
+        let f = &mut self.fields.list[i];
         // An edit of the composing user's own ends their composition; another's moves it with the text.
         if f.preedit.user == Some(user) {
             f.preedit.user = None;
         }
-        f.value.replace_range(at.clone(), &shown);
+        f.value.replace_range(at.clone(), text);
         f.follow = Some(user);
         (f.dirty, f.reveal, f.by_user, f.user_changed) = (true, true, true, true);
-        let end = at.start + shown.len();
         let moved = |c: usize| {
             if c >= at.end {
-                c - at.len() + shown.len()
+                c - at.len() + text.len()
             } else {
                 c.min(at.start)
             }
@@ -698,18 +730,15 @@ impl Document {
             f.preedit.at = moved(f.preedit.at);
         }
         for (u, edit) in self.fields.edits.iter_mut().enumerate() {
-            let Some(o) = edit.as_mut().filter(|o| o.field == e.field) else {
+            let Some(o) = edit.as_mut().filter(|o| o.field == f.node) else {
                 continue;
             };
             if u == user.index() {
-                (o.anchor, o.caret) = (end, end);
+                (o.anchor, o.caret) = selection;
             } else {
                 (o.anchor, o.caret) = (moved(o.anchor), moved(o.caret));
             }
         }
-        self.fields.shown = shown;
-        self.refresh(i);
-        true
     }
 
     /// Takes in `user`'s focus moving to `to`: into a field it starts editing there, with the caret at the end;
@@ -726,6 +755,9 @@ impl Document {
         }
         self.show_keyboard(user, false);
         if let Some(field) = editing {
+            if let Some(i) = self.field_index(field) {
+                self.fields.list[i].break_run();
+            }
             self.end_compose(user);
             self.fields.edits[u] = None;
             // Leaving a field a user changed shows its validity.
@@ -961,7 +993,12 @@ impl Document {
         } else {
             e.caret..grapheme::next(v, e.caret)
         };
-        if self.replace(user, at, "") {
+        let origin = if back {
+            history::Origin::Backspace
+        } else {
+            history::Origin::Delete
+        };
+        if self.replace_as(user, at, "", origin) {
             KeyOutcome::Edited(field)
         } else {
             KeyOutcome::Caret(field)
@@ -1136,6 +1173,7 @@ fn follow(mut first: Splice, next: &Splice, now: usize) -> Splice {
 mod area;
 mod compose;
 mod hints;
+mod history;
 mod keyboard;
 #[cfg(test)]
 mod keyboard_tests;

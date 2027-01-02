@@ -53,6 +53,7 @@ fn a_long_list_keeps_a_screenful_of_rows() {
     let h = list.row_height();
     assert!(h > 12.0, "{h}");
     let rows = list.rows().len();
+    assert_eq!(list.window(&doc), 0..rows);
     assert_eq!(rows, (100.0 / h).ceil() as usize + 1);
     assert_eq!(step(&mut doc, &mut list), Damage::Full);
     assert_eq!(text(&doc, list.row_of(0).unwrap().texts[0]), "Item 0");
@@ -81,6 +82,7 @@ fn a_long_list_keeps_a_screenful_of_rows() {
 
     // A jump binds every row.
     assert!(list.scroll_to_item(&mut doc, 500_000).changed());
+    assert_eq!(list.window(&doc), 500_000..500_000 + rows);
     step(&mut doc, &mut list);
     let top = doc.hit_test(40.0, 12.0).unwrap();
     assert_eq!(list.item_at(&doc, top), Some(500_000));
@@ -96,6 +98,7 @@ fn a_long_list_keeps_a_screenful_of_rows() {
 
     // Fewer items than rows hide the rest; more bring them back.
     list.set_count(&mut doc, 3);
+    assert_eq!(list.window(&doc), 0..3);
     step(&mut doc, &mut list);
     assert_eq!(doc.scroll_offset(scroller), (0.0, 0.0));
     assert!(list.row_of(3).is_none());
@@ -112,12 +115,15 @@ fn rows_grow_with_the_view() {
     doc.update(viewport());
     let scroller = doc.element_by_id("list").unwrap();
     let mut list = VirtualList::new(&mut doc, scroller, 0).unwrap();
+    assert_eq!(list.window(&doc), 0..0);
     assert_eq!(list.rows().len(), 1);
     step(&mut doc, &mut list);
     assert!(list.row_of(0).is_none());
     list.set_count(&mut doc, 100);
+    let window = list.window(&doc);
     step(&mut doc, &mut list);
     let rows = list.rows().len();
+    assert_eq!(window, 0..rows);
     assert!(rows > 1);
     doc.set_attr(scroller, "style", Some("height: 200px"));
     step(&mut doc, &mut list);

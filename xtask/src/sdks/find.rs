@@ -80,6 +80,7 @@ impl Places {
             "playdate-sdk" => playdate(&at)?,
             // Its name has it.
             "godot" => number(&at.file_name()?.to_string_lossy()),
+            "dxc" => dxc(&said(Command::new(&at).arg("--version")).ok()?)?,
             _ => says(&at)?,
         };
         found(version, at)
@@ -408,6 +409,12 @@ fn unreal(dir: &Path) -> Option<String> {
     ))
 }
 
+/// The version in what dxc says of itself: `dxcompiler.dll: 1.10(5607-b6a4228f)(1.10.2611.19) - 1.10.2611.19 (b6a4228f9)`.
+fn dxc(text: &str) -> Option<String> {
+    let (_, version) = text.split_once(" - ")?;
+    Some(number(version))
+}
+
 /// The version that a program says it is.
 fn says(program: &Path) -> Option<String> {
     let version = number(&said(Command::new(program).arg("--version")).ok()?);
@@ -516,6 +523,12 @@ mod tests {
             ("no number here", ""),
         ] {
             assert_eq!(number(text), version, "{text}");
+        }
+        for text in [
+            "dxcompiler.dll: 1.10(5607-b6a4228f)(1.10.2611.19) - 1.10.2611.19 (b6a4228f9)",
+            "libdxcompiler.so: 1.10 - 1.10.2611.19 (b6a4228f9)",
+        ] {
+            assert_eq!(dxc(text).as_deref(), Some("1.10.2611.19"), "{text}");
         }
     }
 

@@ -1,0 +1,23 @@
+body.ru-root { background: #10151d; color: #ebf2fa; font-family: sans-serif; font-size: 14px; }
+.library { display: flex; flex-direction: column; padding: 26px 32px; min-width: 856px; }
+.title, .bar, .head, .ru-grid-cell { display: flex; align-items: center; }
+.title { font-size: 28px; font-weight: 700; justify-content: space-between; }
+.summary { font-size: 14px; font-weight: 400; color: #b5c6d8; }
+.bar { margin: 20px 0; gap: 8px; }
+.bar button { color: #e1ebf7; background: #233044; border: 1px solid #35445a; padding: 8px 13px; border-radius: 6px; font-size: 14px; }
+.bar button:hover { background: #30405a; }
+.bar button:focus-visible { outline: 2px solid #75d1cc; }
+.bar #apply { color: #082223; background: #72dfce; border-color: #72dfce; font-weight: 600; }
+.bar #apply:hover { background: #91ebdc; }
+.bar button:disabled { opacity: 0.44; }
+.head { border-radius: 8px 8px 0 0; background: #253347; color: #c0cede; font-size: 13px; font-weight: 600; height: 34px; }
+.head div, .ru-grid-cell { box-sizing: border-box; padding: 0 12px; }
+.ru-grid { height: max(210px, calc(100vh - 240px)); flex: none; background: #161f2b; }
+.ru-grid-cell { border-bottom: 1px solid #283344; color: #b7c7da; }
+.ru-grid-cell.on { background: #183e46; color: #8dedde; }
+.ru-grid-cell .ru-field { width: 100%; }
+.ru-grid-cell .ru-label { display: none; }
+.ru-grid-cell .ru-input { color: #ecf2fc; background: transparent; height: 30px; padding: 0 8px; font-size: 14px; }
+.ru-grid-cell .draft .ru-input { border-color: #e1b16a; }
+.ru-grid-cell .conflict .ru-input { border-color: #fe847f; }
+.status { margin-top: 16px; color: #a6bdcf; }

@@ -9,8 +9,8 @@ name: Nightly
 # Advance, Nintendo DS, Pebble, Flipper Zero, TI-89 and NumWorks examples a run in an emulator, the ESP32, e-paper and
 # PaperS3 examples a run in Espressif's emulator of their chips, the watch, car and TV samples a run in Google's
 # emulators, the TV sample one in Apple's simulator too, and the terminal's a run in Kitty and xterm. The samples for
-# Godot, Bevy, macroquad, Rhai and Rune are built and tested in their engines. The CSS tests that browser makers share run
-# too.
+# Godot, Bevy, macroquad, Rhai and Rune are built and tested in their engines, and what draws in Unity and Unreal runs over
+# stand-ins for them. The CSS tests that browser makers share run too.
 #
 # Every release passes it on the `stabilize` branch first, where the Gauntlet workflow starts it (RELEASING.md). At night
 # it runs on main when it hasn't on main's newest commit. Run it by hand (Actions → Nightly → Run workflow) to check a
@@ -1861,12 +1861,48 @@ jobs:
             gdb -batch -ex 'thread apply all bt 30' "$program" "$core" 2>&1 | cut -c1-250 | head -600
           done
 
+  # Unity's and Unreal's drawing with no engine, as GitHub has neither: the package's C# and the plugin's C++ run over
+  # stand-ins for the engines' classes, and wgpu carries out what they ask for with lavapipe. Each frame must match Ruin's CPU
+  # renderer. What that can't show is in "Without Unity" and "Without Unreal", in the samples' READMEs.
+  stand-ins:
+    name: stand-ins (${{ matrix.engine }})
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [unity, unreal]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DOTNET_NOLOGO: 1
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: Install lavapipe
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
+      - name: Download the compiler of their shaders
+        run: |
+          cargo xtask sdks install dxc --to "$RUNNER_TEMP/sdks" --yes
+          cargo xtask sdks env --github
+      - name: Draw pages as ${{ matrix.engine }} would
+        run: python3 examples/${{ matrix.engine }}/offline/run.py "$RUNNER_TEMP/pictures"
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: stand-ins-${{ matrix.engine }}
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
+
   # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
     needs: [changed, test, mac, intel, unoptimized, software, playdate, arm32, musl, library, swift, kit, installer, handheld,
       linux-phone, ereader, terminal, orca, gba, nds, n3ds, vita, psp, esp32, epaper, papers3, pebble, pocket, calculator, numworks,
-      flipper, standard, package, ios, wear, car, harmony, tv, godot, engines]
+      flipper, standard, package, ios, wear, car, harmony, tv, godot, engines, stand-ins]
     if: >-
       always() && github.actor == 'github-actions[bot]' &&
       (contains(fromJSON('["hopper", "stabilize", "dev/rehearsal/hopper", "dev/rehearsal/stabilize"]'), github.ref_name) ||

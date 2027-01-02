@@ -468,6 +468,17 @@ autocorrection, and whether it's multiline or secret), from `inputmode`, `type`,
   [examples/splitscreen.html](../examples/splitscreen.html) has four players each searching a stash at once,
   on four layouts.
 
+**Undo and redo.** In an input or text area, Ctrl+Z or Command+Z undoes a change. Add Shift to
+redo, or press Ctrl+Y. For an Edit menu, call `doc.can_undo_text(user)` and `doc.can_redo_text(user)` to
+enable its items, then `doc.undo_text(user)` or `doc.redo_text(user)`. Each successful action restores the
+selection and reports one `Edited` event, so two-way bindings follow it.
+
+Typing, Backspace and Delete each group adjacent changes by the same user until a pause of more than
+one second on the document clock, a caret move or a focus change. Use `doc.paste(user, text)` for a
+distinct step even for a single character. Each field keeps up to 100 steps and 1 MiB of changed text
+shared by everyone editing it. A larger edit starts a new history. Changing a value by script clears the
+history, while writing the same value leaves it intact. Password fields never keep an undo history.
+
 **Clipboard.** The easy way: plug yours in once, and Ctrl+C, Ctrl+X and Ctrl+V (and Shift+Delete, Shift+Insert)
 just work, in fields and for text selected on the page:
 

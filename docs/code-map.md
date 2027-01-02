@@ -31,6 +31,15 @@ For SVG export, [`ruin::svg`](../crates/ruin/src/svg/mod.rs) reads the display l
   ways to write UI are `im`, `widgets`, `components` and `bind`. `window`, `terminal`, `surface` and `cast` are places to
   show a page. `reflector` is the inspector, `remote` is the inspector from another machine, and `src/bin/ruin` is the
   command.
+- **`ruin/src/history.rs`** keeps an application’s undo and redo steps. Each step holds one edit or a committed group.
+- **`ruin/src/pages.rs`** keeps requested chunks until they leave the view. `pages/children.rs` keeps a cache per
+  open branch and indexes group headings by their file counts.
+- In **`ruin/src/collections`**, an `Axis` maps stable keys to display positions and pixel offsets.
+  `Tree` walks open branches, `Selection` keeps the range anchor and `Edits` keeps drafts by key.
+  `widgets/grid.rs` mounts only the cells in view and any focused editors. A draft outlives its cell.
+- **`ruin/src/document/commands`** holds the optional registry behind `ruin::commands`. A command is a host
+  operation with a stable name. `shortcut.rs` matches keyboard and gamepad input and `buttons.rs` connects
+  existing controls at `Document::act_on`. An invocation records the target, source and handling scope for the host.
 - In **`ruin/src/bind/model`**, `markup.rs` reads brace expressions in text and attributes. `blocks.rs` groups siblings
   into branches, loops and component instances. `blocks/props.rs` resolves inputs, two-way bindings and loop names.
   `Model::writer` applies edits and records their paths for front ends and `PageOf`.

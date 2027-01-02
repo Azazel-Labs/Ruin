@@ -595,6 +595,9 @@ impl Document {
             self.submit_to_dialog(user, form, first);
             return;
         }
+        if self.input.commands.is_some() {
+            self.command_button(user, button);
+        }
         if let Some((target, command)) = self.invoked(button) {
             match command {
                 Command::ShowModal => {

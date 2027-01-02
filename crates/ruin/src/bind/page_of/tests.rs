@@ -336,8 +336,19 @@ fn a_press_goes_by_the_key_of_a_list_that_has_one() {
     let moved = || vec![item("Rope", 2), item("Bell", 1)];
     assert_eq!(bought(key, moved()), (true, "Bell".into()));
     assert_eq!(bought("", moved()), (false, "Rope Bell".into()));
-    // A key of more than one field.
+    // Two candidates with the same name make a late press ambiguous.
+    let twins = || vec![item("Rope", 2), item("Rope", price)];
+    let mut page = Page::new(&html(key));
+    page.game.items = twins();
+    page.press("Rope");
+    assert_eq!(page.game.items.len(), 2);
+    assert_eq!(
+        page.bound.take_problems(),
+        ["two records of `items` have the same key `Rope`"]
+    );
+    // A key of more than one field can still pick the right one.
     let both = " key item.name + item.price";
+    assert_eq!(bought(both, twins()), (true, "Rope".into()));
     assert_eq!(bought(both, moved()), (false, "Rope Bell".into()));
 }
 

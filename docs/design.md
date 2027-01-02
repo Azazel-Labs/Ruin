@@ -893,6 +893,12 @@ inside it before beyond it. `accesskey` presses its element with a key or a game
 ([how](input.md#a-key-for-a-button-accesskey)). A finger on a remote's or a gamepad's touch surface (`Input::Swipe`) takes the same steps through
 the same code, and winds sliders ([how](input.md#remotes)). See [input.md](input.md) for routing and [engines.md](engines.md) for host drawing and
 textures. An `on<event>` name does not install an embedded script runtime; the host implements behavior.
+
+Rust hosts can register [application commands](commands.md). Bound button activations, keyboard and gamepad
+shortcuts and explicit requests share the same state and queue. The nearest state on the target or its ancestors
+wins, followed by the document, window and application. A disabled action blocks fallback. The host handles
+the queue and updates state. This registry is created on demand and is independent of the event log.
+
 SVG presentation attributes enter the author cascade below author stylesheet rules. Unknown or unsupported
 features should be reported; known implementation differences remain listed under [Status](#status).
 
@@ -2946,6 +2952,13 @@ Tab, the arrows and Enter reach all of them, and trees, pickers and menus move t
 differences](menus.md)). The theme has rules for each one's disabled, hovered, active and focused state, with
 `:focus-visible` rings.
 
+For app data, `ruin::collections` keeps selection and pending edits by model key, independent of any
+front end. The retained `widgets::Grid` composes these with `Ui::each` keyed by row and column. Each
+axis indexes variable sizes with prefix sums so a resize or viewport lookup takes logarithmic time.
+The model supplies sizes and display order. Only cells in view and cells holding focus have widgets.
+Removing a key clears its widget and focus. A `draft_field` keeps the original and unsaved text even
+then, and the app decides how to resolve a missing or changed value before accepting the edit.
+
 A flavor is the look of all of them at once: a style sheet of the theme's custom properties (`--ru-bg`,
 `--ru-accent`, `--ru-row`, `--ru-font-size` and the rest, set on `.ru-root`), applied after the theme, so
 switching flavors is swapping one sheet (`set_flavor`) and nothing is restyled by hand. Every rule in the theme
@@ -3641,7 +3654,9 @@ differences, not a claim of complete browser compatibility. The
   italic. A face stays in the text engine once loaded, even when its sheet is removed or its `@media` stops
   matching, and `@media` around the rule doesn't keep it from loading.
 - **Editing:** multiline wrapping, long-word breaking, selection, IME, password, checkbox/radio/range and select
-  controls exist. The caret, clicks and Delete take whole grapheme clusters; Backspace takes an emoji whole and a letter's marks one by
+  controls exist. Text fields and areas keep a bounded, shared history of changed byte ranges for
+  [undo and redo](input.md), with the selection at each change. Passwords have no history.
+  The caret, clicks and Delete take whole grapheme clusters; Backspace takes an emoji whole and a letter's marks one by
   one, as Chrome's does. Specialized browser validation/input types
   are incomplete. Select/list and menu type-ahead search Unicode-lowercased labels with a one-second timeout; locale-specific
   collation, full case folding and Unicode normalization are not implemented. Mouse/pen list range drags support

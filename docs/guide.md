@@ -1292,6 +1292,32 @@ With no features it compiles no GPU or windowing code, for an engine that draws 
 the display list (a short list of drawing commands, patched in place, with the ranges each change touched), or each
 frame's `FrameDelta` on its render thread.
 
+Try the [asset library](../crates/ruin/examples/widgets/asset_library.rs) with
+`cargo run -p ruin --example asset_library --features widgets,window-software`. Edit a name, reverse the order,
+then choose **Find selection**. Shift-click a second row and choose **Tag selection**. **Apply edits** commits
+all drafts as one undo step. While typing, Ctrl+Z (Command+Z on a Mac) undoes just the text edit. **Undo**
+in the toolbar reverses the whole committed batch. The example keeps names in memory for this session and
+loads the usage column in chunks on a worker.
+
+For a long list backed by a database, `ruin::pages::Pages::new(row_count, 64)` keeps 64 rows per page.
+Pass the visible range and any extra rows to prefetch to `request` each time the window moves. Have a worker
+read each returned request's `range()` and return the request with its result. Call `finish` on the UI thread,
+then read rows with `get`. A failed page has an `error` and can be fetched again with `retry`. Call `reset`
+before changing the query or order, even when the count is unchanged. Late replies are discarded. Keep drafts
+and selection by record ID outside the cache so scrolling cannot evict them.
+
+For a file browser, `ruin::pages::Children` fetches each open folder separately. On expansion, call
+`request(folder_id, 0..visible_rows)`. Pass the child count and the requested chunk to `finish`, then request
+again as the visible range changes. The first successful reply distinguishes an empty folder from one
+still loading. Call `collapse` on close and `retain` to release hidden descendants. A late reply is harmless
+even after reopening. When a directory changes size, refresh it by closing and opening it again.
+
+If you already have group counts, `Groups::new([(folder_id, file_count), …])` indexes one heading per
+group. `window(first..end)` yields each visible slice, including whether to draw its heading and which local
+items to draw. Pass the same rows to `Children::request_groups` to fetch only the intersecting chunks.
+That cache belongs to one view. Clear it with `retain(|_| false)` before changing the sort or query.
+Labels may repeat. Use stable IDs for folders and files.
+
 Its default feature `threads` splits big batches of work in an update (thousands of texts changing at once)
 across rayon's global pool. An engine with a job system of its own implements `ruin::Jobs` over it (one method:
 run a batch and return when it's done) and gives it to the document with `doc.set_jobs(Pool::new(jobs))`;
@@ -1460,6 +1486,13 @@ let clicked = doc.hit_test(x, y).and_then(|n| list.item_at(&doc, n));
 [`servers_demo.rs`](../examples/rust/servers_demo.rs) is a whole one: a server browser of 250,000 rows, filtered
 and sorted from a search field, region buttons and headings, with bars placed by `set_translate`.
 
+For paged data, `list.window(&doc)` gives the range to request before `sync`, including the extra row.
+After an accepted reply call `refresh_item` on the affected rows. The
+[grouped file browser](../crates/ruin/examples/document/grouped_files.rs) uses `Groups::header` for
+direct jumps and `Children::request_groups` to fetch only the chunks intersecting that range.
+Run `cargo run -p ruin --example grouped_files` to check scroll jumps and out-of-order replies, or
+add `--features window` to scroll the directory yourself.
+
 #### Long pages
 
 A long page whose sections aren't alike (a chat, a document, a feed of posts) can keep all its elements and still lay
@@ -1496,6 +1529,11 @@ Markup inserted again and again (a row, a card, a widget) is parsed once as a `T
 let row = doc.template(r#"<div class="row"><b>_</b> <span>_</span></div>"#)?; // one element, kept out of the page
 let copy = doc.insert_template(list, None, &row)?;                             // as cheap as insert_clone
 ```
+
+Rust applications can [register an application command](commands.md) once for menus, toolbars,
+keyboard, gamepad and a searchable command palette. Bound buttons share the label, key hint,
+enabled state and checkmark. `Document::take_commands` gives the host each request and the
+scope that handles it, from the focused element up through the application.
 
 `Document::input` answers each input with what it did; a caller that reads input once a frame instead reads
 the frame's events: presses, drags and releases with the element under them, and the buttons activated, fields
@@ -2579,7 +2617,10 @@ A shape recorded after `on_top()` is drawn over the scene, whatever in it is nea
 value while it's dragged.
 
 ```rust
+use ruin::history::History;
 use ruin::view3d::gizmo::{Gizmos, Tool, TransformGizmo};
+
+let mut history = History::new(100);   // kept with the level
 
 let gizmo = TransformGizmo { tool: Tool::Rotate, ..Default::default() };   // kept: the toolbar sets it
 
@@ -2590,10 +2631,20 @@ doc.draw3d(stage, |d| {
     let mut g = gizmos.frame(d, &input);
     let edit = g.transform(1, &mut crate_at, &gizmo);
     if let Some(before) = edit.finished(crate_at) {
-        undo.push((before, crate_at));                                     // once a drag, not each frame
+        history.record("Rotate crate", (before, crate_at)); // one step for a whole drag
     }
 });
 ```
+
+Call `history.undo(|&(before, _)| crate_at = before)` to take a step back or
+`history.redo(|&(_, after)| crate_at = after)` to repeat it. `undo_label()` and `redo_label()` give an Edit menu
+the operation's name, or `None` when unavailable. Call `mark_saved()` after saving and check `is_saved()` for
+unsaved changes. A new edit after undo replaces the redo steps.
+
+For a level with many objects, record each object's stable ID along with its old and new values. Use
+`history.begin("Move selection")` before recording the moves and `history.commit()` after them. Undo then
+reverses the whole group, last move first. To cancel while recording, `history.rollback(revert)` takes a
+callback just like `undo` and preserves any steps available for redo. Transactions can nest.
 
 `Tool` is `Move`, `Rotate`, `Scale` or `All` of them at once. Moving has an arrow for each axis, a square for each plane and
 a ring for across the screen; the amount dragged is written beside the pointer. `space` is the world's axes or the item's
@@ -2961,6 +3012,29 @@ and which build only the rows in view (`table`). The retained widgets (`ruin::wi
 or `ui.textarea(doc, parent, "Notes", &notes)` with a retained `Var<String>` (also `textarea("Notes", notes)` in
 `ui!`). C has `ruin_ui_input_text_multiline`; markup uses `<textarea>`. These share the core's editing,
 selection and IME behavior, with Enter inserting a line break. Size them with `.ru-textarea` CSS.
+
+For large editable collections, give `ruin::widgets::Grid` a `ruin::collections::Axis` of
+`(key, height)` pairs for rows and another of `(key, width)` for columns. Give `.ru-grid` a height in CSS.
+`Grid::mount` calls your builder with a row key and column key for each visible cell. It keeps focused
+cells alive while they scroll away. Ctrl or Command toggles a row, Shift extends from the anchor in display
+order, and `.ru-grid-cell.on` styles selected cells. Update `grid.rows` or `grid.columns` to sort, filter or
+resize. The current ranges in `grid.window` can drive an asynchronous loader.
+
+Keep a `Var<Edits<K, String>>` in the app. Use `widgets::draft_field` with a stable key and a binding that
+returns the current value or `None` if missing. A first edit captures the original text, and a recycled
+field comes back showing the draft. Style `.draft` and `.conflict` to show pending and stale edits.
+Validate before saving. `Edits::commit` checks the latest value for one key, `commit_all` checks a whole
+batch before returning any changes. Apply the returned edits to that same model snapshot. On a conflict,
+keep the draft for review, `cancel` it, or `rebase` it explicitly on the newer value.
+
+For a tree, `collections::Tree` remembers which keys are expanded. Pass the roots and a function returning
+children to `Tree::rows`. Closed branches cost no child lookups. `Tree::window(roots, start..end, children)`
+walks only through the requested end, even with a lazy sibling iterator. It checks preceding keys for
+duplicates, so for repeated jumps build a `Tree::index` when the branches change and borrow
+`index.window(start..end)` as you scroll. Represent loading or retry rows with distinct keys.
+The [asset browser](../crates/ruin/examples/widgets/asset_tree.rs) saves drafts even in closed folders.
+Run `cargo run -p ruin --features widgets,window --example asset_tree` to try it, or omit `window` for a headless check.
+
 Menus in both Rust front ends and the C immediate API support arrows, Home/End, Enter, nested Escape and
 Tab exit and per-user Unicode label type-ahead. Context Menu and Shift+F10 open context menus from focus. [Menu input](menus.md) describes the controls and remaining gaps.
 Menus, pickers and tooltips stay in view at the screen's edges: one with no room on its side of what it opens from

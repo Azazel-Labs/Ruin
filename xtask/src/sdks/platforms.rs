@@ -104,8 +104,8 @@ pub(crate) const PLATFORMS: &[Platform] = &[
         &[&["rust"]],
         &["linux-phone-vm"],
     ),
-    platform("unreal", "Unreal Engine", &[&["unreal"]], NONE),
-    platform("unity", "Unity", &[&["unity"]], NONE),
+    platform("unreal", "Unreal Engine", &[&["unreal"]], &["dxc"]),
+    platform("unity", "Unity", &[&["unity"]], &["dxc", "dotnet"]),
     platform("godot", "Godot, with GDScript and C#", &[&["godot", "dotnet"]], NONE),
     platform("bevy", "Bevy", &[&["rust"]], NONE),
     platform(

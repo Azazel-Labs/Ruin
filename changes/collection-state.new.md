@@ -1,0 +1,1 @@
+Keep selections and unsaved edits by key with `ruin::collections`, including across sorting and filtering. Check for missing or changed values before saving one draft or a batch. `Axis` finds visible rows and columns of different sizes, and `Tree` walks expanded branches without recursion.

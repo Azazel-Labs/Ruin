@@ -46,6 +46,7 @@ The guide is long: fetch it once and search it by heading. The links to its part
 - [Guide](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md): everything about building with Ruin
 - [What it supports](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#what-it-supports): the markup, selectors and CSS, in words
 - [From Rust](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#from-rust): the crate's features, changing a live page, events, lists and elements of your own
+- [Application commands](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/commands.md) share actions across buttons, menus, keyboard, gamepad and a searchable palette in Rust.
 - [Dialogs and popovers](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#dialogs-and-popovers): `<dialog>`, `popover` and the buttons that open them, with no code
 - [Immediate mode](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#immediate-mode): `ruin::im`
 - [A window an app owns](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#a-window-an-app-owns): Ruin in a window you made yourself

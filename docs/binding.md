@@ -603,7 +603,10 @@ which item it is:
   whatever changes in it. When it has gone from a list that still has others that were drawn, nothing is called.
 - **Without one, its fields,** for a struct, and for a list whose objects were all made anew. The item that shows the same gets the
   press, or else the one in the same row when at least half of its fields are as they were drawn. So a new item that's like the
-  one that was pressed can get its press. Give the list a key and it can't.
+  one that was pressed can get its press. Use a unique, stable key for any list that can change under an action, especially a destructive one.
+
+In Rust, when an action needs to find a keyed row again after a change, the key must identify one row in each
+list. A duplicate makes that action ambiguous, so Ruin skips it. Other rows with unique keys still work.
 
 It's best to hear what was pressed first in each frame, before the program changes its items, and then to show them:
 `take_events`, your own changes, `flush`.

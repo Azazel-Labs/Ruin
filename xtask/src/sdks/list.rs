@@ -544,6 +544,36 @@ pub(crate) const TOOLS: &[Tool] = &[
         ..TOOL
     },
     Tool {
+        name: "dxc",
+        title: "Microsoft's compiler of shaders, with SPIR-V in it",
+        version: Version::Is("1.10.2611"),
+        how: How::Archive {
+            from: "https://github.com/microsoft/DirectXShaderCompiler/releases/download/v{v}/",
+            files: &[
+                file(
+                    WINDOWS,
+                    "",
+                    32_522_444,
+                    "dxc_2026_11_26.zip",
+                    "c3a3a2ae487b80907671eb2b141749a875fe316f50de228d1bf20eb96374f113",
+                ),
+                file(
+                    LINUX,
+                    X64,
+                    13_397_882,
+                    "linux_dxc_2026_11_25.x86_x64.tar.gz",
+                    "71ee050836a94a9086dd8dfae37c7aa82e7bec55743f4601c3c38d6fb648f005",
+                ),
+            ],
+            program: DXC,
+        },
+        elsewhere: "Microsoft builds it for Windows and for Linux on x86-64",
+        disk: 120,
+        found_by: FoundBy::Program("DXC"),
+        newest: Newest::LeadsTo("https://github.com/microsoft/DirectXShaderCompiler/releases/latest"),
+        ..TOOL
+    },
+    Tool {
         name: "dotnet",
         title: "The .NET SDK",
         version: Version::Is("10.0.405"),
@@ -1350,6 +1380,8 @@ pub(crate) const TOOLS: &[Tool] = &[
 
 const ONIRO: &str = "35ffe1c830e4e6bbdf9908a5c61c4a9df074b9c71da200b7c912ba7ced903b56";
 
+// The archive for Windows has one for each processor.
+const DXC: &str = if cfg!(windows) { "bin/x64/dxc" } else { "bin/dxc" };
 const GODOT: &str = if cfg!(target_os = "macos") {
     "Godot_mono.app/Contents/MacOS/Godot"
 } else {

@@ -62,6 +62,11 @@ use crate::layout::Rect;
 use crate::document::focus::{FocusFrom, Key, KeyOutcome, User};
 use crate::document::{Document, KeyboardMode, NodeId};
 
+/// Commands follow the same keyboard layouts as the built-in editing shortcuts.
+pub(super) fn command_letter(key: &str, code: &str) -> Option<char> {
+    keys::shortcut_letter(key, code)
+}
+
 /// A pointer's button.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -648,6 +653,8 @@ pub trait Clipboard: Send {
 /// Every user's input state beyond hover, press and focus.
 #[derive(Debug, Default)]
 pub(crate) struct InputState {
+    /// Only pages that register application commands need a registry.
+    pub(super) commands: Option<Box<super::commands::Registry>>,
     pointers: pointer::Pointers,
     /// How many times any user's primary button, or finger, went down or came up.
     pub(crate) turns: u64,
@@ -732,6 +739,9 @@ impl Document {
         }
         self.track_modifiers(user, &input);
         self.track_playing(user, &input);
+        if self.input.commands.is_some() && self.command_input(user, &input) {
+            return Response::taken(KeyOutcome::Pressed);
+        }
         if matches!(input, Input::PointerDown { .. } | Input::Blur) {
             self.reset_select_search(user);
         }
@@ -1079,7 +1089,7 @@ impl Document {
             return KeyOutcome::Ignored;
         };
         let out = self.as_typed(user, |doc| {
-            if doc.set_value_by_user(field, value) {
+            if doc.write_value(field, value, Some(user)).changed() {
                 KeyOutcome::Edited(field)
             } else {
                 KeyOutcome::Caret(field)
@@ -1093,7 +1103,7 @@ impl Document {
 
     /// Does what `act` does, and tells all that hear of `user`'s typing what came of it, as [`Document::input`] would:
     /// the event log, event triggers and the control.
-    fn as_typed(&mut self, user: User, act: impl FnOnce(&mut Document) -> KeyOutcome) -> KeyOutcome {
+    pub(super) fn as_typed(&mut self, user: User, act: impl FnOnce(&mut Document) -> KeyOutcome) -> KeyOutcome {
         let before = self.before_triggers(user);
         let pressed = self.users[user.index()].press_target;
         let out = act(self);
@@ -1142,8 +1152,12 @@ impl Document {
             return out;
         }
         // Native controls retain ownership even when they decline empty/control-only text.
-        if self.editing(user).is_some() {
-            return self.insert_pasted(user, text);
+        if let Some(field) = self.editing(user) {
+            if self.insert_text(user, text) {
+                return KeyOutcome::Edited(field);
+            }
+            self.end_compose(user);
+            return KeyOutcome::Caret(field);
         }
         if self.select_takes_text(user) || text.is_empty() || text.chars().any(char::is_control) {
             return KeyOutcome::Ignored;
@@ -1177,14 +1191,14 @@ impl Document {
 
     /// [`Document::paste`], within an input that tells what came of it.
     fn insert_pasted(&mut self, user: User, text: &str) -> KeyOutcome {
-        let Some(field) = self.editing(user) else {
+        let Some(selection) = self.selection(user) else {
             return KeyOutcome::Ignored;
         };
         self.end_compose(user);
-        if self.insert_text(user, text) {
-            KeyOutcome::Edited(field)
+        if self.replace(user, selection.range(), text) {
+            KeyOutcome::Edited(selection.field)
         } else {
-            KeyOutcome::Caret(field)
+            KeyOutcome::Caret(selection.field)
         }
     }
 

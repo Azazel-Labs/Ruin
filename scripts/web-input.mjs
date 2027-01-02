@@ -251,8 +251,8 @@ async function open(whole, port, name, { phone, query = "", firefox = false }) {
       await mouse("mouseMoved", p);
       await mouse("mouseWheel", p, { deltaX: 0, deltaY: dy });
     },
-    async key(key, code, vk, text) {
-      const k = { key, code, windowsVirtualKeyCode: vk };
+    async key(key, code, vk, text, modifiers = 0) {
+      const k = { key, code, windowsVirtualKeyCode: vk, modifiers };
       await call("Input.dispatchKeyEvent", { ...k, type: text ? "keyDown" : "rawKeyDown", text });
       await call("Input.dispatchKeyEvent", { ...k, type: "keyUp" });
     },
@@ -453,6 +453,10 @@ async function byMouse(p) {
     await p.did('edited input#name "ada"', "the keys went elsewhere");
     await p.key("Backspace", "Backspace", 8);
     await p.did('edited input#name "ad"', "Backspace did something else");
+    await p.key("z", "KeyZ", 90, undefined, 2); // Ctrl
+    await p.did('edited input#name "ada"', "Ctrl+Z didn't undo Backspace");
+    await p.key("y", "KeyY", 89, undefined, 2);
+    await p.did('edited input#name "ad"', "Ctrl+Y didn't redo Backspace");
     await p.key("Tab", "Tab", 9);
     await p.did("focused input#mail", "Tab did something else");
     await p.key("x", "KeyX", 88, "x");

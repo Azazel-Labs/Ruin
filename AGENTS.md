@@ -77,6 +77,9 @@ resize, redraw); when you add a word like those, add it there.
   box focused in the tap's own event.
 - **Screen readers read the web build.** `scripts/web-access.mjs`, in the same job, looks for the page Ruin draws in Chrome's
   own accessibility tree, and does what a reader does. A role, state or action new to the tree gets a line in it.
+- **Unity's and Unreal's drawing is checked with neither engine.** After a change to what either draws with, or to the render
+  core or shaders they share, run `python examples/unity/offline/run.py` and `python examples/unreal/offline/run.py`, a minute or
+  two each; the nightly's `stand-ins` job does. When the package or plugin uses more of its engine, add that to the stand-in.
 - The workspace lints forbid `unsafe`. `ruin` denies it, and only two places allow it, item by item: `ruin::screen` (a
   display's own report of its size, through Windows) and `ruin::gpu::stand_in` (the one call that loads a newer WARP, by its
   full path alone); `ruin-capi` is the C boundary. Each block says why it's sound.

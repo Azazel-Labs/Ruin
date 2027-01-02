@@ -384,11 +384,17 @@ impl Fragment {
                         if let (Some(expr), Some(key)) = (&repeat.key, &row.key)
                             && (Some(list.stamp()) != *stamp || repeat.field.is_some())
                         {
-                            let Some(now) =
-                                (0..list.len()).find(|&i| repeat.at(env, &*list, i).eval(expr).to_string() == **key)
-                            else {
+                            // A duplicate on either side makes a delayed action ambiguous.
+                            // The next flush reports duplicates on the new list as usual.
+                            if rows.iter().enumerate().any(|(i, r)| i != drawn && r.key == row.key) {
                                 return true;
-                            };
+                            }
+                            let mut matches =
+                                (0..list.len()).filter(|&i| repeat.at(env, &*list, i).eval(expr).to_string() == **key);
+                            let Some(now) = matches.next() else { return true };
+                            if matches.next().is_some() {
+                                return true;
+                            }
                             index = now;
                         }
                         if index >= list.len() {
