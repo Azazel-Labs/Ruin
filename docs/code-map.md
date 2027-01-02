@@ -31,6 +31,7 @@ For SVG export, [`ruin::svg`](../crates/ruin/src/svg/mod.rs) reads the display l
   ways to write UI are `im`, `widgets`, `components` and `bind`. `window`, `terminal`, `surface` and `cast` are places to
   show a page. `reflector` is the inspector, `remote` is the inspector from another machine, and `src/bin/ruin` is the
   command.
+- **`ruin/src/history.rs`** keeps an application’s undo and redo steps. Each step holds one edit or a committed group.
 - In **`ruin/src/bind/model`**, `markup.rs` reads brace expressions in text and attributes. `blocks.rs` groups siblings
   into branches, loops and component instances. `blocks/props.rs` resolves inputs, two-way bindings and loop names.
   `Model::writer` applies edits and records their paths for front ends and `PageOf`.

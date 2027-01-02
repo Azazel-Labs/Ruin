@@ -148,6 +148,7 @@ mod base64;
 #[doc(hidden)]
 pub mod cook;
 pub mod document;
+pub mod history;
 #[doc(hidden)]
 pub use ruin_css::atomic;
 #[doc(hidden)]

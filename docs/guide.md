@@ -2584,7 +2584,10 @@ A shape recorded after `on_top()` is drawn over the scene, whatever in it is nea
 value while it's dragged.
 
 ```rust
+use ruin::history::History;
 use ruin::view3d::gizmo::{Gizmos, Tool, TransformGizmo};
+
+let mut history = History::new(100);   // kept with the level
 
 let gizmo = TransformGizmo { tool: Tool::Rotate, ..Default::default() };   // kept: the toolbar sets it
 
@@ -2595,10 +2598,20 @@ doc.draw3d(stage, |d| {
     let mut g = gizmos.frame(d, &input);
     let edit = g.transform(1, &mut crate_at, &gizmo);
     if let Some(before) = edit.finished(crate_at) {
-        undo.push((before, crate_at));                                     // once a drag, not each frame
+        history.record("Rotate crate", (before, crate_at)); // one step for a whole drag
     }
 });
 ```
+
+Call `history.undo(|&(before, _)| crate_at = before)` to take a step back or
+`history.redo(|&(_, after)| crate_at = after)` to repeat it. `undo_label()` and `redo_label()` give an Edit menu
+the operation's name, or `None` when unavailable. Call `mark_saved()` after saving and check `is_saved()` for
+unsaved changes. A new edit after undo replaces the redo steps.
+
+For a level with many objects, record each object's stable ID along with its old and new values. Use
+`history.begin("Move selection")` before recording the moves and `history.commit()` after them. Undo then
+reverses the whole group, last move first. To cancel while recording, `history.rollback(revert)` takes a
+callback just like `undo` and preserves any steps available for redo. Transactions can nest.
 
 `Tool` is `Move`, `Rotate`, `Scale` or `All` of them at once. Moving has an arrow for each axis, a square for each plane and
 a ring for across the screen; the amount dragged is written beside the pointer. `space` is the world's axes or the item's
