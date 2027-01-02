@@ -769,6 +769,43 @@ fn animated_masks_that_fill_the_atlas_match_the_cpu_reference() {
     assert!(rebuilt > 0, "the masks never filled the atlas");
 }
 
+/// The light an effect adds around its box has no alpha, and the layer it's in shows it all the same: one that's apart,
+/// one that's blended and one that's masked.
+#[test]
+fn light_in_a_layer_matches_the_cpu_reference() {
+    let Some(mut gpu) = gpu() else { return };
+    let html = r#"<html><head><style>body { margin: 0; background: #102 }
+        .zap { width: 60px; height: 30px; margin: 18px; effect: lightning; --lightning-color: #8cf; --lightning-reach: 8px }
+        #apart { isolation: isolate; opacity: 0.6 }
+        #blended { mix-blend-mode: screen }
+        #masked { mask-image: linear-gradient(90deg, #000, transparent) }</style></head>
+        <body><div id="apart"><div class="zap"></div></div><div id="blended"><div class="zap"></div></div>
+        <div id="masked"><div class="zap"></div></div></body></html>"#;
+    let mut doc = Document::from_html("light.html", html);
+    doc.register_effect("lightning", ruin::fx::lightning::Lightning::default());
+    doc.set_time(0.3);
+    let viewport = Viewport {
+        width: 100.0,
+        height: 200.0,
+        auto_height: false,
+    };
+    doc.update(viewport);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let frame = doc.current().unwrap().clone();
+    let cpu = doc.render(&frame, 1.0);
+    for top in [0, 66, 132] {
+        let light = |(x, y)| cpu.pixel(x, y)[2] > 0x22 + 20;
+        let lit = (top..top + 66)
+            .flat_map(|y| (0..100).map(move |x| (x, y)))
+            .filter(|&at| light(at));
+        assert!(lit.count() > 50, "no light shows from {top}");
+    }
+    gpu.renderer
+        .prepare(&gpu.device, &gpu.queue, &frame.display_list, doc.engine_mut());
+    let gpu_image = gpu.renderer.capture(&gpu.device, &gpu.queue, (100, 200));
+    check("light-in-layers", &cpu, &gpu_image, 1.0);
+}
+
 /// A registered effect the GPU draws matches the CPU's, frame after frame from the clock alone, through a
 /// parameter changed live, a box that moved, an opacity around it and rounded corners.
 #[test]

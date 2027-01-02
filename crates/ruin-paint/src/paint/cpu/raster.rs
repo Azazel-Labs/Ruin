@@ -5,6 +5,12 @@ use super::*;
 /// Font, glyph, size, subpixel offset, skew, blur and centered stroke width.
 pub(crate) type GlyphMaskKey = (FontId, u32, u32, u8, u32, u32, u32);
 
+/// Whether a layer's pixel shows at all. Light that an effect adds has color and no alpha.
+#[inline]
+fn shows(s: &[f32; 4]) -> bool {
+    *s != [0.0; 4]
+}
+
 /// A transform as the rasterizers apply it: from local coordinates to device pixels and back, and how much it
 /// scales distances (the square root of its determinant's size; 0 when it flattens everything).
 ///
@@ -975,7 +981,7 @@ impl Raster {
             match &top.mask {
                 LayerMask::None if top.blend == BlendMode::Normal => {
                     for (d, s) in dst[row.clone()].iter_mut().zip(&top.px[row]) {
-                        if s[3] > 0.0 {
+                        if shows(s) {
                             blend(d, *s, top.opacity);
                         }
                     }
@@ -983,7 +989,7 @@ impl Raster {
                 // Mixed with what's under it, then composited over it.
                 LayerMask::None => {
                     for (d, s) in dst[row.clone()].iter_mut().zip(&top.px[row]) {
-                        if s[3] > 0.0 {
+                        if shows(s) {
                             let under = space.encoded(*d);
                             // A sum is of the layer as faded as it is, not a sum that's faded.
                             let (fade, cov) = match top.blend {
@@ -1004,7 +1010,7 @@ impl Raster {
                     ..
                 } => {
                     for ((d, s), m) in dst[row.clone()].iter_mut().zip(&top.px[row.clone()]).zip(&px[row]) {
-                        if s[3] > 0.0 {
+                        if shows(s) {
                             let by = MaskBy::when(*luminance);
                             let shown = mask_value(space.encoded(*m), by);
                             let shown = if *inverted { 1.0 - shown } else { shown };
