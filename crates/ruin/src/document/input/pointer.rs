@@ -544,6 +544,10 @@ impl Document {
                 }
             }
             Drag::Behavior(node) => {
+                #[cfg(feature = "code-editor")]
+                if let Some(out) = self.drag_code(user, node, (p.x, p.y)) {
+                    return Response::taken(out);
+                }
                 let edited = self.behavior_drag(user, node, p);
                 Response {
                     taken: true,
@@ -808,6 +812,11 @@ impl Document {
                 self.turn_button(user, true, hovered);
                 self.users[u].press_target = hovered;
                 self.set_pressed(user, hovered);
+                #[cfg(feature = "code-editor")]
+                if let Some(node) = self.touch_code_minimap(user, origin, at) {
+                    self.input.pointers.tracks[i].drag = Drag::Behavior(node);
+                    return Response::taken(KeyOutcome::Caret(node));
+                }
                 // An element the app defined takes the touch, rather than the page scrolling by it.
                 if let Some(pressed) = self.behavior_press(user, target, pressed_at) {
                     self.input.pointers.tracks[i].drag = Drag::Behavior(pressed.0);

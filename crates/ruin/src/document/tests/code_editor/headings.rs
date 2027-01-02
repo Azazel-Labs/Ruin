@@ -200,7 +200,11 @@ fn nothing_is_said_of_the_boxes_in_it() {
     let before = said(&d);
     scroll(&mut d, n, (0.0, 200.0));
     suggestions::offer(&mut d, n, "p");
-    assert!(d.tree.descendants(n).any(|c| d.tag_name(c) == Some("ruin-code-suggestion")));
+    assert!(
+        d.tree
+            .descendants(n)
+            .any(|c| d.tag_name(c) == Some("ruin-code-suggestion"))
+    );
     key(&mut d, "", "Escape");
     step(&mut d, |d| key(d, "c", "h"));
     assert!(d.tree.descendants(n).any(|c| d.tag_name(c) == Some("ruin-code-finder")));

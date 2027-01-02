@@ -1,7 +1,7 @@
 //! What edits a value: fields, sliders, combos, colors and text.
 
 use ruin::code::Suggesting;
-use ruin::components::CodeOptions;
+use ruin::components::{CodeOptions, Minimap};
 use ruin::document::Key;
 use ruin::im::{DragSpec, Selected, SpinSpec};
 use ruin::widgets::ui;
@@ -20,6 +20,14 @@ fn when_asked() -> Suggesting {
         as_typed: false,
         ..Suggesting::default()
     }
+}
+
+/// A code editor that suggests by these, with less around its text than usual.
+fn plain(suggesting: &Suggesting) -> CodeOptions<'_> {
+    CodeOptions::new("")
+        .suggesting(suggesting)
+        .minimap(Minimap::Hidden)
+        .sticky_lines(2)
 }
 
 const ITEMS: [&str; 3] = ["Off", "Low", "High"];
@@ -518,8 +526,8 @@ fn texts() -> Vec<Row> {
         },
         Row {
             name: "Code editor",
-            about: "VS Code's keys, grammars and themes, several cursors, undo, find, folding and suggestions; optional (`code-editor`)",
-            next: "sticky lines, a minimap and language servers",
+            about: "VS Code's keys, grammars and themes, several cursors, undo, find, folding, suggestions, sticky lines and a minimap; optional (`code-editor`)",
+            next: "language servers and a diff view",
             parts: vec![
                 Part {
                     what: "code editor",
@@ -541,6 +549,9 @@ fn texts() -> Vec<Row> {
                                 theme: str(""),
                                 read_only: false,
                                 suggesting: std::ptr::null(),
+                                no_minimap: false,
+                                no_sticky_scroll: false,
+                                sticky_lines: 0,
                             };
                             crate::code_editor::ruin_ui_code_editor(ui, str("Source"), (*v).text, options);
                         }),
@@ -561,21 +572,15 @@ fn texts() -> Vec<Row> {
                     ],
                 },
                 Part {
-                    what: "what a code editor suggests",
+                    what: "what a code editor suggests and has around its text",
                     im: has(&["code_editor"], |ui, v| {
-                        ui.code_editor("Source", &mut v.text, CodeOptions::new("").suggesting(&when_asked()));
+                        ui.code_editor("Source", &mut v.text, plain(&when_asked()));
                     }),
                     widgets: has(&["code_editor"], |ui, doc, at, v| {
-                        ui.code_editor(
-                            doc,
-                            at,
-                            "Source",
-                            &v.text,
-                            CodeOptions::new("").suggesting(&when_asked()),
-                        );
+                        ui.code_editor(doc, at, "Source", &v.text, plain(&when_asked()));
                     }),
                     markup: has(&["code_editor"], |ui, doc, at, v| {
-                        ui! { ui, doc, at; [] code_editor("Source", v.text, CodeOptions::new("").suggesting(&when_asked())) };
+                        ui! { ui, doc, at; [] code_editor("Source", v.text, plain(&when_asked())) };
                     }),
                     #[cfg(feature = "code-editor")]
                     c: has(
@@ -590,6 +595,9 @@ fn texts() -> Vec<Row> {
                                 theme: str(""),
                                 read_only: false,
                                 suggesting: &raw const when_asked,
+                                no_minimap: true,
+                                no_sticky_scroll: false,
+                                sticky_lines: 2,
                             };
                             crate::code_editor::ruin_ui_code_editor(ui, str("Source"), (*v).text, options);
                         }),

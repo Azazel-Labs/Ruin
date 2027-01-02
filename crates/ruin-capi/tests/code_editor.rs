@@ -6,7 +6,9 @@
 use std::ffi::c_void;
 use std::ptr;
 
-use ruin_capi::{code_editor::*, code_suggestions::*, document::*, ffi::*, immediate::*, input::*, strings::*};
+use ruin_capi::{
+    code_editor::*, code_suggestions::*, document::*, ffi::*, immediate::*, input::*, markup::*, strings::*, tree::*,
+};
 
 fn text(s: RuinStr) -> String {
     if s.ptr.is_null() {
@@ -55,6 +57,9 @@ unsafe extern "C" fn build(ui: *mut RuinUi, data: *mut c_void) {
             theme: RuinStr::of("Loud"),
             read_only: state.read_only,
             suggesting: state.suggesting,
+            no_minimap: state.read_only,
+            no_sticky_scroll: state.read_only,
+            sticky_lines: 3,
         };
         state.response = ruin_ui_code_editor(ui, RuinStr::of("Source"), state.source, options);
     }
@@ -132,9 +137,15 @@ fn an_editor_has_the_extensions_languages_and_the_hosts_text() {
         assert_eq!(text(ruin_string_get(state.source)), "let a(");
         assert!((*data.cast::<State>()).response.changed);
 
-        // Nothing typed changes one that's read only.
+        // Nothing typed changes one that's read only, which this page has nothing around.
+        let around = || {
+            let node = ruin_document_first_child(doc, (*data.cast::<State>()).response.node);
+            ["minimap", "sticky-scroll"].map(|name| text(ruin_document_attr(doc, node, RuinStr::of(name))))
+        };
+        assert_eq!(around(), ["", "3"]);
         (*data.cast::<State>()).read_only = true;
         frame();
+        assert_eq!(around(), ["off", "0"]);
         ruin_document_text(doc, RuinStr::of("x"));
         frame();
         assert_eq!(text(ruin_string_get(state.source)), "let a(");

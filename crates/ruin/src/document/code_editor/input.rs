@@ -453,7 +453,7 @@ impl Document {
     }
 
     /// The code editor at `target`, or the one that it's in the text of.
-    fn code_at(&self, target: Option<NodeId>) -> Option<usize> {
+    pub(super) fn code_at(&self, target: Option<NodeId>) -> Option<usize> {
         let target = target.filter(|&t| !self.is_in_find_box(t) && !self.is_in_list_box(t))?;
         self.code.list.iter().position(|v| self.tree.is_inside(target, v.node))
     }
@@ -471,11 +471,8 @@ impl Document {
         let (lines, rows) = (view.editor.text().line_count(), view.editor.rows());
         let row = (down.clamp(top, top + tall - 1.0) / view.height) as usize;
         let (frame, _) = self.current.as_ref()?;
-        // The numbers leave 32 pixels beside their digits.
         let gutter = frame.layout.box_of(view.boxes.gutter)?.rect.w;
-        let digits = (lines.ilog10() + 1).max(3) as f32;
-        let letter = ((gutter - rows::BESIDE_DIGITS) / digits).max(1.0);
-        let column = (across / letter).round().max(0.0) as usize;
+        let column = (across / rows::letter_width(lines, gutter)).round().max(0.0) as usize;
         let line = view.editor.line_on_row(row);
         let place = match view.rows.iter().find(|r| r.line == line) {
             // Under the last line.
@@ -505,6 +502,9 @@ impl Document {
         count: u8,
     ) -> Option<(NodeId, KeyOutcome)> {
         let i = self.code_at(target)?;
+        if let Some(out) = self.press_code_minimap(user, i, target?, at) {
+            return Some((self.code.list[i].node, out));
+        }
         if let Some(out) = self.press_heading(user, i, target?, at) {
             return Some((self.code.list[i].node, out));
         }
@@ -564,6 +564,9 @@ impl Document {
     /// The press on code editor `node` following the pointer. `None` when it isn't one.
     pub(in crate::document) fn drag_code(&mut self, user: User, node: NodeId, at: (f32, f32)) -> Option<KeyOutcome> {
         let i = self.code.list.iter().position(|v| v.node == node)?;
+        if let Some(out) = self.pull_code_minimap(user, i, at) {
+            return Some(out);
+        }
         let drag = self.code.list[i].doing.drag.as_mut().filter(|d| d.user == user)?;
         drag.at = at;
         let drag = *drag;
@@ -593,6 +596,7 @@ impl Document {
     pub(in crate::document) fn release_code(&mut self, node: NodeId) {
         if let Some(view) = self.code.list.iter_mut().find(|v| v.node == node) {
             view.doing.drag = None;
+            view.minimap.let_go();
         }
     }
 

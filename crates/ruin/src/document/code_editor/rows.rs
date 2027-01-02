@@ -53,6 +53,8 @@ pub(super) struct Shown {
     count: usize,
     rows: usize,
     widest: u32,
+    /// What the minimap takes of their room, as bits.
+    beside: u32,
     tab: usize,
 }
 
@@ -97,6 +99,7 @@ impl Document {
             count,
             rows,
             widest: view.widest.to_bits(),
+            beside: view.minimap.takes().to_bits(),
             tab: view.editor.tabs().width,
         };
         if shown == view.shown && colored {
@@ -143,6 +146,12 @@ impl Document {
         } else if view.height <= 0.0 {
             view.height = GUESS;
         }
+        let opened = view.editor.opened();
+        if std::mem::replace(&mut view.opened, opened) != opened {
+            // The rows have the text that was there before.
+            view.widest = 0.0;
+            return (top, self.code_view(view).map_or(viewport.height, |(_, tall)| tall));
+        }
         for row in &view.rows {
             view.widest = view
                 .widest
@@ -175,7 +184,7 @@ impl Document {
             "style",
             Some(&format!(
                 "{style}; height: calc({rows} * 1lh); width: calc(var(--ruin-code-gutter) + {}px + 4ch)",
-                view.widest
+                view.widest + view.minimap.takes()
             )),
         );
         a.changed()
@@ -307,8 +316,14 @@ impl Row {
     }
 }
 
+/// How wide a digit is, and so every letter of a monospaced font, when the numbers of so many lines are so wide.
+pub(super) fn letter_width(lines: usize, gutter: f32) -> f32 {
+    let digits = (lines.max(1).ilog10() + 1).max(3) as f32;
+    ((gutter - BESIDE_DIGITS) / digits).max(1.0)
+}
+
 /// Where each piece of a line that looks the same ends, and how that is.
-fn pieces(
+pub(super) fn pieces(
     text: &str,
     editor: &Editor,
     line: usize,

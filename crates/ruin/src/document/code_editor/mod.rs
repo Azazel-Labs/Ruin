@@ -15,6 +15,7 @@ mod finder;
 mod headings;
 mod input;
 mod marks;
+mod minimap;
 mod rows;
 mod spoken;
 mod suggestions;
@@ -38,6 +39,8 @@ pub(crate) struct CodeEditors {
     ours: bool,
     /// The themes that have a style sheet, by name, and it.
     themes: Vec<(String, String)>,
+    /// How many minimaps had a picture so far, each of which has an address of its own.
+    pictures: u64,
     /// The keys, when they aren't VS Code's for this system.
     keys: Option<Keymap>,
 }
@@ -56,10 +59,12 @@ struct View {
     shown: rows::Shown,
     marks: marks::Marks,
     headings: headings::Shown,
+    minimap: minimap::Shown,
     /// How tall a line is.
     height: f32,
-    /// The widest line that was shown so far.
+    /// The widest line that was shown so far, of this text: which that is of those that were opened.
     widest: f32,
+    opened: u64,
     /// The main cursor is to be in view.
     reveal: Option<Reveal>,
     doing: input::Doing,
@@ -266,8 +271,10 @@ impl Document {
             shown: rows::Shown::default(),
             marks: marks::Marks::default(),
             headings: headings::Shown::default(),
+            minimap: minimap::Shown::default(),
             height: 0.0,
             widest: 0.0,
+            opened: 0,
             reveal: None,
             doing: input::Doing::default(),
             find_box: None,
@@ -279,9 +286,17 @@ impl Document {
     /// Lets go of the editors that were removed.
     pub(super) fn forget_code_editors(&mut self) {
         let tree = &self.tree;
-        self.code
-            .list
-            .retain(|v| tree.get(v.node).is_some() && tree.get(v.boxes.default).is_some());
+        let mut pictures = Vec::new();
+        self.code.list.retain(|v| {
+            let stays = tree.get(v.node).is_some() && tree.get(v.boxes.default).is_some();
+            if !stays {
+                pictures.extend(v.minimap.source().map(str::to_owned));
+            }
+            stays
+        });
+        for picture in pictures {
+            self.remove_image(&picture);
+        }
     }
 
     pub(super) fn has_code_editors(&self) -> bool {
@@ -300,11 +315,13 @@ impl Document {
         for view in &mut list {
             changed |= self.sync_code_settings(view);
             self.sync_code_headings_wanted(view);
+            self.sync_code_minimap_place(view);
             changed |= self.sync_find_box(view);
             changed |= self.sync_list_box(view);
             let rows = self.sync_code_rows(view, viewport);
             changed |= rows;
             changed |= self.sync_code_headings(view);
+            changed |= self.sync_code_minimap(view);
             // Where the text in a line is, only its layout says.
             if !rows && self.current.is_some() {
                 changed |= self.sync_code_marks(view);
@@ -394,6 +411,7 @@ impl Document {
             row.forget();
         }
         view.shown = rows::Shown::default();
+        view.minimap.forget();
         true
     }
 

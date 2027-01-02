@@ -3067,6 +3067,13 @@ folded line opens it. Ctrl+Shift+[ and Ctrl+Shift+] (Cmd+Alt on a Mac) do it whe
 it are there too: Ctrl+K Ctrl+0 folds everything, and Ctrl+K Ctrl+J opens it all. A cursor is never left in lines that are out of sight, and
 finding something there opens them. `Editor::folds` lists what can be folded and `Editor::toggle_fold` does it.
 
+The lines that hold what's on screen stay at the top, such as the first lines of its class and its function, up to 5 of them.
+Clicking one goes there. Beside the text is VS Code's minimap, which has all of it in tiny letters, with what's selected and
+found: click in it to go there, or drag the part that's on screen. Each has an option and an attribute:
+`CodeOptions::new("rust").minimap(Minimap::Hidden).sticky_lines(3)` is
+`<code-editor language="rust" minimap="off" sticky-scroll="3">`, and `sticky-scroll="off"` or 0 keeps none at the top. C has
+`no_minimap`, `no_sticky_scroll` and `sticky_lines` in `RuinCodeOptions`.
+
 Ctrl+F (Cmd+F on a Mac) opens VS Code's find box over the text and Ctrl+H (Cmd+Alt+F) has a field for the replacement too, with
 the same keys and buttons: upper and lower case, whole words, regular expressions as JavaScript has them, only the lines that
 are selected, and a replacement that keeps the case of what it replaces. Replacing every match is one step to undo. Your app can look
@@ -4091,6 +4098,10 @@ where Ruin differs on purpose: mostly where VS Code leaves one cursor behind as 
 node conform/code/monaco/record.mjs ../monaco-editor target/keys.json --seed 7 --cases 400
 RUIN_MONACO=$PWD/target/keys.json cargo test -p ruin --features code-editor --test code_monaco
 ```
+
+With `--what view` it scrolls Monaco at random instead, and writes down the lines that stay at the top and what the minimap
+has, which two tests in `ruin` compare ([`view.json`](../conform/code/monaco/view.json), or the file that `RUIN_MONACO_VIEW`
+names).
 
 **Lottie.** [`conform/lottie/`](../conform/lottie) holds small Lottie files written for the suite, each about one
 feature ([`cases.txt`](../conform/lottie/cases.txt) lists them with the frames compared and what they cover).

@@ -17,6 +17,19 @@ pub struct CodeOptions<'a> {
     /// What it suggests and when. With `None` that stays as the editor has it: the words in the text and the language's
     /// snippets, unless [`Editor::set_suggesting`](crate::code::Editor::set_suggesting) said otherwise.
     pub suggesting: Option<&'a Suggesting>,
+    /// Whether there's a minimap beside the text: all of it, tiny.
+    pub minimap: Minimap,
+    /// How many of the lines that hold what's on screen can stay at the top, such as its function's first line: 20 at most,
+    /// and with 0 none do. `None` is as in VS Code, which has 5.
+    pub sticky_lines: Option<u32>,
+}
+
+/// Whether a code editor has a minimap.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Minimap {
+    #[default]
+    Shown,
+    Hidden,
 }
 
 impl<'a> CodeOptions<'a> {
@@ -47,13 +60,29 @@ impl<'a> CodeOptions<'a> {
         }
     }
 
-    /// Has the `code-editor` element `node` go by them, as its `language`, `theme` and `readonly` attributes and what its
-    /// editor suggests.
+    /// These options, with a minimap or without.
+    pub fn minimap(self, minimap: Minimap) -> CodeOptions<'a> {
+        CodeOptions { minimap, ..self }
+    }
+
+    /// These options, with this many lines at most that stay at the top.
+    pub fn sticky_lines(self, lines: u32) -> CodeOptions<'a> {
+        CodeOptions {
+            sticky_lines: Some(lines),
+            ..self
+        }
+    }
+
+    /// Has the `code-editor` element `node` go by them, as its `language`, `theme`, `readonly`, `minimap` and
+    /// `sticky-scroll` attributes and what its editor suggests.
     pub fn apply(&self, doc: &mut Document, node: NodeId) {
         let named = |name: &'a str| (!name.is_empty()).then_some(name);
         doc.set_attr(node, "language", named(self.language));
         doc.set_attr(node, "theme", named(self.theme));
         doc.set_attr(node, "readonly", self.read_only.then_some(""));
+        doc.set_attr(node, "minimap", (self.minimap == Minimap::Hidden).then_some("off"));
+        let lines = self.sticky_lines.map(|lines| lines.to_string());
+        doc.set_attr(node, "sticky-scroll", lines.as_deref());
         if let (Some(suggesting), Some(editor)) = (self.suggesting, doc.code_editor_mut(node))
             && editor.suggesting() != suggesting
         {

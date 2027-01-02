@@ -2895,6 +2895,21 @@ namespace Ruin
         /// otherwise.
         /// </summary>
         public RuinCodeSuggesting* suggesting;
+
+        /// <summary>
+        /// There's no minimap beside the text.
+        /// </summary>
+        public byte no_minimap;
+
+        /// <summary>
+        /// None of the lines that hold what's on screen, such as its function's first line, stay at the top.
+        /// </summary>
+        public byte no_sticky_scroll;
+
+        /// <summary>
+        /// How many of those can stay there, 20 at most. 0 is as in VS Code, which has 5.
+        /// </summary>
+        public uint sticky_lines;
     }
 
 #endif // RUIN_FEATURE_CODE_EDITOR

@@ -34,7 +34,7 @@ use std::ffi::c_void;
 use std::sync::Arc;
 
 use ruin::code::Extensions;
-use ruin::components::CodeOptions;
+use ruin::components::{CodeOptions, Minimap};
 
 use crate::code_suggestions::{RuinCodeSuggesting, suggesting};
 use crate::document::RuinDocument;
@@ -83,6 +83,12 @@ pub struct RuinCodeOptions {
     /// otherwise.
     #[cfg_attr(abi, optional)]
     pub suggesting: *const RuinCodeSuggesting,
+    /// There's no minimap beside the text.
+    pub no_minimap: bool,
+    /// None of the lines that hold what's on screen, such as its function's first line, stay at the top.
+    pub no_sticky_scroll: bool,
+    /// How many of those can stay there, 20 at most. 0 is as in VS Code, which has 5.
+    pub sticky_lines: u32,
 }
 
 /// Makes an empty set of extensions. Null when it fails.
@@ -217,6 +223,16 @@ pub unsafe extern "C" fn ruin_ui_code_editor(
                 .read_only(options.read_only);
             let shown = CodeOptions {
                 suggesting: suggesting.as_ref(),
+                minimap: if options.no_minimap {
+                    Minimap::Hidden
+                } else {
+                    Minimap::Shown
+                },
+                sticky_lines: match options.sticky_lines {
+                    _ if options.no_sticky_scroll => Some(0),
+                    0 => None,
+                    lines => Some(lines),
+                },
                 ..shown
             };
             Ok(ui.code_editor(string(label)?, &mut text.value, shown).into())

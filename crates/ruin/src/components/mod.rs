@@ -58,7 +58,7 @@ pub use behavior::{
     SEARCH_FROM, TOOLTIP_FRAMES, TreeMove, TreeRow, contains_folded, split_fraction, split_percent, tree_key,
 };
 #[cfg(feature = "code-editor")]
-pub use code::CodeOptions;
+pub use code::{CodeOptions, Minimap};
 pub use color::{
     Hex, hsv_kept, hsv_of, parse_hex, rgb_of, write_alpha_fill, write_chip, write_css, write_hex, write_square_style,
     write_square_thumb, write_strip_thumb,

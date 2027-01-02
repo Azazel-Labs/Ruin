@@ -11822,7 +11822,7 @@
      "kind": "struct",
      "name": "RuinCodeOptions",
      "docs": "What a code editor edits and how it looks. All zero is plain text in colors that go with the page.",
-     "size": {"64": 48, "32": 24},
+     "size": {"64": 56, "32": 32},
      "align": {"64": 8, "32": 4},
      "fields": [
       {
@@ -11854,6 +11854,24 @@
        "null": "none",
        "offset": {"64": 40, "32": 20},
        "docs": "What it suggests and when. With null that stays as it is: the words in the text and the language's snippets,\nunless `ruin_document_set_code_suggesting` said\notherwise."
+      },
+      {
+       "name": "no_minimap",
+       "type": "bool",
+       "offset": {"64": 48, "32": 24},
+       "docs": "There's no minimap beside the text."
+      },
+      {
+       "name": "no_sticky_scroll",
+       "type": "bool",
+       "offset": {"64": 49, "32": 25},
+       "docs": "None of the lines that hold what's on screen, such as its function's first line, stay at the top."
+      },
+      {
+       "name": "sticky_lines",
+       "type": "u32",
+       "offset": {"64": 52, "32": 28},
+       "docs": "How many of those can stay there, 20 at most. 0 is as in VS Code, which has 5."
       }
      ]
     },

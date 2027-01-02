@@ -2184,6 +2184,9 @@ struct RuinCodeOptions {
     RuinStr theme;
     bool read_only;
     const RuinCodeSuggesting *suggesting;
+    bool no_minimap;
+    bool no_sticky_scroll;
+    uint32_t sticky_lines;
 };
 RuinCodeExtensions *ruin_code_extensions_new(void);
 void ruin_code_extensions_free(RuinCodeExtensions *extensions);
@@ -3098,7 +3101,7 @@ local K = {
         RuinCodeRange = { 32, 16 },
         RuinCodeEdit = { 48, 24 },
         RuinSuggestion = { 200, 104 },
-        RuinCodeOptions = { 48, 24 },
+        RuinCodeOptions = { 56, 32 },
     },
 }
 

@@ -113,6 +113,8 @@ pub struct Editor {
     blank: Vec<usize>,
     composing: Option<Composing>,
     version: u64,
+    /// How many texts were opened with `set_text`.
+    opened: u64,
     /// Which text this is of those that were: undoing goes back to an earlier one.
     state: u64,
     snippet: Option<Session>,
@@ -156,6 +158,7 @@ impl Editor {
             blank: Vec::new(),
             composing: None,
             version: 0,
+            opened: 0,
             state: 0,
             snippet: None,
             suggest: Suggestions::default(),
@@ -175,6 +178,7 @@ impl Editor {
         }
         let text = Text::new(text);
         let lines = text.line_count();
+        self.opened += 1;
         self.colors.start_over(lines);
         self.text = text;
         self.cursors = vec![Cursor::new(Selection::default())];
@@ -215,6 +219,11 @@ impl Editor {
     /// Goes up with every change to the text.
     pub fn version(&self) -> u64 {
         self.version
+    }
+
+    /// Goes up when another text is opened in it, which has nothing of the one before.
+    pub(crate) fn opened(&self) -> u64 {
+        self.opened
     }
 
     /// What each cursor has selected, the main one first.

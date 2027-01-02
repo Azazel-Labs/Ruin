@@ -171,6 +171,11 @@ impl Base {
             "editorStickyScrollHover.background" => ["#2a2d2e", "#f0f0f0", "", "#0f4a851a"],
             "editorStickyScroll.border" => ["", "", "#6fc3df", "#0f4a85"],
             "scrollbar.shadow" => ["#000000", "#dddddd", "", ""],
+            "scrollbarSlider.background" => ["#79797966", "#64646466", "#6fc3df99", "#0f4a8566"],
+            "scrollbarSlider.hoverBackground" => ["#646464b3", "#646464b3", "#6fc3dfcc", "#0f4a85cc"],
+            "scrollbarSlider.activeBackground" => ["#bfbfbf66", "#00000099", "#6fc3df", "#0f4a85"],
+            "minimap.foregroundOpacity" => ["#000f"; 4],
+            "editorOverviewRuler.findMatchForeground" => ["#d186167e", "#d186167e", "#ab5a00", "#ab5a00"],
             "widget.border" | "input.border" => ["", "", "#6fc3df", "#0f4a85"],
             "widget.shadow" => ["#0000005c", "#00000029", "", ""],
             "input.background" => ["#3c3c3c", "#ffffff", "#000000", "#ffffff"],
@@ -308,6 +313,20 @@ impl Theme {
                 Base::Dark | Base::Light => Some([0x80, 0x80, 0x80, 0xff]),
                 Base::DarkContrast | Base::LightContrast => self.color("editor.foreground"),
             }),
+            "minimap.background" => own().or_else(|| self.color("editor.background")),
+            "minimap.selectionHighlight" => own().or_else(|| self.color("editor.selectionBackground")),
+            "minimap.findMatchHighlight" => own().or_else(|| match self.base {
+                Base::Dark | Base::Light => {
+                    let [r, g, b, _] = self.color("editorOverviewRuler.findMatchForeground")?;
+                    Some([r, g, b, 204])
+                }
+                Base::DarkContrast | Base::LightContrast => self.color("editor.findMatchHighlightBorder"),
+            }),
+            "minimapSlider.background" | "minimapSlider.hoverBackground" | "minimapSlider.activeBackground" => own()
+                .or_else(|| {
+                    let bar = name.replacen("minimap", "scrollbar", 1);
+                    self.color(&bar).map(|[r, g, b, a]| [r, g, b, a.div_ceil(2)])
+                }),
             _ => own()
                 .or_else(|| self.base.color(name))
                 .or_else(|| self.list_color(name)),

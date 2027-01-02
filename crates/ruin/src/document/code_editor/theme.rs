@@ -25,6 +25,14 @@ const COLORS: &[&str] = &[
     "editorStickyScroll.shadow",
     "editorStickyScrollGutter.background",
     "editorStickyScrollHover.background",
+    "scrollbar.shadow",
+    "minimap.background",
+    "minimap.foregroundOpacity",
+    "minimap.selectionHighlight",
+    "minimap.findMatchHighlight",
+    "minimapSlider.background",
+    "minimapSlider.hoverBackground",
+    "minimapSlider.activeBackground",
     "editor.findMatchBackground",
     "editor.findMatchBorder",
     "editor.findMatchHighlightBackground",
@@ -142,6 +150,12 @@ impl Looks {
         let number = u16::try_from(number).unwrap_or(0);
         self.known.insert(scopes, number);
         number
+    }
+
+    /// Its color, when it isn't the editor's own.
+    pub(super) fn color(&self, number: u16) -> Option<[u8; 4]> {
+        let (look, _) = self.all.get(usize::from(number))?;
+        (look.color != Look::default().color).then_some(look.color)
     }
 
     /// The classes for it.

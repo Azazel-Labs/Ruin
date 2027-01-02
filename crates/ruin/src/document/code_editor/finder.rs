@@ -185,6 +185,8 @@ impl Document {
             return false;
         };
         let mut changed = self.set_class(find_box.root, "on", open).changed();
+        let beside = (view.minimap.takes() > 0.0).then(|| format!("--ruin-code-beside: {}px", view.minimap.takes()));
+        changed |= self.set_attr(find_box.root, "style", beside.as_deref()).changed();
         if !open {
             return changed;
         }

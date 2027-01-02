@@ -3,6 +3,7 @@
 mod finder;
 mod folding;
 mod headings;
+mod minimap;
 mod reader;
 mod suggestions;
 mod ways;
@@ -39,6 +40,7 @@ fn draws_a_picture_when_asked() {
     d.set_attr(n, "style", std::env::var("RUIN_CODE_STYLE").ok().as_deref());
     d.set_code_extensions(extensions);
     d.set_system_fonts(true);
+    d.set_media_resolution(MediaResolution::dppx(2.0).unwrap());
     d.focus(User::FIRST, Some(n), FocusFrom::Script);
     let e = d.code_editor_mut(n).unwrap();
     e.set_text(&std::fs::read_to_string(file).unwrap());

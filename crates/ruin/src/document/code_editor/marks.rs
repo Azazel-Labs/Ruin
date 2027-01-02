@@ -334,7 +334,7 @@ impl Document {
             && let Some(text) = Rows::of(frame, row.node)
         {
             let at = text.caret(caret.at.min(text.shown().len())).0;
-            let room = wide - gutter;
+            let room = wide - gutter - view.minimap.takes();
             if at < x {
                 x = at - BESIDE;
             } else if at + 2.0 > x + room {

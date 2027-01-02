@@ -95,6 +95,53 @@ ruin-code-headings-gutter > ruin-code-number {
     background-color: var(--vscode-editorStickyScrollGutter-background, var(--vscode-editorGutter-background, var(--vscode-editor-background, light-dark(#ffffff, #1e1e1e))));
 }
 ruin-code-headings-gutter:hover ruin-code-arrow { opacity: 1 }
+/* The minimap. What's in it has no text: the color of each box is what its picture has the selection in, how much of the
+   letters is seen, and what was found. */
+ruin-code-minimap {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 1;
+    cursor: default;
+    color: var(--vscode-minimap-selectionHighlight, light-dark(#add6ff, #264f78));
+    background-color: var(--vscode-minimap-background, var(--vscode-editor-background, light-dark(#ffffff, #1e1e1e)));
+}
+ruin-code-minimap.behind::before {
+    content: "";
+    display: block;
+    position: absolute;
+    top: 0;
+    left: -6px;
+    width: 6px;
+    height: 100%;
+    pointer-events: none;
+    background: linear-gradient(to left, var(--vscode-scrollbar-shadow, light-dark(#dddddd, #000000)), transparent);
+}
+ruin-code-minimap-picture {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    color: var(--vscode-minimap-foregroundOpacity, #000000);
+    background-size: 100% 100%;
+    image-rendering: pixelated;
+}
+ruin-code-minimap-mark {
+    display: none;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    opacity: 0;
+    transition: opacity 100ms linear;
+    color: var(--vscode-minimap-findMatchHighlight, #d18616cc);
+    background-color: var(--vscode-minimapSlider-background, light-dark(#64646433, #79797933));
+}
+ruin-code-minimap-mark.on { display: block }
+ruin-code-minimap:hover ruin-code-minimap-mark, ruin-code-minimap-mark:is(.seen, .active) { opacity: 1 }
+ruin-code-minimap-mark:hover { background-color: var(--vscode-minimapSlider-hoverBackground, light-dark(#6464645a, #6464645a)) }
+ruin-code-minimap-mark.active { background-color: var(--vscode-minimapSlider-activeBackground, light-dark(#0000004d, #bfbfbf33)) }
 ruin-code-number.on { color: var(--vscode-editorLineNumber-activeForeground, light-dark(#0b216f, #c6c6c6)) }
 ruin-code-piece.b { font-weight: bold }
 ruin-code-piece.i { font-style: italic }
@@ -156,12 +203,13 @@ ruin-code-finder {
     display: none;
     position: absolute;
     top: 0;
-    right: 28px;
+    /* Beside the minimap and the scrollbar. */
+    right: calc(var(--ruin-code-beside, 14px) + 14px);
     z-index: 1;
     container-type: inline-size;
     box-sizing: border-box;
     width: 419px;
-    max-width: calc(100% - 42px);
+    max-width: calc(100% - 28px - var(--ruin-code-beside, 14px));
     grid-template: auto auto auto / 18px minmax(0, 1fr) auto auto auto;
     align-items: start;
     gap: 4px 3px;

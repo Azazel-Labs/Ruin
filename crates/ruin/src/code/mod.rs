@@ -29,8 +29,11 @@ mod grammar;
 #[doc(hidden)]
 pub mod json;
 mod keys;
+pub(crate) mod minimap;
 mod pattern;
 mod plist;
+#[cfg(test)]
+mod recorded;
 mod snippet;
 mod snippets;
 mod suggest;

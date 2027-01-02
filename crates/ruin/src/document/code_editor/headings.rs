@@ -88,6 +88,7 @@ impl Document {
         let Some((wide, tall)) = self.code_view(view) else {
             return false;
         };
+        let wide = wide - view.minimap.takes();
         let (x, y) = self.media.scroll_offset(view.boxes.scroll);
         let most = (tall / view.height * PART).round() as usize;
         let lines = view.editor.headings(y, view.height, view.headings.most.min(most));

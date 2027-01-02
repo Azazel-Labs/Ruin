@@ -6836,6 +6836,12 @@ typedef struct RuinCodeOptions {
     // unless `ruin_document_set_code_suggesting` said
     // otherwise.
     const RuinCodeSuggesting *suggesting;
+    // There's no minimap beside the text.
+    bool no_minimap;
+    // None of the lines that hold what's on screen, such as its function's first line, stay at the top.
+    bool no_sticky_scroll;
+    // How many of those can stay there, 20 at most. 0 is as in VS Code, which has 5.
+    uint32_t sticky_lines;
 } RuinCodeOptions;
 
 // Makes an empty set of extensions. Null when it fails.

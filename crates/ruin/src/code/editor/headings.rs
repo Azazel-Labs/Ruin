@@ -76,14 +76,7 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use crate::code::json::Json;
-    use crate::code::{Editor, Extensions, FoldWith, Tabs};
-
-    fn number(json: &Json) -> f64 {
-        match json {
-            Json::Number(n) => *n,
-            other => panic!("not a number: {other:?}"),
-        }
-    }
+    use crate::code::recorded::{number, views};
 
     fn lines(json: &Json) -> Vec<usize> {
         json.list().iter().map(|n| number(n) as usize).collect()
@@ -97,36 +90,14 @@ mod tests {
     }
 
     /// Scrolls to where `conform/code/monaco/record.mjs --what view` scrolled Monaco, and compares the lines at the top.
-    /// `RUIN_MONACO_VIEW` names another recording, such as a longer one.
     #[test]
     fn they_are_those_that_monaco_has() {
-        let recording = match std::env::var("RUIN_MONACO_VIEW") {
-            Ok(path) => std::fs::read_to_string(path).unwrap(),
-            Err(_) => include_str!("../../../../../conform/code/monaco/view.json").to_owned(),
-        };
-        let mut extensions = Extensions::new();
-        let rules =
-            r##"{"folding": {"markers": {"start": "^\\s*//\\s*#region\\b", "end": "^\\s*//\\s*#endregion\\b"}}}"##;
-        extensions.add_rules("marked", rules).unwrap();
         let (mut count, mut wrong) = (0, Vec::new());
-        for (i, case) in Json::read(&recording).unwrap().list().iter().enumerate() {
-            let mut editor = Editor::new(case.text_of("text").unwrap());
-            let tabs = Tabs {
-                width: 2,
-                ..editor.tabs()
-            };
-            editor.set_tabs(tabs);
-            assert!(!editor.set_language(&extensions, "marked").failed());
-            for line in lines(case.get("closed").unwrap()) {
-                assert!(
-                    editor.toggle_fold(line, FoldWith::Alone).changed(),
-                    "case {i}: line {line}"
-                );
-            }
+        for (i, (case, editor)) in views().into_iter().enumerate() {
             let of = |name| number(case.get(name).unwrap());
             let most = (of("most") as usize).min((of("tall") / 20.0 * 0.25).round() as usize);
             for place in case.get("places").unwrap().list() {
-                let [top, starts, ends, up] = place.list() else {
+                let [top, starts, ends, up, ..] = place.list() else {
                     panic!("{place:?}")
                 };
                 let found = editor.headings(number(top) as f32, 20.0, most);
