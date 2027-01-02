@@ -1,5 +1,14 @@
-//! Pieces that more than one screen uses. A component is a function that takes its attributes as `p`, and what's
-//! between its tags as `p.children`.
+//! Pieces that more than one screen uses: components, and what they ask for.
+
+/// The game, from wherever in the page it's needed.
+pub fn use_game() {
+    use_context("game")
+}
+
+/// What says something at the bottom of the screen: `say("Sold", false)`, or with `true` when it's bad.
+pub fn use_say() {
+    use_context("say")
+}
 
 /// `1,240 crowns`
 pub fn crowns(n) {
@@ -11,40 +20,32 @@ pub fn crowns(n) {
     `${text} crowns`
 }
 
-/// Says something at the bottom of the screen, for a moment.
-pub fn say(ui, text, bad) {
-    ui.said = text;
-    ui.said_bad = bad;
-    ui.said_count += 1;
-}
-
-pub fn Panel(p) {
-    <section class={["panel", p.get("class")]}>
+pub fn Panel({ title: String, note?, children }) {
+    <section class="panel">
         <div class="panel-head">
-            <h2>{p.title}</h2>
-            {p.get("note")}
+            <h2>{title}</h2>
+            {note}
         </div>
-        {p.children}
+        {children}
     </section>
 }
 
-/// How far along something is, from 0 to 1.
-pub fn Meter(p) {
-    let percent = (p.value * 100.0).round() as i64;
-    <tide-meter label={p.label} percent={percent} />
+/// How far along something is, from 0 to 1. The element is a component of the page's own, in `components.html`.
+pub fn Meter({ label: String, value: f64 }) {
+    <tide-meter label={label} percent={(value * 100.0).round() as i64} />
 }
 
 /// What a boat can do.
-pub fn Traits(p) {
+pub fn Traits({ of }) {
     <ul class="traits">
-        <li>{p.of.speed} knots</li>
-        <li>room for {p.of.room}</li>
-        <li>dives to {p.of.depth} m</li>
+        <li>{of.speed} knots</li>
+        <li>room for {of.room}</li>
+        <li>dives to {of.depth} m</li>
     </ul>
 }
 
-pub fn Empty(p) {
-    <p class="empty">{p.children}</p>
+pub fn Empty({ children }) {
+    <p class="empty">{children}</p>
 }
 
 <style>

@@ -3,7 +3,7 @@
 //! It's plain Rust, and knows nothing of how it's shown. [`types`] is what the UI's Rune sees of it: fields to read, and
 //! the few things a player can do, each of which says why when it can't be done.
 
-use rune::{Any, ContextError, Module};
+use ruin::rune::{self, Any, ContextError, Module};
 
 /// Minutes on the harbour's clock in a second of the player's.
 const PACE: f64 = 6.0;

@@ -1,15 +1,15 @@
 //! The first thing you see: a name to type, and the harbour to take over.
 
-pub fn Title(p) {
-    let game = p.game;
-    let ui = p.ui;
+use crate::parts::use_game;
+
+pub fn Title({ enter }) {
+    let game = use_game();
+    let name = use_state("");
+    let wrong = use_state("");
     let begin = || {
-        match game.begin(ui.name) {
-            Ok(_) => {
-                ui.name_error = "";
-                ui.screen = "harbour";
-            }
-            Err(why) => ui.name_error = why,
+        match game.begin(name.value) {
+            Ok(_) => enter(),
+            Err(why) => wrong.value = why,
         }
     };
     <main class="title">
@@ -23,15 +23,15 @@ pub fn Title(p) {
                     id="name"
                     placeholder="Your name"
                     autofocus
-                    value={ui.name}
-                    oninput={|text| ui.name = text}
-                    onsubmit={|_| begin()}
+                    value={name.value}
+                    oninput={|e| name.value = e.value}
+                    onsubmit={begin}
                 />
                 <button class="main" onclick={begin}>Take the keys</button>
             </div>
-            <p class="wrong" role="alert">{ui.name_error}</p>
+            <p class="wrong" role="alert">{wrong.value}</p>
             {if game.player != "" {
-                <button class="quiet" onclick={|| ui.screen = "harbour"}>Back to {game.player}’s harbour</button>
+                <button class="quiet" onclick={enter}>Back to {game.player}’s harbour</button>
             }}
         </div>
         <div class="sea"></div>

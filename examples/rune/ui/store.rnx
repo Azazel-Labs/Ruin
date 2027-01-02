@@ -1,18 +1,21 @@
 //! The store: everything the boats brought back, with a search, a filter and an order to put it in.
 
-use crate::parts::{crowns, say, Empty, Panel};
+use crate::parts::{crowns, use_game, use_say, Empty, Panel};
 
-pub fn Store(p) {
-    let game = p.game;
-    let ui = p.ui;
-    let search = ui.search.to_lowercase();
+pub fn Store() {
+    let game = use_game();
+    let say = use_say();
+    let typed = use_state("");
+    let kind = use_state("All");
+    let order = use_state("price");
+    let search = typed.value.to_lowercase();
     let all = game.finds();
     let finds = all
         .iter()
-        .filter(|f| ui.kind == "All" || f.kind == ui.kind)
+        .filter(|f| kind.value == "All" || f.kind == kind.value)
         .filter(|f| f.name.to_lowercase().contains(search) || f.from.to_lowercase().contains(search))
         .collect::<Vec>();
-    match ui.sort {
+    match order.value {
         "name" => finds.sort_by(|a, b| a.name.cmp(b.name)),
         "demand" => finds.sort_by(|a, b| b.demand.partial_cmp(a.demand)?),
         _ => finds.sort_by(|a, b| b.price.cmp(a.price)),
@@ -23,7 +26,7 @@ pub fn Store(p) {
         for f in finds {
             made += game.sell(f.id)?;
         }
-        say(ui, `Sold ${finds.len()} for ${crowns(made)}`, false);
+        say(`Sold ${finds.len()} for ${crowns(made)}`, false);
     };
     <Panel title="In the store" note={<span class="note">{finds.len()} of {all.len()}</span>}>
         <div class="tools">
@@ -31,17 +34,17 @@ pub fn Store(p) {
                 type="search"
                 aria-label="Search"
                 placeholder="Search by name or wreck"
-                value={ui.search}
-                oninput={|text| ui.search = text}
+                value={typed.value}
+                oninput={|e| typed.value = e.value}
             />
             <div class="kinds" role="group" aria-label="Kind">
-                {for kind in ["All"].iter().chain(game.kinds()) {
-                    <button key={kind} class="chip" aria-pressed={`${ui.kind == kind}`} onclick={|| ui.kind = kind}>
-                        {kind}
+                {for k in ["All"].iter().chain(game.kinds()) {
+                    <button key={k} class="chip" aria-pressed={`${kind.value == k}`} onclick={|| kind.value = k}>
+                        {k}
                     </button>
                 }}
             </div>
-            <select aria-label="Order" value={ui.sort} oninput={|sort| ui.sort = sort}>
+            <select aria-label="Order" value={order.value} oninput={|e| order.value = e.value}>
                 <option value="price">Dearest first</option>
                 <option value="demand">Most wanted first</option>
                 <option value="name">By name</option>
@@ -54,24 +57,26 @@ pub fn Store(p) {
             <Empty>There's nothing here yet. Send a boat out, and see what it brings.</Empty>
         } else if finds.is_empty() {
             <Empty>Nothing like that. Try another search, or <button onclick={|| {
-                ui.search = "";
-                ui.kind = "All";
+                typed.value = "";
+                kind.value = "All";
             }}>show everything</button></Empty>
         } else {
             <ul class="finds">
-                {for f in finds { <Find key={f.id} find={f} game={game} ui={ui} /> }}
+                {for f in finds { <Find key={f.id} find={f} /> }}
             </ul>
         }}
     </Panel>
 }
 
-fn Find(p) {
-    let f = p.find;
+fn Find({ find }) {
+    let f = find;
+    let game = use_game();
+    let say = use_say();
     let change = ((f.demand - 1.0) * 100.0).round() as i64;
     let sell = || {
-        match p.game.sell(f.id) {
-            Ok(made) => say(p.ui, `Sold for ${crowns(made)}`, false),
-            Err(why) => say(p.ui, why, true),
+        match game.sell(f.id) {
+            Ok(made) => say(`Sold for ${crowns(made)}`, false),
+            Err(why) => say(why, true),
         }
     };
     <li class="find">
@@ -79,7 +84,7 @@ fn Find(p) {
             <h3>{f.name}</h3>
             <p>{f.kind}, from {f.from}</p>
         </div>
-        <span class={["change", if change < 0 { "down" }]}>Demand {if change >= 0 { "+" }}{change}%</span>
+        <span class={["change", #{ down: change < 0 }]}>Demand {if change >= 0 { "+" }}{change}%</span>
         <button onclick={sell}>Sell for {f.price}</button>
     </li>
 }

@@ -61,6 +61,7 @@
 //! | HTML and CSS | A page, and a Rust struct with the values it shows and the methods it calls ([`window::run_game`]) | Menus, HUDs, anything designed: you see each edit as you save | `derive` |
 //! | [Immediate mode](im) | Rust that says what's on screen each frame, as with Dear ImGui or egui | Tools, debug panels, prototypes | `im` |
 //! | [Widgets](widgets) | Rust that builds a tree once, with values it follows | Large apps and long lists | `widgets` |
+//! | [`.rnx` files](rnx) | Rune, a small scripting language like Rust, with HTML and CSS in it, as `.tsx` is TypeScript with them | Components with state, and edits that show as you save | `rnx` |
 //!
 //! They all make the same page, so the CSS that styles one styles the others, and a page of HTML can have an immediate-mode
 //! panel in it ([`im::Context::mount`]).
@@ -126,6 +127,7 @@
 //! | `im` | Immediate mode: [`im`] |
 //! | `widgets` | Widgets that follow your data: [`widgets`] |
 //! | `derive` | A struct of yours as a page's values and handlers: [`bind`](mod@bind) |
+//! | `rnx` | Pages in `.rnx` files: [`rnx`] |
 //! | `wgpu` | The GPU renderer by itself, for your engine: [`gpu`] |
 //! | `inspector` | Ctrl+Shift+W shows what each element is, and the line that made it |
 //! | `access` | Screen readers |
@@ -166,6 +168,9 @@ mod settings;
 /// [`AccessTree::to_accesskit`]'s updates to its adapters.
 #[cfg(feature = "access")]
 pub use accesskit;
+/// Rune, at the version the `rnx` feature builds against: for the types that an app has for its `.rnx` files.
+#[cfg(feature = "rnx")]
+pub use rune;
 // The window speaks to screen readers through accesskit_winit; without the `window` feature the dependency
 // is there for it all the same, as one feature turns both on.
 #[cfg(all(feature = "access", not(feature = "window")))]
@@ -253,6 +258,9 @@ pub mod im;
 #[cfg(feature = "bind")]
 pub mod bind;
 
+#[cfg(feature = "rnx")]
+pub mod rnx;
+
 #[cfg(feature = "cast")]
 pub mod cast;
 
@@ -266,6 +274,10 @@ pub mod components;
 #[cfg(all(doctest, feature = "window", feature = "im", feature = "widgets", feature = "derive"))]
 #[doc = include_str!("../../../docs/start.md")]
 mod start {}
+// As are those in docs/rnx.md.
+#[cfg(all(doctest, feature = "window", feature = "rnx"))]
+#[doc = include_str!("../../../docs/rnx.md")]
+mod rnx_guide {}
 
 pub mod fx;
 #[cfg(any(feature = "reflector", feature = "remote"))]

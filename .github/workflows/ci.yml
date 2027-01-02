@@ -291,7 +291,7 @@ jobs:
       - name: Build each of ruin's features alone
         run: |
           cargo check -p ruin --no-default-features --locked
-          for feature in threads wgpu wgpu-30 wgpu-30,precompiled winit window window-software gamepads system-clipboard math word-breaks jpeg lottie screen im bind derive components browser web \
+          for feature in threads wgpu wgpu-30 wgpu-30,precompiled winit window window-software gamepads system-clipboard math word-breaks jpeg lottie screen im bind rnx derive components browser web \
             widgets event-trace inspect cast remote remote,reflector remote,window-software reflector inspector script access tracy tracy-lan linux-console-kms surface terminal cli; do
             echo "-- $feature"
             cargo check -p ruin --no-default-features --features "$feature" --locked
@@ -660,7 +660,7 @@ jobs:
         if: ${{ !matrix.homebrew }}
         run: |
           crates=(-p ruin -p ruin-css -p ruin-layout -p ruin-paint -p ruin-capi)
-          ui=ruin/threads,ruin/im,ruin/widgets,ruin/script,ruin/screen,ruin-capi/settings,ruin-capi/api
+          ui=ruin/threads,ruin/im,ruin/widgets,ruin/rnx,ruin/script,ruin/screen,ruin-capi/settings,ruin-capi/api
           for target in $TARGETS; do
             case "$target" in
               # DEBT(until winit 0.31 is out): this checks no window for HarmonyOS. The sample has its own (examples/harmony),

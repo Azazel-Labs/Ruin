@@ -6,7 +6,7 @@ edition = "2024"
 license = "MIT-0"
 publish = false
 
-# A workspace of its own, so Rune never becomes a dependency of Ruin's crates: Ruin runs no language itself.
+# A workspace of its own, as a game that uses Ruin is.
 [workspace]
 
 [features]
@@ -15,8 +15,7 @@ default = ["window"]
 window = ["ruin/window"]
 
 [dependencies]
-ruin = { path = "../../crates/ruin", default-features = false, features = ["bind"] }
-rune = "0.14.2"
+ruin = { path = "../../crates/ruin", default-features = false, features = ["rnx"] }
 
 [[bin]]
 name = "low-tide"

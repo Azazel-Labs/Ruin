@@ -1,1 +1,1 @@
-The Rune example reloads the page and linked HTML components on save. A bad edit leaves the working view in place. `Document::replace_page` transfers user state, display settings and the host clipboard after a successful rebuild.
+An app in `.rnx` files reloads its page and linked HTML components on save. A bad edit leaves the working view in place. `Document::replace_page` transfers user state, display settings and the host clipboard after a successful rebuild.

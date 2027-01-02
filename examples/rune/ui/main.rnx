@@ -1,5 +1,5 @@
-//! Low Tide's UI: the state it keeps for itself, and the frame that every screen is in. Each screen has a file of its
-//! own, with its components and their CSS. Save any of them while the game runs, and the page follows.
+//! Low Tide's page: which screen is open, and the frame that they're all in. Each screen has a file of its own, with its
+//! components and their CSS. Save any of them while the game runs, and the page follows.
 
 mod harbour;
 mod logbook;
@@ -11,87 +11,80 @@ mod yard;
 
 use harbour::Harbour;
 use logbook::Logbook;
-use parts::crowns;
+use parts::{crowns, use_game};
 use settings::Settings;
 use store::Store;
 use title::Title;
 use yard::Yard;
 
-/// What the UI remembers. The game's own state is Rust's: see `src/game.rs`.
-pub fn state() {
-    #{
-        screen: "title",
-        // What was typed for the player's name, and what's wrong with it.
-        name: "",
-        name_error: "",
-        // The boat that's being sent somewhere, by its id.
-        sending: None,
-        // The store's filters.
-        search: "",
-        kind: "All",
-        sort: "price",
-        // The kind of boat that's being bought, and what it'll be called.
-        buying: None,
-        boat_name: "",
-        // The boat that's getting a new name.
-        renaming: None,
-        // What was said last, and how many times something was.
-        said: "",
-        said_bad: false,
-        said_count: 0,
-    }
-}
-
 const SCREENS = [["harbour", "Harbour"], ["store", "Store"], ["yard", "Boatyard"], ["logbook", "Logbook"]];
 
-pub fn view(game, ui) {
-    if ui.screen == "title" {
-        return <Title game={game} ui={ui} />;
-    }
-    <div class="game">
-        <header>
-            <h1>Low Tide</h1>
-            <nav aria-label="Screens">
-                {for screen in SCREENS {
-                    let [id, name] = screen;
-                    <button
-                        key={id}
-                        class="tab"
-                        aria-current={if ui.screen == id { "page" }}
-                        onclick={|| ui.screen = id}
-                    >
-                        {name}
-                        {if id == "store" { <Count of={game.finds().len()} /> }}
-                    </button>
+/// `game` is Rust's: see `src/game.rs`. What only the page needs to know, its components remember.
+pub fn App({ game }) {
+    let screen = use_state("title");
+    let said = use_state(None);
+    let times = use_ref(0);
+    // Says something at the bottom of the screen, for a moment.
+    let say = |text, bad| {
+        times.current += 1;
+        said.value = Some(#{ text, bad, key: times.current });
+    };
+    <Provide game={game} say={say}>
+        {if screen.value == "title" {
+            <Title enter={|| screen.value = "harbour"} />
+        } else {
+            <div class="game">
+                <Header screen={screen} />
+                <main>
+                    {match screen.value {
+                        "store" => <Store />,
+                        "yard" => <Yard />,
+                        "logbook" => <Logbook />,
+                        _ => <Harbour />,
+                    }}
+                </main>
+                <Settings leave={|| screen.value = "title"} />
+                <!-- A new key makes a new element, so its animation starts again. -->
+                {if let Some(s) = said.value {
+                    <p key={s.key} role="status" class={["said", #{ bad: s.bad }]} onanimationend={|| said.value = None}>
+                        {s.text}
+                    </p>
                 }}
-            </nav>
-            <p class="clock">{game.clock()}</p>
-            <p class="purse" aria-label="Money">{crowns(game.crowns)}</p>
-            <button class="quiet" onclick={|| game.speed = if game.speed > 0.0 { 0.0 } else { 1.0 }}>
-                {if game.speed > 0.0 { "Pause" } else { "Resume" }}
-            </button>
-            <button class="quiet" commandfor="settings" command="show-modal">Settings</button>
-        </header>
-        <main>
-            {match ui.screen {
-                "store" => <Store game={game} ui={ui} />,
-                "yard" => <Yard game={game} ui={ui} />,
-                "logbook" => <Logbook game={game} />,
-                _ => <Harbour game={game} ui={ui} />,
-            }}
-        </main>
-        <Settings game={game} ui={ui} />
-        <!-- A new key makes a new element, so its animation starts again. -->
-        {if ui.said != "" {
-            <p key={ui.said_count} role="status" class={["said", if ui.said_bad { "bad" }]}
-                onanimationend={|| ui.said = ""}>{ui.said}</p>
+            </div>
         }}
-    </div>
+    </Provide>
 }
 
-fn Count(p) {
-    if p.of > 0 {
-        <span class="count">{p.of}</span>
+fn Header({ screen }) {
+    let game = use_game();
+    let runs = game.speed > 0.0;
+    <header>
+        <h1>Low Tide</h1>
+        <nav aria-label="Screens">
+            {for [id, name] in SCREENS {
+                <button
+                    key={id}
+                    class="tab"
+                    aria-current={if screen.value == id { "page" }}
+                    onclick={|| screen.value = id}
+                >
+                    {name}
+                    {if id == "store" { <Count of={game.finds().len()} /> }}
+                </button>
+            }}
+        </nav>
+        <p class="clock">{game.clock()}</p>
+        <p class="purse" aria-label="Money">{crowns(game.crowns)}</p>
+        <button class="quiet" onclick={|| game.speed = if runs { 0.0 } else { 1.0 }}>
+            {if runs { "Pause" } else { "Resume" }}
+        </button>
+        <button class="quiet" commandfor="settings" command="show-modal">Settings</button>
+    </header>
+}
+
+fn Count({ of }) {
+    if of > 0 {
+        <span class="count">{of}</span>
     }
 }
 
@@ -112,7 +105,7 @@ fn Count(p) {
         margin: 0; height: 100vh; color: var(--foam); font: 15px/1.45 inter, sans-serif;
         background: linear-gradient(#0a2129, var(--deep));
     }
-    #ui { height: 100%; }
+    #app { height: 100%; }
     h1, h2, h3, p, ul { margin: 0; padding: 0; }
     ul { list-style: none; }
 

@@ -1282,6 +1282,7 @@ cargo add ruin --features derive      # and a struct of yours as what its page s
 cargo add ruin --features bind        # or just its values, set one by one
 cargo add ruin --features components  # and the default components and theme
 cargo add ruin --features widgets     # and retained widgets, with the ui! macro
+cargo add ruin --features rnx         # and pages in .rnx files: Rune with HTML and CSS in it
 cargo add ruin --features reflector   # and the inspector
 ```
 
@@ -1410,7 +1411,7 @@ if files.changed(read) { // now and then, in a debug build
 
 A host that builds a replacement document can call `doc.replace_page(again)` to carry over control
 state, display settings and the host clipboard. Use the new page's bindings and node handles afterward.
-The [Rune example](../examples/rune/README.md#html-components-in-rune) does this for shared HTML templates.
+An app in [`.rnx` files](rnx.md#html-components) does this for shared HTML templates.
 
 A host that reads files in its own time asks `files.wanted(&mut doc)` which the page waits for, and gives each with
 `files.give(&mut doc, path, bytes)`, in any order; the page shows meanwhile. The Bevy, macroquad, Godot and Unreal

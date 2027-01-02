@@ -1,8 +1,9 @@
 //! The settings, in a dialog over whichever screen is open. The button in `main.rnx` opens it, and Escape closes it.
 
-pub fn Settings(p) {
-    let game = p.game;
-    let ui = p.ui;
+use crate::parts::use_game;
+
+pub fn Settings({ leave }) {
+    let game = use_game();
     <dialog id="settings" aria-labelledby="settings-title">
         <h2 id="settings-title">Settings</h2>
         <label for="speed">
@@ -16,10 +17,10 @@ pub fn Settings(p) {
             max="8"
             step="0.5"
             value={game.speed}
-            oninput={|speed| game.speed = speed}
+            oninput={|e| game.speed = e.value}
         />
         <div class="row">
-            <button class="quiet" onclick={|| ui.screen = "title"}>Back to the title</button>
+            <button class="quiet" onclick={leave}>Back to the title</button>
             <button class="main" commandfor="settings" command="close" autofocus>Done</button>
         </div>
     </dialog>

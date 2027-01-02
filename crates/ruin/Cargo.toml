@@ -100,6 +100,8 @@ access = ["dep:accesskit", "dep:accesskit_winit", "dep:winit"]
 im = ["components"]
 # Data binding: a page's text, classes and attributes kept in step with values in Rust (`ruin::bind`).
 bind = []
+# Pages written in `.rnx` files, which are Rune with HTML and CSS in them as TSX is TypeScript with them (`ruin::rnx`).
+rnx = ["bind", "dep:rune"]
 # A struct of your own as its page's values and handlers, by name: `#[derive(Bind)]`, `#[calls]` and
 # `ruin::bind::PageOf`.
 derive = ["bind", "dep:ruin-macros"]
@@ -163,6 +165,7 @@ raw-window-handle = { workspace = true, optional = true }
 winit = { workspace = true, optional = true }
 ureq = { workspace = true, optional = true }
 accesskit = { workspace = true, optional = true }
+rune = { workspace = true, optional = true }
 accesskit_winit = { workspace = true, optional = true }
 # The notebook sample reads LaTeX with it: only the `ruin` command has the samples.
 katex-rs = { workspace = true, optional = true }
@@ -229,7 +232,7 @@ rustix = { workspace = true, optional = true }
 [package.metadata.docs.rs]
 features = ["math", "word-breaks", "jpeg", "lottie", "threads", "wgpu", "webgl", "wgpu-30", "precompiled", "precompiled-linear",
     "window", "winit", "gamepads", "window-software", "system-clipboard", "terminal", "android-native-activity",
-    "android-game-activity", "surface", "screen", "settings", "access", "im", "bind", "derive", "script", "components",
+    "android-game-activity", "surface", "screen", "settings", "access", "im", "bind", "rnx", "derive", "script", "components",
     "browser", "web", "widgets", "event-trace", "inspect", "reflector", "inspector", "remote", "cast", "tracy",
     "tracy-lan", "cli"]
 
@@ -339,6 +342,11 @@ required-features = ["wgpu"]
 name = "gpu_engine_canvas"
 path = "examples/gpu/engine_canvas.rs"
 required-features = ["wgpu"]
+
+[[test]]
+name = "rnx"
+path = "tests/rnx/main.rs"
+required-features = ["rnx"]
 
 [[test]]
 name = "gpu"

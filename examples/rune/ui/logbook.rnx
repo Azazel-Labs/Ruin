@@ -1,10 +1,11 @@
 //! What happened, newest first.
 
-use crate::parts::{Empty, Panel};
+use crate::parts::{use_game, Empty, Panel};
 
-pub fn Logbook(p) {
-    let entries = p.game.log();
-    <Panel title={`The log of ${p.game.player}`}>
+pub fn Logbook() {
+    let game = use_game();
+    let entries = game.log();
+    <Panel title={`The log of ${game.player}`}>
         {if entries.is_empty() {
             <Empty>Nothing's happened yet.</Empty>
         } else {
