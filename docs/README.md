@@ -13,6 +13,7 @@ New to Ruin? [Getting started](start.md) takes you from an empty folder to a win
 ## Pages of HTML and CSS
 
 - [Values in markup](binding.md): `{{gold}}`, lists, conditions, and buttons that call your code.
+- [Pages in Rune](rnx.md), with HTML and CSS in them as in TSX: components with state, and edits that show as you save.
 - [Registered classes](classes.md), and [functions, conditions and scopes](css-functions-and-scope.md): styles that stay
   tidy as a project grows.
 - [Tables](tables.md), [lists](lists.md), [CSS counters](counters.md), [the counter styles built in](predefined-counters.md)

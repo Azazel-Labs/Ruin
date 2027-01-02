@@ -1,0 +1,153 @@
+//! Tells Ruin the page that the components made. Nothing of Rune's runs here, so it can't fail halfway for a mistake in a
+//! file.
+
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+
+use ruin::bind::{ComponentLibrary, Data};
+use ruin::reconcile::{Element, Reconciler};
+use ruin::{Document, EditError, NodeId};
+
+use super::hooks::Ref;
+use super::markup::Kind;
+use super::node::{Node, is_input};
+use super::tree::Shown;
+
+/// What the page has of ours once it's told.
+#[derive(Default)]
+pub(super) struct Told {
+    /// The elements that have handlers.
+    pub nodes: HashMap<NodeId, Rc<Node>>,
+    pub autofocused: HashSet<NodeId>,
+    pub refs: Vec<(Ref, NodeId)>,
+    pub errors: String,
+    pub warnings: String,
+    warned: HashSet<(Rc<str>, u32, u32, String)>,
+}
+
+impl Told {
+    /// Also writes what's between an HTML component's tags into its slots, each with a reconciler of its own.
+    pub fn tell_all<'a>(
+        &mut self,
+        doc: &mut Document,
+        ui: &mut Reconciler,
+        components: &mut ComponentLibrary,
+        children: impl IntoIterator<Item = &'a Shown>,
+    ) -> Result<(), EditError> {
+        for child in children {
+            let (id, node, children) = match child {
+                Shown::Text(text) => {
+                    ui.text(doc, text)?;
+                    continue;
+                }
+                Shown::Element { id, node, children } => (*id, node, children),
+            };
+            let site = &node.site;
+            let attrs: Vec<_> = node.attrs().collect();
+            let element = Element::new(&site.tag)
+                .attrs(&attrs)
+                .at(&site.file, site.line, site.column)
+                .within(&site.function)
+                .key(id);
+            let id = ui.open(doc, &element)?;
+            if site.kind == Kind::Template {
+                self.template(doc, components, id, node, children);
+            } else {
+                self.tell_all(doc, ui, components, children)?;
+            }
+            ui.close(doc);
+            self.sync(doc, id, node);
+        }
+        Ok(())
+    }
+
+    fn sync(&mut self, doc: &mut Document, id: NodeId, node: &Rc<Node>) {
+        if node.attr("autofocus").is_some() {
+            self.autofocused.insert(id);
+        }
+        // A field shows what the app says, and not what was typed or ticked since.
+        if let Some(value) = node.attr("value")
+            && doc.value(id).is_some_and(|v| v != value)
+        {
+            doc.set_value(id, value);
+        }
+        if node.site.given.iter().any(|(n, _)| &**n == "checked") {
+            doc.set_checked(id, node.attr("checked").is_some());
+        }
+        if let Some(r) = &node.refers {
+            self.refs.push((r.clone(), id));
+        }
+        if !node.handlers.is_empty() {
+            self.nodes.insert(id, node.clone());
+        }
+    }
+
+    fn template(
+        &mut self,
+        doc: &mut Document,
+        library: &mut ComponentLibrary,
+        host: NodeId,
+        node: &Node,
+        children: &[Shown],
+    ) {
+        let site = &node.site;
+        let fixed = site
+            .fixed
+            .iter()
+            .filter(|(n, _)| is_input(n))
+            .map(|(n, v)| (&**n, Data::from(&**v)));
+        let given = node.inputs.iter().map(|(n, v)| (&**n, v.clone()));
+        let inputs: Vec<_> = fixed.chain(given).collect();
+        let mut slots = vec![];
+        for child in children {
+            let name = child.slot();
+            if !slots.contains(&name) {
+                slots.push(name);
+            }
+        }
+        let result = library.show_with(doc, host, &inputs, &slots, |library, doc, name, out| {
+            self.tell_all(doc, out, library, children.iter().filter(|child| child.slot() == name))
+        });
+        if let Err(errors) = result {
+            for error in errors {
+                self.errors.push_str(&format!("error[component]: {error}\n"));
+            }
+            return;
+        }
+        // Rows from the same call site can each lack different fields.
+        let place = format!("{}:{}:{}", site.file, site.line, site.column);
+        let mut warn = |kind: &str, name: &str, help: String| {
+            let at = (Rc::from(&*site.file), site.line, site.column, name.to_owned());
+            if self.warned.insert(at) {
+                self.warnings.push_str(&format!(
+                    "{place}: warning[missing-component-{kind}]: missing required {kind} `{name}` on `<{}>`. {help} or \
+                     add a default with `??`.\n",
+                    site.tag
+                ));
+            }
+        };
+        for name in library.missing_inputs(host) {
+            warn("input", name, format!("Pass `{name}={{…}}`"));
+        }
+        for path in library.missing_fields(host) {
+            warn("field", &path, format!("Supply `{path}`"));
+        }
+        for name in site.given.iter().filter_map(|(n, _)| n.strip_prefix("bind:")) {
+            if !library.editable(host, name) {
+                self.errors.push_str(&format!(
+                    "{place}: error[component]: `bind:{name}` needs an editable control in `<{}>`\n",
+                    site.tag
+                ));
+            }
+        }
+    }
+}
+
+impl Shown {
+    fn slot(&self) -> &str {
+        match self {
+            Shown::Text(_) => "",
+            Shown::Element { node, .. } => node.attr("slot").unwrap_or(""),
+        }
+    }
+}

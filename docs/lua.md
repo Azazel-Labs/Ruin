@@ -166,8 +166,8 @@ takes the declarations as they are and calls them faster. Most games that have L
 ## HTML in Lua
 
 [examples/luax](../examples/luax/README.md) goes the other way: HTML and CSS written inside Lua, as TSX has HTML in TypeScript.
-It's a sample to copy, and [front-ends.md](front-ends.md) says how to make another such language. A game in
-Rust has [the same with Rune](../examples/rune/README.md).
+It's a sample to copy, and [front-ends.md](front-ends.md) says how to make another such language. A program in
+Rust has [the same with Rune](rnx.md), which Ruin comes with.
 
 ## How it's made
 

@@ -2842,10 +2842,10 @@ Register effects on the new document before transferring their inputs. Arbitrary
 widget contexts and animation clocks are not preserved by this operation. Hosts using the C API can invoke
 `ruin_document_keep_state_from`; they own file watching and application-state restoration.
 
-The Rune example watches the page and its linked files alongside Rune modules. It stages a new
+An app in `.rnx` files (`ruin::rnx`) watches its page and the linked files alongside Rune's modules. It stages a new
 document and component library for an HTML edit and calls `Document::replace_page` after the view
 builds successfully. This transfers the host clipboard, system font setting, scrollbar width and screen
-density along with the usual state. The front end supplies the game and UI state.
+density along with the usual state. The front end keeps its components' state.
 
 [`PageFiles`](../crates/ruin/src/document/page_files.rs) is what the engine integrations and the playground load pages
 with. It resolves each file a page names to a path beside the page, asks for it once, takes the files in any order, and

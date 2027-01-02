@@ -3,10 +3,10 @@
 use std::path::{Path, PathBuf};
 
 use ruin::Document;
+use ruin::rnx::App;
+use ruin::rune::{self, Value};
 use ruin::window::{FrameFn, Options, run_app};
 use ruin_rune::game::{self, Game};
-use ruin_rune::ui::Ui;
-use rune::Value;
 
 /// How much time may pass in a frame: after the computer slept, the boats go on from where they were.
 const LONGEST: f64 = 0.25;
@@ -25,9 +25,14 @@ fn main() -> Result<(), String> {
         doc,
         options,
         Box::new(|doc, frame| -> FrameFn {
-            // Rune's code and Rust's have the same game, each for the moment that it uses it.
+            // The page's code and Rust's have the same game, each for the moment that it uses it.
             let game: Value = rune::to_value(Game::default()).expect("the game is a value");
-            let mut ui = Ui::open(doc, files().join("main.rnx"), game.clone(), game::types);
+            let body = doc.body().expect("page.html has a body");
+            let mut ui = App::new(files().join("main.rnx"))
+                .page(files().join("page.html"))
+                .module(game::types)
+                .prop("game", game.clone())
+                .mount(doc, body);
             let mut time = frame.time();
             let mut problems = String::new();
             Box::new(move |doc, frame| {
@@ -35,7 +40,7 @@ fn main() -> Result<(), String> {
                 time = frame.time();
                 if game
                     .borrow_mut::<Game>()
-                    .expect("no code of Rune's runs now")
+                    .expect("none of the page's code runs now")
                     .tick(passed)
                 {
                     ui.refresh();

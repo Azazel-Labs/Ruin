@@ -1,0 +1,559 @@
+//! The compile step: Rune with HTML and CSS in it, to plain Rune.
+//!
+//! An element becomes a call, and other code is copied as it is:
+//!
+//! ```text
+//! <li class="boat" key={b.id}>Aboard: {b.crew}</li>
+//! ::ruin::element(4, [{b.id}], ["Aboard: ", {b.crew}])
+//! <Boat name={n}/>
+//! ::ruin::component(5, Boat, [{n}], [])
+//! ```
+//!
+//! Three more things are different from Rune:
+//!
+//! - An `if` without an `else` is what its block is, where Rune would throw that away, so that
+//!   `{if docked { <b>Docked</b> }}` shows something.
+//! - A component names its props where its arguments are, `fn Boat({ name, docked = false })`: see [`Signature`].
+//! - A hook is called by its name alone, and is told which one it is: `use_state(0)` is
+//!   `::ruin::use_state("Boat.open", 0)`, so that what it keeps is found again after an edit moves it.
+//!
+//! What never changes from one run to the next (the tag, the names of attributes, where it's written) is in a table of
+//! [`Site`]s, which the first argument is an index of. [`Compiled::place`] says where in the author's file a piece of
+//! the output came from, so that an error of Rune's can point there.
+
+mod branch;
+mod element;
+mod props;
+mod text;
+
+use std::collections::HashMap;
+use std::ops::Range;
+use std::sync::Arc;
+
+use branch::Branch;
+pub(super) use props::{Needed, Prop, Signature, Type};
+use text::quoted;
+
+/// What a [`Site`] is of.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Kind {
+    Element,
+    /// A component that the page defines in HTML.
+    Template,
+    /// One written in Rune.
+    Component,
+}
+
+/// How a prop or attribute has its value.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Given {
+    /// `name`
+    Bare,
+    /// `name="text"`
+    Text,
+    /// `name={code}`
+    Code,
+    /// `{..code}`, whose name is empty.
+    Spread,
+}
+
+/// An element, as it's written.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Site {
+    pub tag: Arc<str>,
+    pub kind: Kind,
+    /// Its attributes that are the same every time.
+    pub fixed: Vec<(Arc<str>, Arc<str>)>,
+    /// The names of those with an expression, in the order the call has their values.
+    pub given: Vec<(Arc<str>, Given)>,
+    /// Which of `given` is the `key`.
+    pub key: Option<usize>,
+    pub file: Arc<str>,
+    /// One-based, and in characters.
+    pub line: u32,
+    pub column: u32,
+    /// The function it's in.
+    pub function: Arc<str>,
+}
+
+/// Something wrong in the markup, at `span` of the file.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Mistake {
+    pub span: Range<usize>,
+    pub message: String,
+    pub help: Option<String>,
+}
+
+/// What the files of a UI have between them, which their compiled code has the numbers of.
+#[derive(Debug, Default)]
+pub(super) struct Found {
+    pub sites: Vec<Site>,
+    /// The components that name their props.
+    pub signatures: Vec<Signature>,
+}
+
+#[derive(Debug, Default)]
+pub(super) struct Compiled {
+    pub code: String,
+    /// What the file's `<style>`s say, each rule on the line and in the column it's written at.
+    pub css: String,
+    /// Where each piece of `code` came from: where it starts, where that is in the file, and whether it was copied.
+    map: Vec<(usize, usize, bool)>,
+    /// The names that something has here and not where it's from: `use parts::Boat as Ship`.
+    pub renamed: Vec<String>,
+}
+
+impl Compiled {
+    /// Where in the author's file the piece `span` of [`Compiled::code`] is.
+    pub(super) fn place(&self, span: Range<usize>) -> Range<usize> {
+        let at = |offset: usize| {
+            let i = self.map.partition_point(|m| m.0 <= offset);
+            let (out, source, copied) = self.map[i.saturating_sub(1)];
+            (if copied { source + offset - out } else { source }, copied)
+        };
+        if self.map.is_empty() {
+            return 0..0;
+        }
+        let (start, _) = at(span.start);
+        let (last, copied) = at(span.end.saturating_sub(1).max(span.start));
+        start..(if copied { last + 1 } else { last }).max(start + 1)
+    }
+}
+
+/// Elements that have nothing in them, and no closing tag.
+const VOID: [&str; 5] = ["br", "hr", "img", "input", "wbr"];
+/// The functions that are told which one they are.
+const HOOKS: [&str; 5] = ["use_state", "use_ref", "use_memo", "use_effect", "use_context"];
+
+/// Compiles `text`, the file named `file`. Its elements are added to `found`, which all files of a UI share.
+pub(super) fn compile(file: &str, text: &str, found: &mut Found) -> Result<Compiled, Mistake> {
+    let mut c = Compiler {
+        file,
+        text,
+        at: 0,
+        out: Compiled::default(),
+        css: vec![],
+        found,
+        function: String::new(),
+        binding: None,
+        hooks: HashMap::new(),
+        stops_at_comma: false,
+        stops_at: None,
+    };
+    c.code(None)?;
+    let mut from = 0;
+    for style in std::mem::take(&mut c.css) {
+        blank(&text[from..style.start], &mut c.out.css);
+        c.out.css.push_str(&text[style.clone()]);
+        from = style.end;
+    }
+    Ok(c.out)
+}
+
+/// `text` as spaces, its lines kept.
+fn blank(text: &str, out: &mut String) {
+    out.extend(text.chars().map(|c| if c == '\n' { '\n' } else { ' ' }));
+}
+
+struct Compiler<'a> {
+    file: &'a str,
+    text: &'a str,
+    at: usize,
+    out: Compiled,
+    css: Vec<Range<usize>>,
+    found: &'a mut Found,
+    function: String,
+    /// The name in the `let` that the code is in, when it's one name.
+    binding: Option<String>,
+    /// How many hooks without one each function has had.
+    hooks: HashMap<String, usize>,
+    /// The code is a prop's default, which a `,` ends too.
+    stops_at_comma: bool,
+    /// The code is the value of an `if let`, whose block is here.
+    stops_at: Option<usize>,
+}
+
+/// What came before the place the compiler is at: whether a `<` there is an element or less-than.
+#[derive(Clone, Copy, PartialEq)]
+enum Before {
+    /// An operator, an opening bracket, a comma, `return`: a value comes next.
+    Operator,
+    /// `::`, which `<` follows in `collect::<Vec>()`.
+    Path,
+    /// A name, a literal, `)` or `]`: an operator comes next.
+    Value,
+    /// `}`: a block's end, which a value can follow.
+    Block,
+}
+
+impl<'a> Compiler<'a> {
+    fn rest(&self) -> &'a str {
+        &self.text[self.at..]
+    }
+
+    fn peek(&self) -> Option<char> {
+        self.rest().chars().next()
+    }
+
+    fn mistake<T>(&self, span: Range<usize>, message: impl Into<String>) -> Result<T, Mistake> {
+        Err(Mistake {
+            span,
+            message: message.into(),
+            help: None,
+        })
+    }
+
+    /// Copies the next `len` bytes.
+    fn copy(&mut self, len: usize) {
+        if len > 0 {
+            self.out.map.push((self.out.code.len(), self.at, true));
+            self.out.code.push_str(&self.text[self.at..self.at + len]);
+            self.at += len;
+        }
+    }
+
+    /// Writes `code` that stands for what's at `source`.
+    fn write(&mut self, code: &str, source: usize) {
+        self.out.map.push((self.out.code.len(), source, false));
+        self.out.code.push_str(code);
+    }
+
+    /// How much of the rest is before `end` and with it, or all of it when it isn't there.
+    fn through(&self, skip: usize, end: &str) -> usize {
+        let rest = self.rest();
+        rest[skip..].find(end).map_or(rest.len(), |i| skip + i + end.len())
+    }
+
+    /// Code, up to the `}` that closes the one opened at `open`, which it leaves, or to the end of the file. Returns
+    /// where in the output the last block in it is, when nothing comes after that.
+    fn code(&mut self, open: Option<usize>) -> Result<Option<Range<usize>>, Mistake> {
+        let mut brackets: Vec<(char, usize, usize)> = vec![];
+        let mut before = Before::Operator;
+        let mut last_block = None;
+        // How deep in brackets an `if` is whose block is still to come, and then where the block starts.
+        let mut condition = None;
+        let mut branches: Vec<Branch> = vec![];
+        // How many `}` are to come after the `if` that the `else` here is of.
+        let mut closing = None;
+        while let Some(c) = self.peek() {
+            let rest = self.rest();
+            if brackets.is_empty() && self.stops_at == Some(self.at) {
+                return Ok(last_block);
+            }
+            if c.is_whitespace() {
+                self.copy(c.len_utf8());
+                continue;
+            }
+            if rest.starts_with("//") {
+                let len = rest.find('\n').unwrap_or(rest.len());
+                self.copy(len);
+                continue;
+            }
+            if rest.starts_with("/*") {
+                self.copy(self.through(2, "*/"));
+                continue;
+            }
+            if brackets.is_empty() && open.is_some() && (c == '}' || (c == ',' && self.stops_at_comma)) {
+                return Ok(last_block);
+            }
+            last_block = None;
+            match c {
+                '"' => {
+                    self.copy(quoted(rest, '"'));
+                    before = Before::Value;
+                }
+                '`' => {
+                    self.template()?;
+                    before = Before::Value;
+                }
+                // A character, or a loop's label.
+                '\'' => {
+                    let mut chars = rest[1..].chars();
+                    let first = chars.next();
+                    let character = first == Some('\\') || chars.next() == Some('\'');
+                    self.copy(if character { quoted(rest, '\'') } else { 1 });
+                    before = Before::Value;
+                }
+                '(' | '[' | '{' => {
+                    if c == '{' && condition == Some(brackets.len()) && !self.text[..self.at].ends_with('#') {
+                        condition = None;
+                        branches.push(Branch {
+                            at: self.at,
+                            closing: closing.take().unwrap_or_default(),
+                            is_else: false,
+                        });
+                    } else if c == '{'
+                        && let Some(closing) = closing.take()
+                    {
+                        branches.push(Branch {
+                            at: self.at,
+                            closing,
+                            is_else: true,
+                        });
+                    }
+                    brackets.push((c, self.at, self.out.code.len()));
+                    self.copy(1);
+                    before = Before::Operator;
+                }
+                ')' | ']' | '}' => {
+                    let opened = brackets.pop();
+                    match opened {
+                        Some(('(', ..)) if c == ')' => {}
+                        Some(('[', ..)) if c == ']' => {}
+                        Some(('{', ..)) if c == '}' => {}
+                        Some((o, at, _)) => {
+                            let line = self.line(at);
+                            return self.mistake(
+                                self.at..self.at + 1,
+                                format!("`{c}` doesn't close the `{o}` of line {line}"),
+                            );
+                        }
+                        None => return self.mistake(self.at..self.at + 1, format!("this `{c}` closes nothing")),
+                    }
+                    self.copy(1);
+                    if let Some(('{', at, start)) = opened {
+                        if let Some(branch) = branches.pop_if(|b| b.at == at) {
+                            if !branch.is_else && self.is_else_next() {
+                                closing = Some(branch.closing);
+                            } else {
+                                let end = if branch.is_else { "" } else { " else {}" };
+                                self.write(&format!("{end}{}", "}".repeat(branch.closing)), self.at - 1);
+                            }
+                        }
+                        before = Before::Block;
+                        if brackets.is_empty() {
+                            last_block = Some(start..self.out.code.len());
+                        }
+                    } else {
+                        before = Before::Value;
+                    }
+                }
+                '<' if self.is_element(before) => {
+                    self.element()?;
+                    before = Before::Value;
+                }
+                c if c.is_alphanumeric() || c == '_' => {
+                    let len = rest
+                        .find(|c: char| !c.is_alphanumeric() && c != '_')
+                        .unwrap_or(rest.len());
+                    let word = &rest[..len];
+                    if HOOKS.contains(&word) && self.is_hook(before, &rest[len..]) {
+                        let open = self.at + len + rest[len..].find('(').unwrap_or_default();
+                        self.hook(word, open);
+                        brackets.push(('(', open, self.out.code.len() - 1));
+                        before = Before::Operator;
+                        continue;
+                    }
+                    before = match word {
+                        "return" | "else" | "in" | "if" | "while" | "match" | "break" | "yield" => Before::Operator,
+                        _ => Before::Value,
+                    };
+                    if word == "if" {
+                        condition = Some(brackets.len());
+                        if self.value_first()? {
+                            closing = Some(closing.unwrap_or_default() + 1);
+                            continue;
+                        }
+                    }
+                    if word == "fn" {
+                        let name = rest[len..].trim_start();
+                        let end = name
+                            .find(|c: char| !c.is_alphanumeric() && c != '_')
+                            .unwrap_or(name.len());
+                        self.function = name[..end].to_owned();
+                        self.copy(len);
+                        if let Some((at, start)) = self.signature()? {
+                            brackets.push(('{', at, start));
+                            before = Before::Operator;
+                        }
+                        continue;
+                    }
+                    if word == "let" {
+                        self.binding = bound(&rest[len..]);
+                    }
+                    if word == "as" {
+                        self.out.renamed.extend(word_of(&rest[len..]).map(str::to_owned));
+                    }
+                    self.copy(len);
+                }
+                ':' if rest.starts_with("::") => {
+                    self.copy(2);
+                    before = Before::Path;
+                }
+                // That `if` was a `match` arm's, which has no block.
+                '=' if rest.starts_with("=>") => {
+                    condition = None;
+                    self.copy(2);
+                    before = Before::Operator;
+                }
+                // `result?` is a value still.
+                '?' if before == Before::Value && self.is_ternary() => {
+                    return Err(Mistake {
+                        span: self.at..self.at + 1,
+                        message: "Rune has no `a ? b : c`".into(),
+                        help: Some("write `if a { b } else { c }`, which is a value too".into()),
+                    });
+                }
+                '?' => self.copy(1),
+                ';' => {
+                    self.binding = None;
+                    self.copy(1);
+                    before = Before::Operator;
+                }
+                _ => {
+                    self.copy(c.len_utf8());
+                    before = Before::Operator;
+                }
+            }
+        }
+        if let Some((c, at, _)) = brackets.pop() {
+            return self.mistake(at..at + 1, format!("this `{c}` is never closed"));
+        }
+        match open {
+            Some(at) => self.mistake(at..at + 1, "this `{` is never closed"),
+            None => Ok(None),
+        }
+    }
+
+    /// Whether `else` is next, after comments.
+    fn is_else_next(&self) -> bool {
+        let mut rest = self.rest().trim_start();
+        loop {
+            let len = if rest.starts_with("//") {
+                rest.find('\n').unwrap_or(rest.len())
+            } else if rest.starts_with("/*") {
+                rest.find("*/").map_or(rest.len(), |i| i + 2)
+            } else {
+                let after = rest.strip_prefix("else");
+                return after.is_some_and(|a| !a.starts_with(|c: char| c.is_alphanumeric() || c == '_'));
+            };
+            rest = rest[len..].trim_start();
+        }
+    }
+
+    /// Whether the `?` here is followed by a value, which nothing in Rune has.
+    fn is_ternary(&self) -> bool {
+        let rest = self.rest()[1..].trim_start_matches([' ', '\t']);
+        rest.starts_with(|c: char| c.is_alphanumeric() || matches!(c, '"' | '`' | '<' | '(' | '['))
+            && word_of(rest).is_none_or(|w| !matches!(w, "as" | "is" | "else"))
+            && !rest.starts_with("< ")
+            && !rest.starts_with("<=")
+    }
+
+    /// Whether the hook's name here, with `rest` after it, is a call of ours.
+    fn is_hook(&self, before: Before, rest: &str) -> bool {
+        let written = self.text[..self.at].trim_end();
+        before != Before::Path
+            && rest.trim_start().starts_with('(')
+            && !written.ends_with("fn")
+            && (!written.ends_with('.') || written.ends_with(".."))
+    }
+
+    /// Writes the call of hook `word` up to and with the name it's known by. Its `(` is at `open`.
+    fn hook(&mut self, word: &str, open: usize) {
+        let function = &self.function;
+        let id = match &self.binding {
+            Some(name) => format!("{function}.{name}"),
+            None => {
+                let n = self.hooks.entry(function.clone()).or_default();
+                *n += 1;
+                format!("{function}#{n}")
+            }
+        };
+        let at = self.at;
+        self.write(&format!("::ruin::{word}"), at);
+        self.write("(", open);
+        self.write(&format!("\"{id}\", "), at);
+        self.at = open + 1;
+    }
+
+    fn is_element(&self, before: Before) -> bool {
+        let next = self.rest()[1..].chars().next();
+        let tag = next.is_some_and(|c| c.is_ascii_alphabetic() || c == '>' || c == '/');
+        tag && matches!(before, Before::Operator | Before::Block)
+    }
+
+    fn line(&self, at: usize) -> usize {
+        self.text[..at].matches('\n').count() + 1
+    }
+
+    /// `` `a ${template}` ``, whose code can have elements in it like any other.
+    fn template(&mut self) -> Result<(), Mistake> {
+        let start = self.at;
+        self.copy(1);
+        while let Some(c) = self.peek() {
+            if c == '\\' {
+                let next = self.rest()[1..].chars().next().map_or(0, char::len_utf8);
+                self.copy(1 + next);
+            } else if self.rest().starts_with("${") {
+                let open = self.at + 1;
+                self.copy(2);
+                self.code(Some(open))?;
+                self.copy(1);
+            } else {
+                self.copy(c.len_utf8());
+                if c == '`' {
+                    return Ok(());
+                }
+            }
+        }
+        self.mistake(start..start + 1, "this text is never closed")
+    }
+
+    /// `{code}` as a value of an element, from its `{`: a block, or for a loop the list of what its body made.
+    fn hole(&mut self) -> Result<(), Mistake> {
+        let open = self.at;
+        let rest = self.rest()[1..].trim_start();
+        let is_loop = rest.starts_with("for") && rest[3..].starts_with(char::is_whitespace);
+        self.copy(1);
+        if is_loop {
+            self.write(" let made = []; ", open);
+        }
+        let body = self.code(Some(open))?;
+        if is_loop {
+            let Some(body) = body else {
+                return self.mistake(
+                    open..self.at + 1,
+                    "a loop here ends with its block: `{for x in list { … }}`",
+                );
+            };
+            // `{ body }` to `{ made.push({ body }); }`
+            self.insert(body.end, "); }");
+            self.insert(body.start, "{ made.push(");
+            self.write(" made ", self.at);
+        }
+        self.copy(1);
+        Ok(())
+    }
+
+    /// Puts `code` into what's written already, at `at`, where a piece starts or ends.
+    fn insert(&mut self, at: usize, code: &str) {
+        self.out.code.insert_str(at, code);
+        let i = self.out.map.partition_point(|m| m.0 < at);
+        let source = self.out.map.get(i).map_or(self.at, |m| m.1);
+        for m in &mut self.out.map[i..] {
+            m.0 += code.len();
+        }
+        self.out.map.insert(i, (at, source, false));
+    }
+}
+
+/// The name that `let` binds, with `rest` after it: none for a pattern of several.
+fn bound(rest: &str) -> Option<String> {
+    let rest = rest.trim_start();
+    let word = word_of(rest)?;
+    let after = rest[word.len()..].trim_start();
+    (after.starts_with('=') && word != "mut").then(|| word.to_owned())
+}
+
+/// The word that `text` starts with, after spaces.
+fn word_of(text: &str) -> Option<&str> {
+    let text = text.trim_start();
+    let len = text
+        .find(|c: char| !c.is_alphanumeric() && c != '_')
+        .unwrap_or(text.len());
+    (len > 0).then(|| &text[..len])
+}
+
+#[cfg(test)]
+mod tests;

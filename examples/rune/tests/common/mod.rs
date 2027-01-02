@@ -1,12 +1,11 @@
 //! Low Tide in a page without a window.
 #![allow(dead_code, reason = "each test file uses some of it")]
 
-use ruin::Document;
 use ruin::Role;
+use ruin::rnx::{App, Ui};
+use ruin::rune::{self, Value};
 use ruin::test::Page;
 use ruin_rune::game::{self, Game};
-use ruin_rune::ui::Ui;
-use rune::Value;
 
 pub struct Player {
     pub page: Page,
@@ -21,14 +20,12 @@ impl Player {
 
     pub fn with(main: impl Into<std::path::PathBuf>) -> Player {
         let main = main.into();
-        let page = main.with_file_name("page.html");
-        let mut doc = if page.is_file() {
-            Document::open(page).unwrap()
-        } else {
-            Document::from_html("page.html", "<div id='ui'></div><pre id='problems' hidden></pre>")
-        };
         let game = rune::to_value(Game::new(7)).unwrap();
-        let ui = Ui::open(&mut doc, main, game.clone(), game::types);
+        let app = App::new(main.clone())
+            .page(main.with_file_name("page.html"))
+            .module(game::types)
+            .prop("game", game.clone());
+        let (doc, ui) = app.open().unwrap();
         let page = Page::from_document(doc).with_size(1100.0, 720.0);
         let mut player = Player { page, ui, game };
         player.step();
@@ -40,7 +37,7 @@ impl Player {
         let events = self.page.take_events();
         let doc = self.page.document_mut();
         self.ui.handle(doc, &events);
-        self.ui.build(doc);
+        self.ui.update(doc);
         self.page.settle();
     }
 

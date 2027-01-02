@@ -10,6 +10,7 @@ It needs nothing inside Ruin. You write it in Rust, or in any language that can 
 - [A small one, in Rust](#a-small-one-in-rust)
 - [Sharing HTML components](#sharing-html-components)
 - [A larger one: Lua with HTML and CSS in it](#a-larger-one-lua-with-html-and-css-in-it)
+- [One that Ruin comes with: `.rnx` files](#one-that-ruin-comes-with-rnx-files)
 - [Which element is which](#which-element-is-which)
 - [Input](#input)
 - [Mistakes, at the author's own line](#mistakes-at-the-authors-own-line)
@@ -175,7 +176,7 @@ by `??`. `defaults` pairs the input name with each distinct fallback expression 
 For example, `{{title ?? 'Adventurer'}}` contributes `("title", "'Adventurer'")`. The editor
 can show these defaults without running application code.
 
-An editor can keep the result until definitions change. The Rune example uses it to check call sites
+An editor can keep the result until definitions change. `ruin::rnx` uses it to check call sites
 on screens that haven't opened yet. Mounting still checks actual values and which slots are filled.
 After `show` or `show_with`, report `library.missing_inputs(host)` and `library.missing_fields(host)`
 as warnings at the caller. The first lists omitted inputs for the current slot choices.
@@ -218,20 +219,19 @@ as any program would:
 
 Copy it to start a language of your own. For another syntax, change the first file; for another scripting language, both.
 
-## The same for a game in Rust: Rune
+## One that Ruin comes with: `.rnx` files
 
-[examples/rune](../examples/rune/README.md) is a whole small game whose UI is [Rune](https://rune-rs.github.io) with HTML
-and CSS in it, over `Reconciler`. It has what a game comes to need after the first screen: several of them in files of
-their own, components, a dialog, state that lives through a reload, and an error for each mistake at the author's line and
-column. Two files of it know nothing of the game, for copying:
+[`ruin::rnx`](rnx.md), behind the feature `rnx`, is a whole front end made this way: [Rune](https://rune-rs.github.io) with
+HTML and CSS in it, with components, hooks, modules, live reload and an error for each mistake at the author's line and
+column. It uses the same public functions as yours would and has no way in of its own, so what it does, yours can. Two
+parts of it are worth a look when you write a language in Rust:
 
-- [markup.rs](../examples/rune/src/markup.rs) makes plain Rune of it. Code may move to other lines here, so it keeps where
-  each piece came from, and [ui.rs](../examples/rune/src/ui.rs) puts Rune's own errors back there.
-- [ui.rs](../examples/rune/src/ui.rs) runs it, says what it made to the reconciler, and reads the files again when they're
-  saved.
+- [markup.rs](../crates/ruin/src/rnx/markup.rs) makes plain Rune of a file. Code may move to other lines here, so it keeps
+  where each piece came from, and [program.rs](../crates/ruin/src/rnx/program.rs) puts Rune's own errors back there.
+- [tree.rs](../crates/ruin/src/rnx/tree.rs) runs the components, keeps what each remembers, and says the page to the
+  reconciler.
 
-[HTML components in Rune](../examples/rune/README.md#html-components-in-rune) shows how the sample combines
-Rune functions with the same templates an HTML page can use.
+[examples/rune](../examples/rune/README.md) is a small game with all of its UI in such files.
 
 ## Which element is which
 
@@ -287,7 +287,7 @@ Read the file again, and say the page to the *same* reconciler with the new code
 still there are the same ones, so a player who's typing goes on typing. A file that doesn't compile shouldn't replace the
 code that did. Show the error, and go on with the old.
 
-The Rune example also watches `page.html` and `Document::linked_files()`, including shared HTML
+`ruin::rnx` also watches the page's HTML file and `Document::linked_files()`, including shared HTML
 components. It builds a new document, library and view before calling `doc.replace_page(next)`.
 This carries over the user's state with `Document::keep_state_from` and transfers the host clipboard
 and display settings. Use the new view's node handles after the swap.

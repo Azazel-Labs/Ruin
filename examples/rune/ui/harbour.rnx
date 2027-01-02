@@ -1,83 +1,91 @@
 //! The harbour: the bay with its wrecks and the boats on their way, and a card for each boat.
 
-use crate::parts::{say, Meter, Panel, Traits};
+use crate::parts::{use_game, use_say, Meter, Panel, Traits};
 
-pub fn Harbour(p) {
-    let game = p.game;
-    let ui = p.ui;
+pub fn Harbour() {
+    let game = use_game();
     let boats = game.boats();
-    // The boat that's being sent somewhere, if one is.
-    let sending = boats.iter().find(|b| Some(b.id) == ui.sending);
+    // The boat that's being sent somewhere, by its id.
+    let picked = use_state(None);
+    let boat = boats.iter().find(|b| Some(b.id) == picked.value);
     <div class="harbour">
-        <Panel title="The bay" note={if let Some(b) = sending { <span class="hint">Where should {b.name} go?</span> }}>
-            <div class={["chart", if sending.is_some() { "picking" }]}>
+        <Panel title="The bay" note={if let Some(b) = boat { <span class="hint">Where should {b.name} go?</span> }}>
+            <div class={["chart", #{ picking: boat.is_some() }]}>
                 <span class="land">Harbour</span>
                 {for w in game.wrecks() {
-                    <Wreck key={w.id} wreck={w} boat={sending} game={game} ui={ui} />
+                    <Wreck key={w.id} wreck={w} boat={boat} sent={|| picked.value = None} />
                 }}
                 {for b in boats {
                     if b.wreck.is_none() { continue; }
-                    <span key={b.id} class="ship" style={`left: ${b.x}%; top: ${b.y}%`}>{b.name}</span>
+                    <span key={b.id} class="ship" style={#{ left: `${b.x}%`, top: `${b.y}%` }}>{b.name}</span>
                 }}
             </div>
         </Panel>
         <Panel title="Your boats">
             <ul class="boats">
-                {for b in boats { <Boat key={b.id} boat={b} game={game} ui={ui} /> }}
+                {for b in boats {
+                    let is_picked = picked.value == Some(b.id);
+                    <Boat
+                        key={b.id}
+                        boat={b}
+                        picked={is_picked}
+                        pick={|| picked.value = if is_picked { None } else { Some(b.id) }}
+                    />
+                }}
             </ul>
         </Panel>
     </div>
 }
 
-fn Wreck(p) {
-    let w = p.wreck;
-    let ui = p.ui;
+/// A wreck on the chart. With a `boat` picked, a click sends it there, and without one it tells the wreck's story.
+fn Wreck({ wreck, boat, sent }) {
+    let game = use_game();
+    let say = use_say();
     let send = || {
-        if let Some(boat) = p.boat {
-            match p.game.send(boat.id, w.id) {
-                Ok(_) => ui.sending = None,
-                Err(why) => say(ui, why, true),
+        if let Some(boat) = boat {
+            match game.send(boat.id, wreck.id) {
+                Ok(_) => sent(),
+                Err(why) => say(why, true),
             }
         } else {
-            say(ui, w.story, false);
+            say(wreck.story, false);
         }
     };
-    let deep = if let Some(boat) = p.boat { w.depth > boat.depth } else { false };
+    let deep = if let Some(boat) = boat { wreck.depth > boat.depth } else { false };
     <button
-        class={["wreck", if deep { "deep" }, if w.left == 0 { "bare" }]}
-        style={`left: ${w.x}%; top: ${w.y}%`}
+        class={["wreck", #{ deep, bare: wreck.left == 0 }]}
+        style={#{ left: `${wreck.x}%`, top: `${wreck.y}%` }}
         onclick={send}
     >
-        <b>{w.name}</b>
+        <b>{wreck.name}</b>
         <small>
-            {w.depth} m, {if w.left > 0 { `${w.left} left` } else { "picked clean" }}
-            {if let Some(boat) = p.boat { `, ${p.game.trip(boat, w) / 60} h` }}
+            {wreck.depth} m, {if wreck.left > 0 { `${wreck.left} left` } else { "picked clean" }}
+            {if let Some(boat) = boat { `, ${game.trip(boat, wreck) / 60} h` }}
         </small>
     </button>
 }
 
-fn Boat(p) {
-    let b = p.boat;
-    let ui = p.ui;
-    let picked = ui.sending == Some(b.id);
-    <li class={["boat", if picked { "picked" }]}>
-        <h3>{b.name} <small>{b.kind}</small></h3>
-        <Traits of={b} />
-        {if let Some(wreck) = b.wreck {
-            let to = p.game.wrecks().iter().find(|w| w.id == wreck)?.name;
+fn Boat({ boat, picked: bool, pick }) {
+    let game = use_game();
+    <li class={["boat", #{ picked }]}>
+        <h3>{boat.name} <small>{boat.kind}</small></h3>
+        <Traits of={boat} />
+        {if let Some(wreck) = boat.wreck {
+            let to = game.wrecks().iter().find(|w| w.id == wreck)?.name;
             <>
                 <p class="where">
-                    {if b.done < 0.4 { `Sailing to ${to}` } else if b.done < 0.6 { `Diving at ${to}` } else { "On the way home" }}
+                    {if boat.done < 0.4 {
+                        `Sailing to ${to}`
+                    } else if boat.done < 0.6 {
+                        `Diving at ${to}`
+                    } else {
+                        "On the way home"
+                    }}
                 </p>
-                <Meter label={`${b.name}'s trip`} value={b.done} />
+                <Meter label={`${boat.name}'s trip`} value={boat.done} />
             </>
         } else {
-            <button
-                class={if !picked { "main" }}
-                onclick={|| ui.sending = if picked { None } else { Some(b.id) }}
-            >
-                {if picked { "Never mind" } else { "Send out" }}
-            </button>
+            <button class={#{ main: !picked }} onclick={pick}>{if picked { "Never mind" } else { "Send out" }}</button>
         }}
     </li>
 }

@@ -1,89 +1,91 @@
 //! The boatyard: boats to buy, and the names of the ones you have.
 
-use crate::parts::{crowns, say, Panel, Traits};
+use crate::parts::{crowns, use_game, use_say, Panel, Traits};
 
-pub fn Yard(p) {
-    let game = p.game;
-    let ui = p.ui;
+pub fn Yard() {
+    let game = use_game();
     <div class="yard">
         <Panel title="Built to order">
             <ul class="models">
-                {for m in game.models() { <Model key={m.kind} model={m} game={game} ui={ui} /> }}
+                {for m in game.models() { <Model key={m.kind} model={m} /> }}
             </ul>
         </Panel>
         <Panel title="Names on the stern">
             <ul class="names">
-                {for b in game.boats() { <Name key={b.id} boat={b} game={game} ui={ui} /> }}
+                {for b in game.boats() { <Name key={b.id} boat={b} /> }}
             </ul>
         </Panel>
     </div>
 }
 
-fn Model(p) {
-    let m = p.model;
-    let game = p.game;
-    let ui = p.ui;
+/// A kind of boat, and once it's asked for, what it'll be called.
+fn Model({ model }) {
+    let game = use_game();
+    let say = use_say();
+    let buying = use_state(false);
+    let name = use_state("");
     let buy = || {
-        match game.buy(m.kind, ui.boat_name) {
+        match game.buy(model.kind, name.value) {
             Ok(_) => {
-                say(ui, `${ui.boat_name} is in the harbour`, false);
-                ui.buying = None;
-                ui.boat_name = "";
+                say(`${name.value} is in the harbour`, false);
+                buying.value = false;
+                name.value = "";
             }
-            Err(why) => say(ui, why, true),
+            Err(why) => say(why, true),
         }
     };
-    let short = m.price - game.crowns;
+    let short = model.price - game.crowns;
     <li class="model">
         <div class="row">
-            <h3>{m.kind}</h3>
-            <span class="price">{crowns(m.price)}</span>
+            <h3>{model.kind}</h3>
+            <span class="price">{crowns(model.price)}</span>
         </div>
-        <p>{m.about}</p>
-        <Traits of={m} />
-        {if ui.buying == Some(m.kind) {
+        <p>{model.about}</p>
+        <Traits of={model} />
+        {if buying.value {
             <div class="row">
                 <input
                     aria-label="The new boat's name"
                     placeholder="What's she called?"
                     autofocus
-                    value={ui.boat_name}
-                    oninput={|text| ui.boat_name = text}
-                    onsubmit={|_| buy()}
+                    value={name.value}
+                    oninput={|e| name.value = e.value}
+                    onsubmit={buy}
                 />
                 <button class="main" onclick={buy}>Launch</button>
-                <button class="quiet" onclick={|| ui.buying = None}>Cancel</button>
+                <button class="quiet" onclick={|| buying.value = false}>Cancel</button>
             </div>
         } else {
-            <button disabled={short > 0} onclick={|| ui.buying = Some(m.kind)}>
-                {if short > 0 { `${crowns(short)} short` } else { `Buy a ${m.kind.to_lowercase()}` }}
+            <button disabled={short > 0} onclick={|| buying.value = true}>
+                {if short > 0 { `${crowns(short)} short` } else { `Buy a ${model.kind.to_lowercase()}` }}
             </button>
         }}
     </li>
 }
 
-fn Name(p) {
-    let b = p.boat;
-    let ui = p.ui;
-    // What's typed is the UI's until Enter: the game knows a name only once it's a good one.
-    let typed = if let Some(r) = ui.renaming { if r.id == b.id { Some(r.name) } else { None } } else { None };
-    let rename = |name| {
-        match p.game.rename(b.id, name) {
+fn Name({ boat }) {
+    let game = use_game();
+    let say = use_say();
+    // What's typed is the page's until Enter: the game knows a name only once it's a good one.
+    let typed = use_state(None);
+    let name = typed.value.unwrap_or(boat.name);
+    let rename = || {
+        match game.rename(boat.id, name) {
             Ok(_) => {
-                ui.renaming = None;
-                say(ui, `She's ${name.trim()} now`, false);
+                typed.value = None;
+                say(`She's ${name.trim()} now`, false);
             }
-            Err(why) => say(ui, why, true),
+            Err(why) => say(why, true),
         }
     };
     <li class="row">
         <input
-            aria-label={`Name of ${b.name}`}
-            value={typed.unwrap_or(b.name)}
-            oninput={|text| ui.renaming = Some(#{ id: b.id, name: text })}
+            aria-label={`Name of ${boat.name}`}
+            value={name}
+            oninput={|e| typed.value = Some(e.value)}
             onsubmit={rename}
         />
-        {if let Some(name) = typed { <button class="main" onclick={|| rename(name)}>Paint it</button> }}
+        {if typed.value.is_some() { <button class="main" onclick={rename}>Paint it</button> }}
     </li>
 }
 
