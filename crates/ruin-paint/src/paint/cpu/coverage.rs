@@ -4,6 +4,7 @@ use super::*;
 
 /// A mask's coverage at texel coordinates (`u`, `v`), where texel (i, j)'s center is at (i, j): bilinear, and 0
 /// outside the mask.
+#[inline(always)]
 pub fn bilinear(mask: &GlyphMask, u: f32, v: f32) -> f32 {
     let (i, j) = (u.floor(), v.floor());
     let (fu, fv) = (u - i, v - j);
@@ -258,6 +259,7 @@ pub fn host_shape(xf: &Xf, shape: &RRect) -> RRect {
     )
 }
 
+#[inline(always)]
 pub(crate) fn blend(dst: &mut [f32; 4], src: [f32; 4], cov: f32) {
     let k = 1.0 - src[3] * cov;
     for i in 0..4 {
@@ -269,7 +271,7 @@ pub(crate) fn blend(dst: &mut [f32; 4], src: [f32; 4], cov: f32) {
 pub(crate) const BEHIND: [f32; 2] = [-1e9, -1e9];
 
 /// The center of device pixel (x, y) in `xf`'s local coordinates ([`BEHIND`] for one behind the eye).
-#[inline]
+#[inline(always)]
 pub(crate) fn local(xf: &Xf, x: usize, y: usize) -> [f32; 2] {
     let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
     if xf.moves_only() {
@@ -307,6 +309,7 @@ pub(crate) fn coverage(s: &RRect, xf: &Xf, x: usize, y: usize) -> f32 {
     affine_edge_coverage(d, [i[0] * n[0] + i[1] * n[1], i[2] * n[0] + i[3] * n[1]])
 }
 
+by_level! {
 /// [`coverage`] of pixels `x0..` of row `y` by `s`, into `out`, through `xf`, which only moves: the same
 /// arithmetic, pixel by pixel, with what it branches on picked rather than branched on, so the compiler can work
 /// several out side by side and none is mispredicted. [`edge`]'s normal is taken without its signs, as
@@ -354,11 +357,12 @@ pub(crate) fn coverage_row(s: &RRect, xf: &Xf, y: usize, x0: usize, out: &mut [f
         *o = edge_coverage_picked(d, nx, ny);
     }
 }
+}
 
 /// [`edge_coverage`] of an edge whose normal's parts are `nx` and `ny` without their signs, its cases picked
 /// rather than branched on.
-#[inline]
-fn edge_coverage_picked(d: f32, nx: f32, ny: f32) -> f32 {
+#[inline(always)]
+pub(super) fn edge_coverage_picked(d: f32, nx: f32, ny: f32) -> f32 {
     let (a, b) = (nx.max(ny), nx.min(ny));
     let (flat, end) = ((a - b) * 0.5, (a + b) * 0.5);
     let t = d.abs();
@@ -440,7 +444,7 @@ pub(crate) fn joined_coverage(s: &RRect, joins: [bool; 4], xf: &Xf, x: usize, y:
 /// inside) whose outward normal is `n` (of length 1): the square seen along `n` spreads its area as a trapezoid,
 /// so this is where that trapezoid's area is cut. An edge along an axis gives `0.5 - d`; one at an angle spreads
 /// further, as a pixel's diagonal is longer. As paint.wgsl's `edge_coverage`.
-#[inline]
+#[inline(always)]
 pub(crate) fn edge_coverage(d: f32, n: [f32; 2]) -> f32 {
     let (nx, ny) = (n[0].abs(), n[1].abs());
     let (a, b) = (nx.max(ny), nx.min(ny));
@@ -557,6 +561,7 @@ pub(crate) fn erf(x: f32) -> f32 {
 pub(crate) const SHADOW_INNER_WEIGHT: f32 = 0.451_706_14;
 pub(crate) const SHADOW_OUTER_WEIGHT: f32 = 0.047_609_48;
 
+#[inline(always)]
 pub(crate) fn gaussian(x: f32, sigma: f32) -> f32 {
     const SQRT_2PI: f32 = 2.506_628_3;
     (-(x * x) / (2.0 * sigma * sigma)).exp() / (SQRT_2PI * sigma)
@@ -578,6 +583,7 @@ pub(crate) fn dot_coverage(along: f32, across: f32, w: f32, len: f32, scale: f32
 }
 
 /// `corner` is every corner's radii, across and down, and the first over the second.
+#[inline(always)]
 pub(crate) fn rounded_box_shadow_x(x: f32, y: f32, sigma: f32, corner: [f32; 3], half: [f32; 2]) -> f32 {
     let delta = (half[1] - corner[1] - y.abs()).min(0.0);
     let curved = half[0] - corner[0] + (corner[1] * corner[1] - delta * delta).max(0.0).sqrt() * corner[2];
@@ -587,6 +593,7 @@ pub(crate) fn rounded_box_shadow_x(x: f32, y: f32, sigma: f32, corner: [f32; 3],
     hi - lo
 }
 
+#[inline(always)]
 pub(crate) fn rounded_box_shadow(
     lower: [f32; 2],
     upper: [f32; 2],

@@ -1401,6 +1401,7 @@ dependencies = [
  "ruin-css",
  "smallvec",
  "unicode-bidi",
+ "warpforge",
 ]
 
 [[package]]
@@ -1412,6 +1413,7 @@ dependencies = [
  "ruin-css",
  "ruin-layout",
  "smallvec",
+ "warpforge",
 ]
 
 [[package]]
@@ -1771,6 +1773,12 @@ name = "void"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6a02e4885ed3bc0f2de90ea6dd45ebcbb66dacffe03547fadbb0eeae2770887d"
+
+[[package]]
+name = "warpforge"
+version = "0.61.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "af42538fa23858fb521e7601df8b6bedaff5a744ee962027cfa4a1053f4f767a"
 
 [[package]]
 name = "winapi-util"

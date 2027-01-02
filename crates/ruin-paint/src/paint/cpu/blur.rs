@@ -89,7 +89,7 @@ impl Raster {
                     let (a, b) = (from.y0.max(y.saturating_sub(r)), from.y1.min(y + r + 1));
                     let weights = if a < b { &weights[a + r - y..b + r - y] } else { &[] };
                     let across = |i: usize| &across[(a + i) * w + to.x0..(a + i) * w + to.x1];
-                    wide::blur_down(across, weights, total, &mut row[to.x0..to.x1]);
+                    wide::blur_down(&across, weights, total, &mut row[to.x0..to.x1]);
                 }
             },
         );
@@ -243,6 +243,14 @@ impl Slide {
     /// `src` blurred into `out`, whose first pixel is `start` from `src`'s first. It slides from before all of `src`
     /// each time, so a pixel comes out the same whatever else is asked for.
     fn run<const FIRST: usize>(&self, src: &[[f32; 4]], start: isize, out: &mut [[f32; 4]]) {
+        match FIRST {
+            0 => slide_all(self, src, start, out),
+            _ => slide_alpha(self, src, start, out),
+        }
+    }
+
+    #[inline(always)]
+    fn slid<const FIRST: usize>(&self, src: &[[f32; 4]], start: isize, out: &mut [[f32; 4]]) {
         let at = |i: isize| usize::try_from(i).ok().and_then(|i| src.get(i));
         let mut flat = [0.0f64; 4];
         let mut sums = [[[0.0f64; 4]; 2]; WAVES];
@@ -269,6 +277,18 @@ impl Slide {
             }
         }
     }
+}
+
+by_level! {
+/// [`Slide::run`] of every channel.
+fn slide_all(slide: &Slide, src: &[[f32; 4]], start: isize, out: &mut [[f32; 4]]) {
+    slide.slid::<0>(src, start, out);
+}
+
+/// [`Slide::run`] of alpha alone.
+fn slide_alpha(slide: &Slide, src: &[[f32; 4]], start: isize, out: &mut [[f32; 4]]) {
+    slide.slid::<3>(src, start, out);
+}
 }
 
 #[cfg(test)]

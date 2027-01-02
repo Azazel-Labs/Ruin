@@ -6,8 +6,8 @@ use super::*;
 pub(crate) type GlyphMaskKey = (FontId, u32, u32, u8, u32, u32, u32);
 
 /// Whether a layer's pixel shows at all. Light that an effect adds has color and no alpha.
-#[inline]
-fn shows(s: &[f32; 4]) -> bool {
+#[inline(always)]
+pub(super) fn shows(s: &[f32; 4]) -> bool {
     *s != [0.0; 4]
 }
 
@@ -385,6 +385,7 @@ pub(crate) struct Raster {
     pub(crate) jobs: Option<crate::jobs::Pool>,
 }
 
+by_level! {
 /// Writes premultiplied pixels `src`, which blend as `space` says, into `dst`, straight RGBA8.
 pub(crate) fn store_row(space: Blend, src: &[[f32; 4]], dst: &mut [u8]) {
     if space == Blend::Linear {
@@ -393,45 +394,89 @@ pub(crate) fn store_row(space: Blend, src: &[[f32; 4]], dst: &mut [u8]) {
         }
         return;
     }
-    let (src4, src_rest) = src.as_chunks::<4>();
-    let (dst16, dst_rest) = dst.as_chunks_mut::<16>();
-    let mut chunks = src4.iter().zip(dst16.iter_mut());
-    if let Some((p, d)) = chunks.next() {
-        store4(p, d);
-        // Four pixels the same as the four before, bit for bit, as most of a page's are, in runs of a color, are
-        // what those made: comparing them is a few instructions, converting them many.
-        let (mut last, mut made) = (*p, *d);
-        for (p, d) in chunks {
-            let (a, b) = (p.as_flattened(), last.as_flattened());
-            let mut same = true;
-            for k in 0..16 {
-                same &= a[k].to_bits() == b[k].to_bits();
-            }
-            if same {
-                *d = made;
-            } else {
-                store4(p, d);
-                (last, made) = (*p, *d);
-            }
+    const N: usize = 8;
+    /// The most groups converted together.
+    const MOST: usize = 8;
+    let (srcs, src_rest) = src.as_chunks::<N>();
+    let (dsts, dst_rest) = dst.as_chunks_mut::<{ N * 4 }>();
+    let mut k = 0;
+    while k < srcs.len() {
+        // Groups of pixels the same as the group before, bit for bit, as most of a page's are, in runs of a color, are
+        // what that made: comparing them is a few instructions, converting them many.
+        if k > 0 && alike(&srcs[k], &srcs[k - 1]) {
+            dsts[k] = dsts[k - 1];
+            k += 1;
+            continue;
         }
+        // A group of one color, as an edge ends at.
+        let first = srcs[k][0];
+        if alike(&srcs[k], &[first; N]) {
+            dsts[k].as_chunks_mut::<4>().0.fill(straight8(&first));
+            k += 1;
+            continue;
+        }
+        let opaque = all_opaque(&srcs[k]);
+        let end = (k + MOST).min(srcs.len());
+        let mut to = k + 1;
+        while to < end && !alike(&srcs[to], &srcs[to - 1]) && all_opaque(&srcs[to]) == opaque {
+            to += 1;
+        }
+        convert(srcs[k..to].as_flattened(), dsts[k..to].as_flattened_mut(), opaque);
+        k = to;
     }
     for (p, d) in src_rest.iter().zip(dst_rest.as_chunks_mut::<4>().0) {
         *d = straight8(p);
     }
 }
+}
 
-/// Writes four premultiplied pixels `p` into `d`, straight RGBA8.
-#[inline]
-fn store4(p: &[[f32; 4]; 4], d: &mut [u8; 16]) {
-    // Four opaque pixels, as most of a page is, in a row without a branch, which the compiler can do side by side.
-    if (p[0][3] == 1.0) & (p[1][3] == 1.0) & (p[2][3] == 1.0) & (p[3][3] == 1.0) {
+/// Whether all of a group of pixels are opaque.
+#[inline(always)]
+fn all_opaque(p: &[[f32; 4]; 8]) -> bool {
+    let mut all = true;
+    for p in p {
+        all &= p[3] == 1.0;
+    }
+    all
+}
+
+/// Whether two groups of pixels are the same, bit for bit.
+#[inline(always)]
+fn alike(a: &[[f32; 4]; 8], b: &[[f32; 4]; 8]) -> bool {
+    let mut other = 0;
+    for (a, b) in a.as_flattened().iter().zip(b.as_flattened()) {
+        other |= a.to_bits() ^ b.to_bits();
+    }
+    other == 0
+}
+
+/// Writes premultiplied pixels `src`, some eights of them, into `dst`, straight RGBA8: as [`straight8`] does, in loops over them
+/// all without a branch, which the compiler does side by side.
+#[inline(always)]
+#[allow(clippy::manual_clamp, reason = "`clamp` keeps NaN; `max` makes it 0")]
+fn convert(src: &[[f32; 4]], dst: &mut [u8], opaque: bool) {
+    if opaque {
         // Alpha too: 1 is 255.
-        for (d, &c) in d.iter_mut().zip(p.as_flattened()) {
+        for (d, &c) in dst.iter_mut().zip(src.as_flattened()) {
             *d = opaque8(c);
         }
-    } else {
-        for (p, d) in p.iter().zip(d.as_chunks_mut::<4>().0) {
-            *d = straight8(p);
+        return;
+    }
+    // Eight pixels at a time.
+    for (p, d) in src.as_chunks::<8>().0.iter().zip(dst.as_chunks_mut::<32>().0) {
+        let (mut alpha, mut straight) = ([[0.0f32; 4]; 8], [0.0f32; 32]);
+        for (o, p) in alpha.iter_mut().zip(p) {
+            *o = [p[3].max(0.0).min(1.0); 4];
+        }
+        for ((o, &c), &a) in straight.iter_mut().zip(p.as_flattened()).zip(alpha.as_flattened()) {
+            // Where its alpha isn't 0 in 8 bits.
+            *o = if a * 255.0 + 0.5 >= 1.0 { c / a } else { 0.0 };
+        }
+        for (o, a) in straight.as_chunks_mut::<4>().0.iter_mut().zip(&alpha) {
+            o[3] = a[0];
+        }
+        for (d, &c) in d.iter_mut().zip(&straight) {
+            *d = opaque8(c);
         }
     }
 }
@@ -439,19 +484,19 @@ fn store4(p: &[[f32; 4]; 4], d: &mut [u8; 16]) {
 /// A channel of an opaque pixel in RGBA8: divided by its alpha of 1, it's itself. As [`to8`] of it clamped (NaN
 /// makes 0), with arithmetic the compiler does side by side: `v`, in 0.5..=255.5, truncated is its floor. Adding
 /// 2^23 rounds it (ties to even) into the low bits, one above its floor where that's above `v`.
-#[inline]
 // `clamp` keeps NaN, which the arithmetic doesn't take; `max` makes it 0.
 #[allow(clippy::manual_clamp)]
+#[inline(always)]
 pub(super) fn opaque8(c: f32) -> u8 {
     const BIG: f32 = 8_388_608.0;
     let v = c.max(0.0).min(1.0) * 255.0 + 0.5;
     let t = v + BIG;
     let up = u32::from(t - BIG > v);
-    t.to_bits().wrapping_sub(up) as u8
+    (t.to_bits().wrapping_sub(up) & 255) as u8
 }
 
 /// A premultiplied pixel straight, in RGBA8.
-#[inline]
+#[inline(always)]
 pub(super) fn straight8(p: &[f32; 4]) -> [u8; 4] {
     if p[3] == 1.0 {
         return [opaque8(p[0]), opaque8(p[1]), opaque8(p[2]), 255];
@@ -550,7 +595,7 @@ impl Raster {
             self.spare.clear();
         } else {
             for y in limit.y0..limit.y1 {
-                base[y * w + limit.x0..y * w + limit.x1].fill(c);
+                wide::fill(&mut base[y * w + limit.x0..y * w + limit.x1], c);
             }
         }
         (self.w, self.h, self.limit, self.page) = (w, h, limit, Region::all(w, h));
@@ -598,7 +643,7 @@ impl Raster {
         let (c, w) = (self.space.ink(premul(canvas)), self.w);
         let base = &mut self.layers[0].px;
         for y in region.y0..region.y1 {
-            base[y * w + region.x0..y * w + region.x1].fill(c);
+            wide::fill(&mut base[y * w + region.x0..y * w + region.x1], c);
         }
     }
 
@@ -980,13 +1025,12 @@ impl Raster {
             let row = y * w + l.x0..y * w + l.x1;
             match &top.mask {
                 LayerMask::None if top.blend == BlendMode::Normal => {
-                    for (d, s) in dst[row.clone()].iter_mut().zip(&top.px[row]) {
-                        if shows(s) {
-                            blend(d, *s, top.opacity);
-                        }
-                    }
+                    wide::mix_layer(&mut dst[row.clone()], &top.px[row], top.opacity);
                 }
                 // Mixed with what's under it, then composited over it.
+                LayerMask::None if space != Blend::Linear => {
+                    wide::mix_blended(&mut dst[row.clone()], &top.px[row], top.blend, top.opacity);
+                }
                 LayerMask::None => {
                     for (d, s) in dst[row.clone()].iter_mut().zip(&top.px[row]) {
                         if shows(s) {
@@ -1009,14 +1053,14 @@ impl Raster {
                     inverted,
                     ..
                 } => {
-                    for ((d, s), m) in dst[row.clone()].iter_mut().zip(&top.px[row.clone()]).zip(&px[row]) {
-                        if shows(s) {
-                            let by = MaskBy::when(*luminance);
-                            let shown = mask_value(space.encoded(*m), by);
-                            let shown = if *inverted { 1.0 - shown } else { shown };
-                            blend(d, *s, top.opacity * shown);
-                        }
-                    }
+                    let (by, opacity) = (MaskBy::when(*luminance), top.opacity);
+                    wide::mix_masked(
+                        &mut dst[row.clone()],
+                        &top.px[row.clone()],
+                        &px[row],
+                        (space, by, *inverted),
+                        opacity,
+                    );
                 }
             }
         }
@@ -1147,6 +1191,13 @@ impl Raster {
             };
             if let (true, Some(c), None, true) = (spans, solid, self.reach.get(), xf.moves_only()) {
                 self.put_gaps((y, reg), &runs, (shape, None), &xf, c);
+                continue;
+            }
+            // Turned or scaled, its coverage is worked out a row at a time.
+            if let (true, Some(c), None, None, false) =
+                (spans, solid, self.reach.get(), xf.persp, shape.is_elliptical())
+            {
+                self.put_turned((y, reg), &runs, shape, &xf, c);
                 continue;
             }
             // The pixels the shape covers whole (`inner`) and the clips do (`whole`) take 1 from each, as worked out.

@@ -43,6 +43,9 @@ profiling = { version = "1.0.18", default-features = false }
 tracy-client = "0.18.5"
 smallvec = { version = "1.13", default-features = false }
 rayon-core = "1.13"
+# Compiles the loops over pixels for AVX2 as well, and picks at run time (`wide!`). Without its default features it's that
+# alone, and has no dependencies.
+warpforge = { version = "0.61", default-features = false }
 # Where one character ends and the next starts, as people count them (ruin_css::grapheme); winit uses it too.
 unicode-segmentation = "1.13"
 # Which way a letter reads, for `unicode-bidi: plaintext`; glyphux-gpu orders text with it.

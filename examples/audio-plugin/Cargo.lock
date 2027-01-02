@@ -1221,6 +1221,7 @@ dependencies = [
  "ruin-css",
  "smallvec",
  "unicode-bidi",
+ "warpforge",
 ]
 
 [[package]]
@@ -1232,6 +1233,7 @@ dependencies = [
  "ruin-css",
  "ruin-layout",
  "smallvec",
+ "warpforge",
 ]
 
 [[package]]
@@ -1744,6 +1746,12 @@ checksum = "e31e3fe7a6f028ded8c5a9984cf283319e6dc63572c9b71da1d4ee9d71d3b6bf"
 dependencies = [
  "com-scrape-types",
 ]
+
+[[package]]
+name = "warpforge"
+version = "0.61.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "af42538fa23858fb521e7601df8b6bedaff5a744ee962027cfa4a1053f4f767a"
 
 [[package]]
 name = "wasm-bindgen"

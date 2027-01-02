@@ -32,6 +32,7 @@ ruin-layout.workspace = true
 profiling.workspace = true
 smallvec.workspace = true
 pixelsmelt.workspace = true
+warpforge.workspace = true
 
 [dev-dependencies]
 png.workspace = true

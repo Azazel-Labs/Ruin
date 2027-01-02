@@ -8,6 +8,7 @@ use glyphux_gpu::glyphux::{
 mod hairline;
 
 use crate::text::{FontId, GlyphSource, OutlineSegment};
+use warpforge::wide as by_level;
 
 /// How many texels of a field an em is, unless a page's [`TextFields`] say otherwise.
 pub const FIELD_EM: f32 = 64.0;
@@ -182,7 +183,7 @@ pub struct FieldRows<'a> {
 
 impl FieldRows<'_> {
     /// [`GlyphField::sample`] in `column`.
-    #[inline]
+    #[inline(always)]
     pub fn sample(&self, column: &FieldColumn) -> [f32; 3] {
         let ([top, bottom], [left, right]) = (self.rows, column.at);
         let (a, b, c, d) = (top[left], top[right], bottom[left], bottom[right]);
@@ -201,6 +202,12 @@ impl FieldRows<'_> {
     /// [`field_coverage`] of each one's sample, which only those near its outline need. `depths` are the field's
     /// ([`GlyphField::depths`]).
     pub fn coverage(&self, columns: &[FieldColumn], depths: &[i8], px_per_texel: f32, row: &mut Vec<f32>) {
+        field_row(self, columns, depths, px_per_texel, row);
+    }
+
+    /// [`FieldRows::coverage`], for each level of processor.
+    #[inline(always)]
+    fn covered(&self, columns: &[FieldColumn], depths: &[i8], px_per_texel: f32, row: &mut Vec<f32>) {
         let whole = whole_from(px_per_texel);
         let depths = &depths[self.at..];
         row.extend(columns.iter().map(|x| match depths[x.at[0]] {
@@ -209,6 +216,13 @@ impl FieldRows<'_> {
             _ => field_coverage(self.sample(x), px_per_texel),
         }));
     }
+}
+
+by_level! {
+/// [`FieldRows::coverage`].
+fn field_row(rows: &FieldRows<'_>, columns: &[FieldColumn], depths: &[i8], px_per_texel: f32, row: &mut Vec<f32>) {
+    rows.covered(columns, depths, px_per_texel, row);
+}
 }
 
 /// How deep in or out of a letter ([`GlyphField::depths`]) a pixel is all inside or all outside: half of one, and a little
@@ -461,7 +475,7 @@ pub const FIELD_FROM: f32 = 48.0;
 pub const ZOOMED_FIELD_FROM: f32 = 20.0;
 
 /// The median of three numbers: what a field's texel says of the distance.
-#[inline]
+#[inline(always)]
 pub fn median(r: f32, g: f32, b: f32) -> f32 {
     r.min(g).max(r.max(g).min(b))
 }
@@ -470,7 +484,7 @@ pub fn median(r: f32, g: f32, b: f32) -> f32 {
 /// `px_per_texel` device pixels: as paint.wgsl's `field_coverage` works it out. The edge is softened over a pixel,
 /// or over the field's whole range when that's less (a glyph drawn smaller than a pixel to eight texels): the ends
 /// of the range then still cover nothing and everything, so the glyph's field doesn't show as a faint box.
-#[inline]
+#[inline(always)]
 pub fn field_coverage(rgb: [f32; 3], px_per_texel: f32) -> f32 {
     let d = median(rgb[0], rgb[1], rgb[2]) - 0.5;
     (d * (FIELD_RANGE * px_per_texel).max(1.0) + 0.5).clamp(0.0, 1.0)

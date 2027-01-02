@@ -10,6 +10,27 @@ use super::*;
 const CHUNK: usize = 64;
 
 impl Raster {
+    /// Blends `c` over the pixels of row `y`, within `reg`, outside `runs`, each covered as [`coverage`] has it of `shape`
+    /// through `xf`, which turns or scales.
+    pub(crate) fn put_turned(
+        &mut self,
+        (y, reg): (usize, Region),
+        runs: &flat::Runs,
+        shape: &RRect,
+        xf: &Xf,
+        c: [f32; 4],
+    ) {
+        let whole = self.clip_interior(y, reg);
+        let mut cov = [0.0; CHUNK];
+        for gap in runs.gap_ranges(reg.x0, reg.x1) {
+            for x in gap.clone().step_by(CHUNK) {
+                let cov = &mut cov[..(gap.end - x).min(CHUNK)];
+                wide::turned_row(shape, xf, y, x, cov);
+                self.put_mask_row(y, x, cov, c, whole);
+            }
+        }
+    }
+
     /// Whether what `xf` places may be drawn a row at a time.
     fn by_row(&self, xf: &Xf) -> bool {
         xf.moves_only() && self.reach.get().is_none() && !self.per_pixel

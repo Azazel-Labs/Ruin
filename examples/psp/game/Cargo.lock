@@ -379,6 +379,7 @@ dependencies = [
  "ruin-css",
  "smallvec",
  "unicode-bidi",
+ "warpforge",
 ]
 
 [[package]]
@@ -390,6 +391,7 @@ dependencies = [
  "ruin-css",
  "ruin-layout",
  "smallvec",
+ "warpforge",
 ]
 
 [[package]]
@@ -490,6 +492,12 @@ name = "unstringify"
 version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9612d66420ead229348915b911ad9689e79dfc347fe7a876a82551c8eab36b5e"
+
+[[package]]
+name = "warpforge"
+version = "0.61.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "af42538fa23858fb521e7601df8b6bedaff5a744ee962027cfa4a1053f4f767a"
 
 [[package]]
 name = "yoke"

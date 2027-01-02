@@ -127,6 +127,7 @@ pub(super) const MOST_SHADOWS: usize = 16;
 pub(super) const MOST_MOVED: f32 = 65536.0;
 
 /// `m` applied to premultiplied color `c`, clamped to a premultiplied color.
+#[inline(always)]
 pub fn apply_matrix(m: &[f32; 16], c: [f32; 4]) -> [f32; 4] {
     let row = |r: usize| m[r * 4] * c[0] + m[r * 4 + 1] * c[1] + m[r * 4 + 2] * c[2] + m[r * 4 + 3] * c[3];
     let a = row(3).clamp(0.0, 1.0);

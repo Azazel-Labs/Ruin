@@ -5,6 +5,7 @@
 //! get analytic coverage from a signed distance; plain rectangles get exact area coverage. Box shadows use
 //! Evan Wallace's closed-form gaussian for rounded boxes. Glyph outlines are filled with a signed-area
 //! accumulation rasterizer and cached per glyph, size and quarter-pixel offset.
+
 mod ahead;
 mod band;
 pub(crate) mod bare;
@@ -53,6 +54,9 @@ use ruin_css::sort::Sort as _;
 pub(crate) use scroll::shift;
 pub(crate) use span::Whole;
 pub(crate) use span::interior;
+/// Compiles functions over rows of pixels for each level of processor, and has a call run the best one this one has: what
+/// they call for each pixel has to be `#[inline(always)]`, or it runs as it was compiled for any processor.
+use warpforge::wide as by_level;
 
 use crate::hash::SlimMap;
 use edge_path::Programs;
@@ -942,6 +946,7 @@ ruin_css::when!(MaskBy: Luminance else Alpha);
 /// How much of what's masked a mask pixel `m` (premultiplied) shows, before it's turned round for an
 /// inverted mask. The luminance is CSS Masking's, of the
 /// premultiplied sRGB color, so it's times the alpha.
+#[inline(always)]
 pub fn mask_value(m: [f32; 4], by: MaskBy) -> f32 {
     let v = match by {
         MaskBy::Luminance => 0.2125 * m[0] + 0.7154 * m[1] + 0.0721 * m[2],
