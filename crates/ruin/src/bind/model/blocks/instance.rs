@@ -3,6 +3,8 @@
 use std::cell::OnceCell;
 use std::collections::BTreeSet;
 
+use ruin_css::sort::Sort as _;
+
 use super::*;
 
 #[derive(Default)]
@@ -101,7 +103,7 @@ impl Instance {
 
     pub(super) fn check_slots(&self, doc: &Document, errors: &mut Vec<BindError>) {
         let mut unused: Vec<_> = self.slots.iter().filter(|(_, group)| !group.used.get()).collect();
-        unused.sort_by_key(|(name, _)| *name);
+        unused.order_by_key(|(name, _)| *name);
         for (name, group) in unused {
             let missing = if name.is_empty() {
                 "a default `<slot>`".to_string()

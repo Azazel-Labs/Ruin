@@ -19,6 +19,8 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Write as _};
 use std::rc::Rc;
 
+use ruin_css::sort::Sort as _;
+
 use crate::document::{Document, EVENTS, NodeId, StyleError, is_event_name};
 
 use crate::bind::{AnyGame, Binding, Bindings, Var};
@@ -372,7 +374,7 @@ struct Reads {
 impl Shared {
     fn report_fields<'a>(&self, doc: &Document, missing: impl Iterator<Item = &'a (NodeId, String)>) {
         let mut missing: Vec<_> = missing.collect();
-        missing.sort_unstable_by_key(|(host, path)| (host.to_bits(), path));
+        missing.order_by_key(|(host, path)| (host.to_bits(), path));
         let mut problems = self.problems.borrow_mut();
         for (host, path) in missing {
             if problems.len() >= PROBLEMS {
@@ -490,7 +492,7 @@ impl fmt::Debug for Model {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let names = self.shared.names.borrow();
         let mut names: Vec<&String> = names.names().collect();
-        names.sort_unstable();
+        names.order();
         f.debug_struct("Model").field("names", &names).finish_non_exhaustive()
     }
 }
@@ -999,7 +1001,7 @@ impl Model {
 
     fn take_missing(&self) -> Vec<(NodeId, String)> {
         let mut missing: Vec<_> = self.shared.missing.take().into_iter().collect();
-        missing.sort_unstable_by(|(a, x), (b, y)| a.to_bits().cmp(&b.to_bits()).then(x.cmp(y)));
+        missing.order_by(|(a, x), (b, y)| a.to_bits().cmp(&b.to_bits()).then(x.cmp(y)));
         missing
     }
 

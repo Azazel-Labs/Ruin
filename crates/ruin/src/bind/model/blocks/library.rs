@@ -1,5 +1,7 @@
 //! A front end supplies values, children and listeners directly. Only the
 //! HTML definitions go through the markup compiler.
+use ruin_css::sort::Sort as _;
+
 use super::*;
 use crate::reconcile::Reconciler;
 use crate::{EditError, Event};
@@ -143,7 +145,7 @@ impl ComponentLibrary {
     /// The component tags defined in this document, in alphabetical order.
     pub fn names(&self) -> Vec<&str> {
         let mut names: Vec<_> = self.definitions.keys().map(String::as_str).collect();
-        names.sort_unstable();
+        names.order();
         names
     }
 
@@ -203,7 +205,7 @@ impl ComponentLibrary {
                 info.optional.push(name);
             }
         }
-        info.defaults.sort_unstable();
+        info.defaults.order();
         info.editable = editable.into_iter().collect();
         info.events = instance.emitted().into_iter().collect();
         for list in [
@@ -215,7 +217,7 @@ impl ComponentLibrary {
             &mut info.events,
             &mut info.payloads,
         ] {
-            list.sort_unstable();
+            list.order();
             list.dedup();
         }
         Ok(info)
@@ -260,7 +262,7 @@ impl ComponentLibrary {
         };
         let fields = instance.model.shared.missing_fields.borrow();
         let mut paths: Vec<_> = fields.iter().map(|(_, path)| path.clone()).collect();
-        paths.sort_unstable();
+        paths.order();
         paths.dedup();
         paths
     }
@@ -394,8 +396,8 @@ impl ComponentLibrary {
             inputs: inputs.iter().map(|(name, _)| (*name).to_owned()).collect(),
             slots: slots.iter().map(|&s| s.to_owned()).collect(),
         };
-        shape.inputs.sort_unstable();
-        shape.slots.sort_unstable();
+        shape.inputs.order();
+        shape.slots.order();
         let mut errors = vec![];
         for (i, name) in slots.iter().enumerate() {
             if slots[..i].contains(name) {
