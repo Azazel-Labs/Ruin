@@ -115,16 +115,12 @@ fn find(r: &mut Raster, list: &DisplayList, (w, h): Size, most: usize, engine: &
             let past = |far: &[usize]| around + scaled_filter_reach(&in_place(steps, far), scale);
             let far = furthest(steps, scale);
             let order: Vec<usize> = far.iter().map(|f| f.0).collect();
-            // As few of them as leave the rest room.
-            let few = (1..=order.len().min(MOST_FAR)).find(|&n| past(&order[..n]) <= most as f32);
-            let few = few.map(|n| &order[..n]).filter(|far| {
-                can_be_moved(
-                    r,
-                    list,
-                    (i, steps, far),
-                    (most, past(far), *seen.last().expect("the page")),
-                    engine,
-                )
+            let seen = *seen.last().expect("the page");
+            // As few of them as leave the rest room. One more when those can't be: how far the rest reach counts on
+            // every side of each place, and is less then.
+            let few = (1..=order.len().min(MOST_FAR)).map(|n| &order[..n]).find(|far| {
+                let past = past(far);
+                past <= most as f32 && can_be_moved(r, list, (i, steps, far), (most, past, seen), engine)
             });
             let Some(few) = few else {
                 // What it moves by more than there's room for doesn't show, so what's in it needs no room for that.
