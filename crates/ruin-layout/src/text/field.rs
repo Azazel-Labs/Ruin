@@ -100,7 +100,7 @@ impl GlyphField {
     /// The two columns of texels `u` is between, for [`FieldRows::sample`].
     #[doc(hidden)]
     pub fn column(&self, u: f32) -> FieldColumn {
-        let i = u.floor();
+        let i = floor(u);
         let (at, w) = (i as i64, i64::from(self.w));
         FieldColumn {
             at: [at, at + 1].map(|x| x.clamp(0, w - 1) as usize),
@@ -111,7 +111,7 @@ impl GlyphField {
     /// The two rows of texels `v` is between.
     #[doc(hidden)]
     pub fn rows_at(&self, v: f32) -> FieldRows<'_> {
-        let j = v.floor();
+        let j = floor(v);
         let (at, w, h) = (j as i64, self.w as usize, i64::from(self.h));
         let texels = self.rgba.as_chunks::<4>().0;
         FieldRows {
@@ -121,6 +121,18 @@ impl GlyphField {
                 &texels[o..o + w]
             }),
             past: v - j,
+        }
+    }
+
+    /// The [`field_coverage`] of a sample at (`u`, `v`), which only one near the outline needs: `depths` are
+    /// [`GlyphField::depths`]'.
+    #[doc(hidden)]
+    pub fn coverage(&self, u: f32, v: f32, depths: &[i8], px_per_texel: f32) -> f32 {
+        let (rows, column) = (self.rows_at(v), self.column(u));
+        match (depths[rows.at + column.at[0]], whole_from(px_per_texel)) {
+            (d, whole) if d > whole => 1.0,
+            (d, whole) if d < -whole => 0.0,
+            _ => field_coverage(rows.sample(&column), px_per_texel),
         }
     }
 
@@ -172,28 +184,49 @@ impl FieldRows<'_> {
     /// [`GlyphField::sample`] in `column`.
     #[inline]
     pub fn sample(&self, column: &FieldColumn) -> [f32; 3] {
-        let mix = |a: [f32; 4], b: [f32; 4], t: f32| [0, 1, 2, 3].map(|c| a[c] * (1.0 - t) + b[c] * t);
-        let [top, bottom] = self.rows.map(|row| {
-            let [a, b] = column.at.map(|x| row[x].map(f32::from));
-            mix(a, b, column.past)
-        });
-        let [r, g, b, _] = mix(top, bottom, self.past).map(|c| c / 255.0);
-        [r, g, b]
+        let ([top, bottom], [left, right]) = (self.rows, column.at);
+        let (a, b, c, d) = (top[left], top[right], bottom[left], bottom[right]);
+        let (u, v) = (column.past, self.past);
+        let mut rgb = [0.0; 3];
+        // A loop over the channels, which the compiler does side by side.
+        for k in 0..3 {
+            let top = f32::from(a[k]) * (1.0 - u) + f32::from(b[k]) * u;
+            let bottom = f32::from(c[k]) * (1.0 - u) + f32::from(d[k]) * u;
+            rgb[k] = (top * (1.0 - v) + bottom * v) / 255.0;
+        }
+        rgb
     }
 
     /// How much of a row of pixels, whose centers are in `columns`, a letter covers, added to `row`: the
     /// [`field_coverage`] of each one's sample, which only those near its outline need. `depths` are the field's
     /// ([`GlyphField::depths`]).
     pub fn coverage(&self, columns: &[FieldColumn], depths: &[i8], px_per_texel: f32, row: &mut Vec<f32>) {
-        // From this far on, a pixel is all inside or all outside: half of one, and a little for rounding.
-        let whole = 127.5 / (FIELD_RANGE * px_per_texel).max(1.0) + 1.0;
-        let whole = if whole < 127.0 { whole.ceil() as i8 } else { i8::MAX };
+        let whole = whole_from(px_per_texel);
         let depths = &depths[self.at..];
         row.extend(columns.iter().map(|x| match depths[x.at[0]] {
             d if d > whole => 1.0,
             d if d < -whole => 0.0,
             _ => field_coverage(self.sample(x), px_per_texel),
         }));
+    }
+}
+
+/// How deep in or out of a letter ([`GlyphField::depths`]) a pixel is all inside or all outside: half of one, and a little
+/// for rounding.
+fn whole_from(px_per_texel: f32) -> i8 {
+    let whole = 127.5 / (FIELD_RANGE * px_per_texel).max(1.0) + 1.0;
+    if whole < 127.0 { whole.ceil() as i8 } else { i8::MAX }
+}
+
+/// `x.floor()`, by a conversion where `x` has a fraction: `floor` is a call into libm where the CPU isn't known to have a
+/// rounding instruction.
+#[inline]
+fn floor(x: f32) -> f32 {
+    if x.abs() < 8_388_608.0 {
+        let t = x as i32 as f32;
+        if t > x { t - 1.0 } else { t }
+    } else {
+        x.floor()
     }
 }
 

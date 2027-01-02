@@ -32,7 +32,7 @@ use curve::*;
 pub(crate) use cut::CUT;
 pub use cut::Cut;
 pub use pixel::coverage;
-pub(crate) use pixel::{Frame, Nearest, coverage_row};
+pub(crate) use pixel::{FillRows, Flat, Frame, Nearest};
 use ruin_css::sort::Sort as _;
 
 /// A program's stops: two floats each, as the GPU renderer's stops buffer holds them. Integers (offsets, counts,

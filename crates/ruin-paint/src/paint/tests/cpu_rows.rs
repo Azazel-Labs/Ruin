@@ -248,3 +248,45 @@ fn paths_by_the_row_draw_as_pixels_do() {
 fn images_by_the_row_draw_as_pixels_do() {
     rows_are_as_pixels("image", 0x6a09_e667);
 }
+
+#[test]
+fn letters_from_fields_by_the_row_draw_as_pixels_do() {
+    let css = "body { margin: 0 } p { font: 30px Inter; margin: 20px 0 0 30px; width: 200px; color: #0b5c }
+        b { -webkit-text-stroke: 1px #c00 } i { -webkit-text-stroke: 5px #0a08 }";
+    let text = "<p>Rg&amp;8<b>Og</b><i>W%</i></p>";
+    for transform in [
+        "scale(2)",
+        "translate(-11.3px, 4.7px) scale(1.37)",
+        "scale(0.7, 3.1)",
+        "scale(-1.5, 1)",
+        "rotate(23deg) scale(1.6)",
+        "skewX(20deg)",
+        "perspective(300px) rotateY(50deg)",
+        "perspective(90px) rotateX(70deg)",
+    ] {
+        for clip in [
+            "",
+            "body { overflow: hidden; border-radius: 40px; height: 90px } p { opacity: 0.7 }",
+        ] {
+            let css = format!("{css} p {{ transform: {transform} }} {clip}");
+            let (list, _, mut engine) = draw_with_engine(text, &css, 260.0, 130.0);
+            let [each, rows] = [true, false].map(|per_pixel| {
+                let mut renderer = cpu::Renderer::new();
+                renderer.set_jobs(crate::jobs::Pool::serial());
+                renderer.raster.per_pixel = per_pixel;
+                renderer.render(&list, &mut engine, None);
+                assert!(!renderer.raster.fields.is_empty(), "{transform}");
+                renderer.raster.layers.swap_remove(0).px
+            });
+            let drawn = each.iter().filter(|p| p[3] > 0.0).count();
+            assert!(drawn > 100, "{transform}: {drawn} pixels");
+            if let Some(i) = (0..each.len()).find(|&i| each[i] != rows[i]) {
+                let (x, y) = (i % 260, i / 260);
+                panic!(
+                    "{transform} {clip}: ({x}, {y}) is {:?}, pixel by pixel {:?}",
+                    rows[i], each[i]
+                );
+            }
+        }
+    }
+}

@@ -228,6 +228,21 @@ impl Whole {
     }
 }
 
+/// [`blend`]s `c`, covering `cov`, into each of `row`: what's alike for all of them worked out once, and four of them at a
+/// time, which the compiler does side by side.
+fn blend_all(row: &mut [[f32; 4]], c: [f32; 4], cov: f32) {
+    let (c, k) = (c.map(|v| v * cov), 1.0 - c[3] * cov);
+    let (row4, rest) = row.as_chunks_mut::<4>();
+    for d in row4 {
+        for (i, d) in d.as_flattened_mut().iter_mut().enumerate() {
+            *d = c[i % 4] + *d * k;
+        }
+    }
+    for (d, c) in rest.as_flattened_mut().iter_mut().zip(c.iter().cycle()) {
+        *d = c + *d * k;
+    }
+}
+
 impl Raster {
     /// The pixels of row `y`, within `reg`, that every clip open covers exactly whole.
     pub(crate) fn clip_interior(&self, y: usize, reg: Region) -> (usize, usize) {
@@ -311,9 +326,7 @@ impl Raster {
             // What `blend` leaves: `c * 1 + d * 0`.
             row.fill(c);
         } else {
-            for d in row {
-                blend(d, c, cov);
-            }
+            blend_all(row, c, cov);
         }
     }
 

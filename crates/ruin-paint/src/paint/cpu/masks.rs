@@ -130,7 +130,7 @@ pub fn outline_mask(
     for (a, b) in lines.iter() {
         let a = [(a[0] - mx as f32).min(right), a[1] - my as f32];
         let b = [(b[0] - mx as f32).min(right), b[1] - my as f32];
-        accumulate_line(&mut acc, aw, h, a, b, |_, _, _| {});
+        accumulate_line(&mut acc[..], aw, h, a, b);
     }
     // Summed up where it is: each texel is read before the ones written so far reach it.
     acc.truncate(aw * h);
@@ -197,16 +197,50 @@ fn ceil(x: f32) -> f32 {
     }
 }
 
-/// Adds a line's signed area to the accumulation buffer (Raph Levien's font-rs method). `reach` is told of each row it's
-/// in and the first and last of the row's texels it adds to.
-pub(crate) fn accumulate_line(
-    acc: &mut [f32],
-    w: usize,
-    h: usize,
-    p0: [f32; 2],
-    p1: [f32; 2],
-    mut reach: impl FnMut(usize, i64, i64),
-) {
+/// The numbers [`accumulate_line`] adds to, a mask's rows one after another.
+pub(crate) trait Accumulate {
+    /// How many there are.
+    fn count(&self) -> usize;
+
+    fn add(&mut self, at: usize, v: f32);
+
+    /// Adds `v` to the two from `at` on, each to the nearest there is.
+    #[inline]
+    fn add_two(&mut self, at: i64, v: [f32; 2]) {
+        let last = self.count() as i64 - 1;
+        self.add(at.clamp(0, last) as usize, v[0]);
+        self.add((at + 1).clamp(0, last) as usize, v[1]);
+    }
+}
+
+impl Accumulate for [f32] {
+    fn count(&self) -> usize {
+        self.len()
+    }
+
+    #[inline]
+    fn add(&mut self, at: usize, v: f32) {
+        self[at] += v;
+    }
+
+    #[inline]
+    fn add_two(&mut self, at: i64, v: [f32; 2]) {
+        let two = usize::try_from(at)
+            .ok()
+            .and_then(|at| self.get_mut(at..)?.first_chunk_mut::<2>());
+        if let Some([a, b]) = two {
+            *a += v[0];
+            *b += v[1];
+        } else {
+            let last = self.len() as i64 - 1;
+            self[at.clamp(0, last) as usize] += v[0];
+            self[(at + 1).clamp(0, last) as usize] += v[1];
+        }
+    }
+}
+
+/// Adds a line's signed area to the accumulation buffer, `h` rows of `w` (Raph Levien's font-rs method).
+pub(crate) fn accumulate_line(acc: &mut (impl Accumulate + ?Sized), w: usize, h: usize, p0: [f32; 2], p1: [f32; 2]) {
     if (p0[1] - p1[1]).abs() <= f32::EPSILON {
         return;
     }
@@ -226,41 +260,31 @@ pub(crate) fn accumulate_line(
         let (xa, xb) = if x < xnext { (x, xnext) } else { (xnext, x) };
         let (xa_floor, xb_ceil) = (floor(xa), ceil(xb));
         let (xa_i, xb_i) = (xa_floor as i64, xb_ceil as i64);
-        let last = acc.len() as i64 - 1;
+        let last = acc.count() as i64 - 1;
         let at = |i: i64| (ls as i64 + i).clamp(0, last) as usize;
-        reach(y, xa_i, xb_i.max(xa_i + 1));
         if xb_i <= xa_i + 1 {
             let xmf = 0.5 * (x + xnext) - xa_floor;
             // Within one pixel, as most of a letter's lines are in a row.
-            if let Some([a, b]) = usize::try_from(ls as i64 + xa_i)
-                .ok()
-                .and_then(|i| acc.get_mut(i..)?.first_chunk_mut::<2>())
-            {
-                *a += d - d * xmf;
-                *b += d * xmf;
-            } else {
-                acc[at(xa_i)] += d - d * xmf;
-                acc[at(xa_i + 1)] += d * xmf;
-            }
+            acc.add_two(ls as i64 + xa_i, [d - d * xmf, d * xmf]);
         } else {
             let s = (xb - xa).recip();
             let xa_f = xa - xa_floor;
             let a0 = 0.5 * s * (1.0 - xa_f) * (1.0 - xa_f);
             let xb_f = xb - xb_ceil + 1.0;
             let am = 0.5 * s * xb_f * xb_f;
-            acc[at(xa_i)] += d * a0;
+            acc.add(at(xa_i), d * a0);
             if xb_i == xa_i + 2 {
-                acc[at(xa_i + 1)] += d * (1.0 - a0 - am);
+                acc.add(at(xa_i + 1), d * (1.0 - a0 - am));
             } else {
                 let a1 = s * (1.5 - xa_f);
-                acc[at(xa_i + 1)] += d * (a1 - a0);
+                acc.add(at(xa_i + 1), d * (a1 - a0));
                 for xi in xa_i + 2..xb_i - 1 {
-                    acc[at(xi)] += d * s;
+                    acc.add(at(xi), d * s);
                 }
                 let a2 = a1 + (xb_i - xa_i - 3) as f32 * s;
-                acc[at(xb_i - 1)] += d * (1.0 - a2 - am);
+                acc.add(at(xb_i - 1), d * (1.0 - a2 - am));
             }
-            acc[at(xb_i)] += d * am;
+            acc.add(at(xb_i), d * am);
         }
         x = xnext;
     }

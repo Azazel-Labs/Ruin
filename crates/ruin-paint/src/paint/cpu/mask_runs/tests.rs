@@ -17,7 +17,7 @@ fn one_by_one(path: &Path, t: &Transform, style: &PathStyle, sub: [u8; 2]) -> Gl
     for (poly, _) in scratch.polys.iter().filter(|(p, _)| p.len() > 1) {
         for (i, a) in poly.iter().enumerate() {
             let [a, b] = [*a, poly[(i + 1) % poly.len()]].map(|p| [(p[0] - x as f32).min(w as f32), p[1] - y as f32]);
-            accumulate_line(&mut acc, w + 2, h, a, b, |_, _, _| {});
+            accumulate_line(&mut acc[..], w + 2, h, a, b);
         }
     }
     let (mut sum, mut cov) = (0.0f32, Vec::new());
@@ -85,5 +85,5 @@ fn a_mask_in_runs_is_one_summed_texel_by_texel() {
             }
         }
     }
-    assert!(room.sums.acc.iter().all(|v| *v == 0.0) && room.sums.marks.iter().all(|m| *m == 0));
+    assert!(room.sums.places.iter().all(|at| *at == 0) && room.sums.marks.iter().all(|m| *m == 0));
 }

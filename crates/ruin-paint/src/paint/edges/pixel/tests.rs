@@ -2,7 +2,7 @@ use super::*;
 use crate::paint::cpu::local;
 use crate::paint::vector::{IDENTITY, Stroke, parse_path_data};
 
-/// A row's pixels are covered as each is by itself, to the bit, whichever of them are worked out: shapes big and small,
+/// A row's pixels are covered as each is by itself, to the bit, those between edges as the first of them: shapes big and small,
 /// curved, thin, open, over themselves, and along the pixels' own centers, still, moved, scaled, mirrored and turned.
 #[test]
 fn a_row_is_covered_as_its_pixels_are() {
@@ -41,18 +41,24 @@ fn a_row_is_covered_as_its_pixels_are() {
                 let Some(prog) = program(&path, &IDENTITY, style, unit) else {
                     continue;
                 };
-                for y in 0..200 {
-                    for x0 in (0..320).step_by(64) {
-                        let mut row = [9.0; 64];
-                        coverage_row(&prog.stops, |i| local(&xf, x0 + i, y), xf.axes(x0, y), &mut row);
-                        for (i, v) in row.iter().enumerate() {
-                            let own = coverage(&prog.stops, local(&xf, x0 + i, y), xf.axes(x0 + i, y));
-                            let at = (x0 + i, y);
-                            assert_eq!(
-                                v.to_bits(),
-                                own.to_bits(),
-                                "{at:?} of {d} {style:?} {fwd:?}: {v}, {own}"
-                            );
+                let flat = Flat::new(&prog.stops, xf.axes(0, 0));
+                let upright = fwd[0] > 0.0 && fwd[1] == 0.0 && !matches!(style, PathStyle::Stroke(_));
+                let rows = FillRows::new(flat);
+                assert_eq!(rows.is_ok(), upright, "{fwd:?} {style:?}");
+                let Ok(mut rows) = rows else { continue };
+                // From the left of the page, and from within the shape.
+                for (x0, y) in (0..200).flat_map(|y| [(0, y), (150, y)]) {
+                    let covered = |x: usize| rows.flat.coverage(local(&xf, x, y));
+                    let own = |x: usize| coverage(&prog.stops, local(&xf, x, y), xf.axes(x, y));
+                    let first: Vec<f32> = (x0..320).map(covered).collect();
+                    let near = rows.near(local(&xf, x0, y), 320 - x0).to_vec();
+                    let mut from = x0;
+                    for (x, v) in (x0..).zip(&first) {
+                        let at = format!("({x}, {y}) of {d} {style:?} {fwd:?}");
+                        assert_eq!(v.to_bits(), own(x).to_bits(), "{at}: {v}");
+                        match near.iter().any(|r| r.contains(&(x - x0))) {
+                            true => from = x + 1,
+                            false => assert_eq!(*v, first[from - x0], "{at}: {v}, unlike ({from}, {y})"),
                         }
                     }
                 }
@@ -61,22 +67,18 @@ fn a_row_is_covered_as_its_pixels_are() {
     }
 }
 
-/// Most of a big shape's pixels near its edges aren't worked out.
+/// Few of a big shape's pixels are worked out: about as many as its edges pass.
 #[test]
 fn a_row_works_out_few_pixels() {
     let path = parse_path_data("M10 20L300 30L280 190L20 180Z").0;
     let xf = Xf::new(IDENTITY);
     let prog = program(&path, &IDENTITY, &PathStyle::Fill(FillRule::NonZero), 1.0).unwrap();
-    let (mut listed, mut near) = (0, 0);
+    let mut rows = FillRows::new(Flat::new(&prog.stops, xf.axes(0, 0)))
+        .ok()
+        .expect("upright");
+    let mut near = 0;
     for y in 0..200 {
-        for x in (0..320).step_by(8) {
-            let p = vector::apply(&matrix(&prog.stops), local(&xf, x, y));
-            if let Some(tile) = Tile::at(&prog.stops, p).filter(|t| t.alike(&prog.stops).is_none()) {
-                let frame = Frame::new(&matrix(&prog.stops), p, xf.axes(x, y));
-                listed += 8;
-                near += (tile.near(&prog.stops, &frame, p, 1.0) & 255).count_ones();
-            }
-        }
+        near += rows.near(local(&xf, 0, y), 320).iter().map(Range::len).sum::<usize>();
     }
-    assert!(near * 2 < listed, "{near} of {listed}");
+    assert!((900..3000).contains(&near), "{near} of {}", 320 * 200);
 }

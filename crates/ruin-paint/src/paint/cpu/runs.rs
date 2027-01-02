@@ -145,7 +145,7 @@ impl Raster {
         let xf = self.xf();
         let texels = 1.0 / k;
         let half = band * letter.em / 2.0 / FIELD_RANGE;
-        if xf.moves_only() && !self.per_pixel {
+        if !self.per_pixel {
             self.field_rows(letter, reg, &xf, at, (texels, half), c);
             return;
         }
@@ -165,31 +165,47 @@ impl Raster {
         }
     }
 
-    /// [`Raster::field`] in a transform that only moves it, `texels` to a pixel: a row at a time, as a mask is drawn, each
-    /// column's place in the field worked out once.
+    /// [`Raster::field`] a row at a time, as a mask is drawn: in a transform that keeps rows level, each column's place in
+    /// the field is worked out once.
     fn field_rows(
         &mut self,
         letter: &LetterField,
         reg: Region,
         xf: &Xf,
-        at: [f32; 2],
+        corner: [f32; 2],
         (texels, half): (f32, f32),
         c: [f32; 4],
     ) {
         let mut row = std::mem::take(&mut self.row);
         let mut columns = std::mem::take(&mut self.columns);
         let field = &letter.field;
+        let depths = &letter.depths;
+        let level = xf.persp.is_none() && xf.inv[1] == 0.0 && xf.inv[2] == 0.0;
         columns.clear();
-        columns.extend((reg.x0..reg.x1).map(|x| field.column((local(xf, x, 0)[0] - at[0]) * texels - 0.5)));
-        let scale = xf.scale / texels;
+        if level {
+            columns.extend((reg.x0..reg.x1).map(|x| field.column((local(xf, x, 0)[0] - corner[0]) * texels - 0.5)));
+        }
         for y in reg.y0..reg.y1 {
-            let texels = field.rows_at((local(xf, 0, y)[1] - at[1]) * texels - 0.5);
             row.clear();
-            match half > 0.0 {
-                true => row.extend(columns.iter().map(|x| band_coverage(texels.sample(x), scale, half))),
-                false => texels.coverage(&columns, &letter.depths, scale, &mut row),
+            if level {
+                let scale = xf.scale / texels;
+                let rows = field.rows_at((local(xf, 0, y)[1] - corner[1]) * texels - 0.5);
+                match half > 0.0 {
+                    true => row.extend(columns.iter().map(|x| band_coverage(rows.sample(x), scale, half))),
+                    false => rows.coverage(&columns, depths, scale, &mut row),
+                }
+            } else {
+                row.extend((reg.x0..reg.x1).map(|x| {
+                    let [lx, ly] = local(xf, x, y);
+                    let (u, v) = ((lx - corner[0]) * texels - 0.5, (ly - corner[1]) * texels - 0.5);
+                    let scale = xf.scale_at(x, y) / texels;
+                    match half > 0.0 {
+                        true => band_coverage(field.sample(u, v), scale, half),
+                        false => field.coverage(u, v, depths, scale),
+                    }
+                }));
             }
-            let whole = self.clip_interior(y, reg);
+            let whole = self.inside(y, reg);
             self.put_mask_row(y, reg.x0, &row, c, whole);
         }
         (self.row, self.columns) = (row, columns);

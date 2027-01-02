@@ -7,8 +7,8 @@ use super::*;
 /// How many texels are summed together, or passed over together where no edge is.
 const BLOCK: usize = 16;
 
-/// How many texels the sums keep room for from mask to mask, 4 MB of them: a bigger mask's are let go of.
-const MOST_KEPT: usize = 1 << 20;
+/// How many blocks the sums keep room for from mask to mask, 1 MB of them: a mask of more lets go of its own.
+const MOST_KEPT: usize = 1 << 14;
 
 /// A mask, its top-left texel at (`x`, `y`) from the path's snapped origin ([`snap_path`]).
 #[derive(Clone, Debug, Default)]
@@ -85,15 +85,44 @@ impl MaskRuns {
     }
 }
 
-/// Where the area of a mask's lines is added up: a number for every texel, all of them 0 from mask to mask, and which
-/// blocks of them any line added to.
+/// Where the area of a mask's lines is added up: a number for every texel of the blocks that any line added to, which are as
+/// many as its edges pass, however big it is.
 #[derive(Debug, Default)]
 pub(crate) struct Sums {
-    acc: Vec<f32>,
+    blocks: Vec<[f32; BLOCK]>,
+    /// Where each of the mask's blocks is in `blocks`, counted from 1, and 0 where no line reaches: all 0 from mask to mask.
+    places: Vec<u32>,
+    /// Which those are, a bit for each, in `words` for every row.
     marks: Vec<u64>,
-    /// How many texels a row has, and words of `marks`.
-    stride: usize,
     words: usize,
+    /// How many texels a row has.
+    stride: usize,
+    count: usize,
+}
+
+impl Accumulate for Sums {
+    fn count(&self) -> usize {
+        self.count
+    }
+
+    #[inline]
+    fn add(&mut self, at: usize, v: f32) {
+        self.block(at / BLOCK)[at % BLOCK] += v;
+    }
+
+    #[inline]
+    fn add_two(&mut self, at: i64, v: [f32; 2]) {
+        let last = self.count as i64 - 1;
+        let [a, b] = [at, at + 1].map(|at| at.clamp(0, last) as usize);
+        if a / BLOCK == b / BLOCK {
+            let block = self.block(a / BLOCK);
+            block[a % BLOCK] += v[0];
+            block[b % BLOCK] += v[1];
+        } else {
+            self.add(a, v[0]);
+            self.add(b, v[1]);
+        }
+    }
 }
 
 impl Sums {
@@ -102,29 +131,30 @@ impl Sums {
     fn start(&mut self, w: usize, h: usize) {
         self.stride = (w + 2).next_multiple_of(BLOCK);
         self.words = (self.stride / BLOCK).div_ceil(64);
-        // All 0 already: a new one has no page of memory until a line reaches it.
-        if self.acc.len() < self.stride * h {
-            self.acc = vec![0.0; self.stride * h];
+        self.count = self.stride * h;
+        // All 0 already.
+        if self.places.len() < self.count / BLOCK {
+            self.places.resize(self.count / BLOCK, 0);
         }
         self.marks.clear();
         self.marks.resize(self.words * h, 0);
     }
 
-    /// Adds the line from `a` to `b`, in texels.
-    fn line(&mut self, h: usize, a: [f32; 2], b: [f32; 2]) {
-        let Sums {
-            acc,
-            marks,
-            stride,
-            words,
-        } = self;
-        accumulate_line(&mut acc[..*stride * h], *stride, h, a, b, |y, from, to| {
-            let row = &mut marks[y * *words..][..*words];
-            let last = *stride / BLOCK - 1;
-            for block in (from.max(0) as usize / BLOCK).min(last)..=(to.max(0) as usize / BLOCK).min(last) {
-                row[block / 64] |= 1 << (block % 64);
-            }
-        });
+    /// The numbers of block `k` of the mask, all 0 before the first line that reaches it.
+    #[inline]
+    fn block(&mut self, k: usize) -> &mut [f32; BLOCK] {
+        if self.places[k] == 0 {
+            self.open(k);
+        }
+        &mut self.blocks[self.places[k] as usize - 1]
+    }
+
+    #[cold]
+    fn open(&mut self, k: usize) {
+        self.blocks.push([0.0; BLOCK]);
+        self.places[k] = self.blocks.len() as u32;
+        let (row, block) = (k / (self.stride / BLOCK), k % (self.stride / BLOCK));
+        self.marks[row * self.words + block / 64] |= 1 << (block % 64);
     }
 
     /// Sums the lines up into `out`'s runs, as `rule` takes what they come to.
@@ -141,7 +171,7 @@ impl Sums {
         let mut sum = 0.0;
         out.rows.push(0);
         for y in 0..out.h {
-            let row = &mut self.acc[y * self.stride..][..self.stride];
+            let places = &mut self.places[y * self.stride / BLOCK..][..self.stride / BLOCK];
             let first = out.runs.len();
             let mut at = 0;
             let mut flat = |to: usize, sum: f32, runs: &mut Vec<Run>| {
@@ -160,8 +190,9 @@ impl Sums {
                     left &= left - 1;
                     flat(from.min(w), sum, &mut out.runs);
                     let start = out.cov.len() as u32;
-                    out.cov.extend(row[from..][..BLOCK].iter_mut().map(|d| {
-                        sum += std::mem::take(d);
+                    let place = std::mem::take(&mut places[from / BLOCK]) as usize;
+                    out.cov.extend(self.blocks[place - 1].iter().map(|d| {
+                        sum += d;
                         covered(sum)
                     }));
                     if from < w {
@@ -183,9 +214,8 @@ impl Sums {
             flat(w, sum, &mut out.runs);
             out.rows.push(out.runs.len() as u32);
         }
-        if self.acc.len() > MOST_KEPT {
-            self.acc = Vec::new();
-        }
+        self.blocks.clear();
+        self.blocks.shrink_to(MOST_KEPT);
     }
 }
 
@@ -216,7 +246,7 @@ pub(crate) fn path_runs_with<'a>(
     let (w, h) = (side(mx, x1, 2), side(my, y1, 1));
     (runs.x, runs.y, runs.w, runs.h) = (mx, my, w, h);
     sums.start(w, h);
-    let right = w as f32;
+    let (right, stride) = (w as f32, sums.stride);
     for (poly, _) in polys.iter() {
         let n = poly.len();
         if n < 2 {
@@ -226,7 +256,7 @@ pub(crate) fn path_runs_with<'a>(
             let (a, b) = (poly[i], poly[(i + 1) % n]);
             let a = [(a[0] - mx as f32).min(right), a[1] - my as f32];
             let b = [(b[0] - mx as f32).min(right), b[1] - my as f32];
-            sums.line(h, a, b);
+            accumulate_line(sums, stride, h, a, b);
         }
     }
     sums.finish(rule, runs);

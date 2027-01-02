@@ -1,10 +1,11 @@
 //! Paths covered exactly from their edges, as the GPU renderer covers them (paths.wgsl): the same program
 //! ([`crate::paint::edges::program`]), made at the same scale, read per pixel by [`crate::paint::edges::coverage`]
-//! near its edges. The tiles that no edge reaches are passed over, or filled a row at a time.
+//! near its edges. A fill's rows are covered alike between those ([`FillRows`]); a stroke's tiles that no edge reaches are
+//! passed over.
 
 use super::ink::{CHUNK, Ink};
 use super::*;
-use crate::paint::edges::{self, TileCover};
+use crate::paint::edges::{self, FillRows, Flat, TileCover};
 
 /// What a path's program is kept by: the path, its style, its transform and the scale it's made for.
 pub(super) type ProgramKey = (vector::MaskKey, [u32; 3]);
@@ -108,9 +109,22 @@ impl Raster {
             return;
         };
         let xf = &self.xf();
+        let (x0, y0) = (reg.x0, reg.y0);
+        let flat = match xf.persp {
+            None => Some(Flat::new(&prog.stops, xf.axes(x0, y0))),
+            Some(_) => None,
+        };
+        let flat = match flat.map(FillRows::new) {
+            Some(Ok(rows)) => return self.fill_rows(rows, reg, xf, ink),
+            Some(Err(flat)) => Some(flat),
+            None => None,
+        };
+        let covered = |x: usize, y: usize| match &flat {
+            Some(flat) => flat.coverage(local(xf, x, y)),
+            None => edges::coverage(&prog.stops, local(xf, x, y), xf.axes(x, y)),
+        };
         let mut reached = tiles.as_ref().and_then(|g| Reached::new(g, xf));
         let all = [(reg.x1, TileCover::Edges)];
-        let mut cov = [0.0; CHUNK];
         for y in reg.y0..reg.y1 {
             let inside = self.inside(y, reg);
             let mut from = reg.x0;
@@ -123,22 +137,52 @@ impl Raster {
                 match cover {
                     TileCover::Outside => {}
                     TileCover::Inside => self.ink_flat(y, run, 1.0, ink, inside),
-                    TileCover::Edges => {
-                        for x0 in run.clone().step_by(CHUNK) {
-                            let cov = &mut cov[..CHUNK.min(run.end - x0)];
-                            match xf.persp {
-                                None => edges::coverage_row(&prog.stops, |i| local(xf, x0 + i, y), xf.axes(x0, y), cov),
-                                Some(_) => {
-                                    for (x, v) in (x0..).zip(cov.iter_mut()) {
-                                        *v = edges::coverage(&prog.stops, local(xf, x, y), xf.axes(x, y));
-                                    }
-                                }
-                            }
-                            self.ink_each(y, x0, cov, ink, inside);
-                        }
-                    }
+                    TileCover::Edges => self.ink_covered(y, run, ink, inside, |x| covered(x, y)),
                 }
             }
+        }
+    }
+
+    /// Fills `reg` with what `rows` covers of it, a row at a time: the pixels near an edge each as it's covered, and those
+    /// between them as the first.
+    fn fill_rows(&mut self, mut rows: FillRows<'_>, reg: Region, xf: &Xf, ink: &Ink<'_>) {
+        let mut near = Vec::new();
+        for y in reg.y0..reg.y1 {
+            let inside = self.inside(y, reg);
+            near.clear();
+            near.extend_from_slice(rows.near(local(xf, reg.x0, y), reg.x1 - reg.x0));
+            let covered = |x: usize| rows.flat.coverage(local(xf, x, y));
+            let mut from = reg.x0;
+            for edge in near
+                .iter()
+                .map(|r| reg.x0 + r.start..reg.x0 + r.end)
+                .chain(std::iter::once(reg.x1..reg.x1))
+            {
+                if from < edge.start {
+                    self.ink_flat(y, from..edge.start, covered(from), ink, inside);
+                }
+                from = edge.end;
+                self.ink_covered(y, edge, ink, inside, covered);
+            }
+        }
+    }
+
+    /// Blends `ink` over pixels `run` of row `y`, covered as `covered` has each ([`Raster::ink_each`]).
+    fn ink_covered(
+        &mut self,
+        y: usize,
+        run: Range<usize>,
+        ink: &Ink<'_>,
+        inside: (usize, usize),
+        covered: impl Fn(usize) -> f32,
+    ) {
+        let mut cov = [0.0; CHUNK];
+        for x0 in run.clone().step_by(CHUNK) {
+            let cov = &mut cov[..CHUNK.min(run.end - x0)];
+            for (x, v) in (x0..).zip(cov.iter_mut()) {
+                *v = covered(x);
+            }
+            self.ink_each(y, x0, cov, ink, inside);
         }
     }
 }
