@@ -84,6 +84,8 @@ enum Op {
     Width(f32),
     /// Moves the window to a screen with so many pixels per CSS pixel.
     Screen(f32),
+    /// Lays it out between updates.
+    LayOut,
     Update,
 }
 
@@ -181,6 +183,7 @@ fn differs(ops: &[Op]) -> Option<(usize, usize)> {
             Op::Screen(dppx) => {
                 doc.set_media_resolution(MediaResolution::dppx(dppx).unwrap());
             }
+            Op::LayOut => _ = doc.lay_out_now(),
             Op::Update => {
                 let count = unlike_fresh(&mut doc, size);
                 if count > 0 {
@@ -210,6 +213,20 @@ fn fewest(mut ops: Vec<Op>) -> Vec<Op> {
 
 #[test]
 fn a_live_page_draws_as_a_fresh_one_after_random_changes() {
+    try_seeds(changes);
+}
+
+/// The same changes, each laid out by itself before the update.
+#[test]
+fn so_does_one_laid_out_between_its_updates() {
+    let early = |op: Op| match op {
+        Op::Update => vec![op],
+        _ => vec![op, Op::LayOut],
+    };
+    try_seeds(|seed| changes(seed).into_iter().flat_map(early).collect());
+}
+
+fn try_seeds(changes: impl Fn(u64) -> Vec<Op>) {
     let asked = std::env::var("RUIN_SEEDS").unwrap_or_else(|_| "0..40".to_string());
     let (from, to) = asked.split_once("..").expect("RUIN_SEEDS is FROM..TO");
     let seeds = from.parse::<u64>().unwrap()..to.parse().unwrap();

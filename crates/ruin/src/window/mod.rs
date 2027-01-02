@@ -648,6 +648,15 @@ impl Page {
         self.size.1 as f32 / self.scale
     }
 
+    /// What the page is laid out for.
+    fn viewport(&self) -> Viewport {
+        Viewport {
+            width: self.size.0 as f32 / self.scale,
+            height: self.height(),
+            auto_height: true,
+        }
+    }
+
     /// Brings the frame up to date for the window's size and the clock, and says what changed.
     fn update(&mut self, app: &mut Option<FrameFn>) -> Damage {
         profiling::scope!("ruin page");
@@ -659,6 +668,7 @@ impl Page {
         #[cfg(feature = "access")]
         self.access.act(&mut self.doc);
         if self.make.is_some() || app.is_some() {
+            self.doc.set_viewport(self.viewport());
             // A touch control may have let go with no input, as when the app hid it.
             self.app.touch_controls(&self.doc);
             let mut frame = AppFrame {
@@ -704,11 +714,7 @@ impl Page {
                 .media_resolution
                 .unwrap_or_else(|| MediaResolution::dppx(self.scale).expect("positive window scale")),
         );
-        let damage = self.doc.update(Viewport {
-            width: self.size.0 as f32 / self.scale,
-            height: self.height(),
-            auto_height: true,
-        });
+        let damage = self.doc.update(self.viewport());
         let frame = self.doc.current().expect("a frame after an update");
         // Fewer than there were, when what they're of is gone.
         for d in &frame.diagnostics[self.printed.min(frame.diagnostics.len())..] {

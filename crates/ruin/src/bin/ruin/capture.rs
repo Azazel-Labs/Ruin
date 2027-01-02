@@ -213,6 +213,7 @@ fn capture_page(args: &Args, page: &std::path::Path) -> Result<(FrameCapture, Op
     for i in 0..frames {
         let time = args.time + f64::from(i) / 60.0;
         if let Some(app) = &mut app {
+            doc.set_viewport(args.viewport);
             app.frame(&mut doc, time);
         }
         doc.set_time(time);

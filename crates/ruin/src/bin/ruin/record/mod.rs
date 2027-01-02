@@ -859,14 +859,15 @@ pub fn run(o: &Options) -> Result<(), String> {
                 player.advance(&mut doc, t)?;
             }
         }
-        if let Some(app) = &mut app {
-            app.frame(&mut doc, t);
-        }
         let viewport = Viewport {
             width: players[first].size.0,
             height: players[first].size.1,
             auto_height: false,
         };
+        if let Some(app) = &mut app {
+            doc.set_viewport(viewport);
+            app.frame(&mut doc, t);
+        }
         let mut changed = doc.update(viewport) != Damage::None;
         if i == 0 {
             // The first frame lays out what the first steps aim at.

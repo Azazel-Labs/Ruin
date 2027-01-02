@@ -14,6 +14,7 @@ use rune::{Any, ContextError, Hash, Module, Value};
 
 use super::markup::{Needed, Prop, Type};
 use super::node::{Made, Table, shown};
+use super::page;
 use super::value::{text_of, type_name, value};
 
 // Rune's functions are Send and can't hold what's being built, so it's here while a component runs.
@@ -273,24 +274,19 @@ fn changed_by(now: &Value, sign: &str, by: &Value) -> Result<Value, VmError> {
 /// What `use_ref` gives: a value that the page isn't built from, or an element, as the `ref` it's given as.
 #[derive(Any, Clone)]
 #[rune(item = ::ruin)]
-pub(super) struct Ref(Rc<Referred>);
-
-struct Referred {
-    current: RefCell<Value>,
-    node: Cell<Option<NodeId>>,
-}
+pub(super) struct Ref(Rc<RefCell<Value>>);
 
 impl Ref {
-    fn get(&self) -> Value {
-        self.0.current.borrow().clone()
+    pub fn get(&self) -> Value {
+        self.0.borrow().clone()
     }
 
-    fn set(&self, to: Value) {
-        *self.0.current.borrow_mut() = to;
+    pub fn set(&self, to: Value) {
+        *self.0.borrow_mut() = to;
     }
 
-    pub fn is_of(&self, node: NodeId) {
-        self.0.node.set(Some(node));
+    pub fn is_same(&self, other: &Ref) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
     }
 }
 
@@ -302,6 +298,7 @@ enum Snap {
     Int(i64),
     Float(u64),
     Text(String),
+    Element(NodeId),
     List(Vec<Snap>),
     Object(Vec<(String, Snap)>),
 }
@@ -325,6 +322,9 @@ impl Snap {
         }
         if value.into_unit().is_ok() {
             return Ok(Snap::Nothing);
+        }
+        if let Some(node) = page::element(value) {
+            return Ok(Snap::Element(node));
         }
         if let Ok(state) = value.borrow_ref::<State>() {
             return Snap::of(&state.get(), depth + 1);
@@ -423,10 +423,7 @@ fn use_ref(name: &str, args: &[Value]) -> Result<Value, VmError> {
             return Ok(value(r.clone()));
         }
         let first = args.first().cloned().unwrap_or_else(|| value(()));
-        let r = Ref(Rc::new(Referred {
-            current: RefCell::new(first),
-            node: Cell::new(None),
-        }));
+        let r = Ref(Rc::new(RefCell::new(first)));
         s.hooks.kept.insert(id, Hook::Ref(r.clone()));
         Ok(value(r))
     })

@@ -121,6 +121,31 @@ impl Page {
         self.doc.update(self.viewport);
     }
 
+    /// A frame of an app, as a window runs one: `app` is given the page and the events since the last, and then the page is
+    /// updated. What the app did to the page itself, such as opening a dialog, makes events too, which it reads in
+    /// [`Document::events`] then and there, if it has a use for them. They aren't among the next frame's, as in a window.
+    ///
+    /// ```
+    /// # use ruin::test::Page;
+    /// # use ruin::{EventKind, Role};
+    /// let mut page = Page::new("<button>Play</button><p id=said></p>");
+    /// page.click(page.get(Role::Button, "Play"));
+    /// page.frame(|doc, events| {
+    ///     if events.iter().any(|e| e.kind == EventKind::Activated) {
+    ///         let said = doc.element_by_id("said").unwrap();
+    ///         doc.set_text(said, "Playing");
+    ///     }
+    /// });
+    /// page.get_by_text("Playing");
+    /// ```
+    pub fn frame(&mut self, app: impl FnOnce(&mut Document, &[Event])) {
+        self.events.extend_from_slice(self.doc.events());
+        let events = self.take_events();
+        self.doc.set_viewport(self.viewport);
+        app(&mut self.doc, &events);
+        self.doc.update(self.viewport);
+    }
+
     /// The page as assistive technology sees it now.
     pub fn tree(&self) -> AccessTree {
         self.doc.access_tree(self.user)

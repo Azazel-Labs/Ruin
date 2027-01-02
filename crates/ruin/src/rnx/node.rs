@@ -10,6 +10,7 @@ use rune::{Any, ContextError, Module, Value};
 use super::events;
 use super::hooks::{self, Ref};
 use super::markup::{Found, Given, Kind, Site};
+use super::page::{self, Refers};
 use super::value::{attr_of, component_data, text_of, type_name, value};
 
 /// Something that's shown. A list and what shows nothing stay, as what comes after them is told apart by its place.
@@ -30,7 +31,7 @@ pub(super) struct Node {
     pub handlers: Vec<(Arc<str>, Value)>,
     /// What an HTML component is given.
     pub inputs: Vec<(Arc<str>, Data)>,
-    pub refers: Option<Ref>,
+    pub refers: Option<Refers>,
     pub children: Rc<[Child]>,
 }
 
@@ -80,6 +81,7 @@ pub(super) fn module(found: Arc<OnceLock<Table>>) -> Result<Module, ContextError
     .build()?;
     hooks::install(&mut m, found)?;
     events::install(&mut m)?;
+    page::install(&mut m)?;
     Ok(m)
 }
 
@@ -213,9 +215,13 @@ impl Node {
     fn give(&mut self, name: Arc<str>, value: Value) -> Result<(), VmError> {
         if &*name == "ref" {
             match value.borrow_ref::<Ref>() {
-                Ok(r) => self.refers = Some(r.clone()),
+                Ok(r) => self.refers = Some(Refers::To(r.clone())),
                 Err(_) if value.into_unit().is_ok() => {}
-                Err(_) => return Err(wrong("ref", "what `use_ref()` made", &value)),
+                Err(_) if value.borrow_ref::<Function>().is_ok() => self.refers = Some(Refers::Calls(value.clone())),
+                Err(_) => {
+                    let what = "what `use_ref()` made, or a function that takes the element";
+                    return Err(wrong("ref", what, &value));
+                }
             }
             return Ok(());
         }

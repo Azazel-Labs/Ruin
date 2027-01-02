@@ -294,5 +294,6 @@ const LAYOUT: &str = r#"<html><head><style>
 
 mod discrete;
 mod display_contents;
+mod early;
 mod frame_history;
 mod z_order;

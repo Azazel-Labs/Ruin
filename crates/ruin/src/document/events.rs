@@ -267,6 +267,7 @@ impl Document {
     pub fn set_event_log(&mut self, on: bool) -> Change {
         if on != self.events.on {
             self.animating.events.clear();
+            self.early.told = 0;
             self.events.transition_events.clear();
             if on {
                 self.events.transitions.reset(&self.media, &self.tree);
@@ -328,13 +329,15 @@ impl Document {
         self.events.frame += 1;
         self.events.events.clear();
         self.events.events.append(&mut self.events.carried);
-        self.animating.events.clear();
+        self.next_motion_events();
         self.events.transition_events.clear();
     }
 
     /// Lets go of animation events on elements no longer in the tree. (Input's events stay, for cursors' counts.)
     pub(crate) fn forget_events(&mut self) {
-        let tree = &self.tree;
+        let (tree, told) = (&self.tree, &mut self.early.told);
+        let before = (self.animating.events.iter().take(*told)).filter(|e| tree.get(e.node).is_some());
+        *told = before.count();
         self.animating.events.retain(|e| tree.get(e.node).is_some());
     }
 

@@ -7,6 +7,7 @@ mod components;
 mod events;
 mod hooks;
 mod mistakes;
+mod refs;
 mod reload;
 mod templates;
 
@@ -52,11 +53,10 @@ impl Player {
 
     /// A frame: the page's events go to the UI, and it shows what came of them.
     pub fn step(&mut self) {
-        let events = self.page.take_events();
-        let doc = self.page.document_mut();
-        self.ui.handle(doc, &events);
-        self.ui.update(doc);
-        self.page.settle();
+        self.page.frame(|doc, events| {
+            self.ui.handle(doc, events);
+            self.ui.update(doc);
+        });
     }
 
     /// [`Player::step`], when nothing should go wrong.
@@ -68,10 +68,11 @@ impl Player {
 
     /// Reads a file that was just saved.
     pub fn reload(&mut self) {
-        let doc = self.page.document_mut();
-        self.ui.reload_if_changed(doc);
-        self.ui.update(doc);
-        self.page.settle();
+        self.page.frame(|doc, events| {
+            self.ui.handle(doc, events);
+            self.ui.reload_if_changed(doc);
+            self.ui.update(doc);
+        });
     }
 
     #[track_caller]

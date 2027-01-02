@@ -69,7 +69,7 @@ impl Document {
         self.sync_bars();
         self.sync_skips(viewport, true);
         self.input.page_moved = false;
-        let mut damage = self.update_pass(viewport);
+        let mut damage = self.first_pass(viewport);
         self.settle_containers(&mut damage, viewport);
         // Scroll buttons and markers show where their scroll containers are, as this layout and scroll has them.
         for _ in 0..carousel::PASSES {

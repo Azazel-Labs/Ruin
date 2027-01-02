@@ -69,19 +69,31 @@ pub(super) fn plain(message: &str, written: &str) -> String {
     if message.starts_with("Missing index by static string") || message.starts_with("Field `") {
         // `boat.nmae`, of an object or a type of the game's
         if let Some((of, field)) = written.rsplit_once('.') {
-            return format!("`{}` has no `{}`", of.trim(), field.trim());
+            let (of, field) = (of.trim(), field.trim());
+            return match message.contains("`()`") || message.contains("tuple::Tuple") {
+                true => format!("`{of}` is empty, so it has no `{field}`"),
+                false => format!("`{of}` has no `{field}`"),
+            };
         }
     }
     if message.starts_with("Missing instance function") {
         // `b.crew.lenght()`, whose last call is the one that's missing
-        let of = with_article(message.rsplit('`').nth(1).unwrap_or_default());
+        let of = message.rsplit('`').nth(1).unwrap_or_default();
         let mut depth = 0;
         let open = written.char_indices().rev().find(|&(_, c)| {
             depth += i32::from(c == ')') - i32::from(c == '(');
             c == '(' && depth == 0
         });
-        if let Some((_, method)) = open.and_then(|(i, _)| written[..i].rsplit_once('.')) {
-            return format!("{of} has no method `{}`", method.trim());
+        if let Some((on, method)) = open.and_then(|(i, _)| written[..i].rsplit_once('.')) {
+            let (on, method) = (on.trim(), method.trim());
+            return match of {
+                "()" | "::std::tuple::Tuple" if is_path(on) => {
+                    format!("`{on}` is empty, so it has no method `{method}`")
+                }
+                "::ruin::Ref" if is_path(on) => format!("`{on}` is a ref, and its element is `{on}.current`"),
+                "::ruin::Node" => format!("an element has no method `{method}`"),
+                _ => format!("{} has no method `{method}`", with_article(of)),
+            };
         }
     }
     if message.starts_with("Missing variable `") {
@@ -89,6 +101,11 @@ pub(super) fn plain(message: &str, written: &str) -> String {
         return format!("`{written}` can't be read here, as this `while let` gives its own the same name: use another");
     }
     message.to_owned()
+}
+
+/// Whether `code` is `a` or `a.b`, which can be said in a sentence.
+fn is_path(code: &str) -> bool {
+    code.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '.'))
 }
 
 /// A mistake as Ruin writes its own: where it is, what's wrong, and the line it's in.

@@ -34,11 +34,10 @@ impl Player {
 
     /// Gives the page's events to the UI and shows what came of it, as a frame does.
     pub fn step(&mut self) {
-        let events = self.page.take_events();
-        let doc = self.page.document_mut();
-        self.ui.handle(doc, &events);
-        self.ui.update(doc);
-        self.page.settle();
+        self.page.frame(|doc, events| {
+            self.ui.handle(doc, events);
+            self.ui.update(doc);
+        });
     }
 
     /// [`Player::step`], when nothing should go wrong: in the page neither, such as a property that Ruin doesn't know.
