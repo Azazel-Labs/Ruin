@@ -78,14 +78,8 @@ fn control(body: &str) -> bool {
     matches!(first, "if" | "else" | "for" | "/if" | "/for") || first.starts_with('/')
 }
 
-fn has_control(mut text: &str) -> bool {
-    while let Ok(Some(field)) = markup::next(text) {
-        if control(field.body) {
-            return true;
-        }
-        text = &text[field.end..];
-    }
-    false
+fn has_control(text: &str) -> bool {
+    markup::fields(text).map_while(Result::ok).any(|f| control(f.body))
 }
 
 fn after<'a>(body: &'a str, keyword: &str) -> Option<&'a str> {
@@ -94,26 +88,20 @@ fn after<'a>(body: &'a str, keyword: &str) -> Option<&'a str> {
 }
 
 fn tokenize<'a>(doc: &'a Document, n: NodeId, out: &mut Vec<Token<'a>>) {
-    let Some(mut text) = doc.tree().node(n).text() else {
+    let Some(text) = doc.tree().node(n).text() else {
         out.push(Token::Node(n));
         return;
     };
-    let mut offset = 0;
-    while let Ok(Some(field)) = markup::next(&text[offset..]) {
-        if control(field.body) {
-            let before = &text[..offset + field.open];
-            if !before.is_empty() {
-                out.push(Token::Text(n, before));
-            }
-            out.push(Token::Control(n, field.body.trim()));
-            text = &text[offset + field.end..];
-            offset = 0;
-        } else {
-            offset += field.end;
+    let mut from = 0;
+    for field in markup::fields(text).map_while(Result::ok).filter(|f| control(f.body)) {
+        if field.open > from {
+            out.push(Token::Text(n, &text[from..field.open]));
         }
+        out.push(Token::Control(n, field.body.trim()));
+        from = field.end;
     }
-    if !text.is_empty() {
-        out.push(Token::Text(n, text));
+    if from < text.len() {
+        out.push(Token::Text(n, &text[from..]));
     }
 }
 

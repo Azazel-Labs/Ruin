@@ -237,13 +237,18 @@ pub(crate) fn joined(e: &Expr) -> (Vec<String>, Vec<Expr>) {
 struct Parser<'a> {
     src: &'a str,
     pos: usize,
-    /// How many objects and lists what's read next is in.
+    /// How many parentheses, calls, objects, lists and choices what's read next is in.
     depth: usize,
+    operators: usize,
     sites: &'a Cell<u32>,
 }
 
-/// Objects and lists in one another, at most: each takes a few functions' room on the stack.
+/// Parentheses, objects and the like in one another, at most, and `!` and `-` in a row: each takes a few functions' room
+/// on the stack.
 const DEEPEST: usize = 64;
+
+/// Operators in one expression, at most: each can be a level of what's worked out, which takes room on the stack too.
+pub(super) const MOST_OPERATORS: usize = 256;
 
 impl<'a> Parser<'a> {
     fn new(src: &'a str, sites: &'a Cell<u32>) -> Self {
@@ -251,6 +256,7 @@ impl<'a> Parser<'a> {
             src,
             pos: 0,
             depth: 0,
+            operators: 0,
             sites,
         }
     }
@@ -289,8 +295,27 @@ impl<'a> Parser<'a> {
     }
 
     fn ternary(&mut self) -> Result<Expr, ParseError> {
+        if self.depth == DEEPEST {
+            return Err(self.error(format!("an expression is nested more than {DEEPEST} levels deep")));
+        }
+        self.depth += 1;
+        let made = self.choice();
+        self.depth -= 1;
+        made
+    }
+
+    fn operator(&mut self) -> Result<(), ParseError> {
+        self.operators += 1;
+        if self.operators > MOST_OPERATORS {
+            return Err(self.error(format!("an expression has more than {MOST_OPERATORS} operators")));
+        }
+        Ok(())
+    }
+
+    fn choice(&mut self) -> Result<Expr, ParseError> {
         let mut cond = self.binary(0)?;
         while self.eat("??") {
+            self.operator()?;
             let start = self.pos;
             let other = self.binary(0)?;
             let text = self.src[start..self.pos].trim();
@@ -331,6 +356,7 @@ impl<'a> Parser<'a> {
         'more: loop {
             for &(token, op) in Self::LEVELS[level] {
                 if self.eat(token) {
+                    self.operator()?;
                     let right = self.binary(level + 1)?;
                     left = Expr::Bin(op, Box::new(left), Box::new(right));
                     continue 'more;
@@ -342,13 +368,18 @@ impl<'a> Parser<'a> {
 
     fn unary(&mut self) -> Result<Expr, ParseError> {
         // `!=` is a comparison, not a `!`, but it can't start an operand anyway.
-        if self.eat("!") {
-            return Ok(Expr::Not(Box::new(self.unary()?)));
+        let not = self.eat("!");
+        if !not && !self.eat("-") {
+            return self.primary();
         }
-        if self.eat("-") {
-            return Ok(Expr::Neg(Box::new(self.unary()?)));
+        if self.depth == DEEPEST {
+            return Err(self.error(format!("an expression is nested more than {DEEPEST} levels deep")));
         }
-        self.primary()
+        self.depth += 1;
+        let of = self.unary();
+        self.depth -= 1;
+        let of = Box::new(of?);
+        Ok(if not { Expr::Not(of) } else { Expr::Neg(of) })
     }
 
     fn primary(&mut self) -> Result<Expr, ParseError> {
@@ -371,8 +402,11 @@ impl<'a> Parser<'a> {
             self.pos += end + 2;
             return Ok(Expr::Lit(Value::Str(rest[1..end + 1].into())));
         }
-        if matches!(c, '{' | '[') {
-            return self.nested();
+        if self.eat("{") {
+            return self.object();
+        }
+        if self.eat("[") {
+            return self.list();
         }
         if c.is_ascii_digit() || c == '.' {
             let len = rest
@@ -444,17 +478,6 @@ impl<'a> Parser<'a> {
         Ok(Expr::Name(Name::local(name, 0), field))
     }
 
-    /// An object or a list, which are next.
-    fn nested(&mut self) -> Result<Expr, ParseError> {
-        if self.depth == DEEPEST {
-            return Err(self.error(format!("objects and lists are nested more than {DEEPEST} levels deep")));
-        }
-        self.depth += 1;
-        let made = if self.eat("{") { self.object() } else { self.list() };
-        self.depth -= 1;
-        made
-    }
-
     /// An object's fields, after its `{`. JSON is one too, with its names in quotes.
     fn object(&mut self) -> Result<Expr, ParseError> {
         let mut fields: Vec<(String, Expr)> = Vec::new();
@@ -488,7 +511,6 @@ impl<'a> Parser<'a> {
 
     /// A list's items, after its `[`.
     fn list(&mut self) -> Result<Expr, ParseError> {
-        self.eat("[");
         let mut items = Vec::new();
         while !self.eat("]") {
             if !items.is_empty() && !self.eat(",") {
@@ -549,6 +571,23 @@ impl<'a> Parser<'a> {
         }
         self.pos += len;
         Ok(rest[..len].to_owned())
+    }
+}
+
+/// How many levels of operators, calls and the like `e` has.
+pub(super) fn levels(e: &Expr) -> usize {
+    let most = |all: &mut dyn Iterator<Item = &Expr>| all.map(levels).max().unwrap_or(0);
+    1 + match e {
+        Expr::Lit(_) | Expr::Name(..) | Expr::Null => 0,
+        Expr::Not(a) | Expr::Neg(a) => levels(a),
+        Expr::Bin(_, a, b) | Expr::Fallback(a, b, _) => levels(a).max(levels(b)),
+        Expr::If(a, b, c) => levels(a).max(levels(b)).max(levels(c)),
+        Expr::Choice(all) => most(&mut all.iter().flat_map(|c| c.guard.iter().map(|g| &g.0).chain([&c.field]))),
+        Expr::Call(_, args) | Expr::App { args, .. } | Expr::List(args) => most(&mut args.iter()),
+        Expr::Object(fields) => most(&mut fields.iter().map(|f| &f.1)),
+        Expr::Translate { key, attribute, args } => {
+            most(&mut args.iter().map(|a| &a.1).chain([&**key]).chain(attribute.as_deref()))
+        }
     }
 }
 

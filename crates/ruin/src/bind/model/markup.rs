@@ -15,19 +15,55 @@ fn is_json(body: &str) -> bool {
     name.is_some_and(|(_, rest)| rest.trim_start().starts_with(':'))
 }
 
-// Quoted braces belong to the expression, and so do an object's.
-pub(super) fn next(text: &str) -> Result<Option<Field<'_>>, String> {
-    let Some(open) = text.find('{') else { return Ok(None) };
-    if let Some(after) = text[open..].strip_prefix("{raw}")
-        && let Some(len) = after.find("{/raw}")
-    {
-        return Ok(Some(Field {
-            open,
-            body: "",
-            end: open + "{raw}".len() + len + "{/raw}".len(),
-            raw: Some(&after[..len]),
-        }));
+/// What `text` has in braces, in order, until one that's wrong. The places are in `text`.
+pub(super) struct Fields<'a> {
+    text: &'a str,
+    at: usize,
+    /// There's no `{/raw}` after `at`, so it isn't looked for again.
+    no_raw: bool,
+}
+
+pub(super) fn fields(text: &str) -> Fields<'_> {
+    Fields {
+        text,
+        at: 0,
+        no_raw: false,
     }
+}
+
+/// The first of them.
+pub(super) fn next(text: &str) -> Result<Option<Field<'_>>, String> {
+    fields(text).next().transpose()
+}
+
+impl<'a> Iterator for Fields<'a> {
+    type Item = Result<Field<'a>, String>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let text = self.text;
+        let open = self.at + text[self.at..].find('{')?;
+        if !self.no_raw
+            && let Some(after) = text[open..].strip_prefix("{raw}")
+        {
+            if let Some(len) = after.find("{/raw}") {
+                self.at = open + "{raw}".len() + len + "{/raw}".len();
+                return Some(Ok(Field {
+                    open,
+                    body: "",
+                    end: self.at,
+                    raw: Some(&after[..len]),
+                }));
+            }
+            self.no_raw = true;
+        }
+        let found = expression(text, open);
+        self.at = found.as_ref().map_or(text.len(), |f| f.end);
+        Some(found)
+    }
+}
+
+/// The expression in the braces that open at `open`. Quoted braces belong to it, and so do an object's.
+fn expression(text: &str, open: usize) -> Result<Field<'_>, String> {
     if text[open..].starts_with("{{") {
         return Err(crate::dom::markup::old_braces(&text[open..]));
     }
@@ -46,17 +82,17 @@ pub(super) fn next(text: &str) -> Result<Option<Field<'_>>, String> {
             inside -= 1;
         } else if c == '}' {
             let close = start + offset;
-            return Ok(Some(Field {
+            return Ok(Field {
                 open,
                 body: &text[start..close],
                 end: close + 1,
                 raw: None,
-            }));
+            });
         }
     }
     Err(format!(
         "`{{` with no `}}` in \"{}\": write `{{'{{'}}` to show one",
-        text.trim()
+        text[open..].trim()
     ))
 }
 
@@ -65,13 +101,15 @@ impl Model {
         &self,
         doc: &Document,
         node: NodeId,
-        mut text: &str,
+        text: &str,
         scope: Option<&Scope>,
     ) -> Result<Vec<Seg>, String> {
         let mut segs = Vec::new();
-        while let Some(field) = next(text)? {
-            if field.open > 0 {
-                segs.push(Seg::Lit(text[..field.open].into()));
+        let mut from = 0;
+        for field in fields(text) {
+            let field = field?;
+            if field.open > from {
+                segs.push(Seg::Lit(text[from..field.open].into()));
             }
             if let Some(raw) = field.raw {
                 segs.push(Seg::Lit(raw.into()));
@@ -91,10 +129,10 @@ impl Model {
                 })?;
                 segs.push(Seg::Expr(expr));
             }
-            text = &text[field.end..];
+            from = field.end;
         }
-        if !text.is_empty() {
-            segs.push(Seg::Lit(text.into()));
+        if from < text.len() {
+            segs.push(Seg::Lit(text[from..].into()));
         }
         Ok(segs)
     }

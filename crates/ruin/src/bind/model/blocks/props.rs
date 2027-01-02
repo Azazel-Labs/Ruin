@@ -47,6 +47,10 @@ impl Model {
             // A chain of components passing `x + x` must not double its
             // expression tree at every level without a bound.
             substitute(e, props, self.component.as_deref(), &mut 4096)?;
+            // Each takes room on the stack where it's worked out.
+            if expr::levels(e) > 2 * expr::MOST_OPERATORS {
+                return Err("expanded component expression is too deep".into());
+            }
         }
         let mut missing = false;
         expr::walk(e, &mut |part| {
@@ -71,20 +75,24 @@ impl Model {
                 continue;
             }
             let value = a.value.as_str();
-            let mut rest = value;
+            let mut from = 0;
             let mut parts = vec![];
-            while let Some(field) = markup::next(rest)? {
-                if field.open > 0 {
-                    parts.push(Expr::Lit(rest[..field.open].into()));
+            for field in markup::fields(value) {
+                let field = field?;
+                if field.open > from {
+                    parts.push(Expr::Lit(value[from..field.open].into()));
                 }
                 parts.push(match field.raw {
                     Some(raw) => Expr::Lit(raw.into()),
                     None => self.parse_local(field.body)?,
                 });
-                rest = &rest[field.end..];
+                from = field.end;
+                if parts.len() > expr::MOST_OPERATORS {
+                    return Err(format!("`{attr}` has more than {} values", expr::MOST_OPERATORS / 2));
+                }
             }
-            if !rest.is_empty() || parts.is_empty() {
-                parts.push(Expr::Lit(rest.into()));
+            if from < value.len() || parts.is_empty() {
+                parts.push(Expr::Lit(value[from..].into()));
             }
             let input = if parts.len() == 1 {
                 parts.pop().unwrap()
@@ -159,11 +167,11 @@ impl Model {
                 });
             }
         };
-        let fields = |mut text: &str| {
+        let fields = |text: &str| {
             if props.is_empty() {
                 return;
             }
-            while let Ok(Some(field)) = markup::next(text) {
+            for field in markup::fields(text).map_while(Result::ok) {
                 let body = field.body.trim();
                 if let Some((_, list)) = after(body, "for").and_then(|s| s.split_once(" in ")) {
                     if let Some((src, key)) = list.split_once(" key ") {
@@ -176,7 +184,6 @@ impl Model {
                     let body = after(body, "else").unwrap_or(body);
                     read(after(body, "if").unwrap_or(body));
                 }
-                text = &text[field.end..];
             }
         };
         for n in doc.tree().descendants(slot) {

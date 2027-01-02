@@ -1,5 +1,6 @@
 //! Values with braces of their own: objects, `json(...)`, and text between `{raw}` and `{/raw}`.
 use super::*;
+use crate::bind::model::markup;
 
 #[test]
 fn objects_and_lists_are_written_as_json() {
@@ -39,8 +40,8 @@ fn objects_and_lists_are_written_as_json() {
         assert!(message.contains(why), "{bad}: {message}");
     }
     let deep = |n: usize| parse(&format!("json({}{})", "[".repeat(n), "]".repeat(n)));
-    assert!(deep(64).is_ok());
-    assert!(deep(65).unwrap_err().message.contains("64 levels"));
+    assert!(deep(63).is_ok());
+    assert!(deep(64).unwrap_err().message.contains("64 levels deep"));
     assert!(deep(100_000).is_err());
 }
 
@@ -134,6 +135,85 @@ fn whats_raw_stays_as_it_is() {
     binds.flush(&mut doc);
     assert_eq!(text(&doc, "a"), "fn main() { run('{{x}}'); } costs 6, {if}.");
     assert_eq!(text(&doc, "c"), "{a}6");
+}
+
+/// Each is looked at once, however many there are: this took the square of their number.
+#[test]
+fn many_lone_raws_take_no_longer_than_other_values() {
+    let many = "{raw}".repeat(100_000);
+    let found = markup::fields(&many)
+        .map(|f| f.unwrap().body)
+        .filter(|b| *b == "raw")
+        .count();
+    assert_eq!(found, 100_000);
+    let mut doc = open(&format!("<p id='a' title='{many}'>{many}</p>"));
+    let mut binds = Bindings::new();
+    let model = Model::new(&binds);
+    model.value("raw", &binds.var(7u32));
+    bind(&model, &mut binds, &mut doc);
+    assert_eq!(doc.text_content(doc.element_by_id("a").unwrap()).len(), 100_000);
+}
+
+/// An input made from an input, and so on down, is one expression in the end.
+#[test]
+fn inputs_of_inputs_have_a_limit() {
+    let more = " + 1".repeat(250);
+    for (levels, fine) in [(2, true), (30, false)] {
+        let mut html = String::from("<template name='x-0'><b>{t}</b></template>");
+        for i in 1..levels {
+            html += &format!(
+                "<template name='x-{i}'><x-{} t='{{t{more}}}'></x-{}></template>",
+                i - 1,
+                i - 1
+            );
+        }
+        let mut doc = open(&format!("{html}<x-{0} t='{{a}}'></x-{0}>", levels - 1));
+        let mut binds = Bindings::new();
+        let model = Model::new(&binds);
+        model.value("a", &binds.var(1u32));
+        let root = doc.tree().root();
+        let errors = model.bind(&mut binds, &mut doc, root).errors;
+        assert_eq!(errors.is_empty(), fine, "{levels}: {errors:?}");
+    }
+}
+
+/// However long or deep what's written is, it's worked out or it's an error.
+#[test]
+fn expressions_have_limits() {
+    let n = 200_000;
+    let of = |open: &str, close: &str, n: usize| parse(&format!("{}1{}", open.repeat(n), close.repeat(n)));
+    for (open, close) in [
+        ("(", ")"),
+        ("!", ""),
+        ("-", ""),
+        ("[", "]"),
+        ("{a: ", "}"),
+        ("round(", ")"),
+        ("t(", ")"),
+        ("1 ? 1 : ", ""),
+        ("1 ? ", " : 1"),
+    ] {
+        let message = of(open, close, n).expect_err(open).message;
+        assert!(message.contains("levels deep"), "{open}: {message}");
+        assert!(of(open, close, 63).is_ok(), "{open}");
+    }
+    for more in ["+ 1", "?? 1", "&& 1", "== 1"] {
+        let message = of("", more, n).expect_err(more).message;
+        assert!(message.contains("more than 256 operators"), "{more}: {message}");
+        expr::eval(&of("", more, 256).unwrap(), &Names);
+    }
+    // An attribute of a component is joined as `+` joins.
+    let (one, many) = ("{a}", "{a}".repeat(100_000));
+    for (value, fine) in [(one.repeat(200), true), (many, false)] {
+        let mut doc = open(&format!(
+            "<template name='x-a'><b>{{t}}</b></template><x-a t='{value}'></x-a>"
+        ));
+        let mut binds = Bindings::new();
+        let model = Model::new(&binds);
+        model.value("a", &binds.var(1u32));
+        let root = doc.tree().root();
+        assert_eq!(model.bind(&mut binds, &mut doc, root).errors.is_empty(), fine);
+    }
 }
 
 #[test]
