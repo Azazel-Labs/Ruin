@@ -15,8 +15,6 @@ enum PresetSystem {
     Cyclic(&'static [&'static str]),
     Fixed(&'static [&'static str]),
     Additive(&'static [(u32, &'static str)]),
-    /// The same as text: `10 X 9 IX`.
-    Weights(&'static str),
     Extends(&'static str),
     LeadingZero,
     Disclosure(bool),
@@ -70,12 +68,6 @@ impl Preset {
                 d.additive = Some(s.iter().map(|&(n, s)| (n, Arc::from(s))).collect());
                 System::Additive
             }
-            Weights(text) => {
-                let mut parts = text.split(' ');
-                let pairs = std::iter::from_fn(|| Some((parts.next()?.parse().ok()?, Arc::from(parts.next()?))));
-                d.additive = Some(pairs.collect());
-                System::Additive
-            }
             Extends(name) => System::Extends(name.into()),
             LeadingZero => System::LeadingZero,
             Disclosure(open) => System::Disclosure(open),
@@ -100,22 +92,27 @@ pub(super) fn contains(name: &str) -> bool {
 }
 /// Where the style is among them.
 pub(super) fn place(name: &str) -> Option<usize> {
-    const NAMES: [&str; CORE] = {
-        let mut names = [""; CORE];
+    const NAMES: [&str; COUNT] = {
+        let mut names = [""; COUNT];
         let mut i = 0;
-        while i < CORE {
-            names[i] = data::DATA[i].name;
+        while i < COUNT {
+            names[i] = preset(i).name;
             i += 1;
         }
         names
     };
-    static INDEX: Names<128> = Names::new(&NAMES);
-    INDEX
-        .find(name, |i| data::DATA[i].name)
-        .or_else(|| Some(CORE + ready::place(name)?))
+    static INDEX: Names<512> = Names::new(&NAMES);
+    INDEX.find(name, |i| preset(i).name)
 }
-const CORE: usize = data::DATA.len();
-pub(super) const COUNT: usize = CORE + ready::COUNT;
+pub(super) const COUNT: usize = data::DATA.len() + ready::DATA.len();
+
+const fn preset(i: usize) -> &'static Preset {
+    if i < data::DATA.len() {
+        &data::DATA[i]
+    } else {
+        &ready::DATA[i - data::DATA.len()]
+    }
+}
 
 /// The core set includes aliases and fallbacks that page rules can override. Ready-made
 /// styles are independent and fall back only to decimal, so leave them shared and lazy.
@@ -128,10 +125,7 @@ pub(super) fn descriptors() -> &'static [(Arc<str>, Descriptors)] {
 pub(super) fn definition(at: usize) -> &'static Definition {
     static MADE: [OnceLock<Box<Definition>>; COUNT] = [const { OnceLock::new() }; COUNT];
     MADE[at].get_or_init(|| {
-        let own = match at.checked_sub(CORE) {
-            Some(i) => ready::preset(i).descriptors(),
-            None => data::DATA[at].descriptors(),
-        };
+        let own = preset(at).descriptors();
         let System::Extends(parent) = &own.system else {
             return Box::new(Definition::initial(&own));
         };
@@ -154,8 +148,5 @@ pub(super) fn style(name: &str, rtl: bool) -> Option<Style> {
 
 #[cfg(test)]
 pub(super) fn names() -> impl Iterator<Item = &'static str> {
-    data::DATA
-        .iter()
-        .map(|p| p.name)
-        .chain((0..ready::COUNT).map(ready::name))
+    data::DATA.iter().chain(ready::DATA).map(|p| p.name)
 }

@@ -2,8 +2,6 @@
 //! link. Each definition keeps the file and span the author wrote it in.
 use super::*;
 #[cfg(feature = "bind")]
-use ruin_css::sort::Sort as _;
-#[cfg(feature = "bind")]
 use std::collections::HashSet;
 
 impl Document {
@@ -33,7 +31,9 @@ impl Document {
                     .with_help(format!("supply `{path}` or use `??` for an optional field")),
             );
         }
-        warnings.order_by(|a, b| (a.source.0, a.span.start, &a.message).cmp(&(b.source.0, b.span.start, &b.message)));
+        warnings.sort_unstable_by(|a, b| {
+            (a.source.0, a.span.start, &a.message).cmp(&(b.source.0, b.span.start, &b.message))
+        });
         // Several rows can come from the same call in the markup.
         warnings.dedup();
         warnings
