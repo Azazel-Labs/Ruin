@@ -187,6 +187,7 @@ impl Document {
             view_transition: None,
             leaving: Vec::new(),
             wake: f64::INFINITY,
+            early: Default::default(),
             animating: Default::default(),
             registered: Arc::from([]),
             selections: Default::default(),

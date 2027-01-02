@@ -129,7 +129,7 @@ An element is a value, wherever Rune has one: `let row = <li>…</li>;`. A funct
 component ends with its markup.
 
 - `{…}` is Rune: text, a number, an element, a list or an iterator of those. `()`, `None`, `true` and `false` show nothing.
-- `<>…</>` holds several elements without one around them.
+- `<>…</>` holds several elements without one around them. A component gives one element, so two side by side need it.
 - `<!-- … -->` is a comment, and so is `{/* … */}`.
 - Text is as JSX has it: a line's indentation and the line break after it are gone, and a space within a line stays.
 
@@ -207,7 +207,7 @@ then changes only what came out different. Hooks are how it remembers from one r
 | | |
 |---|---|
 | `let n = use_state(0);` | `n.value` reads it and `n.value = 1`, `n.value += 1`, `n.set(1)`, `n.update(\|n\| n * 2)` and `n.toggle()` change it. `use_state(\|\| …)` makes the first one only once. |
-| `let times = use_ref(0);` | `times.current`, for what the page doesn't show. |
+| `let times = use_ref(0);` | `times.current`, for what the page doesn't show, or for [an element](#elements). |
 | `let sorted = use_memo(\|\| sort(list), [list]);` | Works something out again only when what's in the list changes. |
 | `use_effect(\|\| …, [id]);` | Runs once the page is there, and again when what's in the list changes. A function that it returns ends what it began. |
 | `let theme = use_context("theme");` | What the nearest `<Provide theme={…}>` around it gives. A second argument is for when there's none. |
@@ -235,13 +235,55 @@ fn use_open() {
 
 An event goes to the element first and then to those around it, until `e.stop()`. It has these fields, and `()` for what
 doesn't apply: `name`, `value`, `checked`, `x`, `y`, `dx`, `dy`, `key`, `shift`, `ctrl`, `alt`, `meta`, `open`, `dropped`,
-`detail`, `animation` and `property`.
+`detail`, `animation` and `property`. `target` is the element it happened to, and `current_target` the one whose handler this
+is: both are [elements](#elements).
 
 The names are the web's: `onclick`, `oninput`, `onsubmit`, `onfocus`, `onkeydown`, `onpointerdown`, `onpointermove`,
 `onpointerup`, `oncontextmenu`, `onwheel`, the `ondrag…` ones and `ondrop`, `ontoggle`, `oncancel`, `onclose`, and those of
 animations and transitions. `onnavblocked` is Ruin's own, for a gamepad that has nowhere further to go.
 
 A handler may return a `Result`. An `Err` is told like any mistake, so `game.sell(find)?` is enough.
+
+## Elements
+
+`ref={input}`, with a `use_ref()`, puts the element in `input.current` for as long as it's in the page. Handlers and effects can
+then do what markup has no word for:
+
+```text
+fn Search({ open }) {
+    let input = use_ref();
+    use_effect(|| { input.current.focus(); }, [open]);
+    <input ref={input} type="search" />
+}
+
+let sure = use_ref();
+<>
+    <button onclick={|| sure.current.show_modal()}>Sell the boat</button>
+    <dialog ref={sure} onclose={|e| if e.value == "yes" { sell(); }}>
+        <button onclick={|| sure.current.close("yes")}>Yes, sell it</button>
+    </dialog>
+</>
+```
+
+| | |
+|---|---|
+| Focus | `focus()`, `blur()`, `is_focused` |
+| Place and size | `rect()` has `x`, `y`, `width`, `height`, `left`, `top`, `right` and `bottom`, in the page. `client_width`, `client_height`, `scroll_width`, `scroll_height` |
+| Scrolling | `scroll_into_view()`, `scroll_to(x, y)`, `scroll_by(dx, dy)`, and `scroll_left` and `scroll_top`, which can be set |
+| Dialogs and popovers | `show_modal()`, `show()`, `close("answer")`, `return_value`, `show_popover()`, `hide_popover()`, `toggle_popover()`, `is_open` |
+| Controls | `value` and `checked`, which can be set, `is_valid`, `click()`, `select_all()`, `select_range(from, to)`, `selection_start`, `selection_end` |
+| The rest | `id`, `tag`, `text`, `attr("href")`, `contains(other)`, `is_in_page()`, `emit("app-saved", "draft")`, `restart_animations()` |
+
+- It all happens at once. What an effect measures is as the change before it has it, so a tooltip can be put beside its button
+  before anyone sees it somewhere else.
+- `input.current` is `()` while there's no such element: `if menu.current != () { … }`.
+- A component hands a ref on as it does any prop: `<Field input={input} />`, and in it `<input ref={input} />`.
+- `ref={|el| …}` is called with each new element. A function that it returns runs when the element leaves. That's for a list,
+  where every row has one.
+- While the page is being built, there's no page to ask, and a message says so.
+
+A program that runs the page with `Ui::frame` and no window of Ruin's tells the page its size first, with
+`Document::set_viewport`, for what's measured on the very first frame.
 
 ## HTML components
 
@@ -282,6 +324,9 @@ know, a handler that returns an `Err`, and a loop that never ends, which is stop
 | `{...rest}` | `{..rest}` |
 | `<Theme.Provider value={x}>` | `<Provide theme={x}>` |
 | `onChange` for each key typed | `oninput` |
+| `const el = useRef(null)`, `forwardRef` | `let el = use_ref()`, and a prop like any other |
+| `el.current?.focus()` | `el.current.focus()`, as it's there in handlers and effects while the element is |
+| `useLayoutEffect` | `use_effect`, which runs before the page is drawn |
 
 Its compile step is small and in memory: markup becomes calls, and the rest of the file is handed to Rune as it is. There's
 nothing to install, and no folder of output. All of it is built on what any front end can use,

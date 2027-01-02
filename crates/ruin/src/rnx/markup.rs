@@ -184,6 +184,8 @@ enum Before {
     Value,
     /// `}`: a block's end, which a value can follow.
     Block,
+    /// An element's end, which another can't follow.
+    Element,
 }
 
 impl<'a> Compiler<'a> {
@@ -258,6 +260,7 @@ impl<'a> Compiler<'a> {
             }
             last_block = None;
             match c {
+                '{' if before == Before::Element => return self.second_element(),
                 '"' => {
                     self.copy(quoted(rest, '"'));
                     before = Before::Value;
@@ -328,9 +331,11 @@ impl<'a> Compiler<'a> {
                         before = Before::Value;
                     }
                 }
+                '<' if before == Before::Element && self.is_tag() => return self.second_element(),
                 '<' if self.is_element(before) => {
+                    let style = rest.starts_with("<style");
                     self.element()?;
-                    before = Before::Value;
+                    before = if style { Before::Operator } else { Before::Element };
                 }
                 c if c.is_alphanumeric() || c == '_' => {
                     let len = rest
@@ -468,9 +473,32 @@ impl<'a> Compiler<'a> {
     }
 
     fn is_element(&self, before: Before) -> bool {
+        self.is_tag() && matches!(before, Before::Operator | Before::Block)
+    }
+
+    fn is_tag(&self) -> bool {
         let next = self.rest()[1..].chars().next();
-        let tag = next.is_some_and(|c| c.is_ascii_alphabetic() || c == '>' || c == '/');
-        tag && matches!(before, Before::Operator | Before::Block)
+        next.is_some_and(|c| c.is_ascii_alphabetic() || c == '>' || c == '/')
+    }
+
+    /// What's wrong with the element here, right after another.
+    fn second_element(&self) -> Result<Option<Range<usize>>, Mistake> {
+        let rest = self.rest();
+        if rest.starts_with("</") {
+            let len = self.through(0, ">");
+            return self.mistake(self.at..self.at + len, "this closes an element that isn't open");
+        }
+        let name = rest[1..].find(|c: char| !c.is_alphanumeric() && !matches!(c, '-' | '_' | ':'));
+        let len = if rest.starts_with('{') {
+            0
+        } else {
+            name.unwrap_or_default()
+        };
+        Err(Mistake {
+            span: self.at..self.at + 1 + len,
+            message: "code has one element as its value, and this is another after it".into(),
+            help: Some("put all of them in `<>` and `</>`, which make one of them".into()),
+        })
     }
 
     fn line(&self, at: usize) -> usize {

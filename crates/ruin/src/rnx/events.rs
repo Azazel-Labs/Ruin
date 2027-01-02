@@ -5,10 +5,11 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use ruin::document::{AnimationEventKind, Key, TransitionEventKind};
-use ruin::{Document, Event, EventKind, Modifiers, NodeId};
+use ruin::{Document, Event, EventKind, Modifiers, NodeId, User};
 use rune::runtime::Protocol;
 use rune::{Any, ContextError, Module, Value};
 
+use super::page::InPage;
 use super::value::value;
 
 /// The events of Ruin's own. `on:name` is for those an HTML component or the app gives a name.
@@ -57,10 +58,13 @@ struct Inner {
     fields: Vec<(&'static str, Value)>,
     mods: Modifiers,
     stopped: Cell<bool>,
+    /// The element whose handler runs, of those it goes by on its way up.
+    at: Cell<Option<NodeId>>,
 }
 
 /// An event on its way up from `node`.
 pub(super) struct Sent {
+    pub user: User,
     pub node: NodeId,
     pub name: String,
     pub happening: Happening,
@@ -69,7 +73,8 @@ pub(super) struct Sent {
 }
 
 /// What it may have: `event.value` and so on.
-const FIELDS: [&str; 12] = [
+const FIELDS: [&str; 13] = [
+    "target",
     "value",
     "checked",
     "x",
@@ -91,11 +96,16 @@ impl Happening {
             fields,
             mods,
             stopped: Cell::new(false),
+            at: Cell::new(None),
         }))
     }
 
     pub fn is_stopped(&self) -> bool {
         self.0.stopped.get()
+    }
+
+    pub fn is_at(&self, node: NodeId) {
+        self.0.at.set(Some(node));
     }
 
     fn field(&self, name: &str) -> Value {
@@ -107,7 +117,7 @@ impl Happening {
 /// `event` as a handler hears it, or `None` for one that none can ask for.
 pub(super) fn of(doc: &Document, event: &Event) -> Option<Sent> {
     let at = |x: f32, y: f32| vec![("x", value(f64::from(x))), ("y", value(f64::from(y)))];
-    let (name, fields, bubbles) = match &event.kind {
+    let (name, mut fields, bubbles) = match &event.kind {
         EventKind::Activated => ("onclick", vec![], true),
         EventKind::Edited => ("oninput", values(doc, event.node), true),
         EventKind::Submitted => ("onsubmit", values(doc, event.node), true),
@@ -139,16 +149,20 @@ pub(super) fn of(doc: &Document, event: &Event) -> Option<Sent> {
         ),
         EventKind::Custom { name, detail } => {
             let name = format!("on:{name}");
+            let fields = vec![("detail", text(detail)), target(event.node)];
             return Some(Sent {
+                user: event.user,
                 node: event.node,
-                happening: Happening::new(&name, vec![("detail", text(detail))], event.mods),
+                happening: Happening::new(&name, fields, event.mods),
                 name,
                 bubbles: true,
             });
         }
         _ => return None,
     };
+    fields.push(target(event.node));
     Some(Sent {
+        user: event.user,
         node: event.node,
         name: name.to_owned(),
         happening: Happening::new(name, fields, event.mods),
@@ -156,12 +170,18 @@ pub(super) fn of(doc: &Document, event: &Event) -> Option<Sent> {
     })
 }
 
+/// The element that it happened to.
+fn target(node: NodeId) -> (&'static str, Value) {
+    ("target", value(InPage(node)))
+}
+
 /// The animations and transitions that got somewhere in the page's last update.
 pub(super) fn of_motion(doc: &Document) -> Vec<Sent> {
     let sent = |node, name: &str, what, which: &str| Sent {
+        user: User::FIRST,
         node,
         name: name.to_owned(),
-        happening: Happening::new(name, vec![(what, text(which))], Modifiers::NONE),
+        happening: Happening::new(name, vec![(what, text(which)), target(node)], Modifiers::NONE),
         bubbles: true,
     };
     let animations = doc.animation_events().iter().filter_map(|e| {
@@ -236,6 +256,9 @@ pub(super) fn install(m: &mut Module) -> Result<(), ContextError> {
     for name in FIELDS {
         m.field_function(&Protocol::GET, name, move |e: &Happening| e.field(name))?;
     }
+    m.field_function(&Protocol::GET, "current_target", |e: &Happening| {
+        e.0.at.get().map_or_else(|| value(()), |node| value(InPage(node)))
+    })?;
     m.field_function(&Protocol::GET, "name", |e: &Happening| e.0.name.clone())?;
     m.field_function(&Protocol::GET, "shift", |e: &Happening| e.0.mods.shift)?;
     m.field_function(&Protocol::GET, "ctrl", |e: &Happening| e.0.mods.ctrl)?;

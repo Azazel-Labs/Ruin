@@ -40,6 +40,7 @@ mod files;
 mod hooks;
 mod markup;
 mod node;
+mod page;
 mod program;
 mod report;
 mod tell;

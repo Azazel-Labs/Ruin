@@ -140,6 +140,7 @@ mod domain;
 mod drag;
 mod dropdown;
 mod dump;
+mod early;
 mod edit;
 mod effect_inputs;
 mod element;
@@ -444,6 +445,8 @@ pub struct Document {
     pub(crate) leaving: Vec<leaving::Leaving>,
     /// When something outside the page's styles changes next, on the clock's time ([`Document::wake_at`]).
     wake: f64,
+    /// A layout since the last update ([`Document::lay_out_now`]).
+    early: early::Early,
     /// The keyframe animations' state between updates.
     animating: animate::Animating,
     /// The custom properties the host registered (see [`Document::register_property`]).

@@ -105,6 +105,7 @@ impl Page {
     /// Runs it for a few frames, and gives everything that's wrong with it and where. That `App` isn't given something is no
     /// mistake in the files, as the program they're for does, and all of their code was checked before it's told.
     pub fn mistakes(&mut self, doc: &mut Document, viewport: Viewport) -> (Vec<Diagnostic>, Sources) {
+        doc.set_viewport(viewport);
         for _ in 0..4 {
             self.ui.frame(doc);
             doc.update(viewport);

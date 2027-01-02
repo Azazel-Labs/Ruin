@@ -33,6 +33,21 @@ fn a_mistake_is_told_of_where_it_is() {
             "`</b>` doesn't close the `<p>` of line 3",
         ),
         (
+            "    <p>one</p>\n    <p>two</p>",
+            "ui/main.rnx:4:5: error[markup]",
+            "put all of them in `<>` and `</>`",
+        ),
+        (
+            "    <p>one</p>\n    {game.crowns}",
+            "ui/main.rnx:4:5: error[markup]",
+            "code has one element as its value, and this is another after it",
+        ),
+        (
+            "    <p>one</p></b>",
+            "ui/main.rnx:3:15: error[markup]",
+            "this closes an element that isn't open",
+        ),
+        (
             "    <div>\n<p>one</p>",
             "ui/main.rnx:3:5: error[markup]",
             "this `<div>` is never closed",

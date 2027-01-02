@@ -9,9 +9,9 @@ use ruin::bind::{ComponentLibrary, Data};
 use ruin::reconcile::{Element, Reconciler};
 use ruin::{Document, EditError, NodeId, Severity};
 
-use super::hooks::Ref;
 use super::markup::{Kind, Site};
 use super::node::{Node, is_input};
+use super::page::Attached;
 use super::tree::Shown;
 
 /// What the page has of ours once it's told.
@@ -20,7 +20,8 @@ pub(super) struct Told {
     /// The elements that have handlers.
     pub nodes: HashMap<NodeId, Rc<Node>>,
     pub autofocused: HashSet<NodeId>,
-    pub refs: Vec<(Ref, NodeId)>,
+    /// The elements that have a `ref`, in the page's order.
+    pub refs: Vec<Attached>,
     /// What's wrong with HTML components, and with which.
     pub wrong: Vec<Wrong>,
     warned: HashSet<(Rc<str>, u32, u32, String)>,
@@ -82,8 +83,13 @@ impl Told {
         if node.site.given.iter().any(|(n, _)| &**n == "checked") {
             doc.set_checked(id, node.attr("checked").is_some());
         }
-        if let Some(r) = &node.refers {
-            self.refs.push((r.clone(), id));
+        if let Some(refers) = &node.refers {
+            self.refs.push(Attached {
+                site: node.site.clone(),
+                node: id,
+                refers: refers.clone(),
+                end: None,
+            });
         }
         if !node.handlers.is_empty() {
             self.nodes.insert(id, node.clone());
