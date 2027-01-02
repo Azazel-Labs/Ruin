@@ -105,7 +105,7 @@ fn a_bound_pages_own_braces_stay_text() {
     let (report, _) = folder.upgrade(true);
     assert_eq!(folder.read("a.html"), expected);
     assert_eq!(folder.read("b.html"), "<p>{gold} {name}</p>");
-    assert!(report.contains("`{name}` was text"), "{report}");
+    assert!(report.contains("`{name}` is a binding now"), "{report}");
     assert_eq!(folder.read("c.html"), upgraded);
     assert_eq!(folder.upgrade(true).1, 0);
 
@@ -128,6 +128,31 @@ fn a_bound_pages_own_braces_stay_text() {
     assert_eq!(doc.attr(of("div"), "title"), Some("of {0}"));
     assert_eq!(doc.text_content(of("pre")), "fn main() { if a {b} }");
     assert_eq!(doc.text_content(of("p")), "Hello {0}, 25 and { alone");
+}
+
+/// What one run wrote isn't the page's own to the next, which people do to see what's left.
+#[test]
+fn a_second_run_changes_nothing() {
+    let left = r#"<p data-t="hint">Press <b>A</b></p>"#;
+    for (page, once) in [
+        (
+            r#"<p>{{-gold}}, {{2 * gold}}, {{gold > 3 ? 'rich; spend it' : 'poor'}} {{'a'}} {{"a" + gold}}</p>"#,
+            r#"<p>{-gold}, {2 * gold}, {gold > 3 ? 'rich; spend it' : 'poor'} {'a'} {"a" + gold}</p>"#,
+        ),
+        (
+            r#"<i data-if="a == 'x;y'" title="{{-gold}}">{0} {"a": 1} {{gold}}</i><b data-for="p in all">{{p}}</b>"#,
+            r#"{if a == 'x;y'}<i title="{-gold}">{raw}{0} {"a": 1}{/raw} {gold}</i>{/if}{for p in all}<b>{p}</b>{/for}"#,
+        ),
+    ] {
+        let folder = Folder::new("twice", &[("a.html", &format!("{page}{left}"))]);
+        folder.upgrade(true);
+        let once = format!("{once}{left}");
+        assert_eq!(folder.read("a.html"), once);
+        let (report, count) = folder.upgrade(true);
+        assert_eq!((folder.read("a.html"), count), (once, 0), "{report}");
+        let lists = report.matches("is a binding now").count();
+        assert!(lists == 0 || !page.contains("data-if"), "{report}");
+    }
 }
 
 #[test]
