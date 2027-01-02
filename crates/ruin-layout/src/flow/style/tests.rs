@@ -10,7 +10,6 @@ fn defaults_match() {
         dummy: core::marker::PhantomData,
         display: Default::default(),
         item: Default::default(),
-        item_stretches_auto_width: false,
         line_baseline: Default::default(),
         box_sizing: Default::default(),
         direction: Default::default(),
@@ -54,6 +53,7 @@ fn defaults_match() {
         grid_auto_columns: Default::default(),
         grid_auto_flow: Default::default(),
         fit_tolerance: super::LengthPercentage::length(0.0),
+        lanes_direction: Default::default(),
         grid_row: Line {
             start: GridPlacement::Auto,
             end: GridPlacement::Auto,

@@ -389,8 +389,13 @@ pub struct DetailedStacks {
     pub axis: AbstractAxis,
     /// The room between an item and the one before it
     pub gap: f32,
-    /// From where the first ones start to where the longest track ends
+    /// From where the first ones start to where the longest track ends, or the other way around if they stack from the
+    /// far end
     pub extent: Line<f32>,
+    /// Whether they do
+    pub fill_reverse: bool,
+    /// Whether the last track is taken first
+    pub track_reverse: bool,
     /// Item by item as in [`DetailedGridInfo::items`]
     pub items: Vec<DetailedStackedItem>,
 }

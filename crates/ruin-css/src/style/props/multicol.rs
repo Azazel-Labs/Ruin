@@ -60,13 +60,21 @@ pub(super) fn longhands(name: &str) -> Option<&'static [&'static str]> {
     })
 }
 
-/// Copies multi-column or break longhand `name`, or `fit-tolerance`, which is kept with them, from `p` into `s` (for `inherit` and `initial`); `false` if it
-/// isn't one. `width` freezes a relative length as `p` computes it.
+/// Copies multi-column or break longhand `name`, or one of the lanes', which are kept with them, from `p` into `s` (for
+/// `inherit` and `initial`); `false` if it isn't one. `width` freezes a relative length as `p` computes it.
 pub(super) fn copy(s: &mut ComputedStyle, name: &str, p: &ComputedStyle, width: impl Fn(Length) -> Length) -> bool {
     let c = p.columns();
     if name == "fit-tolerance" {
         let tolerance = c.fit_tolerance.map(width);
         s.set_columns(|c| c.fit_tolerance = tolerance);
+        return true;
+    }
+    if name == "grid-lanes-direction" {
+        s.set_columns(|to| to.lanes_direction = c.lanes_direction);
+        return true;
+    }
+    if name == "grid-lanes-pack" {
+        s.set_columns(|to| to.lanes_dense = c.lanes_dense);
         return true;
     }
     let decl = match name {
@@ -214,6 +222,28 @@ pub(super) fn tolerance(i: &mut Input<'_, '_>) -> Option<Option<Length>> {
         return Some(Some(Length::Px(f32::INFINITY)));
     }
     i.length_at_least_zero().map(Some)
+}
+
+/// `grid-lanes-direction`: `normal`, or `row` or `column`, `fill-reverse` and `track-reverse`, any of them once.
+pub(super) fn lanes_direction(i: &mut Input<'_, '_>) -> Option<LanesDirection> {
+    let mut to = LanesDirection::default();
+    if i.eat_ident("normal") {
+        return Some(to);
+    }
+    while !i.at_end() {
+        if to.rows.is_none() && i.eat_ident("row") {
+            to.rows = Some(true);
+        } else if to.rows.is_none() && i.eat_ident("column") {
+            to.rows = Some(false);
+        } else if !to.fill_reverse && i.eat_ident("fill-reverse") {
+            to.fill_reverse = true;
+        } else if !to.track_reverse && i.eat_ident("track-reverse") {
+            to.track_reverse = true;
+        } else {
+            return None;
+        }
+    }
+    (to != LanesDirection::default()).then_some(to)
 }
 
 /// A gap: `normal` (`None`) or a length that isn't negative.

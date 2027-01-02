@@ -2107,6 +2107,30 @@
     },
     {
       "kind": "property",
+      "name": "grid-lanes-direction",
+      "note": "Which way the lanes of display: grid-lanes run, and from which end they fill: normal, row, column, and each with fill-reverse, track-reverse or both.",
+      "evidence": "crates/ruin-layout/src/layout/tests/masonry.rs",
+      "proposal": {
+        "name": "grid-lanes-direction, CSS Grid Layout Module Level 3",
+        "href": "https://drafts.csswg.org/css-grid-3/",
+        "stage": "Proposed for the draft, with web-platform-tests that are marked tentative. It may still change.",
+        "differs": "It does what those tests expect, but for two about a column filled from its end, one of which contradicts others."
+      }
+    },
+    {
+      "kind": "property",
+      "name": "grid-lanes-pack",
+      "note": "How display: grid-lanes fills its lanes: normal, or dense to put an item in an earlier gap that it fits.",
+      "evidence": "crates/ruin-layout/src/layout/tests/masonry.rs",
+      "proposal": {
+        "name": "grid-lanes-pack, CSS Grid Layout Module Level 3",
+        "href": "https://drafts.csswg.org/css-grid-3/",
+        "stage": "Proposed for the draft, with web-platform-tests that are marked tentative. It may still change.",
+        "differs": "It does what those tests expect, but for two about a column filled from its end, one of which contradicts others."
+      }
+    },
+    {
+      "kind": "property",
       "name": "effect",
       "note": "Composes registered host effects by custom identifier. The host supplies CPU/GPU implementations and parameter schemas.",
       "evidence": "crates/ruin/src/document/clock.rs",

@@ -132,6 +132,37 @@ fn the_group_is_kept_only_while_something_is_set() {
 }
 
 #[test]
+fn lanes_go_the_way_they_are_told() {
+    let direction = |v: &str| match parse_str("grid-lanes-direction", v).ok()?.as_slice() {
+        [Decl::LanesDirection(d)] => Some((d.rows, d.fill_reverse, d.track_reverse)),
+        d => panic!("{v}: {d:?}"),
+    };
+    assert_eq!(direction("normal"), Some((None, false, false)));
+    assert_eq!(direction("row"), Some((Some(true), false, false)));
+    assert_eq!(direction("fill-reverse column"), Some((Some(false), true, false)));
+    assert_eq!(direction("track-reverse fill-reverse"), Some((None, true, true)));
+    for v in [
+        "",
+        "normal row",
+        "row column",
+        "row row",
+        "fill-reverse fill-reverse",
+        "reverse",
+    ] {
+        assert_eq!(direction(v), None, "{v}");
+    }
+    assert!(matches!(
+        parse_str("grid-lanes-pack", "dense").unwrap()[..],
+        [Decl::LanesPack(true)]
+    ));
+    assert!(matches!(
+        parse_str("grid-lanes-pack", "normal").unwrap()[..],
+        [Decl::LanesPack(false)]
+    ));
+    assert!(parse_str("grid-lanes-pack", "dense normal").is_err());
+}
+
+#[test]
 fn fit_tolerance_is_kept_with_the_columns() {
     let tolerance = |v: &str| match parse_str("fit-tolerance", v).ok()?.as_slice() {
         [Decl::FitTolerance(t)] => Some(*t),

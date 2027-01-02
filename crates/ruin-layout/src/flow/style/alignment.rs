@@ -270,6 +270,17 @@ impl AlignItems {
         }
     }
 
+    /// This alignment along an axis that's filled from its end, if `reversed`: `flex-start` is the end there, as `normal`
+    /// is, and `flex-end` the start.
+    pub(crate) const fn follow(self, reversed: bool) -> Self {
+        let keyword = match self.keyword {
+            AlignItemsKeyword::FlexStart | AlignItemsKeyword::Normal if reversed => AlignItemsKeyword::End,
+            AlignItemsKeyword::FlexEnd if reversed => AlignItemsKeyword::Start,
+            keyword => keyword,
+        };
+        Self { keyword, ..self }
+    }
+
     /// Returns the underlying position keyword, discarding the safety modifier.
     #[inline]
     pub const fn keyword(self) -> AlignItemsKeyword {

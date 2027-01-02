@@ -351,6 +351,9 @@ impl Contain {
     pub(crate) const LINE_CENTER: Contain = Contain(1 << 12);
     /// A hypothetical empty inline line aligns its insertion point at inline-end.
     pub(crate) const LINE_END: Contain = Contain(1 << 13);
+    /// Nor this: the box's width is a form control's own, standing in for `auto` (see
+    /// [`CoreStyle::stretches_auto_width`](crate::flow::CoreStyle::stretches_auto_width)).
+    pub const STRETCHES_WIDTH: Contain = Contain(1 << 14);
     /// The containment implied by `contain: content` (`layout paint`, ignoring style containment)
     pub const CONTENT: Contain = Contain(Contain::LAYOUT.0 | Contain::PAINT.0);
 

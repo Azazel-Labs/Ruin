@@ -549,6 +549,30 @@ impl Placement {
     }
 }
 
+/// Which way items go into a grid, or into lanes, which have `grid-lanes-pack` to say that they go back to fill room too.
+fn auto_flow(s: &ComputedStyle) -> crate::flow::GridAutoFlow {
+    let lanes_dense = s.display.inner() == Display::GridLanes && s.columns().lanes_dense;
+    match s.grid_auto_flow {
+        GridAutoFlow::Row if !lanes_dense => crate::flow::GridAutoFlow::Row,
+        GridAutoFlow::Column if !lanes_dense => crate::flow::GridAutoFlow::Column,
+        GridAutoFlow::Row | GridAutoFlow::RowDense => crate::flow::GridAutoFlow::RowDense,
+        GridAutoFlow::Column | GridAutoFlow::ColumnDense => crate::flow::GridAutoFlow::ColumnDense,
+    }
+}
+
+/// `grid-lanes-direction`, of lanes alone: other boxes share their style, whatever it says.
+fn lanes_direction(s: &ComputedStyle) -> crate::flow::LanesDirection {
+    if s.display.inner() != Display::GridLanes {
+        return crate::flow::LanesDirection::DEFAULT;
+    }
+    let direction = s.columns().lanes_direction;
+    let axis = direction.rows.map(|rows| match rows {
+        true => crate::flow::AbsoluteAxis::Vertical,
+        false => crate::flow::AbsoluteAxis::Horizontal,
+    });
+    crate::flow::LanesDirection::new(axis, direction.fill_reverse, direction.track_reverse)
+}
+
 /// `column-gap: normal`: `1em` between columns, nothing between flex or grid tracks.
 fn gap_normal(ctx: &LengthCtx, multicol: bool) -> crate::flow::LengthPercentage {
     crate::flow::LengthPercentage::length(if multicol { ctx.font_size } else { 0.0 })
@@ -730,12 +754,7 @@ pub(crate) fn style_to_flow(
         grid_template_areas: s.grid_template_areas.as_deref().map(areas),
         grid_auto_columns: s.grid_auto_columns.iter().map(|t| l.track_size(*t)).collect(),
         grid_auto_rows: s.grid_auto_rows.iter().map(|t| l.track_size(*t)).collect(),
-        grid_auto_flow: match s.grid_auto_flow {
-            GridAutoFlow::Row => crate::flow::GridAutoFlow::Row,
-            GridAutoFlow::Column => crate::flow::GridAutoFlow::Column,
-            GridAutoFlow::RowDense => crate::flow::GridAutoFlow::RowDense,
-            GridAutoFlow::ColumnDense => crate::flow::GridAutoFlow::ColumnDense,
-        },
+        grid_auto_flow: auto_flow(s),
         fit_tolerance: match (s.display, s.columns().fit_tolerance) {
             (Display::GridLanes | Display::InlineGridLanes, Some(tolerance)) => l.lp(tolerance),
             // `normal` is `1em`.
@@ -745,6 +764,7 @@ pub(crate) fn style_to_flow(
             // Boxes with the same style share it, whatever the size of their text.
             _ => crate::flow::LengthPercentage::length(0.0),
         },
+        lanes_direction: lanes_direction(s),
         grid_column: crate::flow::Line {
             start: placement(&s.grid_column.0),
             end: placement(&s.grid_column.1),

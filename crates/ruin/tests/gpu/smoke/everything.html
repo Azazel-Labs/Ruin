@@ -347,6 +347,11 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="lanes"><div style="display: grid-lanes; grid-template-columns: 50px 50px; gap: 4px; fit-tolerance: 0px; width: 104px; row-rule: 4px solid #0000ff;
   background: linear-gradient(#f00, #f00) 54px 24px / 50px 20px no-repeat" data-size="104 60" data-color="79 34 #00aa00; 79 22 #0000ff; 52 34 #ffffff">
   <i style="height: 60px; background: #ccc"></i><i style="height: 20px; background: #ccc"></i><i style="height: 20px; background: #0a0" data-size="50 20"></i></div></div>
+<!-- Filled from the bottom and the last column first, the third box goes in the hole above the second: over the red. -->
+<div class="t" id="lanes-reversed"><div style="display: grid-lanes; grid-lanes-direction: column fill-reverse track-reverse; grid-lanes-pack: dense;
+  grid-template-columns: 50px 50px; gap: 4px; fit-tolerance: 0px; width: 104px; background: linear-gradient(#f00, #f00) 0 16px / 50px 20px no-repeat"
+  data-size="104 60" data-color="25 26 #00aa00; 79 30 #cccccc; 25 50 #cccccc; 25 6 #ffffff">
+  <i style="height: 60px; background: #ccc"></i><i style="height: 20px; background: #ccc"></i><i style="height: 20px; background: #0a0" data-size="50 20"></i></div></div>
 <!-- The second card's second part is as far down as the first card's, whose first part is taller: over the red. -->
 <div class="t" id="subgrid"><div style="display: grid; grid-template-columns: 50px 50px; gap: 4px; width: 104px;
   background: linear-gradient(#f00, #f00) 54px 34px / 50px 20px no-repeat" data-size="104 54" data-color="79 44 #00aa00; 79 32 #0000ff; 79 20 #ffffff">

@@ -155,7 +155,7 @@ impl Replaced {
 
     /// The width a form control takes where its `width` is `auto`, as in browsers: a text field's 150px, a
     /// textarea's 180px, a slider's 129px, a button's or a select's content. Like an `auto` width, it gives way
-    /// where it would be stretched: in a column flex container or a grid (`item_stretches_auto_width`).
+    /// where it would be stretched: in a column flex container or a grid (`Contain::STRETCHES_WIDTH`).
     /// A checkbox's or radio button's is its style's 13px, which it keeps. A field with `field-sizing: content` is
     /// as wide as its text, or its placeholder (`fits`).
     pub(crate) fn control_width(&self, tree: &Tree, node: NodeId, fits: bool) -> Option<crate::flow::Dimension> {
@@ -212,7 +212,9 @@ impl Replaced {
         {
             t.size.width = width;
             // A checkbox or radio button keeps its 13px; any other control stretches as an `auto` width would.
-            t.item_stretches_auto_width = !self.is_toggle(tree, node);
+            if !self.is_toggle(tree, node) {
+                t.contain |= crate::flow::Contain::STRETCHES_WIDTH;
+            }
         }
     }
 

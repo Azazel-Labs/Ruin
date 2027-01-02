@@ -21,6 +21,10 @@ struct Axes {
     tracks: AbstractAxis,
     /// The one the items stack in.
     stack: AbstractAxis,
+    /// Whether they stack from its end.
+    fill_reverse: bool,
+    /// Whether the last track is taken first.
+    track_reverse: bool,
 }
 
 impl Axes {
@@ -30,9 +34,12 @@ impl Axes {
             AbsoluteAxis::Horizontal => AbstractAxis::Inline,
             AbsoluteAxis::Vertical => AbstractAxis::Block,
         };
+        let direction = style.lanes_direction();
         Axes {
             tracks,
             stack: tracks.other(),
+            fill_reverse: direction.fill_reverse(),
+            track_reverse: direction.track_reverse(),
         }
     }
 
@@ -42,6 +49,23 @@ impl Axes {
             AbstractAxis::Inline => (tracks, stack),
             AbstractAxis::Block => (stack, tracks),
         }
+    }
+
+    /// How `axis` is aligned if it's to be by `alignment`, and laid out from its end if it's the one the items stack in and
+    /// they do so from there: `start` is where it was, and `flex-start` where the first item is, as is `normal` if the
+    /// tracks don't fit.
+    fn content_alignment(self, axis: AbstractAxis, alignment: AlignContent, fits: bool) -> AlignContent {
+        use AlignContentKeyword::{End, FlexEnd, FlexStart, Normal, Start, Stretch};
+        let keyword = match alignment.keyword {
+            Start if axis == self.stack && self.fill_reverse => End,
+            End if axis == self.stack && self.fill_reverse => Start,
+            Normal | Stretch if axis == self.stack && self.fill_reverse => FlexStart,
+            Normal | Stretch if axis == self.tracks && self.track_reverse && !fits => End,
+            FlexStart if axis == self.tracks && self.track_reverse => End,
+            FlexEnd if axis == self.tracks && self.track_reverse => Start,
+            keyword => keyword,
+        };
+        AlignContent { keyword, ..alignment }
     }
 }
 
@@ -295,6 +319,22 @@ fn gather<Tree: LayoutGridContainer>(
 }
 
 impl GridContainerConstants {
+    /// The padding, with the room for scrollbars, and the border of a box that's `container` long in `axis`.
+    fn insets(&self, axis: AbstractAxis, container: f32) -> [Line<f32>; 2] {
+        let mut padding = match axis {
+            AbstractAxis::Inline => self.padding.horizontal_components(),
+            AbstractAxis::Block => self.padding.vertical_components(),
+        };
+        if axis == AbstractAxis::Block {
+            return [padding, self.border.vertical_components()];
+        }
+        let room = f32_max(container - self.padding_border_size.width, 0.0);
+        let left = f32_min(self.scrollbar_gutter.left, room);
+        padding.start += left;
+        padding.end += f32_min(self.scrollbar_gutter.right, room - left);
+        [padding, self.border.horizontal_components()]
+    }
+
     /// How much room there is in the axis the items stack in, `down`. `inner` is the content box, as far as it's known.
     fn room(&self, down: AbstractAxis, inner: Size<Option<f32>>) -> AvailableSpace {
         inner.get(down).map_or_else(
@@ -404,7 +444,6 @@ pub fn compute_grid_lanes_layout<Tree: LayoutGridContainer>(
     let constants = compute_container_constants(tree, &style, inputs, inherited);
     let GridContainerConstants {
         direction,
-        padding,
         border,
         padding_border_size,
         min_size,
@@ -502,32 +541,17 @@ pub fn compute_grid_lanes_layout<Tree: LayoutGridContainer>(
     }
     let align = |axis: AbstractAxis, container: f32, tracks: &mut [GridTrack]| {
         let given = inherited.and_then(|inherited| inherited.axis(axis));
-        if given.is_some_and(|given| given.place_tracks(tracks, axis == AbstractAxis::Inline && direction.is_rtl())) {
+        let reversed = axis == AbstractAxis::Inline && direction.is_rtl();
+        if given.is_some_and(|given| given.place_tracks(tracks, reversed)) {
             return;
         }
-        let room = f32_max(container - padding_border_size.get(axis), 0.0);
-        let (padding, border, alignment, reversed) = match axis {
-            AbstractAxis::Inline => {
-                let left = f32_min(scrollbar_gutter.left, room);
-                let right = f32_min(scrollbar_gutter.right, room - left);
-                (
-                    Line {
-                        start: padding.left + left,
-                        end: padding.right + right,
-                    },
-                    border.horizontal_components(),
-                    constants.justify_content,
-                    direction.is_rtl(),
-                )
-            }
-            AbstractAxis::Block => (
-                padding.vertical_components(),
-                border.vertical_components(),
-                constants.align_content,
-                false,
-            ),
-        };
-        align_tracks(inside(container, axis), padding, border, tracks, alignment, reversed);
+        let [padding, border] = constants.insets(axis, container);
+        let alignment = constants_alignment(&constants, axis);
+        let room = inside(container, axis);
+        let fits = tracks.iter().map(|track| track.base_size).sum::<f32>() <= room + SLACK;
+        let alignment = axes.content_alignment(axis, alignment, fits);
+        let reversed = reversed ^ (axis == down && axes.fill_reverse);
+        align_tracks(room, padding, border, tracks, alignment, reversed);
     };
     align(across, container.get(across), &mut tracks);
 
@@ -538,7 +562,7 @@ pub fn compute_grid_lanes_layout<Tree: LayoutGridContainer>(
     let place = |tree: &mut Tree, sizing: &Sizing<'_>, items: &mut [GridItem]| {
         let gap = gap_down.resolve_or_zero(sizing.inner.get(down), |val, basis| tree.calc(val, basis));
         let between = used_gap(tree, node, inherited, sizing.inner);
-        let mut lanes = Lanes::new(&collapsed, gap, tolerance);
+        let mut lanes = Lanes::new(&collapsed, gap, tolerance, axes.track_reverse);
         for (index, (item, asked)) in items[..own].iter_mut().zip(&asked).enumerate() {
             let start = match asked.start {
                 Some(start) => start,
@@ -617,7 +641,7 @@ pub fn compute_grid_lanes_layout<Tree: LayoutGridContainer>(
         _ => lanes.length(),
     };
     let rooms = lanes.rooms(last);
-    let turned = down == AbstractAxis::Inline && direction.is_rtl();
+    let turned = (down == AbstractAxis::Inline && direction.is_rtl()) ^ axes.fill_reverse;
     let along = |line: Line<f32>| {
         if !turned {
             return line.map(|at| stack[1].offset + at);
@@ -659,6 +683,7 @@ pub fn compute_grid_lanes_layout<Tree: LayoutGridContainer>(
             Some(Stacked {
                 axis: down,
                 alignment: alignments[index],
+                reversed: [axes.fill_reverse, axes.track_reverse],
             }),
             item.subgridded.map(|size| size.is_some()),
             container_alignment_styles,
@@ -687,13 +712,14 @@ pub fn compute_grid_lanes_layout<Tree: LayoutGridContainer>(
     let stack = Vec::from(stack);
     let tracks = tracks.into_iter().collect::<Vec<_>>();
     let (columns, rows) = axes.columns_and_rows((counts, tracks), (stack_counts, stack));
+    let (turned_columns, turned_rows) = axes.columns_and_rows(axes.track_reverse, axes.fill_reverse);
     let oof_candidates = position_other_children(
         tree,
         node,
         &constants,
         &name_resolver,
         &mut items,
-        [(columns.0, &columns.1), (rows.0, &rows.1)],
+        [(columns.0, &columns.1, turned_columns), (rows.0, &rows.1, turned_rows)],
         container,
     );
     let mut column_names = name_resolver.detailed_line_names(AbsoluteAxis::Horizontal);
@@ -715,6 +741,8 @@ pub fn compute_grid_lanes_layout<Tree: LayoutGridContainer>(
                 axis: down,
                 gap: lanes.gap,
                 extent,
+                fill_reverse: axes.fill_reverse,
+                track_reverse: axes.track_reverse,
                 items: stacks,
             })),
             areas,
@@ -1199,11 +1227,13 @@ struct Lanes<'a> {
     gap: f32,
     /// How much further along than the emptiest a track can be and still be as good.
     tolerance: f32,
+    /// Whether the last track is taken first.
+    reversed: bool,
     /// How far along each track the next item goes.
     next: Vec<f32>,
     /// The room left behind in each track, as the next items skipped it.
     skipped: Vec<Vec<Line<f32>>>,
-    /// The track that comes after the last item's that asked for none.
+    /// The track that comes after the last item's that asked for none, as [`Self::turn`] counts them.
     cursor: usize,
     /// Where each item went, in the order they were put in.
     placed: Vec<Placed>,
@@ -1211,11 +1241,12 @@ struct Lanes<'a> {
 
 impl<'a> Lanes<'a> {
     /// Empty tracks, one for each of `collapsed`.
-    fn new(collapsed: &'a [bool], gap: f32, tolerance: f32) -> Lanes<'a> {
+    fn new(collapsed: &'a [bool], gap: f32, tolerance: f32, reversed: bool) -> Lanes<'a> {
         Lanes {
             collapsed,
             gap,
             tolerance,
+            reversed,
             next: core::iter::repeat_n(0.0, collapsed.len()).collect(),
             skipped: core::iter::repeat_with(Vec::new).take(collapsed.len()).collect(),
             cursor: 0,
@@ -1249,12 +1280,22 @@ impl<'a> Lanes<'a> {
         let least = self
             .starts(span)
             .fold(f32::INFINITY, |least, start| f32_min(least, self.at(start, span)));
-        let close = |&start: &usize| self.at(start, span) <= least + self.tolerance;
         self.starts(span)
-            .filter(close)
-            .find(|&start| start >= self.cursor)
-            .or_else(|| self.starts(span).find(close))
+            .filter(|&start| self.at(start, span) <= least + self.tolerance)
+            .min_by_key(|&start| {
+                let turn = self.turn(start, span);
+                (turn < self.cursor, turn)
+            })
             .unwrap_or(0)
+    }
+
+    /// How many tracks come before the `span` from `start`, in the order they're taken.
+    fn turn(&self, start: usize, span: usize) -> usize {
+        if self.reversed {
+            self.next.len().saturating_sub(start + span)
+        } else {
+            start
+        }
     }
 
     /// Puts an item `size` long in the tracks from `start`, or, if `dense`, in the first room left behind that it fits
@@ -1280,10 +1321,10 @@ impl<'a> Lanes<'a> {
                     end: at,
                 });
             }
-            self.next[track] = at + size + self.gap;
+            self.next[track] = at + taken;
         }
         if asked.start.is_none() {
-            self.cursor = start + span;
+            self.cursor = self.turn(start, span) + span;
         }
         self.placed.push(Placed { start, span, at, size });
     }
@@ -1328,12 +1369,13 @@ impl<'a> Lanes<'a> {
             .starts(span)
             .filter(|&other| as_wide(start, other))
             .map(|start| (start, first(start)))
-            .filter(|&(other, from)| from < at || (from == at && other < start))
+            .filter(|&(other, from)| from < at || (from == at && self.turn(other, span) < self.turn(start, span)))
             .collect();
         let least = found
             .iter()
             .fold(f32::INFINITY, |least, &(_, from)| f32_min(least, from));
-        found.into_iter().find(|&(_, from)| from <= least + self.tolerance)
+        let close = found.into_iter().filter(|&(_, from)| from <= least + self.tolerance);
+        close.min_by_key(|&(start, _)| self.turn(start, span))
     }
 
     /// Takes `taken` of the room from `at` on out of what was left behind in `track`.
@@ -1407,11 +1449,17 @@ fn baselines(across: AbstractAxis, items: &[GridItem], lanes: &Lanes<'_>) -> Bas
     if across == AbstractAxis::Block {
         return container_baselines(items);
     }
-    // The first and last item in each lane, in the order they were put there.
+    // The first and last item along each lane.
     let mut ends: Vec<Option<[usize; 2]>> = core::iter::repeat_n(None, lanes.next.len()).collect();
     for (index, placed) in lanes.placed.iter().enumerate() {
         for ends in &mut ends[placed.start..placed.start + placed.span] {
-            ends.get_or_insert([index; 2])[1] = index;
+            let [first, last] = ends.get_or_insert([index; 2]);
+            if placed.at < lanes.placed[*first].at {
+                *first = index;
+            }
+            if placed.at >= lanes.placed[*last].at {
+                *last = index;
+            }
         }
     }
     let of = |last: usize, reduce: fn(f32, f32) -> f32| {

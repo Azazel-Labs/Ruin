@@ -114,6 +114,46 @@ pub(super) struct Stacked {
     pub axis: AbstractAxis,
     /// How it's aligned there
     pub alignment: AlignSelf,
+    /// Whether that's filled from its end, and whether the lanes are
+    pub reversed: [bool; 2],
+}
+
+impl Stacked {
+    /// How an item is aligned across and down, where it would be by `own` in an area of its own. `natural` is whether its
+    /// width is its content's.
+    fn align(
+        self,
+        own: [AlignSelf; 2],
+        item_direction: Direction,
+        direction: Direction,
+        baseline_shim: f32,
+        natural: bool,
+    ) -> [AlignSelf; 2] {
+        let inline = self.axis == AbstractAxis::Inline;
+        let alignment = self.alignment.resolve_self_relative(item_direction, direction, inline);
+        let [fill_reverse, track_reverse] = self.reversed;
+        let alignment = match alignment.keyword {
+            AlignItemsKeyword::Normal | AlignItemsKeyword::Baseline => AlignSelf::FLEX_START,
+            AlignItemsKeyword::LastBaseline => AlignSelf::SAFE_FLEX_END,
+            _ => alignment,
+        }
+        .follow(fill_reverse);
+        // `normal` isn't by the lanes' order. Sharing its last baseline with its row's others, it's at the end, even if it
+        // doesn't fit.
+        let [justify_self, align_self] = own.map(|own| match own.keyword {
+            AlignItemsKeyword::Normal => own,
+            AlignItemsKeyword::LastBaseline if baseline_shim == 0.0 && inline => AlignSelf::END,
+            _ => own.follow(track_reverse),
+        });
+        match self.axis {
+            // With nothing else to say how big it is, it's as tall as its tracks, whatever its proportions.
+            AbstractAxis::Inline if align_self.keyword == AlignItemsKeyword::Normal && natural => {
+                [alignment, AlignSelf::STRETCH]
+            }
+            AbstractAxis::Inline => [alignment, align_self],
+            AbstractAxis::Block => [justify_self, alignment],
+        }
+    }
 }
 
 /// Where an item is in its container once it's aligned, but for the offset of `position: relative`.
@@ -179,28 +219,9 @@ pub(super) fn align_and_position_item(
     let [justify_self, align_self] = match stacked {
         None => [justify_self, align_self],
         Some(stacked) => {
-            let alignment = stacked.alignment.resolve_self_relative(
-                item_direction,
-                direction,
-                stacked.axis == AbstractAxis::Inline,
-            );
-            let alignment = match alignment.keyword {
-                AlignItemsKeyword::Normal | AlignItemsKeyword::Baseline => AlignSelf::START,
-                AlignItemsKeyword::LastBaseline => AlignSelf::SAFE_END,
-                _ => alignment,
-            };
-            match stacked.axis {
-                // With nothing else to say how big it is, it's as tall as its tracks, whatever its proportions.
-                AbstractAxis::Inline
-                    if align_self.keyword == AlignItemsKeyword::Normal
-                        && !is_replaced
-                        && style.size().width.is_auto() =>
-                {
-                    [alignment, AlignSelf::STRETCH]
-                }
-                AbstractAxis::Inline => [alignment, align_self],
-                AbstractAxis::Block => [justify_self, alignment],
-            }
+            let natural = !is_replaced && style.size().width.is_auto();
+            let own = [justify_self, align_self];
+            stacked.align(own, item_direction, direction, baseline_shim, natural)
         }
     };
 

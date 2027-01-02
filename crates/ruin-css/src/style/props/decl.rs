@@ -410,6 +410,9 @@ pub enum Decl {
     Clip(Option<Arc<[LengthAuto; 4]>>),
     UnicodeBidi(UnicodeBidi),
     BoxRendering(BoxRendering),
+    LanesDirection(LanesDirection),
+    /// `grid-lanes-pack`: whether it's `dense`.
+    LanesPack(bool),
 }
 
 /// A CSS-wide defaulting keyword. The cascade resolves origin and layer rollback before computing values.
