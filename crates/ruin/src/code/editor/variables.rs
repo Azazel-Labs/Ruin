@@ -7,7 +7,6 @@ use ruin_css::{Change, SetError};
 use super::Editor;
 use super::motion::indentation;
 use super::text::{Selection, plain};
-use super::words;
 
 const DAYS: [&str; 7] = [
     "Sunday",
@@ -254,7 +253,7 @@ impl Editor {
         let value = match name {
             "SELECTION" | "TM_SELECTED_TEXT" => return self.selected(before, at.selection),
             "TM_CURRENT_LINE" => Some(self.text.line(caret.line).to_owned()),
-            "TM_CURRENT_WORD" => words::at(&self.text, caret).map(|word| self.text.slice(word)),
+            "TM_CURRENT_WORD" => self.word_at(caret).map(|word| self.text.slice(word)),
             "TM_LINE_INDEX" => Some(caret.line.to_string()),
             "TM_LINE_NUMBER" => Some((caret.line + 1).to_string()),
             "CURSOR_INDEX" => Some(at.nth.to_string()),

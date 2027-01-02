@@ -33,6 +33,7 @@ mod pattern;
 mod plist;
 mod snippet;
 mod snippets;
+mod suggest;
 mod theme;
 
 pub use editor::{
@@ -44,4 +45,5 @@ pub use grammar::{Highlighter, Scopes, State, Token};
 pub use keys::Keymap;
 pub(crate) use keys::{Act, Chord, Context, Found};
 pub use snippets::NamedSnippet;
+pub use suggest::{Suggestion, SuggestionKind};
 pub use theme::{Base, Look, Theme};

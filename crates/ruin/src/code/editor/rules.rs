@@ -3,6 +3,7 @@
 use ferroni::api::Regex;
 
 use super::brackets::Brackets;
+use super::own_words::Words;
 use crate::code::grammar::Kind;
 use crate::code::json::Json;
 
@@ -161,6 +162,7 @@ pub(in crate::code) struct Rules {
     on_enter: Vec<OnEnter>,
     pub(super) indentation: Option<Indentation>,
     pub(super) folding: Folding,
+    pub(super) words: Words,
     /// Whether the files say anything that Enter goes by.
     pub(super) has_enter: bool,
 }
@@ -210,8 +212,14 @@ impl Rules {
             ignored: pattern(rules.get("unIndentedLinePattern")),
         });
         let folding = listed("folding").map(|folding| Folding::read(folding, &mut pattern));
+        let words = listed("wordPattern").map(Words::read).transpose();
+        let words = words.unwrap_or_else(|problem| {
+            problems.push(problem);
+            None
+        });
         let rules = Rules {
             folding: folding.unwrap_or_default(),
+            words: words.unwrap_or_default(),
             comments: comments(json.get("comments")),
             matched: Brackets::new(&[brackets.as_slice(), colored.as_slice()].concat()),
             has_enter: listed("brackets").is_some() || indentation.is_some() || listed("onEnterRules").is_some(),

@@ -17,6 +17,7 @@ mod lines;
 mod matches;
 mod motion;
 mod operation;
+mod own_words;
 mod pairs;
 mod paste;
 mod replacement;
