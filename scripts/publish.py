@@ -23,6 +23,7 @@ from fetch import fetch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIT = r'"((?:[^"\\]|\\.)*)"'
+DOC_TEST = re.compile(r"#\[cfg\((?:all\()?doctest\b[^\]]*\]\s*#\[doc\s*=\s*$")
 OUTSIDE = re.compile(r'(include_(?:str|bytes)!\(\s*|#\[path\s*=\s*)' + LIT)
 
 
@@ -190,9 +191,10 @@ def leave_out_pictures(out):
 
 
 def test_only(path, src, at):
-    """Whether position `at` of the file at `path` is test code: a test module's own file, or after `#[cfg(test)]`."""
+    """Whether position `at` of the file at `path` is test code: a test module's own file, after `#[cfg(test)]`, or a guide
+    whose programs are tested as documentation."""
     parts = os.path.normpath(path).split(os.sep)
-    return "tests" in parts or parts[-1] == "tests.rs" or "#[cfg(test)]" in src[:at]
+    return "tests" in parts or parts[-1] == "tests.rs" or "#[cfg(test)]" in src[:at] or bool(DOC_TEST.search(src[:at]))
 
 
 def main():
