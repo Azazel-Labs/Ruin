@@ -38,7 +38,7 @@ pub fn App() {
     <x-counter count={ui.n} on:add={|step| ui.n += step} />
 }
 "#;
-    let template = r#"<template name="x-counter"><input id="draft"><button on:activated="{emit('add', 1)}">Count {count}</button></template>"#;
+    let template = r#"<template name="x-counter"><input id="draft"><button on:activated="{{emit('add', 1)}}">Count {{count}}</button></template>"#;
     let mut files = Disk::with_page("watch-html", main, template);
     let mut p = files.open();
     assert_eq!(p.ui.problems(), "");
@@ -59,7 +59,7 @@ pub fn App() {
     assert_eq!(doc.value(input), Some("Saved"));
     p.click("Total 1");
     assert!(p.has("Total 4"));
-    files.save("components.html", &template.replace("{count}", "{missing}"));
+    files.save("components.html", &template.replace("{{count}}", "{{missing}}"));
     p.reload();
     assert!(p.ui.problems().contains("missing"), "{}", p.ui.problems());
     let button = p.button("Total 4");

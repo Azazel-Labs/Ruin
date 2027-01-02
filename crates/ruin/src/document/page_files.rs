@@ -390,7 +390,7 @@ impl Later {
 }
 
 /// Whether `path`, from [`beside`], is of a file in `folder` or a folder in it. `folder` ends with its `/`, if it has one.
-#[cfg(all(feature = "window", feature = "derive"))]
+#[cfg(all(feature = "window-software", feature = "derive"))]
 fn is_in(folder: &str, path: &str) -> bool {
     path.strip_prefix(folder).is_some_and(|rest| {
         // Windows leaves out dots and spaces at the end of a name.
