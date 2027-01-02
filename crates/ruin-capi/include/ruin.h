@@ -59,7 +59,7 @@ extern "C" {
 
 // The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
 // contract changes incompatibly. Compare it with `ruin_abi_version`.
-#define RUIN_ABI_VERSION 27u
+#define RUIN_ABI_VERSION 28u
 
 // ffi -----------------------------------------------------------------------------------------------------------------
 //

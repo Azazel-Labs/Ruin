@@ -4812,7 +4812,7 @@ namespace Ruin
         /// The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
         /// contract changes incompatibly. Compare it with `ruin_abi_version`.
         /// </summary>
-        public const uint RUIN_ABI_VERSION = 27;
+        public const uint RUIN_ABI_VERSION = 28;
 
         // ffi -----------------------------------------------------------------------------------------------------
         //

@@ -1,6 +1,6 @@
 {
  "format": 1,
- "abi_version": 27,
+ "abi_version": 28,
  "library": "ruin_capi",
  "features": [{"name": "browser", "symbol": "RUIN_FEATURE_BROWSER"}],
  "modules": [
@@ -12,7 +12,7 @@
      "kind": "constant",
      "name": "RUIN_ABI_VERSION",
      "type": "u32",
-     "value": 27,
+     "value": 28,
      "docs": "The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader\ncontract changes incompatibly. Compare it with `ruin_abi_version`."
     }
    ]
