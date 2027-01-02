@@ -55,7 +55,7 @@ hand.
 
 - `index.json`: every version measured, oldest first, with its records; every hardware setup measured, with how
   many versions each has; where main is, once it's past the newest release; and which version the video shows.
-- `completed.svg` compares five libraries in CPU mode. `gpu.svg` shows the profiling PC plan until its
+- `completed.svg` compares four libraries in CPU mode. `gpu.svg` shows the profiling PC plan until its
   hardware results arrive. `frames.svg` shows frame preparation in the bench guide. All three have dark
   versions and use Linux x64 releases from 0.219.0 onward. Choose
   **All releases** in the performance history to include the earlier records.

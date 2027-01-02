@@ -123,14 +123,19 @@ reported as unavailable, with why, instead of failing the build. See
 
 ## Completed rendering and the software fallback
 
-The **CPU mode** chart shows median time through completion at 1× on Linux x64. Ruin and ThorVG draw on the CPU.
+The **CPU mode** chart shows median time through completion at 1× on Linux x64. Ruin draws on the CPU.
 Dear ImGui and egui use wgpu on lavapipe, and RmlUi uses GL3 on llvmpipe. The CPU runs those graphics
 drivers too. These times describe the whole rendering path on that runner. Each multiplier divides the latest
 median by the fastest median in the same row. **1× is fastest.** The line below each time shows how that
 library’s frame time changed from its first result. The ring at its end is
 [main](history/README.md#where-main-is), which isn’t released yet. A dash means the runner has no result for that scene.
 
-<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median completed frame times by Ruin release for Ruin, Dear ImGui, egui, RmlUi and ThorVG at 1× on Linux. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
+**Nothing changed** (`redraw`) has times but no multipliers. Each library is asked for the same frame again. Ruin
+finds no change and draws nothing, so its time against another's wouldn't compare two drawings.
+[ThorVG](thorvg/README.md) is measured beside them, but it draws shapes and text that are already placed and has no
+layout or controls. Its times at 1× and 2× are in the performance history, without a place among the UI libraries.
+
+<a href="https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&amp;suite=software-1x&amp;measure=complete_us"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed-dark.svg"><img alt="CPU mode. Median completed frame times by Ruin release for Ruin, Dear ImGui, egui and RmlUi at 1× on Linux. Lower is better." src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/completed.svg"></picture></a>
 
 Look up a release at [1×](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-1x&measure=complete_us#detail-title)
 or [2×](https://azazel-labs.github.io/Ruin/history/?setup=linux-x64@*&suite=software-2x&measure=complete_us#detail-title)
@@ -241,7 +246,7 @@ and a 512 GB NVMe SSD in a 5.6 L all-aluminum case.
 We’ll run the same scenes at 1× and 2× scale. The clock starts with the update and stops when the
 GPU finishes drawing offscreen. The README will show the 1× medians. The existing `--rendered` test
 uses wgpu for Ruin, Dear ImGui and egui. [RmlUi](rmlui/README.md) needs a run on the card with its
-GL3 renderer. [ThorVG](thorvg/README.md) needs a GPU runner first. Its current runner only draws on the CPU.
+GL3 renderer.
 
 ### Comparing pages on screen
 

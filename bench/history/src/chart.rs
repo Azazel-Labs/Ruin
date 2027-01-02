@@ -45,12 +45,16 @@ pub const PREPARE: Suite = Suite {
     times: |r| &r.prepare,
 };
 
-// Idle suppresses drawing. Pictures run only in Ruin. Neither compares completed frames.
+// Where nothing changed, Ruin draws nothing: its time over another library's compares checking for changes with
+// drawing a window, so this row has times alone.
+const NOTHING_CHANGED: &str = "redraw";
+
+// Idle suppresses drawing. Pictures run only in Ruin. Neither compares completed frames. ThorVG is measured too, but
+// it's for drawing alone, with no layout or controls: its times are in the performance history.
 pub const COMPLETE: Suite = Suite {
     name: "completed",
     title: "CPU mode · Time to draw a frame",
     scenes: &[
-        ("redraw", "Redraw", "128 buttons"),
         ("hover", "Hover a button", "128 buttons"),
         ("counter", "One counter", "1 of 128 labels"),
         ("column", "One column", "16 of 128 labels"),
@@ -58,13 +62,13 @@ pub const COMPLETE: Suite = Suite {
         ("scroll", "Scroll a list", "10,000 rows"),
         ("resize", "Resize a window", "960–1,280 px"),
         ("spinners", "Animate spinners", "100 spinners"),
+        (NOTHING_CHANGED, "Nothing changed", "128 buttons"),
     ],
     libraries: &[
         ("ruin-cpu", "Ruin"),
         ("imgui-wgpu", "Dear ImGui"),
         ("egui-wgpu", "egui"),
         ("rmlui-gl3", "RmlUi"),
-        ("thorvg-sw", "ThorVG"),
     ],
     times: |r| &r.complete,
 };
@@ -92,7 +96,7 @@ pub struct Theme {
     fastest: &'static str,
     badge: &'static str,
     multipliers: [[u8; 3]; 4],
-    colors: [&'static str; 5],
+    colors: [&'static str; 4],
 }
 
 pub const LIGHT: Theme = Theme {
@@ -103,7 +107,7 @@ pub const LIGHT: Theme = Theme {
     fastest: "#116132",
     badge: "#daf5e4",
     multipliers: [[16, 117, 61], [73, 116, 16], [127, 106, 0], [147, 87, 0]],
-    colors: ["#0969da", "#b44809", "#087960", "#ad3878", "#7150bc"],
+    colors: ["#0969da", "#b44809", "#087960", "#ad3878"],
 };
 pub const DARK: Theme = Theme {
     paper: "#0d1117",
@@ -113,7 +117,7 @@ pub const DARK: Theme = Theme {
     fastest: "#79ecab",
     badge: "#153c2c",
     multipliers: [[105, 231, 151], [174, 234, 101], [255, 232, 83], [255, 194, 40]],
-    colors: ["#65b0ff", "#ff995a", "#53d7b5", "#ff8dcc", "#bf9cff"],
+    colors: ["#65b0ff", "#ff995a", "#53d7b5", "#ff8dcc"],
 };
 
 impl Theme {
@@ -423,11 +427,11 @@ impl Chart {
         .unwrap();
         chart.text((878., 32), "Coming soon", 16, accent, 700, "middle");
         chart.text((14., 84), "Render size", 16, ink, 600, "start");
-        // The plan includes RmlUi and ThorVG. Only measured hardware backends
-        // belong in the live results, never their software timings.
+        // The plan includes RmlUi. Only measured hardware backends belong in
+        // the live results, never their software timings.
         for (i, &(_, library)) in COMPLETE.libraries.iter().enumerate() {
-            let x = 206. + 148. * i as f64;
-            let center = x + 74.;
+            let x = 206. + 185. * i as f64;
+            let center = x + 92.5;
             writeln!(chart.svg, r#"<path d="M{x} 96V174" stroke="{}"/>"#, theme.grid).unwrap();
             chart.text((center, 84), library, 17, theme.colors[i], 700, "middle");
             for y in [121, 160] {
@@ -608,7 +612,7 @@ impl Chart {
             chart.divider(top, theme);
             chart.text((14., top + 32), name, 16, theme.ink, 600, "start");
             chart.text((14., top + 54), detail, 14, muted, 400, "start");
-            let best = fastest(&series, count - 1);
+            let best = fastest(&series, count - 1).filter(|_| key != NOTHING_CHANGED);
             for (col, values) in columns.iter().zip(&series) {
                 chart.latest(col, top, values, best, theme);
             }

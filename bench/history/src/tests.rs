@@ -37,7 +37,6 @@ fn latest_times_compare_libraries_and_trends_compare_releases() {
                 ("imgui-wgpu".into(), [100., 150., 200.][i]),
                 ("egui-wgpu".into(), [1000., 1500., 2000.][i]),
                 ("rmlui-gl3".into(), [30., 20., 10.][i]),
-                ("thorvg-sw".into(), 44.203),
             ]);
             if i == 1 {
                 row.remove("ruin-cpu");
@@ -60,20 +59,11 @@ fn latest_times_compare_libraries_and_trends_compare_releases() {
         verify("shared.svg", &chart).unwrap();
         assert!(!chart.svg.contains("Zoom"));
         assert_eq!(chart.svg.matches(">1×</text>").count(), 1);
-        for label in [
-            "49.9 µs",
-            "1.13×",
-            "200 µs",
-            "4.52×",
-            "2,000 µs",
-            "45.2×",
-            "–",
-            "44.2 µs",
-        ] {
+        for label in ["49.9 µs", "200 µs", "4.01×", "2,000 µs", "40.1×", "–"] {
             assert!(chart.svg.contains(&format!(">{label}</text>")), "{label}");
         }
         let points = &chart.points;
-        assert_eq!(points.len(), 13);
+        assert_eq!(points.len(), 10);
         let imgui = &points[2..5];
         let egui = &points[5..8];
         for (a, b) in imgui.iter().zip(egui) {

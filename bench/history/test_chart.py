@@ -99,9 +99,9 @@ class Chart(unittest.TestCase):
         })
         for suffix in [".svg", "-dark.svg"]:
             labels = [node.text for node in ET.parse(self.data / ("completed" + suffix)).findall("{*}text")]
-            for label in ["CPU mode · Time to draw a frame", "One counter", "37 µs", "1×", "14,500 µs", "392×", "65 µs", "1.76×"]:
+            for label in ["CPU mode · Time to draw a frame", "One counter", "37 µs", "1×", "14,500 µs", "392×"]:
                 self.assertIn(label, labels)
-            for label in ["One column", "17 µs", "42 µs", "999 µs"]:
+            for label in ["One column", "17 µs", "42 µs", "999 µs", "ThorVG", "65 µs"]:
                 self.assertNotIn(label, labels)
             self.assertNotIn("14,500 µs", (self.data / ("frames" + suffix)).read_text(encoding="utf-8"))
 
@@ -127,10 +127,10 @@ class Chart(unittest.TestCase):
             for label in ("Coming soon", "Intel Core i5-14400F", "GeForce GTX 1650 · 4 GB",
                           "16 GB DDR4", "512 GB NVMe SSD", "Linux x64 · 5.6 L all-aluminum case"):
                 self.assertIn(label, labels)
-            for system in ("Ruin", "Dear ImGui", "egui", "RmlUi", "ThorVG", "Chrome", "Firefox",
+            for system in ("Ruin", "Dear ImGui", "egui", "RmlUi", "Chrome", "Firefox",
                            "WebKitGTK", "Flutter (Impeller)", "Dioxus", "macOS", "Safari"):
                 self.assertIn(system, " ".join(labels))
-            self.assertEqual(labels.count("–"), 10)
+            self.assertEqual(labels.count("–"), 8)
             self.assertFalse(any(label.endswith(("µs", "×")) for label in labels))
             self.assertFalse(chart.findall("{*}circle"))
 
@@ -153,7 +153,7 @@ class Chart(unittest.TestCase):
     def test_main_is_one_point_past_the_releases_and_apart_from_them(self):
         def rows(us):
             return {"1x": {"results": [{"scene": "hover", "backend": lib, "complete_us": value}
-                                       for lib, value in [("ruin-cpu", us), ("thorvg-sw", 50)]]}}
+                                       for lib, value in [("ruin-cpu", us), ("egui-wgpu", 50)]]}}
 
         def chart(name):
             root = ET.parse(self.data / name)
@@ -213,20 +213,24 @@ class Chart(unittest.TestCase):
         self.assertNotIn("13 µs", labels)
 
     def test_multiplier_colors_are_consistent_and_only_winners_have_badges(self):
-        libraries = ["ruin-cpu", "imgui-wgpu", "egui-wgpu", "rmlui-gl3", "thorvg-sw"]
+        libraries = ["ruin-cpu", "imgui-wgpu", "egui-wgpu", "rmlui-gl3"]
         rows = [{"scene": scene, "backend": lib, "complete_us": us, "completed": 120}
-                for scene, times in [("hover", [1, 1.1, 2, 10, 100]), ("scroll", [2, 2, 4, 20, 60000])]
+                for scene, times in [("hover", [1, 2, 10, 100]), ("scroll", [2, 2, 20, 60000]),
+                                      ("redraw", [0.5, 9000, 700, 800])]
                 for lib, us in zip(libraries, times)]
         self.store("0.219.0", {}, software={"1x": {"results": rows}})
         for name in ("completed.svg", "completed-dark.svg"):
             root = ET.parse(self.data / name)
             labels = [n for n in root.findall("{*}text") if n.text.endswith("×")]
             self.assertEqual([n.text for n in labels],
-                             ["1×", "1.1×", "2×", "10×", "100×", "1×", "1×", "2×", "10×", "30,000×"])
+                             ["1×", "2×", "10×", "100×", "1×", "1×", "10×", "30,000×"])
+            # Where nothing changed, Ruin draws nothing: times, and no comparison of them.
+            texts = [n.text for n in root.findall("{*}text")]
+            self.assertIn("9,000 µs", texts[texts.index("Nothing changed"):])
             colors = [n.get("fill") for n in labels]
-            self.assertEqual(len(set(colors[1:5])), 4)
-            self.assertEqual(colors[2:5], colors[7:])  # The outlier saturates without rescaling the row.
-            self.assertEqual(labels[4].get("font-weight"), "700")
+            self.assertEqual(len(set(colors[1:4])), 3)
+            self.assertEqual(colors[2:4], colors[6:])  # The outlier saturates without rescaling the row.
+            self.assertEqual(labels[3].get("font-weight"), "700")
             badges = [n for n in root.findall("{*}rect") if n.get("width") != "100%"]
             self.assertEqual(len(badges), 3)
             for label in labels:
