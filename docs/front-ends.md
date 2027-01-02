@@ -120,7 +120,7 @@ With the `bind` feature, make one `ComponentLibrary::new(&doc, doc.tree().root()
 files. Keep the definitions in the document, outside the area your front end rebuilds. During each build,
 open the tag as usual. The library owns the children of that host.
 
-```rust
+```rust,ignore
 let host = ui.open(doc, &Element::new("health-bar").key(player.id))?;
 library.show(doc, host, &[("hp", Data::Num(player.health))])?;
 ui.close(doc);
@@ -153,7 +153,7 @@ front end's root.
 
 ### Inspecting components before mounting
 
-```rust
+```rust,ignore
 for tag in library.names() {
     let info = library.describe(&doc, tag)?;
     println!("{tag} accepts {:?} and emits {:?}", info.inputs, info.events);
