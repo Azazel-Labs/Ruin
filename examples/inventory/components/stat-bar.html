@@ -1,0 +1,13 @@
+<!-- A number out of another, as a bar. -->
+<template name="stat-bar">
+  <style>
+    stat-bar { display: block }
+    p { display: flex; justify-content: space-between; margin: 0 0 5px; font-size: 12px }
+    span { color: var(--dim) }
+    div { height: 7px; border-radius: 4px; background: var(--well); overflow: hidden }
+    i { display: block; height: 100%; border-radius: 4px; background: oklch(68% 0.15 145); transition: width 0.25s }
+    .low { background: oklch(62% 0.2 28) }
+  </style>
+  <p><span>{label}</span> {amount} / {most ?? 100}</p>
+  <div><i style:width="{amount / (most ?? 100) * 100 + '%'}" class:low="{amount < (most ?? 100) * 0.3}"></i></div>
+</template>
