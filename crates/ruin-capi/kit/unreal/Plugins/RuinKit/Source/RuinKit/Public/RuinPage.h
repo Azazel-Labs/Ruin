@@ -50,7 +50,7 @@ public:
 
 	/**
 	 * Has the page show the object's UPROPERTY()s and call its UFUNCTION()s, or a Blueprint's variables, functions and
-	 * events, by their names: `{{gold}}`, `{{for item, row in items}}`, `on:activated="{{buy(row)}}"`. Nothing is
+	 * events, by their names: `{gold}`, `{for item, row in items}`, `on:activated="{buy(row)}"`. Nothing is
 	 * registered, and nothing has to say that it changed: Update sets what was typed, calls what was pressed, then reads what
 	 * the page shows. Once the object is gone, the page keeps what it showed last. The log has each name that the class
 	 * doesn't, and what to write. A page has one object: open another page for another. False when it has one already.

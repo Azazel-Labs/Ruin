@@ -31,9 +31,9 @@ impl Function for Money {
 
 fn shop() -> Arc<Page> {
     let page = Page::from_html(
-        r#"<p id="gold">{{money(gold)}}</p>
-        <div id="list">{{for item, i in shop}}<button id="{{item.name}}" on:activated="{{buy(i)}}">{{item.name}}</button>{{/for}}</div>
-        <input id="name" value="{{name}}">"#,
+        r#"<p id="gold">{money(gold)}</p>
+        <div id="list">{for item, i in shop}<button id="{item.name}" on:activated="{buy(i)}">{item.name}</button>{/for}</div>
+        <input id="name" value="{name}">"#,
     );
     let item = |name: &str| Value::Record {
         fields: HashMap::from([("name".into(), text(name)), ("price".into(), number(4.0))]),
@@ -80,10 +80,10 @@ fn a_page_shows_values_and_says_what_was_pressed() {
 #[test]
 fn a_call_says_where_its_arguments_are_from() {
     let page = Page::from_html(
-        r#"<button id="all" on:activated="{{tell(hero, hero.name, 1 + 1)}}">All</button>
-        {{for it in shop}}<button id="one" on:activated="{{tell(it, it.maker.name)}}">One</button>{{/for}}
-        {{for it, i in shop key it.name + '/' + it.maker.name}}<button id="two" on:activated="{{tell(i)}}">Two</button>{{/for}}
-        {{for it, i in shop key it}}<button id="three" on:activated="{{tell(i)}}">Three</button>{{/for}}"#,
+        r#"<button id="all" on:activated="{tell(hero, hero.name, 1 + 1)}">All</button>
+        {for it in shop}<button id="one" on:activated="{tell(it, it.maker.name)}">One</button>{/for}
+        {for it, i in shop key it.name + '/' + it.maker.name}<button id="two" on:activated="{tell(i)}">Two</button>{/for}
+        {for it, i in shop key it}<button id="three" on:activated="{tell(i)}">Three</button>{/for}"#,
     );
     let named = |name: &str, more: Option<Value>| Value::Record {
         fields: HashMap::from_iter(
@@ -140,8 +140,8 @@ fn what_is_typed_is_taken_once() {
 #[test]
 fn a_press_is_of_the_list_that_was_shown() {
     let page = Page::from_html(
-        r#"{{for item, i in shop key item}}<button id="{{item}}" on:activated="{{buy(item, i)}}">{{item}}</button>{{/for}}
-        <input id="name" value="{{name}}">"#,
+        r#"{for item, i in shop key item}<button id="{item}" on:activated="{buy(item, i)}">{item}</button>{/for}
+        <input id="name" value="{name}">"#,
     );
     let shop = |items: &[&str]| Value::List {
         items: items.iter().map(|i| text(i)).collect(),
@@ -169,7 +169,7 @@ fn a_press_is_of_the_list_that_was_shown() {
 #[test]
 fn an_element_can_be_kept_and_is_found_again() {
     let page = Page::from_html(
-        r#"<ul id="shop">{{for item in shop key item}}<li>{{item}}</li>{{/for}}</ul>
+        r#"<ul id="shop">{for item in shop key item}<li>{item}</li>{/for}</ul>
         <p id="note" class="quiet">Closed</p><input id="name" value="Ada"><input id="gift" type="checkbox">"#,
     );
     let shop = |items: &[&str]| Value::List {
@@ -244,7 +244,7 @@ fn what_goes_wrong_is_an_error_that_says_why() {
     page.set("gold", number(-1.0)).unwrap();
     page.flush().unwrap();
     assert!(page.problems().unwrap().contains("a debt"));
-    let unnamed = Page::from_html("<p>{{gold}}</p>");
+    let unnamed = Page::from_html("<p>{gold}</p>");
     assert!(matches!(unnamed.update(9, 9, 1.0), Err(PageError::Markup { .. })));
 }
 

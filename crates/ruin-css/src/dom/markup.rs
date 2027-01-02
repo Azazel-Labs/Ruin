@@ -106,7 +106,7 @@ mod elements;
 
 pub use attributes::{ARIA_ROLES, ATTRIBUTES, PLANNED_ARIA};
 #[doc(hidden)]
-pub use bindings::{binding_name, braces_end, braces_start, old_binding};
+pub use bindings::{binding_name, find_old_braces, old_binding, old_braces};
 #[doc(hidden)]
 pub use built::BUILT;
 pub use checks::{
@@ -381,6 +381,12 @@ impl<'a> Parser<'a> {
     fn text_run(&mut self, end: usize) {
         let start = self.pos;
         let raw = &self.text[start..end];
+        if let Some(i) = find_old_braces(raw) {
+            let tail = &raw[i..];
+            let len = tail.find("}}").map_or(2, |j| j + 2);
+            self.error("old-binding", Span::new(start + i, start + i + len), old_braces(tail))
+                .help = Some("run `ruin upgrade` to update the page".into());
+        }
         self.pos = end;
         let mut decoded = self.decode(raw, start);
         let parent = self.parent();
@@ -763,12 +769,16 @@ impl<'a> Parser<'a> {
         // As it's written, which nearly all are: a short one of its own is checked each time it's read as text.
         let written = &self.text[value_span.start as usize..value_span.end as usize];
         let given = if value == *written { written } else { value.as_str() };
-        if name.starts_with("data-")
-            && let Some(why) = old_binding(tag, &name, given)
-        {
+        if let Some(why) = old_binding(tag, &name, given) {
             self.error("old-binding", name_span, why).help = Some("run `ruin upgrade` to update the page".into());
+        } else if let Some(i) = find_old_braces(given) {
+            self.error("braces-in-attribute", value_span, old_braces(&given[i..]))
+                .help = Some(format!(
+                "write `{name}=\"{}\"`",
+                given.replace("{{", "{").replace("}}", "}")
+            ));
         }
-        let bound = braces_start(given).is_some();
+        let bound = given.contains('{') && given.contains('}');
         attribute_problems(&name, given, tag, |p| {
             if !bound || !p.in_value {
                 self.problem(p, name_span, value_span);
@@ -885,28 +895,26 @@ const WINDOWS_1252: [char; 32] = [
     '\u{17e}', '\u{178}',
 ];
 
-/// Keep comparisons such as `{{if hp < 10}}` in one text run. Outside an
+/// Keep comparisons such as `{if hp < 10}` in one text run. Outside a brace
 /// expression the HTML parser still diagnoses a stray less-than sign.
 #[doc(hidden)]
 pub fn text_end(text: &str) -> usize {
     let mut start = 0;
-    'less_than: while let Some(i) = text[start..].find('<') {
+    while let Some(i) = text[start..].find('<') {
         let lt = start + i;
-        // The expressions that are over before it, until one that it's in.
-        while let Some(open) = braces_start(&text[start..lt]) {
-            let Some(end) = braces_end(text, start + open) else {
-                return lt;
-            };
-            start = end;
-            if end > lt {
-                let rest = &text[lt..end];
-                if rest.contains("</") || (rest.as_bytes()[1].is_ascii_alphabetic() && rest.contains('>')) {
-                    return lt;
-                }
-                continue 'less_than;
-            }
+        let prefix = &text[start..lt];
+        if let Some((_, body)) = prefix.rsplit_once('{')
+            && !body.contains('}')
+            && !body.trim().is_empty()
+            && let Some(end) = text[lt..].find(['}', '{'])
+            && text.as_bytes()[lt + end] == b'}'
+            && !text[lt..lt + end].contains("</")
+            && (!text.as_bytes()[lt + 1].is_ascii_alphabetic() || !text[lt..lt + end].contains('>'))
+        {
+            start = lt + end + 1;
+        } else {
+            return lt;
         }
-        return lt;
     }
     text.len()
 }

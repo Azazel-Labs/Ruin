@@ -1,4 +1,4 @@
-//! Lists and records for markup: what `{{for item in items}}` copies its element for, and what `{{item.name}}`
+//! Lists and records for markup: what `{for item in items}` copies its element for, and what `{item.name}`
 //! reads. A list is given whole, as a table: the fields' names once, then each row's values in the fields' order.
 //! Giving the same table again changes nothing, and only what differs is written to the page, so a host can hand its
 //! list over whenever it may have changed. One value of a long list can be set on its own.
@@ -16,7 +16,7 @@ use ruin::bind::{Data, Record, Value};
 
 /// Names a list, or replaces the one that has the name: `row_count` records of `field_count` fields. `fields` is the
 /// fields' names, and `values` has `row_count * field_count` values, a row at a time. With no fields, it's a list of
-/// plain values, one for each row, which markup reads as `{{item}}`. Everything is copied. Rows no longer there are
+/// plain values, one for each row, which markup reads as `{item}`. Everything is copied. Rows no longer there are
 /// taken off the page at its end, and new ones added.
 /// # Safety
 /// `model` is null or live and exclusively used on its owning thread. `fields` and `values` are readable for their
@@ -137,8 +137,8 @@ pub unsafe extern "C" fn ruin_model_list_len(model: *mut RuinModel, name: RuinSt
 }
 
 /// Names a record, or replaces the one that has the name: a value for each of `field_count` fields, which markup reads
-/// as `{{hero.name}}`. Everything is copied. With no fields there's nothing, such as an enemy when none is near: its fields show
-/// nothing, and `{{if enemy}}` is false.
+/// as `{hero.name}`. Everything is copied. With no fields there's nothing, such as an enemy when none is near: its fields show
+/// nothing, and `{if enemy}` is false.
 /// # Safety
 /// As `ruin_model_set_list`: `fields` and `values` are both readable for `field_count`.
 #[unsafe(no_mangle)]

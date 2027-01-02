@@ -141,11 +141,11 @@ static class FollowTests
     }
 
     const string Page =
-        "<p id=gold>{{money(gold)}} {{limit}} {{mood}}</p><p id=hero>{{hero.name}} {{hero.level}}</p>"
-        + "<ul id=stock>{{for item, i in stock}}<li>{{item.name}} {{item.price}};"
-        + "<button on:activated='{{buy(i)}}'>Buy</button></li>{{/for}}</ul><p id=tags>{{for t in tags}}<b>{{t}} </b>{{/for}}</p>"
-        + "<button id=close on:activated='{{close()}}'>Close</button>"
-        + "<input id=name value='{{name}}'><input id=number value='{{gold}}'>";
+        "<p id=gold>{money(gold)} {limit} {mood}</p><p id=hero>{hero.name} {hero.level}</p>"
+        + "<ul id=stock>{for item, i in stock}<li>{item.name} {item.price};"
+        + "<button on:activated='{buy(i)}'>Buy</button></li>{/for}</ul><p id=tags>{for t in tags}<b>{t} </b>{/for}</p>"
+        + "<button id=close on:activated='{close()}'>Close</button>"
+        + "<input id=name value='{name}'><input id=number value='{gold}'>";
 
     static void Check(string shown, string wanted)
     {
@@ -289,7 +289,7 @@ static class FollowTests
     /// <summary>A row that changes just as it was read, as one that another thread changes may, is shown again.</summary>
     public static void ChangesWhileReadCount()
     {
-        using var doc = Document.FromHtml("<p id=p>{{for b in busies}}<i>{{b.count}} </i>{{/for}}</p>");
+        using var doc = Document.FromHtml("<p id=p>{for b in busies}<i>{b.count} </i>{/for}</p>");
         var rows = new Rows();
         using var model = Model.Follow(doc, rows);
         void Frame()
@@ -308,7 +308,7 @@ static class FollowTests
 
     public static void NamesNobodyHas()
     {
-        using var doc = Document.FromHtml("<p>{{opened}}</p>");
+        using var doc = Document.FromHtml("<p>{opened}</p>");
         var shop = new Shop();
         try
         {

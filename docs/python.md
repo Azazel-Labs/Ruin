@@ -16,7 +16,7 @@ def money(gold):  # {money(gold)} shows what this returns.
     return f"{gold} g"
 
 @page.handler
-def buy(i):  # on:activated="{{buy(i)}}" calls this.
+def buy(i):  # on:activated="{buy(i)}" calls this.
     item = page["shop"].pop(i)
     page["gold"] -= item.price
 
@@ -50,18 +50,18 @@ The package has type hints and needs no other package.
 
 ## Values
 
-`page["gold"] = 25` names a value for the markup, `{{gold}}`. Name every value the page uses before you first show it.
+`page["gold"] = 25` names a value for the markup, `{gold}`. Name every value the page uses before you first show it.
 
 | Python | On the page |
 |---|---|
 | `str`, `int`, `float`, `bool` | A value. A whole number has no `.0` |
 | `None` | Nothing |
-| `dict`, a dataclass, a named tuple, an object of your own | A record: `{{hero.name}}`. An object shows its public attributes and properties |
-| `list`, `tuple`, any other sequence | A list, for `{{for item in shop}}` |
+| `dict`, a dataclass, a named tuple, an object of your own | A record: `{hero.name}`. An object shows its public attributes and properties |
+| `list`, `tuple`, any other sequence | A list, for `{for item in shop}` |
 | An `Enum` member | Its value |
 
 Read a value with `page["gold"]`: it's the object you gave, or what the user has made of it since. What they type into a
-field with `value="{{name}}"` is in `page["name"]`.
+field with `value="{name}"` is in `page["name"]`.
 
 [Values in markup](binding.md) has everything that markup can say.
 
@@ -77,7 +77,7 @@ arguments as the markup passes.
 What they get is your own object, not a copy, so a handler can change an item and the page follows:
 
 ```python
-# {{for book in books}}<li>{{book.title}} <button on:activated="{{finish(book)}}">Done</button></li>{{/for}}
+# {for book in books}<li>{book.title} <button on:activated="{finish(book)}">Done</button></li>{/for}
 @page.handler
 def finish(book):
     book.status = "read"  # the Book that's in page["books"]
@@ -109,11 +109,11 @@ play.set_style("width", "64%")
 
 It's the element's name, so keep it for as long as you like: it's looked up when it's used, and still works when the element was
 taken away and made anew. `page.row("shop", "lamp")` is a row of a list by its key, wherever the row is now. The list says what its
-key is: `{{for item in shop key item.name}}<li>` in `<ul id="shop">`.
+key is: `{for item in shop key item.name}<li>` in `<ul id="shop">`.
 
 | | |
 |---|---|
-| `text`, `value`, `checked` | What it says or holds, to read and to set. A field with `value="{{name}}"` follows `page["name"]`: set that |
+| `text`, `value`, `checked` | What it says or holds, to read and to set. A field with `value="{name}"` follows `page["name"]`: set that |
 | `attribute(name)`, `set_attribute(name, value)` | `None` takes it away |
 | `has_class(name)`, `set_class(name, on)`, `set_style(property, value)` | How it looks |
 | `append_html(html)`, `remove()` | What's in it |

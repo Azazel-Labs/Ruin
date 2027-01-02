@@ -47,7 +47,7 @@ pub struct ComponentInfo {
 /// use ruin::Document;
 ///
 /// let mut doc = Document::from_html("hud.html",
-///     "<template name='health-bar'><b>{{hp}}%</b></template><body></body>");
+///     "<template name='health-bar'><b>{hp}%</b></template><body></body>");
 /// let mut library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
 /// let host = doc.create_element(doc.body().unwrap(), None, "health-bar", &[]).unwrap();
 /// library.show(&mut doc, host, &[("hp", 75.into())]).unwrap();
@@ -156,7 +156,7 @@ impl ComponentLibrary {
     /// ```
     /// use ruin::{Document, bind::ComponentLibrary};
     /// let doc = Document::from_html("ui.html",
-    ///     "<template name='x-field'><slot></slot><input value='{{text}}'></template>");
+    ///     "<template name='x-field'><slot></slot><input value='{text}'></template>");
     /// let library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
     /// let info = library.describe(&doc, "x-field").unwrap();
     /// assert_eq!(info.editable, ["text"]);

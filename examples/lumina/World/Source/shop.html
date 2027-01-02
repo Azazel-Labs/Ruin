@@ -18,15 +18,15 @@ button:disabled { opacity: 0.4; }
 </head>
 <body>
 <main>
-  <header><h1>Shop</h1><b>{{gold}} gold</b></header>
+  <header><h1>Shop</h1><b>{gold} gold</b></header>
   <ul>
-    {{for item, row in items}}<li class:dear="{{item.price > gold}}">
-      <span>{{item.name}}</span><b>{{item.price}}</b>
-      <button on:activated="{{buy(row)}}" disabled="{{item.price > gold}}">Buy</button>
-    </li>{{/for}}
+    {for item, row in items}<li class:dear="{item.price > gold}">
+      <span>{item.name}</span><b>{item.price}</b>
+      <button on:activated="{buy(row)}" disabled="{item.price > gold}">Buy</button>
+    </li>{/for}
   </ul>
-  {{if !items}}<p>Sold out.</p>{{/if}}
-  <button on:activated="{{leave()}}">Leave</button>
+  {if !items}<p>Sold out.</p>{/if}
+  <button on:activated="{leave()}">Leave</button>
 </main>
 </body>
 </html>

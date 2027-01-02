@@ -69,7 +69,7 @@ FString CheckRuinPanels(UWorld* World)
 {
 	const FString Page = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("panel-selftest.html"));
 	const FString Html = TEXT("<style>body{margin:0}button{display:block;width:200px;height:60px;margin:20px}</style>")
-		TEXT("{{for n in all}}<button id=\"{{'b' + n}}\" on:activated=\"{{press(n)}}\">{{n}}</button>{{/for}}");
+		TEXT("{for n in all}<button id=\"{'b' + n}\" on:activated=\"{press(n)}\">{n}</button>{/for}");
 	if (!FFileHelper::SaveStringToFile(Html, *Page))
 	{
 		return TEXT("can't write the panel's page");

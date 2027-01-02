@@ -151,7 +151,7 @@ impl Data {
             Data::Str(s) => Value::from(s.as_str()),
             Data::List(l) => Value::Num(l.len() as f64),
             Data::Null => Value::from(""),
-            // So that `{{if enemy}}` is whether there is one.
+            // So that `{if enemy}` is whether there is one.
             Data::Map(_) => Value::Bool(true),
         }
     }

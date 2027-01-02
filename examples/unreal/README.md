@@ -92,10 +92,10 @@ public:
 ```
 
 ```html
-<b>{{gold}} gold</b>
-{{for item, row in items}}<li>
-  {{item.name}} {{item.price}} <button on:activated="{{buy(row)}}">Buy</button>
-</li>{{/for}}
+<b>{gold} gold</b>
+{for item, row in items}<li>
+  {item.name} {item.price} <button on:activated="{buy(row)}">Buy</button>
+</li>{/for}
 ```
 
 Nothing is registered, and nothing has to say that it changed: the page reads the object each frame and works out again only
@@ -105,14 +105,14 @@ file shows at once.
 - **Any `UPROPERTY()` is a value,** and so is a `UFUNCTION()` that takes nothing and returns something. Case and underscores
   don't count, and neither does the `b` of `bOpen`.
 - **Blueprints work the same way.** `Show Page` is a node, and a Blueprint's variables, functions and events are found by their
-  names, without their spaces: `{{maxHealth}}` is `Max Health`.
-- **`{{hero.name}}`** is a field of a struct or an object, and an enum is its name: `class:hurt="{{state == 'Hurt'}}"`.
-- **`{{if canBuy(item.price)}}`** shows an element if your `UFUNCTION() bool CanBuy(int32 Price) const` says so. It can
+  names, without their spaces: `{maxHealth}` is `Max Health`.
+- **`{hero.name}`** is a field of a struct or an object, and an enum is its name: `class:hurt="{state == 'Hurt'}"`.
+- **`{if canBuy(item.price)}`** shows an element if your `UFUNCTION() bool CanBuy(int32 Price) const` says so. It can
   read the object's members: it's asked again each frame.
-- **`TArray`, `TSet` and `TMap` are lists.** A map's entries have `{{entry.key}}` and `{{entry.value}}`.
+- **`TArray`, `TSet` and `TMap` are lists.** A map's entries have `{entry.key}` and `{entry.value}`.
 - **`look(item)` gives the item itself,** in its own type: a number, a copy of a struct, the object of a `TObjectPtr`. To change
-  a struct in a list, take its row: `{{for item, row in items}}` and `buy(row)`.
-- **`value="{{volume}}"` goes both ways:** what's typed is set on `Volume`, through its `Setter` if it has one.
+  a struct in a list, take its row: `{for item, row in items}` and `buy(row)`.
+- **`value="{volume}"` goes both ways:** what's typed is set on `Volume`, through its `Setter` if it has one.
 - **A wrong name is a warning in the log,** with its line and what to write:
   ``shop.html:3:4: `golds`: AShop has no Golds. Did you mean Gold?``
 - **`ERuinPage::Menu`** shows the cursor and takes the mouse, the keyboard and the gamepad until it closes. `ERuinPage::Hud`, the
@@ -314,7 +314,7 @@ element, and does the rest: its value, hover, press and focus, the keyboard and 
   #throttle { appearance: host(brass-lever); --glow: 2; transition: --glow .15s; }
   #throttle:hover, #throttle:focus-visible { --glow: 9; }
 </style>
-<input id="throttle" type="range" value="{{throttle}}" aria-label="Throttle">
+<input id="throttle" type="range" value="{throttle}" aria-label="Throttle">
 ```
 
 ```cpp
@@ -343,7 +343,7 @@ bottom button presses it, and the left stick pulls a lever along its track, by h
 the lever goes seen from in front of the panel, and up for away. Any other way, and the d-pad, go on to the next control. An input of the game's own, a trigger or a lean, moves it
 with `Lever->Slide(0.7f)`, wherever the focus is.
 
-A gauge is an element with `role="meter"` and `aria-valuenow`. When its element leaves the page (`{{if …}}`), what's under the
+A gauge is an element with `role="meter"` and `aria-valuenow`. When its element leaves the page (`{if …}`), what's under the
 control is hidden.
 
 ## The game's values in the page
@@ -353,14 +353,14 @@ markup shows them, as [docs/binding.md](../../docs/binding.md) says:
 
 ```cpp
 URuinView* Page = Panel->GetView();
-Page->SetNumber(TEXT("gold"), Gold);          // {{gold}}, {{if gold > 100}}
-Page->SetList(TEXT("shop"), Items);           // {{for item in shop}}: a TArray of any USTRUCT, {{item.price}}
-Page->SetHandler(TEXT("buy"), FRuinHandler::CreateUObject(this, &AShop::Buy));  // on:activated="{{buy(item.id)}}"
+Page->SetNumber(TEXT("gold"), Gold);          // {gold}, {if gold > 100}
+Page->SetList(TEXT("shop"), Items);           // {for item in shop}: a TArray of any USTRUCT, {item.price}
+Page->SetHandler(TEXT("buy"), FRuinHandler::CreateUObject(this, &AShop::Buy));  // on:activated="{buy(item.id)}"
 ```
 
 Set them each frame if you like: a value that's the same costs next to nothing. A handler gets its arguments as JSON values
 (add `Json` to your module's dependencies to read them) and can change anything, the page too. A struct's `Price` is `price`
-in markup. Functions of your own, `{{money(gold)}}`, aren't there yet.
+in markup. Functions of your own, `{money(gold)}`, aren't there yet.
 
 `Element` gives an element to keep in a variable, and `Row` a row of a list by its `data-key`:
 
@@ -368,7 +368,7 @@ in markup. Functions of your own, `{{money(gold)}}`, aren't there yet.
 const FRuinElement Play = Page->Element(TEXT("play"));
 Play.SetText(TEXT("Resume"));
 Play.SetClass(TEXT("paused"));
-const FRuinElement Potion = Page->Row(TEXT("shop"), TEXT("potion"));   // <ul id="shop">{{for item in shop key item.name}}<li>
+const FRuinElement Potion = Page->Row(TEXT("shop"), TEXT("potion"));   // <ul id="shop">{for item in shop key item.name}<li>
 if (Potion.Exists()) { Potion.SetStyle(TEXT("opacity"), TEXT("0.5")); }
 ```
 

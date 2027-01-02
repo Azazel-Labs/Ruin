@@ -24,7 +24,7 @@ use crate::window::{AppFrame, Options, open_page, run_page};
 ///
 /// #[calls]
 /// impl Shop {
-///     fn buy(&mut self, price: i32) { // on:activated="{{buy(5)}}"
+///     fn buy(&mut self, price: i32) { // on:activated="{buy(5)}"
 ///         self.gold -= price;
 ///     }
 /// }
@@ -34,7 +34,7 @@ use crate::window::{AppFrame, Options, open_page, run_page};
 /// }
 /// ```
 ///
-/// A picture or Lottie file that the page names by a value, as in `src="{{item.icon}}"`, is read once it has one.
+/// A picture or Lottie file that the page names by a value, as in `src="{item.icon}"`, is read once it has one.
 ///
 /// What's wrong between the two, such as a name in the page that `game` doesn't have, is printed. For a page that isn't a
 /// file, or a page to change by hand too, use [`run_app`](crate::window::run_app) with a [`PageOf`] of your own.

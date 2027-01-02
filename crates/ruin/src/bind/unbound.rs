@@ -5,7 +5,7 @@ use crate::dom::diag::Diagnostic;
 
 use super::{Bindings, Model, Used};
 
-/// What to tell someone whose page shows `{{gold}}` as it's written: a warning, `not-bound`, at the first place the
+/// What to tell someone whose page shows `{gold}` as it's written: a warning, `not-bound`, at the first place the
 /// markup of `doc` asks for a value, a list or a handler when no [`Model`] was ever bound to it. `None` once one was, as
 /// [`Model::bind`] says itself which names it lacks.
 ///
@@ -13,7 +13,7 @@ use super::{Bindings, Model, Used};
 ///
 /// ```
 /// # use ruin::document::Document;
-/// let doc = Document::from_html("shop.html", "<p>{{gold}}</p>");
+/// let doc = Document::from_html("shop.html", "<p>{gold}</p>");
 /// let missing = ruin::bind::unbound(&doc).unwrap();
 /// assert_eq!(missing.message, "nothing is bound to this page, so it has no value for `gold`");
 /// ```

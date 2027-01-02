@@ -49,7 +49,7 @@ struct FRuinPagesCheck
 	static FString Page(int32 Left, const TCHAR* Key)
 	{
 		return FString::Printf(TEXT("<style>button { position: absolute; left: %dpx; top: 20px; width: 100px; height: 40px }</style>")
-			TEXT("<button accesskey=\"%s\" on:activated=\"{{press()}}\">Go</button>"), Left, Key);
+			TEXT("<button accesskey=\"%s\" on:activated=\"{press()}\">Go</button>"), Left, Key);
 	}
 
 	void Need(bool bGood, const TCHAR* What)

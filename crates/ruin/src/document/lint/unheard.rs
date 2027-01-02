@@ -3,7 +3,6 @@
 
 use crate::document::Document;
 use crate::dom::diag::{Diagnostic, suggest};
-use crate::dom::markup::braces_start;
 use crate::dom::{Atom, NodeKind, SourceId, Span};
 use crate::hash::FastSet;
 use crate::style::Origin;
@@ -31,7 +30,7 @@ fn unnumbered(name: &str) -> String {
 
 /// A bound attribute is a pattern until the model supplies its value.
 pub(in crate::document) fn bound(text: &str) -> bool {
-    braces_start(text).is_some()
+    text.contains('{') && text.contains('}')
 }
 
 impl Document {
@@ -298,14 +297,19 @@ mod tests {
         }
     }
 
-    /// What a model gives later isn't a missing file, and single braces are as they're written.
+    /// It's told of once, and not as a missing file or class too.
     #[test]
-    fn double_braces_are_bindings_and_single_ones_are_not() {
+    fn double_braces_are_source_errors() {
         let mut doc = Document::from_html(
             "t.html",
-            "<style>.card { margin: 0 }</style><img src='{{portrait}}'><p data-at='{0}'>{{name}} {0}</p>",
+            "<style>.card { margin: 0 }</style><img src='{{portrait}}'><p>{{name}}</p>",
         );
-        assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+        let found = doc.diagnostics();
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert_eq!(found[0].code, "braces-in-attribute");
+        assert!(found[0].help.as_deref().unwrap().contains("src=\"{portrait}\""));
+        assert_eq!(found[1].code, "old-binding");
+        assert!(found[1].message.contains("{name}"));
         assert!(doc.lints().is_empty());
     }
 
@@ -317,7 +321,7 @@ mod tests {
         );
         assert_eq!(codes("<script>go()</script>"), ["script-not-run"]);
         assert_eq!(codes("<script type='text/rhai'>go()</script>"), [""; 0]);
-        assert_eq!(codes("<button on:activated='{{go()}}'>x</button>"), [""; 0]);
+        assert_eq!(codes("<button on:activated='{go()}'>x</button>"), [""; 0]);
     }
 
     #[test]

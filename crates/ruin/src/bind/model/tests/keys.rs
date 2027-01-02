@@ -6,7 +6,7 @@ use crate::bind::Var;
 use crate::document::NodeId;
 
 const SHOP: &str = "<ul id=shop><li>first</li>\
-     {{for item, i in shop key item.name}}<li><input value=''>{{i + 1}}. {{item.name}} {{item.price}}</li>{{/for}}\
+     {for item, i in shop key item.name}<li><input value=''>{i + 1}. {item.name} {item.price}</li>{/for}\
      <li>last</li></ul>";
 
 fn item(name: &str, price: f64) -> Data {
@@ -107,9 +107,9 @@ fn sorting_moves_only_the_rows_that_have_to_move() {
 #[test]
 fn a_row_can_have_several_siblings_or_none() {
     let mut s = shop(
-        "<div><b>Start</b>{{for item in shop key item.name}}\
-         {{if item.name == 'a'}}<i>A</i>+<i>A</i>{{else if item.name != 'x'}}<b>{{item.name}}</b>{{/if}}\
-         {{/for}}<b>End</b></div>",
+        "<div><b>Start</b>{for item in shop key item.name}\
+         {if item.name == 'a'}<i>A</i>+<i>A</i>{else if item.name != 'x'}<b>{item.name}</b>{/if}\
+         {/for}<b>End</b></div>",
         "bcxa",
     );
     for (names, body) in [
@@ -127,8 +127,8 @@ fn a_row_can_have_several_siblings_or_none() {
 #[test]
 fn a_nested_loop_moves_with_its_row() {
     let mut doc = open(
-        "<div id=list>{{for row in rows key row}}{{for part in parts key part}}\
-         <b id='{{row}}-{{part}}'>{{row}}{{part}}</b>{{/for}}{{/for}}</div>",
+        "<div id=list>{for row in rows key row}{for part in parts key part}\
+         <b id='{row}-{part}'>{row}{part}</b>{/for}{/for}</div>",
     );
     let mut binds = Bindings::new();
     let rows = binds.var(vec!["a", "b", "c"]);
@@ -189,7 +189,7 @@ fn any_change_of_a_list_draws_what_a_new_page_does() {
 
 #[test]
 fn lists_with_keys_next_to_each_other_keep_their_order() {
-    let html = "{{for a in shop key a.name}}<p>1</p>{{/for}}{{for b in more key b.name}}<p>2</p>{{/for}}";
+    let html = "{for a in shop key a.name}<p>1</p>{/for}{for b in more key b.name}<p>2</p>{/for}";
     let mut s = shop("<p></p>", "");
     let mut doc = open(html);
     let more = s.binds.var(items("xy"));
@@ -220,14 +220,14 @@ fn two_records_with_a_key_both_show_and_are_a_problem() {
 
 #[test]
 fn a_key_that_reads_nothing_known_says_so() {
-    let mut doc = open("{{for item in shop key itme.name}}<p>{{item.name}}</p>{{/for}}");
+    let mut doc = open("{for item in shop key itme.name}<p>{item.name}</p>{/for}");
     let mut binds = Bindings::new();
     let shop = binds.var(items("a"));
     let model = Model::new(&binds);
     model.data("shop", &shop);
     let root = doc.tree().root();
     let told = model.bind(&mut binds, &mut doc, root).errors;
-    let expected = "model.html:1:75: `{{for item in shop key itme.name}}`: the model has no value named `itme`";
+    let expected = "model.html:1:75: `{for item in shop key itme.name}`: the model has no value named `itme`";
     assert_eq!(told.iter().map(|e| &*e.message).collect::<Vec<_>>(), [expected]);
 }
 
@@ -236,7 +236,7 @@ fn a_key_that_reads_nothing_known_says_so() {
 fn a_press_reaches_the_record_that_was_drawn() {
     let page = |key: &str| {
         format!(
-            "{{{{for item, i in shop{key}}}}}<div><button on:activated='{{{{pick(i, item.name, item)}}}}'>x</button></div>{{{{/for}}}}"
+            "{{for item, i in shop{key}}}<div><button on:activated='{{pick(i, item.name, item)}}'>x</button></div>{{/for}}"
         )
     };
     // Presses `b` of `abcd`, and gives what the handler gets when the list has become `now` before it's called.

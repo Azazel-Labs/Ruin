@@ -1,20 +1,25 @@
 //! The same expression syntax in text, attributes, and control flow.
 use super::*;
-use crate::dom::markup::{braces_end, braces_start};
 
 pub(super) struct Field<'a> {
     pub open: usize,
     pub body: &'a str,
     pub end: usize,
-    /// What's between `{{raw}}` and `{{/raw}}`, which is text. There's no expression then.
+    /// What's between `{raw}` and `{/raw}`, which is text. There's no expression then.
     pub raw: Option<&'a str>,
 }
 
-/// What `text` has in double braces, in order, until one that's wrong. The places are in `text`.
+/// Whether `body`, which was in braces, is JSON's or code's: a name in double quotes and a colon.
+fn is_json(body: &str) -> bool {
+    let name = body.trim_start().strip_prefix('"').and_then(|s| s.split_once('"'));
+    name.is_some_and(|(_, rest)| rest.trim_start().starts_with(':'))
+}
+
+/// What `text` has in braces, in order, until one that's wrong. The places are in `text`.
 pub(super) struct Fields<'a> {
     text: &'a str,
     at: usize,
-    /// There's no `{{/raw}}` after `at`, so it isn't looked for again.
+    /// There's no `{/raw}` after `at`, so it isn't looked for again.
     no_raw: bool,
 }
 
@@ -36,12 +41,12 @@ impl<'a> Iterator for Fields<'a> {
 
     fn next(&mut self) -> Option<Self::Item> {
         let text = self.text;
-        let open = self.at + braces_start(&text[self.at..])?;
+        let open = self.at + text[self.at..].find('{')?;
         if !self.no_raw
-            && let Some(after) = text[open..].strip_prefix("{{raw}}")
+            && let Some(after) = text[open..].strip_prefix("{raw}")
         {
-            if let Some(len) = after.find("{{/raw}}") {
-                self.at = open + "{{raw}}".len() + len + "{{/raw}}".len();
+            if let Some(len) = after.find("{/raw}") {
+                self.at = open + "{raw}".len() + len + "{/raw}".len();
                 return Some(Ok(Field {
                     open,
                     body: "",
@@ -57,20 +62,38 @@ impl<'a> Iterator for Fields<'a> {
     }
 }
 
-/// The expression in the braces that open at `open`.
+/// The expression in the braces that open at `open`. Quoted braces belong to it, and so do an object's.
 fn expression(text: &str, open: usize) -> Result<Field<'_>, String> {
-    let end = braces_end(text, open).ok_or_else(|| {
-        format!(
-            "`{{{{` with no `}}}}` in \"{}\": write `{{{{'{{{{'}}}}` to show two braces",
-            text[open..].trim()
-        )
-    })?;
-    Ok(Field {
-        open,
-        body: &text[open + 2..end - 2],
-        end,
-        raw: None,
-    })
+    if text[open..].starts_with("{{") {
+        return Err(crate::dom::markup::old_braces(&text[open..]));
+    }
+    let start = open + 1;
+    let (mut quote, mut inside) = (None, 0);
+    for (offset, c) in text[start..].char_indices() {
+        if let Some(q) = quote {
+            if c == q {
+                quote = None;
+            }
+        } else if matches!(c, '\'' | '"') {
+            quote = Some(c);
+        } else if c == '{' {
+            inside += 1;
+        } else if c == '}' && inside > 0 {
+            inside -= 1;
+        } else if c == '}' {
+            let close = start + offset;
+            return Ok(Field {
+                open,
+                body: &text[start..close],
+                end: close + 1,
+                raw: None,
+            });
+        }
+    }
+    Err(format!(
+        "`{{` with no `}}` in \"{}\": write `{{'{{'}}` to show one",
+        text[open..].trim()
+    ))
 }
 
 impl Model {
@@ -93,8 +116,14 @@ impl Model {
             } else {
                 let expr = self.expr(doc, node, field.body, scope).map_err(|m| {
                     let whole = &text[field.open..field.end];
+                    if is_json(field.body) {
+                        let shown = if whole.len() > 80 { "{…}" } else { whole };
+                        return format!(
+                            "`{shown}` is JSON: write `{{json({shown})}}`, or put `{{raw}}` before it and `{{/raw}}` after"
+                        );
+                    }
                     if matches!(field.body, "raw" | "/raw") {
-                        return format!("`{whole}`: write `{{{{raw}}}}` and `{{{{/raw}}}}` in the same text, around what has double braces");
+                        return format!("`{whole}`: write `{{raw}}` and `{{/raw}}` in the same text, around what has braces");
                     }
                     format!("`{whole}`: {m}")
                 })?;
@@ -154,7 +183,7 @@ impl Model {
             let model = if component
                 .and_then(|m| m.props.as_ref()?.get(name))
                 .is_some_and(blocks::Input::was_read)
-                && braces_start(value).is_some()
+                && value.contains('{')
             {
                 mirror = Model {
                     reflecting: true,
@@ -206,7 +235,7 @@ impl Model {
         if name.starts_with("on:") || name.starts_with("class:") || name.starts_with("style:") {
             let field = next(value)?
                 .filter(|s| s.open == 0 && s.end == value.len())
-                .ok_or("give one expression in double braces, as in `{{ready}}`")?;
+                .ok_or("give a single expression in braces")?;
             let (kind, part) = name.split_once(':').unwrap();
             if part.is_empty() {
                 return Err("give a name after the colon".into());
@@ -223,7 +252,7 @@ impl Model {
         if let Some(why) = crate::dom::markup::old_binding(tag, name, value) {
             return Err(why);
         }
-        if braces_start(value).is_none() || name.starts_with("on") {
+        if !value.contains('{') || name.starts_with("on") {
             return Ok(None);
         }
         let mut parts = self.segments(doc, node, value, scope)?;

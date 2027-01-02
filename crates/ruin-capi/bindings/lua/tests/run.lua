@@ -97,10 +97,10 @@ end)
 test("the page follows the state: values, records and lists", function()
     local state = { gold = 3, on = true, hero = { name = "Ada", level = 2 }, bag = { "rope" }, shop = {}, skip = print }
     local page = ruin.page [[
-        <p id="a">{{gold}} {{on}} {{hero.name}} {{hero.level}}</p>
-        <div id="b">{{for item in bag}}<i>{{item}},</i>{{/for}}</div>
-        <div id="c">{{for item in shop}}<i>{{item.name}}={{item.price}};</i>{{/for}}</div>
-        {{if !shop}}<p id="d">none</p>{{/if}}]]
+        <p id="a">{gold} {on} {hero.name} {hero.level}</p>
+        <div id="b">{for item in bag}<i>{item},</i>{/for}</div>
+        <div id="c">{for item in shop}<i>{item.name}={item.price};</i>{/for}</div>
+        {if !shop}<p id="d">none</p>{/if}]]
     page:bind { state = state }
     page:update(300, 200)
     equal(page:text "a", "3 true Ada 2")
@@ -122,8 +122,8 @@ end)
 
 test("markup calls Lua functions and handlers", function()
     local state, got = { n = 1 }, {}
-    local page = ruin.page [[<p id="p">{{twice(n)}}</p><p id="bad">{{broken(n)}}</p>
-        <button id="b" on:activated="{{hit(n, 'x')}}">Go</button>]]
+    local page = ruin.page [[<p id="p">{twice(n)}</p><p id="bad">{broken(n)}</p>
+        <button id="b" on:activated="{hit(n, 'x')}">Go</button>]]
     page:bind {
         state = state,
         functions = {
@@ -152,9 +152,9 @@ end)
 test("a record is given as the game's own table", function()
     local lamp, rope = { name = "Lamp", price = 12 }, { name = "Rope", price = 3 }
     local state, got = { shop = { lamp, rope }, hero = { name = "Ada" } }, {}
-    local page = ruin.page [[<b id="hero">{{hello(hero)}}</b><p id="p">{{for item in shop}}<i>{{tag(item)}},</i>{{/for}}</p>
-        <button id="greet" on:activated="{{buy(hero)}}">Go</button>
-        {{for item in shop}}<div><button id="{{item.name}}" on:activated="{{buy(item)}}">Buy</button></div>{{/for}}]]
+    local page = ruin.page [[<b id="hero">{hello(hero)}</b><p id="p">{for item in shop}<i>{tag(item)},</i>{/for}</p>
+        <button id="greet" on:activated="{buy(hero)}">Go</button>
+        {for item in shop}<div><button id="{item.name}" on:activated="{buy(item)}">Buy</button></div>{/for}]]
     page:bind {
         state = state,
         functions = {
@@ -185,9 +185,9 @@ test("a press is of what was drawn, though the game changed its list since", fun
     --- Presses Rope once `change` has changed the shop, and says what's left and which place the row had.
     local function press(id, change, key)
         local state, got = { shop = { { name = "Lamp", price = 12 }, { name = "Rope", price = 3 }, { name = "Map", price = 40 } } }, "nothing"
-        local page = ruin.page([[{{for item, row in shop]] .. (key or "") .. [[}}<div><button id="{{'item-' + item.name}}"
-            on:activated="{{buy(item)}}">{{item.price}}</button><button id="{{'row-' + item.name}}"
-            on:activated="{{drop(row)}}">Drop</button></div>{{/for}}]])
+        local page = ruin.page([[{for item, row in shop]] .. (key or "") .. [[}<div><button id="{'item-' + item.name}"
+            on:activated="{buy(item)}">{item.price}</button><button id="{'row-' + item.name}"
+            on:activated="{drop(row)}">Drop</button></div>{/for}]])
         page:bind {
             state = state,
             functions = { id_of = function(item) return item.name end },
@@ -247,9 +247,9 @@ test("a press in a list whose key a function makes is of what was drawn too", fu
     local function press(key, change)
         local state = { shop = { { id = 1, name = "Lamp" }, { id = 2, name = "Rope" }, { id = 3, name = "Map" } } }
         local got = {}
-        local page = ruin.page([[{{for item, row in shop]] .. key .. [[}}<div><button id="{{'id-' + row}}"
-            on:activated="{{buy(item.id)}}">{{item.name}}</button><button id="{{'item-' + row}}"
-            on:activated="{{take(item)}}">Take</button></div>{{/for}}]])
+        local page = ruin.page([[{for item, row in shop]] .. key .. [[}<div><button id="{'id-' + row}"
+            on:activated="{buy(item.id)}">{item.name}</button><button id="{'item-' + row}"
+            on:activated="{take(item)}">Take</button></div>{/for}]])
         page:bind {
             state = state,
             functions = { slug = function(item) return item.name:lower() end },
@@ -278,7 +278,7 @@ end)
 
 test("typing writes the state", function()
     local state = { name = "Ada" }
-    local page = ruin.page [[<input id="i" value="{{name}}"><p id="p">{{name}}</p>]]
+    local page = ruin.page [[<input id="i" value="{name}"><p id="p">{name}</p>]]
     page:bind { state = state }
     page:update(300, 200)
     page:key("Tab", "down")
@@ -430,7 +430,7 @@ end)
 
 test("errors say what to do, at the caller's line", function()
     raises("run.lua:", function() local page = ruin.open "nowhere.html" return page end)
-    local page = ruin.page "<p id='p'>{{gold}}</p>"
+    local page = ruin.page "<p id='p'>{gold}</p>"
     page:bind { state = { gold = 1 } }
     local function update() page:update(10, 10) end
     raises("bound already", page.bind, page, {})
@@ -447,12 +447,12 @@ test("errors say what to do, at the caller's line", function()
 end)
 
 test("pages are freed, by hand and by the collector", function()
-    local page = ruin.page "<p>{{f(1)}}</p>"
+    local page = ruin.page "<p>{f(1)}</p>"
     page:bind { functions = { f = function(n) return n end } }
     page:free()
     page:free()
     for i = 1, 200 do
-        local p = ruin.page "<p>{{f(1)}}{{n}}</p>"
+        local p = ruin.page "<p>{f(1)}{n}</p>"
         p:bind { state = { n = i }, functions = { f = function(n) return n end } }
         p:update(20, 20)
         p:draw()
@@ -463,7 +463,7 @@ end)
 
 test("a thousand frames, compiled, are right", function()
     local state = { n = 0, rows = { { v = 0 }, { v = 0 }, { v = 0 } } }
-    local page = ruin.page [[<p id="p">{{n}}</p><p id="r">{{for r in rows}}<b>{{r.v}} </b>{{/for}}</p>]]
+    local page = ruin.page [[<p id="p">{n}</p><p id="r">{for r in rows}<b>{r.v} </b>{/for}</p>]]
     page:bind { state = state }
     for i = 1, 1000 do
         state.n = i

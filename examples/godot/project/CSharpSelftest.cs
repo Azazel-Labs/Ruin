@@ -275,8 +275,8 @@ public partial class CSharpSelftest : Node
         Check("html", (page["list"].Text, a.Exists, page["b"].Exists), ("B", false, true));
 
         // What the page's markup reads.
-        page.LoadHtml("<p id=gold>{{gold}}</p><div id=shop>{{for i in shop}}<i>{{i.name}} {{i.price}};</i>{{/for}}</div>"
-            + "<p id=twice>{{twice(gold)}}</p><button id=buy on:activated=\"{{buy('Lamp', gold)}}\">Buy</button>");
+        page.LoadHtml("<p id=gold>{gold}</p><div id=shop>{for i in shop}<i>{i.name} {i.price};</i>{/for}</div>"
+            + "<p id=twice>{twice(gold)}</p><button id=buy on:activated=\"{buy('Lamp', gold)}\">Buy</button>");
         page.SetData("gold", 25);
         page.SetList("shop", new[] { (Name: "Lamp", Price: 12), (Name: "Rope", Price: 3) },
             ("name", i => i.Name), ("price", i => i.Price));

@@ -78,8 +78,8 @@ impl Shop {
 ```
 
 ```html
-<h1>{{gold}} gold</h1>
-<button on:activated="{{buy()}}">Buy a lamp for 12</button>
+<h1>{gold} gold</h1>
+<button on:activated="{buy()}">Buy a lamp for 12</button>
 ```
 
 A `PageOf` goes between the two: `take_events` after the page's `update`, and `flush` before its `draw`, as

@@ -5,7 +5,7 @@ use crate::bind::ComponentLibrary;
 use crate::reconcile::Element;
 use crate::{Event, EventKind, NodeId};
 
-const MENU: &str = r#"<template name="x-item"><button id="pick-{{entry.id}}" on:activated="{{emit('pick', entry)}}">{{entry.id}}</button><slot>plain</slot></template><template name="x-menu"><b>{{label ?? 'Menu'}}</b><slot name="before">[</slot>{{for item, i in rows key item.id}}{{if item.show}}<i>{{i}}</i>{{/if}}<x-item entry="{{item}}" on:pick="{{emit('choose', $event)}}"><slot></slot></x-item><slot name="after">!</slot>{{/for}}<input id="draft"><em>End</em></template><x-menu id="menu"></x-menu>"#;
+const MENU: &str = r#"<template name="x-item"><button id="pick-{entry.id}" on:activated="{emit('pick', entry)}">{entry.id}</button><slot>plain</slot></template><template name="x-menu"><b>{label ?? 'Menu'}</b><slot name="before">[</slot>{for item, i in rows key item.id}{if item.show}<i>{i}</i>{/if}<x-item entry="{item}" on:pick="{emit('choose', $event)}"><slot></slot></x-item><slot name="after">!</slot>{/for}<input id="draft"><em>End</em></template><x-menu id="menu"></x-menu>"#;
 
 fn draw(
     doc: &mut Document,

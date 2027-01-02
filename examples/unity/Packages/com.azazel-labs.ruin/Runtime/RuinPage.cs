@@ -1,6 +1,6 @@
 // A page that is your own class. Put the two side by side, and the component on an object:
 //
-//     Assets/Shop/shop.html    <h1>{{gold}} gold</h1> <button on:activated="{{buy(5)}}">Buy</button>
+//     Assets/Shop/shop.html    <h1>{gold} gold</h1> <button on:activated="{buy(5)}">Buy</button>
 //     Assets/Shop/Shop.cs      public class Shop : RuinPage { public int gold = 25; void Buy(int price) => gold -= price; }
 //
 // There's nothing to register, and nothing to tell when a value changes: each frame, the values the page uses are read and
@@ -14,9 +14,9 @@ using UnityEngine;
 namespace Ruin.Unity
 {
     /// <summary>
-    /// A page whose values and handlers are this class's own, by name: <c>{{gold}}</c> is its field or property <c>gold</c>
-    /// (or <c>Gold</c>), <c>{{for item in items}}</c> goes through its list <c>Items</c>, and
-    /// <c>on:activated="{{buy(item)}}"</c> calls its method <c>Buy</c> with the item. Public or private, it's all the same
+    /// A page whose values and handlers are this class's own, by name: <c>{gold}</c> is its field or property <c>gold</c>
+    /// (or <c>Gold</c>), <c>{for item in items}</c> goes through its list <c>Items</c>, and
+    /// <c>on:activated="{buy(item)}"</c> calls its method <c>Buy</c> with the item. Public or private, it's all the same
     /// to the page. What it names that the class doesn't have is an error in the console, with what to write.
     /// <para>
     /// The page is the HTML file of the class's name beside its script, or else the only one of that name in the project:

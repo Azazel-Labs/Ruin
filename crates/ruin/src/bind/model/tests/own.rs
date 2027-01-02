@@ -22,12 +22,12 @@ fn text(doc: &Document) -> String {
     doc.text_content(doc.element_by_id("main").unwrap())
 }
 
-const FOLD: &str = r#"<template name="fold-out" state="open: false"><button on:activated="{{open = !open}}">{{open ? '-' : '+'}}{{title}}</button>{{if open}}<slot></slot>{{/if}}</template>"#;
+const FOLD: &str = r#"<template name="fold-out" state="open: false"><button on:activated="{open = !open}">{open ? '-' : '+'}{title}</button>{if open}<slot></slot>{/if}</template>"#;
 
 #[test]
 fn each_component_on_the_page_has_its_own_values() {
     let mut doc = open(&format!(
-        "{FOLD}<main id='main'><fold-out title='A'>{{{{gold}}}}</fold-out><fold-out title='B'>two</fold-out></main>"
+        "{FOLD}<main id='main'><fold-out title='A'>{{gold}}</fold-out><fold-out title='B'>two</fold-out></main>"
     ));
     assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
     let mut binds = Bindings::new();
@@ -53,7 +53,7 @@ fn each_component_on_the_page_has_its_own_values() {
 #[test]
 fn a_row_keeps_its_components_values_where_it_goes_and_a_new_one_starts_again() {
     let mut doc = open(&format!(
-        "{FOLD}<main id='main'>{{{{for item in items key item}}}}<fold-out title='{{{{item}}}}'>!</fold-out>{{{{/for}}}}</main>"
+        "{FOLD}<main id='main'>{{for item in items key item}}<fold-out title='{{item}}'>!</fold-out>{{/for}}</main>"
     ));
     let mut binds = Bindings::new();
     let items = binds.var(vec!["a", "b", "c"]);
@@ -78,8 +78,8 @@ fn a_row_keeps_its_components_values_where_it_goes_and_a_new_one_starts_again() 
 #[test]
 fn it_starts_from_an_input_once_and_a_handler_takes_its_steps_in_order() {
     let mut doc = open(
-        r#"<template name="x-count" state="n: start, label: 'n; ', last"><button on:activated="{{n = n + step; last = n; emit('changed', n); n = n * 2}}">{{label}}{{n}}/{{last ?? '-'}}</button></template>
-           <main id="main"><x-count start="{{first}}" step="{{2}}" on:changed="{{log($event); log(first)}}"/></main>"#,
+        r#"<template name="x-count" state="n: start, label: 'n; ', last"><button on:activated="{n = n + step; last = n; emit('changed', n); n = n * 2}">{label}{n}/{last ?? '-'}</button></template>
+           <main id="main"><x-count start="{first}" step="{2}" on:changed="{log($event); log(first)}"/></main>"#,
     );
     let mut binds = Bindings::new();
     let first = binds.var(3);
@@ -104,8 +104,8 @@ fn it_starts_from_an_input_once_and_a_handler_takes_its_steps_in_order() {
 #[test]
 fn controls_write_it_and_it_passes_to_components_inside() {
     let mut doc = open(
-        r#"<template name="x-field"><input value="{{text}}"></template>
-           <template name="x-search" state="query: '', all: false"><x-field bind:text="{{query}}"/><input type="checkbox" checked="{{all}}"><b>{{query}}{{all ? ' all' : ''}}</b><x-field text="{{query}}"/></template>
+        r#"<template name="x-field"><input value="{text}"></template>
+           <template name="x-search" state="query: '', all: false"><x-field bind:text="{query}"/><input type="checkbox" checked="{all}"><b>{query}{all ? ' all' : ''}</b><x-field text="{query}"/></template>
            <main id="main"><x-search/><x-search/></main>"#,
     );
     let mut binds = Bindings::new();
@@ -131,8 +131,8 @@ fn controls_write_it_and_it_passes_to_components_inside() {
 #[test]
 fn what_is_typed_in_a_row_stays_its_components() {
     let mut doc = open(
-        r#"<template name="x-note" state="isOpen: true, note: ''"><button on:activated="{{isOpen = !isOpen}}">{{name}}</button>{{if isOpen}}<input value="{{note}}"><b>{{note}}</b>{{/if}}</template>
-           <main id="main">{{for item in items key item}}<x-note name="{{item}}"/>{{/for}}</main>"#,
+        r#"<template name="x-note" state="isOpen: true, note: ''"><button on:activated="{isOpen = !isOpen}">{name}</button>{if isOpen}<input value="{note}"><b>{note}</b>{/if}</template>
+           <main id="main">{for item in items key item}<x-note name="{item}"/>{/for}</main>"#,
     );
     let mut binds = Bindings::new();
     let items = binds.var(vec!["a", "b"]);
@@ -158,7 +158,7 @@ fn what_is_typed_in_a_row_stays_its_components() {
 #[test]
 fn a_component_in_another_of_its_kind_has_values_of_its_own_and_hears_the_outer_one() {
     let mut doc = open(&format!(
-        r#"{FOLD}<template name="x-pick" state="chosen: 'none'"><fold-out title="{{{{chosen}}}}"><fold-out title="in"><button on:activated="{{{{chosen = 'rope'; pick(chosen)}}}}">{{{{chosen}}}}</button></fold-out></fold-out></template><main id="main"><x-pick/></main>"#
+        r#"{FOLD}<template name="x-pick" state="chosen: 'none'"><fold-out title="{{chosen}}"><fold-out title="in"><button on:activated="{{chosen = 'rope'; pick(chosen)}}">{{chosen}}</button></fold-out></fold-out></template><main id="main"><x-pick/></main>"#
     ));
     let mut binds = Bindings::new();
     let model = Model::new(&binds);
@@ -183,8 +183,8 @@ fn a_component_in_another_of_its_kind_has_values_of_its_own_and_hears_the_outer_
 #[test]
 fn a_record_can_be_a_components_own_and_goes_to_the_caller_whole() {
     let mut doc = open(
-        r#"<template name="x-list" state="chosen"><div>{{for item in items key item.id}}<button on:activated="{{chosen = item}}">{{item.name}}</button>{{/for}}{{if chosen}}<b>{{chosen.name}}</b>{{/if}}</div><button on:activated="{{emit('sell', chosen)}}">Sell</button></template>
-           <main id="main"><x-list items="{{all}}" on:sell="{{sell($event.id)}}"/></main>"#,
+        r#"<template name="x-list" state="chosen"><div>{for item in items key item.id}<button on:activated="{chosen = item}">{item.name}</button>{/for}{if chosen}<b>{chosen.name}</b>{/if}</div><button on:activated="{emit('sell', chosen)}">Sell</button></template>
+           <main id="main"><x-list items="{all}" on:sell="{sell($event.id)}"/></main>"#,
     );
     let mut binds = Bindings::new();
     let item = |id: i32, name: &str| Data::map([("id", id.into()), ("name", name.into())]);
@@ -219,7 +219,7 @@ fn a_component_bound_by_itself_has_its_values_too() {
 #[test]
 fn a_front_ends_component_keeps_its_values_when_its_inputs_and_slots_change() {
     let mut doc = open(
-        r#"<template name="x-fold" state="open: wide ?? false"><button on:activated="{{open = !open}}">{{title ?? '?'}}</button>{{if open}}<slot>empty</slot>{{/if}}</template><main id="main"></main>"#,
+        r#"<template name="x-fold" state="open: wide ?? false"><button on:activated="{open = !open}">{title ?? '?'}</button>{if open}<slot>empty</slot>{/if}</template><main id="main"></main>"#,
     );
     let mut library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
     let info = library.describe(&doc, "x-fold").unwrap();
@@ -250,38 +250,32 @@ fn a_front_ends_component_keeps_its_values_when_its_inputs_and_slots_change() {
 fn mistakes_say_what_to_write() {
     for (page, says) in [
         (
-            "<template name='x-a' state='n: 1'>{{n}}</template><x-a n='2'/>",
+            "<template name='x-a' state='n: 1'>{n}</template><x-a n='2'/>",
             "`n` is one of `<x-a>`'s own values",
         ),
         // An attribute is in lowercase in the tree.
         (
-            "<template name='x-a' state='isOpen: false'>{{isOpen}}</template><x-a isOpen/>",
+            "<template name='x-a' state='isOpen: false'>{isOpen}</template><x-a isOpen/>",
             "`isOpen` is one of `<x-a>`'s own values",
         ),
-        (
-            "<template name='x-a' state='n: 1, n: 2'>{{n}}</template><x-a/>",
-            "twice",
-        ),
-        (
-            "<template name='x-a' state='n = 1'>{{n}}</template><x-a/>",
-            "name: value",
-        ),
+        ("<template name='x-a' state='n: 1, n: 2'>{n}</template><x-a/>", "twice"),
+        ("<template name='x-a' state='n = 1'>{n}</template><x-a/>", "name: value"),
         ("<template name='x-a' state=''>n</template><x-a/>", "`state`"),
         (
-            "<template name='x-a' state='n: 1'>{{n}}</template><x-a state='n: 3'/>",
+            "<template name='x-a' state='n: 1'>{n}</template><x-a state='n: 3'/>",
             "unknown input `state`",
         ),
         (
-            "<template name='x-a'><button on:activated='{{n = 1}}'>{{n}}</button></template><x-a n='{{gold}}'/>",
+            "<template name='x-a'><button on:activated='{n = 1}'>{n}</button></template><x-a n='{gold}'/>",
             "emit",
         ),
-        ("<button on:activated='{{gold = 1}}'></button>", "call a handler"),
+        ("<button on:activated='{gold = 1}'></button>", "call a handler"),
         (
-            "<template name='x-a' state='n: 1'><x-b on:go='{{m = 1}}'/></template><template name='x-b' state='m: 1'><button on:activated=\"{{emit('go')}}\">{{m}}</button></template><x-a/>",
+            "<template name='x-a' state='n: 1'><x-b on:go='{m = 1}'/></template><template name='x-b' state='m: 1'><button on:activated=\"{emit('go')}\">{m}</button></template><x-a/>",
             "`m` isn't the component's own",
         ),
         (
-            "<template name='x-a' state='n: 1'><x-b n='{{n}}'/></template><template name='x-b'><button on:activated='{{n = 2}}'>{{n}}</button></template><x-a/>",
+            "<template name='x-a' state='n: 1'><x-b n='{n}'/></template><template name='x-b'><button on:activated='{n = 2}'>{n}</button></template><x-a/>",
             "`n` isn't the component's own",
         ),
     ] {

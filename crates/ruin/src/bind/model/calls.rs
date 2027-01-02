@@ -1,5 +1,5 @@
-//! Functions and handlers of the app's own, which markup calls by name: `{{money(gold)}}` and
-//! `on:activated="{{buy(item.id)}}"`.
+//! Functions and handlers of the app's own, which markup calls by name: `{money(gold)}` and
+//! `on:activated="{buy(item.id)}"`.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -187,7 +187,7 @@ struct Memo {
 const BUILT_IN: [&str; 5] = ["t", "t_attr", "fixed", "round", "json"];
 
 impl Model {
-    /// Names a function for expressions: `{{money(gold)}}`, `{{if can_buy(item.price)}}`. Its arguments are
+    /// Names a function for expressions: `{money(gold)}`, `{if can_buy(item.price)}`. Its arguments are
     /// [`Argument`]s, made from what markup gives it, and it returns a [`ToValue`] type, or a `Result` of one: an error
     /// shows nothing, and is a problem of the page's with its place ([`Model::take_problems`]).
     ///
@@ -271,7 +271,7 @@ impl Model {
         }
     }
 
-    /// Names a handler for events: `<button on:activated="{{buy(item.id)}}">` calls `buy` when the button is
+    /// Names a handler for events: `<button on:activated="{buy(item.id)}">` calls `buy` when the button is
     /// activated. The arguments are worked out then, from what the values are then. It may change anything: set the
     /// model's values, and the page follows at the next flush. An error it returns is a problem of the page's
     /// ([`Model::take_problems`]).
@@ -284,7 +284,7 @@ impl Model {
     /// use ruin::bind::{Bindings, Model};
     /// use ruin::document::Document;
     ///
-    /// let mut doc = Document::from_html("hud.html", r#"<button on:activated="{{spend(5)}}">Spend 5</button>"#);
+    /// let mut doc = Document::from_html("hud.html", r#"<button on:activated="{spend(5)}">Spend 5</button>"#);
     /// let mut binds = Bindings::new();
     /// let gold = binds.var(20);
     /// let model = Model::new(&binds);

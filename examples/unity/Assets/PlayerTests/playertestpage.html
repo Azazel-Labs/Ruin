@@ -1,29 +1,29 @@
 <!DOCTYPE html>
 <title>Tests in a built game</title>
 <link rel="stylesheet" href="playertestpage.css">
-<p id="field">{{gold}}</p>
-<p id="property">{{letters}}</p>
-<p id="method">{{money(gold)}}</p>
-<p id="each">{{for n in numbers}}<span>{{money(n)}};</span>{{/for}}</p>
-<p id="optional">{{money(gold)}} {{money(gold, '!')}}</p>
-<p id="enum">{{mood}}</p>
-<p id="nullable">[{{bonus}}]</p>
-<p id="numbers">{{for n in numbers}}<span>{{n}};</span>{{/for}}</p>
-<p id="struct">{{at.x}},{{at.y}}</p>
-<p id="structs">{{for s in slots}}<span>{{s.label}}={{s.count}};</span>{{/for}}</p>
-<p id="inherited">{{title}}</p>
-<p id="derived">{{for t in things}}<span>{{t.name}}:{{t.damage}};</span>{{/for}}</p>
-<p id="marks">{{for m in marks}}<span>{{m.points}};</span>{{/for}}</p>
-<p id="boxes">{{for b in boxes}}<span>{{b.inside}}:{{b.shine}};</span>{{/for}}</p>
-<p id="prices">{{for entry in prices}}<span>{{entry.key}}={{entry.value}};</span>{{/for}}</p>
-<p id="stock">{{for entry in stock}}<span>{{entry.key}}={{entry.value.price}};</span>{{/for}}</p>
-<p id="throws">{{fail()}}</p>
-<div id="bar" style:width="{{health * 100 + 'px'}}"></div>
-<input id="player" value="{{player}}">
-<button id="calm" on:activated="{{setMood('Calm')}}">Calm</button>
-<button id="boom" on:activated="{{boom()}}">Boom</button>
+<p id="field">{gold}</p>
+<p id="property">{letters}</p>
+<p id="method">{money(gold)}</p>
+<p id="each">{for n in numbers}<span>{money(n)};</span>{/for}</p>
+<p id="optional">{money(gold)} {money(gold, '!')}</p>
+<p id="enum">{mood}</p>
+<p id="nullable">[{bonus}]</p>
+<p id="numbers">{for n in numbers}<span>{n};</span>{/for}</p>
+<p id="struct">{at.x},{at.y}</p>
+<p id="structs">{for s in slots}<span>{s.label}={s.count};</span>{/for}</p>
+<p id="inherited">{title}</p>
+<p id="derived">{for t in things}<span>{t.name}:{t.damage};</span>{/for}</p>
+<p id="marks">{for m in marks}<span>{m.points};</span>{/for}</p>
+<p id="boxes">{for b in boxes}<span>{b.inside}:{b.shine};</span>{/for}</p>
+<p id="prices">{for entry in prices}<span>{entry.key}={entry.value};</span>{/for}</p>
+<p id="stock">{for entry in stock}<span>{entry.key}={entry.value.price};</span>{/for}</p>
+<p id="throws">{fail()}</p>
+<div id="bar" style:width="{health * 100 + 'px'}"></div>
+<input id="player" value="{player}">
+<button id="calm" on:activated="{setMood('Calm')}">Calm</button>
+<button id="boom" on:activated="{boom()}">Boom</button>
 <div id="stage"></div>
-<div id="tools">{{for tool, row in tools}}<span>{{tool}}
-  <button id="{{'drop-' + tool}}" on:activated="{{drop(row)}}">Drop</button></span>{{/for}}</div>
-<div id="items">{{for item in items}}<div>{{item.name}} {{item.price}};
-  <button id="{{'buy-' + item.name}}" on:activated="{{buy(item)}}">Buy</button></div>{{/for}}</div>
+<div id="tools">{for tool, row in tools}<span>{tool}
+  <button id="{'drop-' + tool}" on:activated="{drop(row)}">Drop</button></span>{/for}</div>
+<div id="items">{for item in items}<div>{item.name} {item.price};
+  <button id="{'buy-' + item.name}" on:activated="{buy(item)}">Buy</button></div>{/for}</div>

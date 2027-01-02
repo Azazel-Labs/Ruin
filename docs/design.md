@@ -845,10 +845,9 @@ it is neither a strict XML parser nor the full browser HTML parser. The
 | `math`, `mrow`, `mi`, `mn`, `mo`, `mtext`, `ms`, `mspace`, `mfrac`, `msqrt`, `mroot`, `msub`, `msup`, `msubsup`, `mmultiscripts`, `mprescripts`, `munder`, `mover`, `munderover`, `mtable`, `mtr`, `mtd`, `mpadded`, `mphantom`, `merror`, `mstyle`, `semantics`, `annotation`, `annotation-xml`, `maction` | Formulas, as MathML Core lays them out, with the feature `math` (on by default) |
 | `scene` | Recognized as planned, with diagnostics; draws nothing |
 
-On a [bound page](binding.md), `{{expr}}` supplies text and attribute values. `{{if …}}` chooses siblings and
-`{{for …}}` repeats them. `class:`, `style:` and `on:` bind individual classes, CSS properties and events.
-Single braces are text. `ruin check` warns (`single-braces`) of a `{name}` that the page has in double ones elsewhere.
-Nothing between `{{raw}}` and `{{/raw}}` in one text is read for braces. An expression can be an object, a list or `null`, up to 64
+On a [bound page](binding.md), `{expr}` supplies text and attribute values. `{if …}` chooses siblings and
+`{for …}` repeats them. `class:`, `style:` and `on:` bind individual classes, CSS properties and events.
+Nothing between `{raw}` and `{/raw}` in one text is read for braces. An expression can be an object, a list or `null`, up to 64
 deep, for functions and components to take whole, and `json(...)` writes any value as JSON.
 An expression can supply an inline default with `title ?? 'Adventurer'`. Only absence or null evaluates
 the fallback. Even one direct read without a fallback makes an input required. Attribute names are lowercase in
@@ -864,9 +863,9 @@ there while the read is active. A direct `??` default makes that field optional.
 When an input or event payload chooses between records with `??`, all fields come
 from the same selected record, including fields used as lists.
 The rest of the template remains live. Filled slots suppress warnings about their unused fallbacks.
-A component's `bind:value="{{settings.volume}}"` connects a control to a caller's scalar or record field.
+A component's `bind:value="{settings.volume}"` connects a control to a caller's scalar or record field.
 The binding follows the input through nested templates. List items and calculated expressions are read-only.
-A template's `state="open: false"` names values that each instance has for itself, and `on:activated="{{open = !open}}"`
+A template's `state="open: false"` names values that each instance has for itself, and `on:activated="{open = !open}"`
 changes one. They belong to the instance's place in the page, so they move with a keyed row and go when it goes.
 A row of a list, a whole list and a component each remember what they were last worked out from, and are passed over while it's all the same:
 the stamps of the program's values, and of the records they're in the fields they read, which are compared, since a write to a list
@@ -887,7 +886,8 @@ infers external inputs, editable names, slots and events from the template, incl
 Emitted actions carry the host node, name and optional value, available as `$event` in a listener. Binding one
 component as the root of a model also keeps its host and reads the definitions from the document.
 ID lookup skips the contents of unexpanded definitions.
-The parser reports retired binding attributes as errors (`old-binding`). [Upgrading a page](binding.md#upgrading-a-page) covers the replacements.
+The parser reports double braces and retired binding attributes as errors (`old-binding` or
+`braces-in-attribute`). [Upgrading a page](binding.md#upgrading-a-page) covers the replacements.
 
 Attributes cover identity/classes, inline styles, media addresses, control values and selection, focus, drag/drop
 and SVG geometry/presentation. `data-*` supports selectors and host data. `navkeys="app"` gives a widget

@@ -243,15 +243,15 @@ fn values_in_markup() {
          #frontend check-mark, step-button { display: flex; gap: 4px }
          i { display: block; width: 20px; height: 20px; background: #f00 } i.ok, i[data-own='{\"a\": 1}'] { background: #0a0 }
           b { display: block; width: 20px; height: 20px; background: #f00 }</style>
-         <template name='check-mark'><slot></slot><i class:ok='{{good}}'></i></template>
+         <template name='check-mark'><slot></slot><i class:ok='{good}'></i></template>
          <link rel='components' href='step.html'>
          <main id=markup>
-         <div class=t id=text>{{word(count)}} of {{steps}}</div>
-         <div class=t id=if>{{if count > 3}}<i></i>{{else if count == 2}}<i class=ok></i>{{else}}<i></i>{{/if}}
-           <i data-own='{{raw}}{\"a\": 1}{{/raw}}'></i><i class:ok='{{json([count, null]) == \"[2,null]\"}}'></i></div>
-         <div class=t id=list>{{for step, at in steps}}<check-mark good='{{step == at * 2}}'/>{{/for}}</div>
-         <div class=t id=handler><step-button bind:amount='{{initial}}' on:increment='{{add($event)}}'><span slot='label'>+</span></step-button><i class:ok='{{count == 2 && initial == 5}}'></i><em></em></div>
-         <div class=t id=style><i style:background='{{count == 2 && \"#0a0\"}}' style:width='{{count * 10 + \"px\"}}'></i></div>
+         <div class=t id=text>{word(count)} of {steps}</div>
+         <div class=t id=if>{if count > 3}<i></i>{else if count == 2}<i class=ok></i>{else}<i></i>{/if}
+           <i data-own='{raw}{\"a\": 1}{/raw}'></i><i class:ok='{json([count, null]) == \"[2,null]\"}'></i></div>
+         <div class=t id=list>{for step, at in steps}<check-mark good='{step == at * 2}'/>{/for}</div>
+         <div class=t id=handler><step-button bind:amount='{initial}' on:increment='{add($event)}'><span slot='label'>+</span></step-button><i class:ok='{count == 2 && initial == 5}'></i><em></em></div>
+         <div class=t id=style><i style:background='{count == 2 && \"#0a0\"}' style:width='{count * 10 + \"px\"}'></i></div>
          </main><div class=t id=frontend></div>",
     );
     let viewport = Viewport {
@@ -334,10 +334,10 @@ fn components_keep_the_shown_player_and_the_action_together() {
     let mut doc = Document::from_html(
         "picker.html",
         r#"
-        <template name="x-badge">{{nickname ?? '---'}}</template>
-        <template name="x-choice"><button id="pick" on:activated="{{emit('pick', player)}}"><slot>{{caption ?? 'Pick'}}</slot> {{player.name}}</button><x-badge nickname="{{player.nickname}}"/></template>
+        <template name="x-badge">{nickname ?? '---'}</template>
+        <template name="x-choice"><button id="pick" on:activated="{emit('pick', player)}"><slot>{caption ?? 'Pick'}</slot> {player.name}</button><x-badge nickname="{player.nickname}"/></template>
         <template name="x-picker">
-            <x-choice player="{{active ?? guest}}" caption="{{label}}" on:pick="{{emit('choose', $event.id)}}">
+            <x-choice player="{active ?? guest}" caption="{label}" on:pick="{emit('choose', $event.id)}">
                 <slot></slot>
             </x-choice>
         </template>

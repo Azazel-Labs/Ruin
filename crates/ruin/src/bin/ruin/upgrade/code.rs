@@ -158,7 +158,7 @@ fn unescaped(text: &str) -> String {
 pub fn find(code: &str, at: usize, lang: Language, rules: &[Rule], controls: &Controls, out: &mut Vec<Found>) {
     let with_answers = rules.iter().any(|r| r.kind == Kind::With && r.old == C_ANSWERS);
     let braces = bindings::enabled(rules);
-    let has_bindings = |s: &str| braces && bindings::may_have(s);
+    let has_bindings = |s: &str| braces && (s.contains("{{") || s.contains("data-"));
     if !with_answers && !has_bindings(code) && !rules.iter().any(|r| code.contains(r.old)) {
         return;
     }

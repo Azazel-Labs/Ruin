@@ -63,9 +63,7 @@ pub fn wrong(given: Option<&impl Gives>, takes: &str) -> String {
     };
     let why = match given {
         Some(g) if !matches!(g.data(), Data::Map(_)) => "",
-        Some(_) if NUMBERS.contains(&takes) => {
-            ". For its row, name it, `{{for item, row in items}}`, and give it `row`"
-        }
+        Some(_) if NUMBERS.contains(&takes) => ". For its row, name it, `{for item, row in items}`, and give it `row`",
         Some(g) if g.is_item() => ". A method can take an item as its own type, when that has `#[derive(Clone)]`",
         Some(_) => ". Give it the item's fields, such as `item.name`",
         None => "",

@@ -5,8 +5,8 @@
     button { background: #d1ebff; color: #142737; border: none; padding: 8px 16px; border-radius: 8px }
   </style>
   <div class="details">
-    <strong><slot name="title">{{gear.name}}</slot></strong>
+    <strong><slot name="title">{gear.name}</slot></strong>
     <slot>No description</slot>
   </div>
-  <button id="equip-{{gear.id}}" on:activated="{{emit('equip')}}">Equip</button>
+  <button id="equip-{gear.id}" on:activated="{emit('equip')}">Equip</button>
 </template>

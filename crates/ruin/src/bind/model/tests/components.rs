@@ -3,8 +3,8 @@ use super::*;
 #[test]
 fn inputs_and_projected_handlers_keep_their_callers_loop() {
     let mut doc = open(
-        r#"<template name="pet-list">{{for item, i in pets}}<b>{{owner}}:{{row}}/{{item}}:{{i}}</b><slot></slot>{{/for}}</template>
-           <div id="list">{{for item, i in players key item}}<pet-list pets="{{pets}}" owner="{{item}}" row="{{i}}"><button on:activated="{{heal(item,i)}}">{{item}}</button></pet-list>{{/for}}</div>"#,
+        r#"<template name="pet-list">{for item, i in pets}<b>{owner}:{row}/{item}:{i}</b><slot></slot>{/for}</template>
+           <div id="list">{for item, i in players key item}<pet-list pets="{pets}" owner="{item}" row="{i}"><button on:activated="{heal(item,i)}">{item}</button></pet-list>{/for}</div>"#,
     );
     let mut binds = Bindings::new();
     let players = binds.var(vec!["Mira", "Orin"]);
@@ -45,7 +45,7 @@ fn named_slots_forward_caller_content_and_fall_back_independently() {
     let mut doc = open(
         r#"<template name="x-frame"><header><slot name="top">Title</slot></header><slot>Body</slot><footer><slot name="bottom">Done</slot></footer></template>
            <template name="x-dialog"><x-frame><slot slot="top" name="title">Question</slot><slot></slot><slot slot="bottom" name="actions">OK</slot></x-frame></template>
-           <x-dialog id="a"><b slot="actions">Yes</b><i slot="title">{{title}}</i>Really?<b slot="actions">No</b></x-dialog>
+           <x-dialog id="a"><b slot="actions">Yes</b><i slot="title">{title}</i>Really?<b slot="actions">No</b></x-dialog>
            <x-frame id="b">
                <b slot="top">Only title</b>
            </x-frame>
@@ -69,7 +69,7 @@ fn named_slots_forward_caller_content_and_fall_back_independently() {
 #[test]
 fn filling_a_slot_can_hide_an_input_and_forwarding_an_empty_one_keeps_the_fallback() {
     let mut doc = open(
-        r#"<template name="x-title"><slot name="title">{{heading}}</slot></template>
+        r#"<template name="x-title"><slot name="title">{heading}</slot></template>
            <template name="x-wrap"><x-title heading="Default"><slot slot="title"></slot></x-title></template>
            <x-wrap id="a">Replacement</x-wrap><x-wrap id="b"></x-wrap>"#,
     );
@@ -96,9 +96,9 @@ fn an_instance_can_fill_a_slot_with_another_of_its_kind() {
 #[test]
 fn events_forward_through_components_and_follow_keyed_items() {
     let mut doc = open(
-        r#"<template name="x-button"><button id="act-{{who}}" on:activated="{{emit('press-item', who)}}">Act</button></template>
-           <template name="x-item">{{for item in labels}}<x-button who="{{owner}}" on:press-item="{{emit('equip', $event + item)}}"></x-button>{{/for}}</template>
-           {{for item, i in players key item}}<x-item owner="{{item}}" labels="{{labels}}" on:equip="{{pick($event, i)}}"></x-item>{{/for}}"#,
+        r#"<template name="x-button"><button id="act-{who}" on:activated="{emit('press-item', who)}">Act</button></template>
+           <template name="x-item">{for item in labels}<x-button who="{owner}" on:press-item="{emit('equip', $event + item)}"></x-button>{/for}</template>
+           {for item, i in players key item}<x-item owner="{item}" labels="{labels}" on:equip="{pick($event, i)}"></x-item>{/for}"#,
     );
     let mut binds = Bindings::new();
     let players = binds.var(vec!["Ada", "Ben"]);
@@ -126,7 +126,7 @@ fn events_forward_through_components_and_follow_keyed_items() {
 fn a_forwarded_binding_edits_the_callers_number_and_keeps_the_control() {
     use crate::{Event, EventKind};
     let mut doc = open(
-        "<template name='x-slider'><input id='volume' value='{{amount}}'></template><template name='x-row'><x-slider bind:amount='{{value}}'/></template><x-row bind:value='{{settings.audio.volume}}'/><b>{{settings.audio.volume}}</b>",
+        "<template name='x-slider'><input id='volume' value='{amount}'></template><template name='x-row'><x-slider bind:amount='{value}'/></template><x-row bind:value='{settings.audio.volume}'/><b>{settings.audio.volume}</b>",
     );
     let mut binds = Bindings::new();
     let settings = binds.var(Data::map([("audio", Data::map([("volume", 4.into())]))]));
@@ -149,13 +149,14 @@ fn a_forwarded_binding_edits_the_callers_number_and_keeps_the_control() {
 
 #[test]
 fn an_input_with_capitals_is_matched_however_its_written() {
-    let template = "<template name='x-card'>{{if showHealth ?? true}}<em>Health</em>{{/if}}<b>{{showHealth ?? 'none'}}</b></template>";
+    let template =
+        "<template name='x-card'>{if showHealth ?? true}<em>Health</em>{/if}<b>{showHealth ?? 'none'}</b></template>";
     for call in ["showHealth", "showhealth", "SHOWHEALTH"] {
         let mut doc = open(&format!(
-            "{template}<x-card id='c' {call}='{{{{false}}}}'></x-card><div id='d'></div>"
+            "{template}<x-card id='c' {call}='{{false}}'></x-card><div id='d'></div>"
         ));
         let d = doc.element_by_id("d").unwrap();
-        doc.create_element(d, None, "x-card", &[(call, "{{false}}")]).unwrap();
+        doc.create_element(d, None, "x-card", &[(call, "{false}")]).unwrap();
         let mut binds = Bindings::new();
         bind(&Model::new(&binds), &mut binds, &mut doc);
         for id in ["c", "d"] {
@@ -164,7 +165,7 @@ fn an_input_with_capitals_is_matched_however_its_written() {
     }
     // A row's name is as it's written.
     let mut doc = open(
-        "<template name='x-row'><b>{{rowName ?? 'none'}}</b></template><p id='p'>{{for rowname in rows}}<x-row></x-row>{{/for}}</p>",
+        "<template name='x-row'><b>{rowName ?? 'none'}</b></template><p id='p'>{for rowname in rows}<x-row></x-row>{/for}</p>",
     );
     let mut binds = Bindings::new();
     let model = Model::new(&binds);
@@ -176,7 +177,7 @@ fn an_input_with_capitals_is_matched_however_its_written() {
 #[test]
 fn inline_defaults_only_replace_absent_or_null_values() {
     let mut doc = open(
-        r#"<template name="player-card"><b>{{player.name}}</b><i>{{title ?? 'Adventurer'}}</i>{{if showHealth ?? true}}<em>Health</em>{{/if}}<button>{{buttonLabel ?? 'Inspect'}}</button></template><player-card id="first" player="{{hero}}"/><player-card id="other" player="{{hero}}" title="{{caption}}" showHealth="{{false}}" buttonLabel=""/>"#,
+        r#"<template name="player-card"><b>{player.name}</b><i>{title ?? 'Adventurer'}</i>{if showHealth ?? true}<em>Health</em>{/if}<button>{buttonLabel ?? 'Inspect'}</button></template><player-card id="first" player="{hero}"/><player-card id="other" player="{hero}" title="{caption}" showHealth="{false}" buttonLabel=""/>"#,
     );
     assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
     let mut binds = Bindings::new();
@@ -210,8 +211,7 @@ fn inline_defaults_only_replace_absent_or_null_values() {
 
 #[test]
 fn defaults_are_lazy_and_follow_late_values_and_row_fields() {
-    let mut doc =
-        open("<main id='out'>{{nickname ?? backup ?? get()}}|{{for row in rows}}{{row.label ?? '-'}}{{/for}}</main>");
+    let mut doc = open("<main id='out'>{nickname ?? backup ?? get()}|{for row in rows}{row.label ?? '-'}{/for}</main>");
     let mut binds = Bindings::new();
     let model = Model::new(&binds);
     let calls = Rc::new(Cell::new(0));
@@ -243,7 +243,7 @@ fn defaults_are_lazy_and_follow_late_values_and_row_fields() {
 #[test]
 fn required_inputs_warn_once_at_the_call_and_the_rest_still_works() {
     let mut doc = open(
-        "<template name='x-card'><b>{{title ?? 'Hero'}}</b>{{player.name}}{{player.id}}{{for row in rows}}{{row}}{{/for}}<button>Open</button></template>\n<x-card id='first'/>\n<x-card id='other' player='{{hero}}' rows='{{items}}'/>",
+        "<template name='x-card'><b>{title ?? 'Hero'}</b>{player.name}{player.id}{for row in rows}{row}{/for}<button>Open</button></template>\n<x-card id='first'/>\n<x-card id='other' player='{hero}' rows='{items}'/>",
     );
     let mut binds = Bindings::new();
     let model = Model::new(&binds);
@@ -281,9 +281,9 @@ fn required_inputs_warn_once_at_the_call_and_the_rest_still_works() {
 #[test]
 fn a_template_reads_what_its_call_gives_it_and_nothing_of_the_page() {
     let mut doc = open(
-        "<template name='x-price'><b>{{gold}}</b></template>
-<template name='x-shop'><i>{{title ?? 'Shop'}}</i>{{for item in items}}<u>{{item}}</u>{{/for}}<x-price/><slot></slot><button on:activated='{{buy(gold)}}'>Buy</button></template>
-<x-shop id='bare'><s>{{gold}}</s></x-shop><x-shop id='full' title='{{title}}' items='{{items}}' gold='{{gold}}'/>",
+        "<template name='x-price'><b>{gold}</b></template>
+<template name='x-shop'><i>{title ?? 'Shop'}</i>{for item in items}<u>{item}</u>{/for}<x-price/><slot></slot><button on:activated='{buy(gold)}'>Buy</button></template>
+<x-shop id='bare'><s>{gold}</s></x-shop><x-shop id='full' title='{title}' items='{items}' gold='{gold}'/>",
     );
     let mut binds = Bindings::new();
     let model = Model::new(&binds);
@@ -314,7 +314,7 @@ fn a_template_reads_what_its_call_gives_it_and_nothing_of_the_page() {
 #[test]
 fn a_missing_field_warns_once_at_the_call_until_it_is_supplied() {
     let mut doc = open(
-        "<template name='player-card'>{{player.name}}{{player.name}}{{player.nick ?? 'Guest'}}<button>Open</button></template>\n<player-card id='first' player='{{hero}}'/>",
+        "<template name='player-card'>{player.name}{player.name}{player.nick ?? 'Guest'}<button>Open</button></template>\n<player-card id='first' player='{hero}'/>",
     );
     let mut binds = Bindings::new();
     let hero = binds.var(Data::Map(vec![]));
@@ -363,7 +363,7 @@ fn a_missing_field_warns_once_at_the_call_until_it_is_supplied() {
 #[test]
 fn only_active_component_reads_warn_in_rows_and_conditions() {
     let mut doc = open(
-        "<template name='x-row'>{{if player.active}}{{player.info.name}}{{/if}}{{player.nick ?? '-'}}<slot>{{player.fallback}}</slot></template>\n<div id='rows'>{{for row in people}}<x-row player='{{row}}'>!</x-row>{{/for}}</div>",
+        "<template name='x-row'>{if player.active}{player.info.name}{/if}{player.nick ?? '-'}<slot>{player.fallback}</slot></template>\n<div id='rows'>{for row in people}<x-row player='{row}'>!</x-row>{/for}</div>",
     );
     let mut binds = Bindings::new();
     let inactive = Data::map([("active", false.into())]);
@@ -386,7 +386,7 @@ fn only_active_component_reads_warn_in_rows_and_conditions() {
 #[test]
 fn missing_record_fields_warn_only_if_the_expression_reaches_them() {
     let mut doc = open(
-        "<template name='x-card'>{{job.title ?? job.backup}} {{if job.done}}{{job.owner}}{{/if}}</template><x-card job='{{task}}'/>",
+        "<template name='x-card'>{job.title ?? job.backup} {if job.done}{job.owner}{/if}</template><x-card job='{task}'/>",
     );
     let mut binds = Bindings::new();
     let record = binds.var(task("First", false));
@@ -406,8 +406,7 @@ fn missing_record_fields_warn_only_if_the_expression_reaches_them() {
 
 #[test]
 fn a_required_read_still_counts_beside_a_default_and_a_typo_suggests_the_input() {
-    let mut doc =
-        open("<template name='x-card'>{{title ?? 'First'}}{{title}}</template><x-card id='host' titel='Ada'/>");
+    let mut doc = open("<template name='x-card'>{title ?? 'First'}{title}</template><x-card id='host' titel='Ada'/>");
     let mut binds = Bindings::new();
     let model = Model::new(&binds);
     let root = doc.tree().root();
@@ -427,29 +426,29 @@ fn mistakes_are_reported_where_they_were_written() {
     for (html, expected) in [
         ("<x-missing/>", "unknown component"),
         (
-            "<template name='x-a'>{{text}}</template><x-a bind:text='{{label}}'/>",
+            "<template name='x-a'>{text}</template><x-a bind:text='{label}'/>",
             "editable control",
         ),
         (
-            "<template name='x-a'><input value='{{text}}'></template><x-a bind:text='{{label + 1}}'/>",
+            "<template name='x-a'><input value='{text}'></template><x-a bind:text='{label + 1}'/>",
             "writable name",
         ),
         (
-            "<template name='x-a'><input value='{{text}}'></template><x-a text='b' bind:text='{{label}}'/>",
+            "<template name='x-a'><input value='{text}'></template><x-a text='b' bind:text='{label}'/>",
             "only once",
         ),
-        ("<div bind:value='{{label}}'></div>", "template instance"),
-        ("<b>{{$event}}</b>", "with a payload"),
+        ("<div bind:value='{label}'></div>", "template instance"),
+        ("<b>{$event}</b>", "with a payload"),
         (
-            r#"<template name="x-a"><button on:activated="{{emit('pick')}}"></button></template><x-a on:pick="{{go($event)}}"/>"#,
+            r#"<template name="x-a"><button on:activated="{emit('pick')}"></button></template><x-a on:pick="{go($event)}"/>"#,
             "with a payload",
         ),
         (
-            r#"<template name="x-a"><button on:activated="{{emit('pick', 1, 2)}}"></button></template><x-a/>"#,
+            r#"<template name="x-a"><button on:activated="{emit('pick', 1, 2)}"></button></template><x-a/>"#,
             "at most one payload",
         ),
         (
-            "<template name='x-label'>{{label}}</template><x-label lable='Wrong'/>",
+            "<template name='x-label'>{label}</template><x-label lable='Wrong'/>",
             "unknown input `lable`",
         ),
         (
@@ -465,11 +464,11 @@ fn mistakes_are_reported_where_they_were_written() {
             "recursive template",
         ),
         (
-            "<template name='x-a'><button on:activated=\"{{emit(label)}}\"></button></template><x-a/>",
+            "<template name='x-a'><button on:activated=\"{emit(label)}\"></button></template><x-a/>",
             "literal event name",
         ),
         (
-            "<template name='x-a'><button on:activated=\"{{emit('pick')}}\"></button></template><x-a on:pik='{{go()}}'/>",
+            "<template name='x-a'><button on:activated=\"{emit('pick')}\"></button></template><x-a on:pik='{go()}'/>",
             "no event",
         ),
     ] {

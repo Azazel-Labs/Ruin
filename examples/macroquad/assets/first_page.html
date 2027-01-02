@@ -20,12 +20,12 @@
 </head>
 <body>
   <main>
-    <!-- What's in double braces is your code's: it shows as it is, and again whenever it changes. -->
-    <h1>{{gold}} gold</h1>
+    <!-- What's in braces is your code's: it shows as it is, and again whenever it changes. -->
+    <h1>{gold} gold</h1>
     <p>Change this file while the game runs, and save it.</p>
     <!-- A click, B on the keyboard and a gamepad's top button all call your `buy`. -->
-    <button accesskey="b pad:north" on:activated="{{buy()}}" disabled="{{gold &lt; 12}}">Buy a lamp for 12</button>
-    {{if bag}}<ul>{{for item in bag}}<li>{{item}}</li>{{/for}}</ul>{{/if}}
+    <button accesskey="b pad:north" on:activated="{buy()}" disabled="{gold &lt; 12}">Buy a lamp for 12</button>
+    {if bag}<ul>{for item in bag}<li>{item}</li>{/for}</ul>{/if}
   </main>
 </body>
 </html>

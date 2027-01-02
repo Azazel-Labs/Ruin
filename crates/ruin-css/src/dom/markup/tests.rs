@@ -252,7 +252,7 @@ fn tells_every_use_of_a_name() {
 
 #[test]
 fn attributes_are_lowercase_and_a_components_inputs_may_have_capitals() {
-    let (m, atoms) = parse_str("<x-card showHealth='{{false}}' bind:displayName='{{name}}' CLASS='a'/>");
+    let (m, atoms) = parse_str("<x-card showHealth='{false}' bind:displayName='{name}' CLASS='a'/>");
     assert_eq!(codes(&m), ["uppercase-name"]);
     let host = m
         .tree

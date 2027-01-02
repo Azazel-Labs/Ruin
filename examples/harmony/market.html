@@ -77,36 +77,36 @@
 <body>
 <header>
   <h1>Market</h1>
-  <p id="left" aria-live="polite">{{left}}</p>
+  <p id="left" aria-live="polite">{left}</p>
 </header>
 <main>
-  {{if todo}}<ul class="card" id="todo" aria-label="To buy">
-    {{for item in todo}}<li>
-      <button class="row" role="checkbox" aria-checked="false" on:activated="{{tick(item.id)}}">
-        <span class="picture" aria-hidden="true">{{item.picture}}</span>
-        <span class="name">{{item.name}}</span>
+  {if todo}<ul class="card" id="todo" aria-label="To buy">
+    {for item in todo}<li>
+      <button class="row" role="checkbox" aria-checked="false" on:activated="{tick(item.id)}">
+        <span class="picture" aria-hidden="true">{item.picture}</span>
+        <span class="name">{item.name}</span>
         <span class="tick"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 13l5 5 9-11"/></svg></span>
       </button>
-    </li>{{/for}}
-  </ul>{{/if}}
-  {{if !todo}}<p class="card empty">That’s everything. What else?</p>{{/if}}
-  {{if basket}}<div class="between">
+    </li>{/for}
+  </ul>{/if}
+  {if !todo}<p class="card empty">That’s everything. What else?</p>{/if}
+  {if basket}<div class="between">
     <h2>In the basket</h2>
-    <button id="clear" on:activated="{{clear()}}">Clear</button>
-  </div>{{/if}}
-  {{if basket}}<ul class="card" id="basket" aria-label="In the basket">
-    {{for item in basket}}<li>
-      <button class="row got" role="checkbox" aria-checked="true" on:activated="{{tick(item.id)}}">
-        <span class="picture" aria-hidden="true">{{item.picture}}</span>
-        <span class="name">{{item.name}}</span>
+    <button id="clear" on:activated="{clear()}">Clear</button>
+  </div>{/if}
+  {if basket}<ul class="card" id="basket" aria-label="In the basket">
+    {for item in basket}<li>
+      <button class="row got" role="checkbox" aria-checked="true" on:activated="{tick(item.id)}">
+        <span class="picture" aria-hidden="true">{item.picture}</span>
+        <span class="name">{item.name}</span>
         <span class="tick"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 13l5 5 9-11"/></svg></span>
       </button>
-    </li>{{/for}}
-  </ul>{{/if}}
+    </li>{/for}
+  </ul>{/if}
 </main>
 <div class="add">
-  <input id="new" value="{{typed}}" on:submitted="{{add()}}" placeholder="Add something" aria-label="Add something" enterkeyhint="done">
-  <button id="add" aria-label="Add" disabled="{{!typed}}" on:activated="{{add()}}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <input id="new" value="{typed}" on:submitted="{add()}" placeholder="Add something" aria-label="Add something" enterkeyhint="done">
+  <button id="add" aria-label="Add" disabled="{!typed}" on:activated="{add()}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
 </div>
 </body>
 </html>

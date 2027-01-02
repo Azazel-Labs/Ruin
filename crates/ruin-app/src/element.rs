@@ -14,7 +14,7 @@ use crate::{Page, PageError, Rect};
 /// It's looked up each time it's used, which costs next to nothing while it's still the same one. So it can be kept, and still
 /// works when the element was taken away and made anew. While the page has none, all but [`Element::exists`] fail, and say which it was.
 ///
-/// What sets something returns whether that changed anything. A page whose markup reads your values (`{{gold}}`) rarely needs it: set
+/// What sets something returns whether that changed anything. A page whose markup reads your values (`{gold}`) rarely needs it: set
 /// the value.
 #[derive(Debug, uniffi::Object)]
 pub struct Element {
@@ -38,7 +38,7 @@ impl Page {
     }
 
     /// The row with this key in the list with the `id` `list`, wherever it is now: `<ul id="shop">` with
-    /// `{{for item in shop key item.name}}<li>` in it.
+    /// `{for item in shop key item.name}<li>` in it.
     pub fn row(self: Arc<Self>, list: &str, key: &str) -> Arc<Element> {
         Arc::new(Element {
             page: self,
@@ -154,7 +154,7 @@ impl Element {
         self.read(|e| e.value().map(str::to_owned))
     }
 
-    /// Sets what a text field, slider or select holds. One that shows a value of yours, `value="{{name}}"`, follows that: set it
+    /// Sets what a text field, slider or select holds. One that shows a value of yours, `value="{name}"`, follows that: set it
     /// instead.
     pub fn set_value(&self, value: &str) -> Result<bool, PageError> {
         self.change("a value", |e| e.set_value(value))

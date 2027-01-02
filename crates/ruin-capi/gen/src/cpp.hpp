@@ -199,7 +199,7 @@ public:
     /// The element whose `id` is `id`.
     static ElementRef id(std::string id) { return ElementRef(std::move(id), std::nullopt); }
 
-    /// The row with `key` in the list whose `id` is `list`: `<ul id="shop">` with `{{for item in shop key item.name}}<li>`
+    /// The row with `key` in the list whose `id` is `list`: `<ul id="shop">` with `{for item in shop key item.name}<li>`
     /// in it.
     static ElementRef row(std::string list, std::string key) { return ElementRef(std::move(list), std::move(key)); }
 

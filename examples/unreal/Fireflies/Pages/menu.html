@@ -22,31 +22,31 @@
   <use href="#stalk" transform="translate(1280 0) scale(-1 1)" />
 </svg>
 
-{{if screen == 'title'}}<main>
+{if screen == 'title'}<main>
   <h1>Le’ Firefly</h1>
   <p class="under">a game about the dark</p>
   <nav>
-    <button id="begin" on:activated="{{go('begin')}}"><i></i><span>Begin</span><i></i></button>
-    <button id="continue" on:activated="{{go('begin')}}"><i></i><span>Continue</span><i></i></button>
-    <button id="settings" on:activated="{{go('settings')}}"><i></i><span>Settings</span><i></i></button>
-    <button id="leave" on:activated="{{go('leave')}}"><i></i><span>Leave</span><i></i></button>
+    <button id="begin" on:activated="{go('begin')}"><i></i><span>Begin</span><i></i></button>
+    <button id="continue" on:activated="{go('begin')}"><i></i><span>Continue</span><i></i></button>
+    <button id="settings" on:activated="{go('settings')}"><i></i><span>Settings</span><i></i></button>
+    <button id="leave" on:activated="{go('leave')}"><i></i><span>Leave</span><i></i></button>
   </nav>
-</main>{{/if}}
+</main>{/if}
 
-{{if screen == 'settings'}}<main class="settings" navkeys="dpad">
+{if screen == 'settings'}<main class="settings" navkeys="dpad">
   <h2>Settings</h2>
-  <label><span>Moonlight</span><input id="moon" type="range" min="0" max="100" step="5" value="{{moon}}"></label>
-  <label><span>Fireflies</span><input id="flies" type="range" min="10" max="100" step="5" value="{{flies}}"></label>
-  <label><span>Wind</span><input id="wind" type="range" min="0" max="100" step="5" value="{{wind}}"></label>
+  <label><span>Moonlight</span><input id="moon" type="range" min="0" max="100" step="5" value="{moon}"></label>
+  <label><span>Fireflies</span><input id="flies" type="range" min="10" max="100" step="5" value="{flies}"></label>
+  <label><span>Wind</span><input id="wind" type="range" min="0" max="100" step="5" value="{wind}"></label>
   <nav>
-    <button id="back" on:activated="{{go('title')}}"><i></i><span>Back</span><i></i></button>
+    <button id="back" on:activated="{go('title')}"><i></i><span>Back</span><i></i></button>
   </nav>
-</main>{{/if}}
+</main>{/if}
 
-{{if screen == 'chapter'}}<main class="chapter">
+{if screen == 'chapter'}<main class="chapter">
   <p>One</p>
   <h2>The long grass</h2>
-</main>{{/if}}
+</main>{/if}
 
 </body>
 </html>

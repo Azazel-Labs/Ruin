@@ -37,14 +37,14 @@ fn use_inventory(mut doc: Document) {
 fn a_bound_picture_is_asked_for_once_it_has_an_address() {
     let mut doc = Document::from_html(
         "page.html",
-        r#"<head><link rel="components" href="x.html"></head><img src="{{logo}}"><img src="still.png"><lottie src="{{spin}}"></lottie><x-icon of="{{logo}}"/>"#,
+        r#"<head><link rel="components" href="x.html"></head><img src="{logo}"><img src="still.png"><lottie src="{spin}"></lottie><x-icon of="{logo}"/>"#,
     );
     let asked = |doc: &mut Document| {
         let mut asked = Vec::new();
         doc.load_links_with(|_| {
             Ok((
                 "x.html".into(),
-                r#"<template name="x-icon"><img src="{{of}}"><img src="gone.png"></template>"#.into(),
+                r#"<template name="x-icon"><img src="{of}"><img src="gone.png"></template>"#.into(),
             ))
         });
         doc.load_images_with(|src| {

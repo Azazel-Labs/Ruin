@@ -1,5 +1,5 @@
-//! The game's values for the page's markup, `{{gold}}` and `{{for item in shop}}`, set by name, and the handlers its
-//! elements call: `on:activated="{{buy(item.id)}}"`. They cross to and from the C++ as JSON.
+//! The game's values for the page's markup, `{gold}` and `{for item in shop}`, set by name, and the handlers its
+//! elements call: `on:activated="{buy(item.id)}"`. They cross to and from the C++ as JSON.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -78,7 +78,7 @@ impl PageData {
             .map_or_else(String::new, |v| v.with(|d| to_json(d).to_string()))
     }
 
-    /// Lets markup call `name`, `on:activated="{{buy(item.id)}}"` say. False for a name it can't.
+    /// Lets markup call `name`, `on:activated="{buy(item.id)}"` say. False for a name it can't.
     pub fn handler(&mut self, name: &str) -> bool {
         if !Model::is_function_name(name) {
             return false;
@@ -171,8 +171,8 @@ mod tests {
     use ruin::dom::NodeKind;
     use ruin::{Input, NodeId, User, Viewport};
 
-    const SHOP: &str = r#"<p id="gold">{{gold}} g</p>
-        <ul>{{for item in shop}}<li>{{item.name}}<button on:activated="{{buy(item.id, item.name)}}">Buy</button></li>{{/for}}</ul>"#;
+    const SHOP: &str = r#"<p id="gold">{gold} g</p>
+        <ul>{for item in shop}<li>{item.name}<button on:activated="{buy(item.id, item.name)}">Buy</button></li>{/for}</ul>"#;
 
     fn update(doc: &mut Document) {
         doc.update(Viewport {
@@ -235,8 +235,8 @@ mod tests {
     fn a_value_the_user_changed_is_there_before_the_next_frame() {
         let mut doc = Document::from_html(
             "sound",
-            r#"<input id="volume" type="range" min="0" max="100" value="{{volume}}" on:edited="{{heard()}}">
-               <input type="range" value="{{nobody_set_this}}">"#,
+            r#"<input id="volume" type="range" min="0" max="100" value="{volume}" on:edited="{heard()}">
+               <input type="range" value="{nobody_set_this}">"#,
         );
         let mut data = PageData::default();
         data.set("volume", "50").expect("a value");

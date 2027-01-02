@@ -1,5 +1,5 @@
-// Model.cs: what a page's markup reads (`{{gold}}`, `{{for item in shop}}`) and calls (`{{money(gold)}}`,
-// `on:activated="{{buy(item.id)}}"`), given from C#. Over the C API's ruin_model_*, beside Ruin.cs. C# 9 and .NET Standard 2.1, so it compiles in Unity too.
+// Model.cs: what a page's markup reads (`{gold}`, `{for item in shop}`) and calls (`{money(gold)}`,
+// `on:activated="{buy(item.id)}"`), given from C#. Over the C API's ruin_model_*, beside Ruin.cs. C# 9 and .NET Standard 2.1, so it compiles in Unity too.
 
 using System;
 using System.Collections.Generic;
@@ -159,7 +159,7 @@ namespace Ruin
         /// <summary>Whether <see cref="Bind"/> has read the page.</summary>
         public bool IsBound { get; private set; }
 
-        /// <summary>Names a value, <c>{{name}}</c> in the page, or changes it.</summary>
+        /// <summary>Names a value, <c>{name}</c> in the page, or changes it.</summary>
         public void Set(string name, ModelValue value)
         {
             var model = Raw;
@@ -189,8 +189,8 @@ namespace Ruin
         }
 
         /// <summary>
-        /// Names a list of records, for <c>{{for item in name}}</c>, or replaces it. Each field has the name markup
-        /// reads it by (<c>{{item.price}}</c>) and how it's read from a row.
+        /// Names a list of records, for <c>{for item in name}</c>, or replaces it. Each field has the name markup
+        /// reads it by (<c>{item.price}</c>) and how it's read from a row.
         /// </summary>
         public void SetList<T>(string name, IReadOnlyList<T> rows, params (string name, Func<T, ModelValue> read)[] fields)
         {
@@ -214,7 +214,7 @@ namespace Ruin
             SetList(at, rows.Count);
         }
 
-        /// <summary>Names a list of plain values, which markup reads as <c>{{item}}</c>, or replaces it.</summary>
+        /// <summary>Names a list of plain values, which markup reads as <c>{item}</c>, or replaces it.</summary>
         public void SetList(string name, IReadOnlyList<ModelValue> values)
         {
             pack.Clear();
@@ -272,7 +272,7 @@ namespace Ruin
             }
         }
 
-        /// <summary>Names a record, whose fields markup reads as <c>{{name.field}}</c>, or replaces it.</summary>
+        /// <summary>Names a record, whose fields markup reads as <c>{name.field}</c>, or replaces it.</summary>
         public void SetRecord(string name, params (string name, ModelValue value)[] fields)
         {
             var model = Raw;
@@ -296,7 +296,7 @@ namespace Ruin
         }
 
         /// <summary>
-        /// Names a function for the page's expressions: <c>{{name(gold)}}</c> shows what it returns for its
+        /// Names a function for the page's expressions: <c>{name(gold)}</c> shows what it returns for its
         /// <paramref name="arguments"/> arguments. It's called while the page is bound and flushed, and again only when an
         /// argument is different, or after <see cref="FunctionChanged"/>. It changes nothing and doesn't use the model. An
         /// exception shows nothing, and is in <see cref="TakeProblems"/>. Name it before <see cref="Bind"/>. A name can have a
@@ -356,7 +356,7 @@ namespace Ruin
         }
 
         /// <summary>
-        /// Names a handler for the page's events: <c>on:activated="{{name(item.id)}}"</c> calls it, from
+        /// Names a handler for the page's events: <c>on:activated="{name(item.id)}"</c> calls it, from
         /// <see cref="TakeEvents"/>, with the values of its <paramref name="arguments"/> arguments. It can do anything, set
         /// the model's values included. Name it before <see cref="Bind"/>. A name can have a handler for each number of
         /// arguments.

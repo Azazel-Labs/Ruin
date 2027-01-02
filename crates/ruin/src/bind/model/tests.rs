@@ -149,9 +149,8 @@ fn expressions_read_names_and_work_out_values() {
 /// For a host whose own values say more than a [`Data`] can: whether a number is an int, and which object a record is.
 #[test]
 fn a_function_can_ask_where_its_arguments_are_from() {
-    let mut doc = open(
-        "<p>{{see(gold, 2)}}</p>{{for item, row in shop}}<i>{{see(item.price, row + 1)}}{{see(item, row)}}</i>{{/for}}",
-    );
+    let mut doc =
+        open("<p>{see(gold, 2)}</p>{for item, row in shop}<i>{see(item.price, row + 1)}{see(item, row)}</i>{/for}");
     let mut binds = Bindings::new();
     let model = Model::new(&binds);
     let item = |price: f64| Data::map([("price", price.into())]);
@@ -191,8 +190,8 @@ fn a_function_can_ask_where_its_arguments_are_from() {
 #[test]
 fn text_classes_attributes_and_visibility_follow_the_model() {
     let mut doc = open(
-        "<p>{{name}}: {{score}} points</p><div class:low='{{health < 20}}' title=\"{{'Health ' + health}}\">\
-         bar</div>{{if score >= 100}}<p>High score!</p>{{/if}}",
+        "<p>{name}: {score} points</p><div class:low='{health < 20}' title=\"{'Health ' + health}\">\
+         bar</div>{if score >= 100}<p>High score!</p>{/if}",
     );
     let mut binds = Bindings::new();
     let (name, score, health) = (binds.var("Ada".to_owned()), binds.var(0u32), binds.var(100u8));
@@ -218,9 +217,9 @@ fn text_classes_attributes_and_visibility_follow_the_model() {
 #[test]
 fn a_style_follows_its_value() {
     let mut doc = open(
-        "<div style='height: 8px' style:width=\"{{health + '%'}}\"></div>\
-         <div id=tint style:color=\"{{health < 20 && 'red'}}\" style:--full=\"{{health / 100}}\"></div>\
-         <ul>{{for n in rows}}<li style:left=\"{{n * 10 + 'px'}}\">{{n}}</li>{{/for}}</ul>",
+        "<div style='height: 8px' style:width=\"{health + '%'}\"></div>\
+         <div id=tint style:color=\"{health < 20 && 'red'}\" style:--full=\"{health / 100}\"></div>\
+         <ul>{for n in rows}<li style:left=\"{n * 10 + 'px'}\">{n}</li>{/for}</ul>",
     );
     let mut binds = Bindings::new();
     let (health, rows) = (binds.var(100u8), binds.var(vec![1u32, 2]));
@@ -260,8 +259,8 @@ fn a_styles_numbers_follow_every_frame() {
         )
     };
     let mut doc = open(
-        "<div id=a style='background: #00f; height: 5px; margin: 1px' style:width=\"{{x + '%'}}\"></div>\
-         <div style='background: #0f0; height: 5px' style:translate=\"{{x + 'px ' + x / 2 + 'px'}}\" style:opacity='{{tint}}'></div>",
+        "<div id=a style='background: #00f; height: 5px; margin: 1px' style:width=\"{x + '%'}\"></div>\
+         <div style='background: #0f0; height: 5px' style:translate=\"{x + 'px ' + x / 2 + 'px'}\" style:opacity='{tint}'></div>",
     );
     let mut binds = Bindings::new();
     let (x, tint) = (binds.var(10.0f64), binds.var(Data::from(0.5)));
@@ -297,8 +296,7 @@ fn a_styles_numbers_follow_every_frame() {
 
 #[test]
 fn a_style_that_isnt_one_is_reported() {
-    let mut doc =
-        open("<p id=p style:widht='{{size}}' style:height='{{size}}'></p><p style:width=\"{{late + '%'}}\"></p>");
+    let mut doc = open("<p id=p style:widht='{size}' style:height='{size}'></p><p style:width=\"{late + '%'}\"></p>");
     let mut binds = Bindings::new();
     let size = binds.var("4px".to_owned());
     let model = Model::new(&binds);
@@ -349,8 +347,8 @@ fn task(title: &'static str, done: bool) -> Task {
 #[test]
 fn lists_copy_their_template_for_each_record() {
     let mut doc = open(
-        "<ul><li>first</li>{{for task, i in tasks}}<li class:done='{{task.done}}'>{{i + 1}}. {{task.title}}</li>{{/for}}\
-         <li>last</li></ul><p>{{tasks}} tasks</p>",
+        "<ul><li>first</li>{for task, i in tasks}<li class:done='{task.done}'>{i + 1}. {task.title}</li>{/for}\
+         <li>last</li></ul><p>{tasks} tasks</p>",
     );
     let mut binds = Bindings::new();
     let tasks = binds.var(vec![task("Wash", false), task("Cook", true)]);
@@ -394,7 +392,7 @@ fn lists_copy_their_template_for_each_record() {
 
 #[test]
 fn lists_next_to_each_other_keep_their_order() {
-    let mut doc = open("<div>{{for a in xs}}<p>x{{a}}</p>{{/for}}{{for b in ys}}<p>y{{b}}</p>{{/for}}</div>");
+    let mut doc = open("<div>{for a in xs}<p>x{a}</p>{/for}{for b in ys}<p>y{b}</p>{/for}</div>");
     let mut binds = Bindings::new();
     let (xs, ys) = (binds.var(Vec::<u32>::new()), binds.var(vec![1u32]));
     let model = Model::new(&binds);
@@ -443,25 +441,25 @@ fn a_control_that_only_shows_says_so() {
         let told = model.take_problems();
         told.into_iter().map(|p| p.message).collect::<Vec<_>>()
     };
-    let field = told("<input type=range value='{{settings.volume}}'>");
+    let field = told("<input type=range value='{settings.volume}'>");
     assert_eq!(field.len(), 1, "{field:?}");
     assert!(
-        field[0].contains("only a name by itself is, as `value=\"{{volume}}\"`"),
+        field[0].contains("only a name by itself is, as `value=\"{volume}\"`"),
         "{field:?}"
     );
-    let checked = told("<input type=checkbox checked='{{settings.sound}}'>");
-    assert!(checked[0].contains("`checked=\"{{sound}}\"`"), "{checked:?}");
-    let listed = told("{{for item in shop}}<p><input value='{{item.count}}'></p>{{/for}}");
+    let checked = told("<input type=checkbox checked='{settings.sound}'>");
+    assert!(checked[0].contains("`checked=\"{sound}\"`"), "{checked:?}");
+    let listed = told("{for item in shop}<p><input value='{item.count}'></p>{/for}");
     assert_eq!(listed.len(), 1, "{listed:?}");
     assert!(listed[0].contains("in a list, a control only shows"), "{listed:?}");
     for quiet in [
-        "<input value='{{volume}}'>",
-        "<input value='{{settings.volume * 2}}'>",
-        "<input value='{{settings.volume}}' readonly>",
-        "<progress value=\"{{settings.volume}}\"></progress>",
-        "<input value='{{settings.volume}}' on:edited='{{set(1)}}'>",
-        "<div on:edited='{{set(1)}}'>{{for item, row in shop}}<p><input value='{{item.count}}'></p>{{/for}}</div>",
-        "{{for item, row in shop}}<p><input type=checkbox checked='{{item.count}}' on:activated='{{set(row)}}'></p>{{/for}}",
+        "<input value='{volume}'>",
+        "<input value='{settings.volume * 2}'>",
+        "<input value='{settings.volume}' readonly>",
+        "<progress value=\"{settings.volume}\"></progress>",
+        "<input value='{settings.volume}' on:edited='{set(1)}'>",
+        "<div on:edited='{set(1)}'>{for item, row in shop}<p><input value='{item.count}'></p>{/for}</div>",
+        "{for item, row in shop}<p><input type=checkbox checked='{item.count}' on:activated='{set(row)}'></p>{/for}",
     ] {
         assert_eq!(told(quiet), Vec::<String>::new(), "{quiet}");
     }
@@ -470,8 +468,8 @@ fn a_control_that_only_shows_says_so() {
 #[test]
 fn controls_bind_both_ways() {
     let mut doc = open(
-        "<input id=name value='{{name}}'><input id=check type=checkbox checked='{{on}}'>\
-         <input id=level type=range value='{{level}}'><p>{{name}} {{on}} {{level}}</p>",
+        "<input id=name value='{name}'><input id=check type=checkbox checked='{on}'>\
+         <input id=level type=range value='{level}'><p>{name} {on} {level}</p>",
     );
     doc.set_event_log(true);
     let mut binds = Bindings::new();
@@ -527,7 +525,7 @@ fn controls_bind_both_ways() {
 
 #[test]
 fn text_is_translated_and_follows_the_locale() {
-    let mut doc = open("<h1>{{t('title')}}</h1><p>{{t('hello', name: name)}}</p><p>{{t('missing')}}</p>");
+    let mut doc = open("<h1>{t('title')}</h1><p>{t('hello', name: name)}</p><p>{t('missing')}</p>");
     let mut binds = Bindings::new();
     let name = binds.var("Ada".to_owned());
     let french = Rc::new(Cell::new(false));
@@ -555,8 +553,8 @@ fn text_is_translated_and_follows_the_locale() {
 #[test]
 fn what_cant_be_bound_is_reported_and_the_rest_is_bound() {
     let mut doc = open(
-        "<p>{{nobody}}</p>{{if 1 +}}<p></p>{{/if}}<p>{{score.points}}</p>\
-         <ul>{{for a in xs}}<li>{{for b in xs}}<b></b>{{/for}}</li>{{/for}}</ul>{{for x in score}}<p></p>{{/for}}<p>{{score}}</p>",
+        "<p>{nobody}</p>{if 1 +}<p></p>{/if}<p>{score.points}</p>\
+         <ul>{for a in xs}<li>{for b in xs}<b></b>{/for}</li>{/for}</ul>{for x in score}<p></p>{/for}<p>{score}</p>",
     );
     let mut binds = Bindings::new();
     let (score, xs) = (binds.var(5u32), binds.var(vec![1u32]));
@@ -567,20 +565,19 @@ fn what_cant_be_bound_is_reported_and_the_rest_is_bound() {
     let messages: Vec<&str> = bound.errors.iter().map(|e| e.message.as_str()).collect();
     assert_eq!(messages.len(), 4, "{messages:#?}");
     assert!(messages[0].contains("no value named `nobody`"));
-    assert!(messages[1].contains("{{if 1 +}}"), "{messages:#?}");
+    assert!(messages[1].contains("{if 1 +}"));
     assert!(messages[2].contains("no fields"));
     assert!(messages[3].contains("isn't a list"));
     assert_fresh(
         &mut doc,
-        "<p>{{nobody}}</p>{{if 1 +}}<p></p>{{/if}}<p>{{score.points}}</p><ul><li><b></b></li></ul>{{for x in score}}<p></p>{{/for}}<p>5</p>",
+        "<p>{nobody}</p>{if 1 +}<p></p>{/if}<p>{score.points}</p><ul><li><b></b></li></ul>{for x in score}<p></p>{/for}<p>5</p>",
     );
 }
 
 #[test]
 fn a_select_takes_its_options_from_a_list() {
-    let mut doc = open(
-        "<select id=pick value='{{pick}}'>{{for c in colors}}<option value='{{c}}'>{{c}}</option>{{/for}}</select>",
-    );
+    let mut doc =
+        open("<select id=pick value='{pick}'>{for c in colors}<option value='{c}'>{c}</option>{/for}</select>");
     let mut binds = Bindings::new();
     let colors = binds.var(vec!["red", "green"]);
     let pick = binds.var("green".to_owned());

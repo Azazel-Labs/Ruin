@@ -4,7 +4,6 @@ mod blocks;
 mod calls;
 mod data;
 mod expr;
-mod leftover;
 mod markup;
 mod names;
 mod one_way;
@@ -13,7 +12,6 @@ use crate::Change;
 pub use blocks::{ComponentEvent, ComponentInfo, ComponentLibrary};
 pub use calls::{Answer, Argument, Function, Handler, Outcome};
 pub use data::{Data, find_row};
-pub(crate) use leftover::lints as leftover_lints;
 pub use translation::{Translation, TranslationArg};
 
 use std::cell::{Cell, RefCell};
@@ -192,7 +190,7 @@ pub trait Record: 'static {
         None
     }
 
-    /// What the record itself shows (`{{item}}`): for a list of plain values, the value.
+    /// What the record itself shows (`{item}`): for a list of plain values, the value.
     fn value(&self) -> Value {
         Value::Str("".into())
     }
@@ -230,10 +228,10 @@ impl Record for bool {
 ///
 /// let mut doc = Document::from_html(
 ///     "hud.html",
-///     r#"<p>{{name}}: {{score}} points</p>
-///        <div class=bar class:low="{{health < 20}}"></div>
-///        {{if score >= 100}}<p>{{t('high-score')}}</p>{{/if}}
-///        <input value="{{name}}">"#,
+///     r#"<p>{name}: {score} points</p>
+///        <div class=bar class:low="{health < 20}"></div>
+///        {if score >= 100}<p>{t('high-score')}</p>{/if}
+///        <input value="{name}">"#,
 /// );
 /// let mut binds = Bindings::new();
 /// let (name, score, health) = (binds.var("Ada".to_owned()), binds.var(0u32), binds.var(100u8));
@@ -248,22 +246,22 @@ impl Record for bool {
 ///
 /// What markup can say:
 ///
-/// - `{{expr}}` in text: the text shows the expression.
-/// - `{{if expr}}...{{else if other}}...{{else}}...{{/if}}` inserts the first matching branch.
-/// - `class:NAME="{{expr}}"`: class `NAME` is on while the expression is true.
-/// - `NAME="{{expr}}"`: attribute `NAME` is the expression; `false` leaves it off, `true` sets it empty.
-/// - `style:PROPERTY="{{expr}}"`: the CSS property in its `style` is the expression, `style:width="{{health + '%'}}"`;
+/// - `{expr}` in text: the text shows the expression.
+/// - `{if expr}...{else if other}...{else}...{/if}` inserts the first matching branch.
+/// - `class:NAME="{expr}"`: class `NAME` is on while the expression is true.
+/// - `NAME="{expr}"`: attribute `NAME` is the expression; `false` leaves it off, `true` sets it empty.
+/// - `style:PROPERTY="{expr}"`: the CSS property in its `style` is the expression, `style:width="{health + '%'}"`;
 ///   `false` or nothing leaves it to the page's CSS.
-/// - `value="{{expr}}"`: a text field's, slider's, select's or text area's value. When the expression is just a
+/// - `value="{expr}"`: a text field's, slider's, select's or text area's value. When the expression is just a
 ///   name, the binding goes both ways: what the user types or picks is written to the value, given the
 ///   document's events with [`Bindings::take_events`].
-/// - `checked="{{expr}}"`: whether a checkbox or radio button is checked; both ways when it's just a name.
-/// - `on:EVENT="{{name(expr, ...)}}"`: the event (`activated`, `submitted` and the rest of
+/// - `checked="{expr}"`: whether a checkbox or radio button is checked; both ways when it's just a name.
+/// - `on:EVENT="{name(expr, ...)}"`: the event (`activated`, `submitted` and the rest of
 ///   [`EVENTS`](crate::document::EVENTS)) calls a handler of the app's own: see [`Model::handler`].
-/// - `{{t('key')}}` inserts the translation of `key` (see [`Model::translate`]).
-/// - `{{for item, i in items}}...{{/for}}` repeats the body for each item. The zero-based index `i` is optional.
-/// - `<template name="shop-row">` defines a component. Use `<shop-row entry="{{item}}"/>` to pass a whole record.
-/// - `{{for item in items key item.id}}` keeps rows with their records. A record's copy stays its
+/// - `{t('key')}` inserts the translation of `key` (see [`Model::translate`]).
+/// - `{for item, i in items}...{/for}` repeats the body for each item. The zero-based index `i` is optional.
+/// - `<template name="shop-row">` defines a component. Use `<shop-row entry="{item}"/>` to pass a whole record.
+/// - `{for item in items key item.id}` keeps rows with their records. A record's copy stays its
 ///   own when the list is sorted or something is put in or taken out before it: it moves, with its focus, its scrolling
 ///   and what's typed in it. Without one, copies are matched with records by their place.
 ///
@@ -276,7 +274,7 @@ impl Record for bool {
 /// Translation arguments are named and typed; quoted names can include hyphens. Duplicate names and
 /// positional message arguments are errors. Formatted translations are opaque text. A list's name alone is how many records it has.
 ///
-/// Nothing between `{{raw}}` and `{{/raw}}` is an expression: `{{raw}}fn main() { run(); }{{/raw}}`. Both are in the same text.
+/// Nothing between `{raw}` and `{/raw}` is an expression: `{raw}fn main() { run(); }{/raw}`. Both are in the same text.
 ///
 /// Each binding is an ordinary [`Bindings`] binding: it runs when a value it read changes, and the document's
 /// setters skip what's unchanged, so a frame where nothing changed costs nothing. A list's copies are made and
@@ -541,21 +539,21 @@ pub struct Use {
 /// What markup uses a name as.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Used {
-    /// `{{gold}}`
+    /// `{gold}`
     Value,
-    /// `{{hero.name}}`: this field of it.
+    /// `{hero.name}`: this field of it.
     Field(String),
-    /// `value="{{gold}}"` or `checked="{{on}}"`: a control that writes it too.
+    /// `value="{gold}"` or `checked="{on}"`: a control that writes it too.
     Edited,
-    /// `{{for item in shop}}`
+    /// `{for item in shop}`
     List,
-    /// `{{item}}` in such a list: a record of it, whole.
+    /// `{item}` in such a list: a record of it, whole.
     Item,
-    /// `{{item.price}}` in such a list: this field of its records.
+    /// `{item.price}` in such a list: this field of its records.
     ItemField(String),
-    /// `{{money(gold)}}`: a function, called with this many arguments.
+    /// `{money(gold)}`: a function, called with this many arguments.
     Function(usize),
-    /// `on:activated="{{buy(item)}}"`: a handler, called with this many arguments.
+    /// `on:activated="{buy(item)}"`: a handler, called with this many arguments.
     Handler(usize),
 }
 
@@ -641,11 +639,11 @@ impl Model {
     /// use ruin::bind::{Bindings, Model, Used};
     /// use ruin::document::Document;
     ///
-    /// let doc = Document::from_html("shop.html", "<p>{{gold}}</p><button on:activated='{{buy(3)}}'>Buy</button>");
+    /// let doc = Document::from_html("shop.html", "<p>{gold}</p><button on:activated='{buy(3)}'>Buy</button>");
     /// let uses = Model::new(&Bindings::new()).uses(&doc, doc.tree().root());
     /// assert_eq!((uses[0].name.as_str(), &uses[0].what), ("gold", &Used::Value));
     /// assert_eq!((uses[1].name.as_str(), &uses[1].what), ("buy", &Used::Handler(1)));
-    /// assert_eq!(uses[1].place, "shop.html:1:16");
+    /// assert_eq!(uses[1].place, "shop.html:1:14");
     /// ```
     pub fn uses(&self, doc: &Document, root: NodeId) -> Vec<Use> {
         *self.shared.uses.borrow_mut() = Some(Vec::new());
@@ -691,6 +689,12 @@ impl Model {
         self.shared.told.borrow_mut().clear();
     }
 
+    /// Whether `text` is an expression, by how it's written: what `ruin upgrade` asks.
+    #[doc(hidden)]
+    pub fn is_expression(text: &str) -> bool {
+        expr::parse(text, &Cell::new(0)).is_ok()
+    }
+
     /// Whether `name` can be named: letters, digits and `_`, not starting with a digit, and neither `true` nor
     /// `false`.
     pub fn is_name(name: &str) -> bool {
@@ -700,7 +704,7 @@ impl Model {
             && !matches!(name, "true" | "false" | "null")
     }
 
-    /// Names `var` `name`. A control bound to it with just its name (`value="{{name}}"`) writes it when the type
+    /// Names `var` `name`. A control bound to it with just its name (`value="{name}"`) writes it when the type
     /// can be made from what the control holds (see [`ToValue::from_value`]).
     pub fn value<T: ToValue>(&self, name: &str, var: &Var<T>) -> &Model {
         let (read, write) = (var.clone(), var.clone());
@@ -731,7 +735,7 @@ impl Model {
         )
     }
 
-    /// Names the list `var` `name`, for `{{for …}}`.
+    /// Names the list `var` `name`, for `{for …}`.
     pub fn list<T: Record>(&self, name: &str, var: &Var<Vec<T>>) -> &Model {
         self.name(name, Source::List(Rc::new(var.clone())))
     }
@@ -743,7 +747,7 @@ impl Model {
     /// use ruin::bind::{Bindings, Data, Model};
     /// use ruin::document::Document;
     ///
-    /// let mut doc = Document::from_html("shop.html", "<ul>{{for item in shop}}<li>{{item.name}}</li>{{/for}}</ul>");
+    /// let mut doc = Document::from_html("shop.html", "<ul>{for item in shop}<li>{item.name}</li>{/for}</ul>");
     /// let mut binds = Bindings::new();
     /// let shop = binds.var(Data::List(vec![Data::map([("name", "Lamp".into())])]));
     /// let model = Model::new(&binds);
@@ -908,7 +912,7 @@ impl Model {
         let tree = doc.tree();
         let Some(n) = tree.get(node) else { return };
         if let Some(text) = n.text() {
-            if crate::dom::markup::braces_start(text).is_some() {
+            if text.contains('{') {
                 match self.segments(doc, node, text, None) {
                     Ok(segs) => found.steps.push((node, Op::Text(segs))),
                     Err(message) => found.errors.push(BindError::at(doc, node, message)),
@@ -1098,13 +1102,13 @@ impl Model {
                 Some(Source::Data(var, _)) if field.is_some() => var.with(|d| match d {
                     Data::Null | Data::Map(_) => Ok(()),
                     Data::List(_) => Err(format!(
-                        "`{name}` is a list: its records are read with `{{{{for item in {name}}}}}`"
+                        "`{name}` is a list: its records are read with `{{for item in {name}}}`"
                     )),
                     _ => Err(format!("`{name}` is a value, with no fields")),
                 })?,
                 Some(Source::List(_)) if field.is_some() => {
                     return Err(format!(
-                        "`{name}` is a list: its records are read with `{{{{for item in {name}}}}}`"
+                        "`{name}` is a list: its records are read with `{{for item in {name}}}`"
                     ));
                 }
                 _ => {}

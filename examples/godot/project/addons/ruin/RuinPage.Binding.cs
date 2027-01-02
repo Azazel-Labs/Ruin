@@ -8,7 +8,7 @@ using Godot;
 
 namespace Ruin;
 
-// A class that inherits RuinPage has the page's values: {{health}} is its Health, and on:activated="{{buy(item)}}" calls
+// A class that inherits RuinPage has the page's values: {health} is its Health, and on:activated="{buy(item)}" calls
 // its Buy. PageBinder does that. What's here is where the page is found, and what a button by its id does.
 public partial class RuinPage
 {

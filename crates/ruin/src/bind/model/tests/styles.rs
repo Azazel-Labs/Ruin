@@ -98,9 +98,9 @@ fn components_in_one_file_and_in_each_other_have_their_own() {
 fn what_comes_later_is_styled_as_a_fresh_page_is() {
     let file = "<template name='a-row'><style media='(min-width: 1px)'>p { color: rgb(1, 2, 3); width: 50px } \
         p:nth-child(2) { width: 30px } .on { height: 9px } a-row { display: block }</style>\
-        <p class:on='{{on}}'>{{name}}</p>{{if on}}<p>more</p>{{/if}}</template>";
+        <p class:on='{on}'>{name}</p>{if on}<p>more</p>{/if}</template>";
     let mut doc = open(
-        "<link rel='components' href='ui.html'><main id='main'>{{for n in names}}<a-row name='{{n}}' on='{{on}}'></a-row>{{/for}}</main>",
+        "<link rel='components' href='ui.html'><main id='main'>{for n in names}<a-row name='{n}' on='{on}'></a-row>{/for}</main>",
     );
     doc.load_components("ui.html", file);
     let mut binds = Bindings::new();
@@ -157,10 +157,7 @@ fn a_style_in_the_wrong_place_says_where_it_goes() {
         let errors: Vec<_> = bound.errors.iter().map(|e| e.message.clone()).collect();
         errors.join("\n")
     };
-    for inside in [
-        "<div><style>p {}</style></div>",
-        "{{if true}}<style>p {}</style>{{/if}}",
-    ] {
+    for inside in ["<div><style>p {}</style></div>", "{if true}<style>p {}</style>{/if}"] {
         let errors = says(&format!("<template name='a-part'>{inside}</template><a-part></a-part>"));
         assert!(errors.contains("right inside the `<template>`"), "{inside}: {errors}");
     }

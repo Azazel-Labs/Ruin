@@ -9,18 +9,18 @@
   <section id="side">
     <div id="dial"><p id="count">0000</p><i id="lamp"></i></div>
     <p id="says">No tape</p>
-    <div class="row" id="row1"><label for="sound" id="sound-name">Sound</label><input id="sound" value="{{sound}}" type="range" min="0" max="100"></div>
-    <div class="row" id="row2"><label for="light" id="light-name">Light</label><input id="light" value="{{light}}" type="range" min="0" max="100"></div>
-    <div class="row" id="row3"><label for="warm" id="warm-name">Warmth</label><input id="warm" value="{{warm}}" type="range" min="0" max="100"></div>
+    <div class="row" id="row1"><label for="sound" id="sound-name">Sound</label><input id="sound" value="{sound}" type="range" min="0" max="100"></div>
+    <div class="row" id="row2"><label for="light" id="light-name">Light</label><input id="light" value="{light}" type="range" min="0" max="100"></div>
+    <div class="row" id="row3"><label for="warm" id="warm-name">Warmth</label><input id="warm" value="{warm}" type="range" min="0" max="100"></div>
   </section>
   <nav id="keys">
-    <button id="back" on:activated="{{key('back')}}" aria-label="Rewind to an earlier save"><svg viewBox="0 0 48 48"><path d="M24 8 V40 L4 24 Z M44 8 V40 L24 24 Z"/></svg></button>
-    <button id="play" on:activated="{{key('play')}}" aria-label="Continue this save"><svg viewBox="0 0 48 48"><path d="M10 6 L42 24 L10 42 Z"/></svg></button>
-    <button id="stop" on:activated="{{key('stop')}}" aria-label="Eject the tape"><svg viewBox="0 0 48 48"><path d="M24 6 L42 28 H6 Z M6 34 H42 V42 H6 Z"/></svg></button>
-    <button id="on" on:activated="{{key('on')}}" aria-label="Forward to a later save"><svg viewBox="0 0 48 48"><path d="M24 8 V40 L44 24 Z M4 8 V40 L24 24 Z"/></svg></button>
-    <button id="rec" on:activated="{{key('rec')}}" aria-label="Save"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="16"/></svg></button>
+    <button id="back" on:activated="{key('back')}" aria-label="Rewind to an earlier save"><svg viewBox="0 0 48 48"><path d="M24 8 V40 L4 24 Z M44 8 V40 L24 24 Z"/></svg></button>
+    <button id="play" on:activated="{key('play')}" aria-label="Continue this save"><svg viewBox="0 0 48 48"><path d="M10 6 L42 24 L10 42 Z"/></svg></button>
+    <button id="stop" on:activated="{key('stop')}" aria-label="Eject the tape"><svg viewBox="0 0 48 48"><path d="M24 6 L42 28 H6 Z M6 34 H42 V42 H6 Z"/></svg></button>
+    <button id="on" on:activated="{key('on')}" aria-label="Forward to a later save"><svg viewBox="0 0 48 48"><path d="M24 8 V40 L44 24 Z M4 8 V40 L24 24 Z"/></svg></button>
+    <button id="rec" on:activated="{key('rec')}" aria-label="Save"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="16"/></svg></button>
   </nav>
   <p class="cap" id="c1">Earlier</p><p class="cap" id="c2">Continue</p><p class="cap" id="c3">Eject</p><p class="cap" id="c4">Later</p><p class="cap" id="c5">Save</p>
-  <button id="service" on:activated="{{key('service')}}" aria-label="Service: take it apart"></button><p id="service-name">Service</p>
+  <button id="service" on:activated="{key('service')}" aria-label="Service: take it apart"></button><p id="service-name">Service</p>
 </main>
 </body></html>

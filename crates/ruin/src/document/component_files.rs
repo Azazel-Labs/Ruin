@@ -45,7 +45,7 @@ impl Document {
         let Some(source) = node.source else { return };
         self.parse_diagnostics.push(
             Diagnostic::warning("missing-component-input", source, node.span, message.to_owned()).with_help(format!(
-                "pass `{name}=\"{{{{{name}}}}}\"` or give the template an inline default with `??`"
+                "pass `{name}=\"{{{name}}}\"` or give the template an inline default with `??`"
             )),
         );
     }

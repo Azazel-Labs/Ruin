@@ -21,8 +21,8 @@ fn formatting_a_wrapper_does_not_erase_the_inner_fallback() {
 #[test]
 fn optional_forwarded_values_do_not_become_required_in_the_wrapper() {
     let mut doc = open(
-        r#"<template name="x-label">{{text ?? 'Guest'}}</template>
-      <template name="x-card"><x-label text="{{caption}}"/></template><x-card id="card"/>"#,
+        r#"<template name="x-label">{text ?? 'Guest'}</template>
+      <template name="x-card"><x-label text="{caption}"/></template><x-card id="card"/>"#,
     );
     let mut lib = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
     let info = lib.describe(&doc, "x-card").unwrap();
@@ -40,8 +40,8 @@ fn optional_forwarded_values_do_not_become_required_in_the_wrapper() {
 #[test]
 fn an_optional_nested_field_stays_optional_when_forwarded() {
     let mut doc = open(
-        r#"<template name="x-label">{{text ?? 'Guest'}}</template>
-      <template name="x-card"><x-label text="{{player.name}}"/></template><x-card id="card"/>"#,
+        r#"<template name="x-label">{text ?? 'Guest'}</template>
+      <template name="x-card"><x-label text="{player.name}"/></template><x-card id="card"/>"#,
     );
     let mut lib = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
     let host = doc.element_by_id("card").unwrap();
@@ -53,9 +53,9 @@ fn an_optional_nested_field_stays_optional_when_forwarded() {
 #[test]
 fn a_required_read_still_warns_and_host_attributes_still_follow_the_data() {
     let mut doc = open(
-        r#"<template name="x-badge">{{text ?? 'Guest'}}</template>
-        <template name="x-card"><x-badge text="{{player.name}}" title="{{player.hint}}"/>{{player.id}}</template>
-        <x-card id="host" player="{{hero}}"/>"#,
+        r#"<template name="x-badge">{text ?? 'Guest'}</template>
+        <template name="x-card"><x-badge text="{player.name}" title="{player.hint}"/>{player.id}</template>
+        <x-card id="host" player="{hero}"/>"#,
     );
     let mut binds = Bindings::new();
     let hero = binds.var(Data::Map(vec![]));
@@ -85,7 +85,7 @@ fn a_required_read_still_warns_and_host_attributes_still_follow_the_data() {
 #[test]
 fn a_whole_record_fallback_can_be_used_as_a_component_input() {
     let mut doc =
-        open(r#"<template name="x-name">{{player.name}}</template><x-name id="user" player="{{selected ?? guest}}"/>"#);
+        open(r#"<template name="x-name">{player.name}</template><x-name id="user" player="{selected ?? guest}"/>"#);
     let mut binds = Bindings::new();
     let model = Model::new(&binds);
     let selected = binds.var(Data::Null);
@@ -115,7 +115,7 @@ fn a_whole_record_fallback_can_be_used_as_a_component_input() {
 #[test]
 fn an_event_can_read_a_field_of_a_fallback_payload() {
     let mut doc = open(
-        r#"<template name="x-name"><button id="pick" on:activated="{{emit('select', selected ?? guest)}}">Pick</button></template><x-name guest="{{user}}" on:select="{{pick($event.name)}}"/>"#,
+        r#"<template name="x-name"><button id="pick" on:activated="{emit('select', selected ?? guest)}">Pick</button></template><x-name guest="{user}" on:select="{pick($event.name)}"/>"#,
     );
     let mut binds = Bindings::new();
     let model = Model::new(&binds);
@@ -133,8 +133,8 @@ fn an_event_can_read_a_field_of_a_fallback_payload() {
 #[test]
 fn record_defaults_pick_one_record_for_nested_fields_and_lists() {
     let mut doc = open(
-        r#"<template name="x-bag">{{owner.name ?? 'Unnamed'}}:{{for item in owner.items key item.id}}{{item.id}}{{/for}}</template>
-    <template name="x-wrap"><x-bag owner="{{preferred ?? backup ?? guest}}"/></template><x-wrap id="bag"/>"#,
+        r#"<template name="x-bag">{owner.name ?? 'Unnamed'}:{for item in owner.items key item.id}{item.id}{/for}</template>
+    <template name="x-wrap"><x-bag owner="{preferred ?? backup ?? guest}"/></template><x-wrap id="bag"/>"#,
     );
     let mut lib = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
     let host = doc.element_by_id("bag").unwrap();
@@ -173,9 +173,9 @@ fn record_defaults_pick_one_record_for_nested_fields_and_lists() {
 #[test]
 fn a_second_wrapper_can_select_a_nested_record_again() {
     let mut doc = open(
-        r#"<template name="x-name">{{who.name}}</template>
-        <template name="x-sub"><x-name who="{{person.friend ?? other}}"/></template>
-        <template name="x-wrap"><x-sub person="{{a ?? b}}" other="{{other}}"/></template>
+        r#"<template name="x-name">{who.name}</template>
+        <template name="x-sub"><x-name who="{person.friend ?? other}"/></template>
+        <template name="x-wrap"><x-sub person="{a ?? b}" other="{other}"/></template>
         <x-wrap id="host"/>"#,
     );
     let mut lib = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
@@ -197,8 +197,8 @@ fn a_second_wrapper_can_select_a_nested_record_again() {
 #[test]
 fn nested_slots_with_the_same_loop_variable_and_live_event_payloads() {
     let mut doc = open(
-        r#"<template name="x-team">{{for item in members key item.id}}<button id="pick-{{team}}-{{item.id}}" on:activated="{{emit('pick', item)}}">{{item.id}}</button><slot></slot>{{/for}}</template>
-        <main id="out">{{for item, i in teams key item.id}}<x-team members="{{item.members}}" team="{{item.id}}" on:pick="{{pick(i, item.id, $event.id)}}"><i>{{item.id}}</i></x-team>{{/for}}</main>"#,
+        r#"<template name="x-team">{for item in members key item.id}<button id="pick-{team}-{item.id}" on:activated="{emit('pick', item)}">{item.id}</button><slot></slot>{/for}</template>
+        <main id="out">{for item, i in teams key item.id}<x-team members="{item.members}" team="{item.id}" on:pick="{pick(i, item.id, $event.id)}"><i>{item.id}</i></x-team>{/for}</main>"#,
     );
     let mut binds = Bindings::new();
     let model = Model::new(&binds);

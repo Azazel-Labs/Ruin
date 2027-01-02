@@ -72,10 +72,10 @@ fn brace_bindings_upgrade_pages_and_embedded_markup_once() {
 <button data-on-activated="pick(p)" data-item="mine">Pick</button></div>
 <input data-value=name><input type=checkbox data-checked="ok"><p data-t="welcome">Hi</p>"#;
     let expected = r#"<!-- {{note}} --><style>.x { color: red }</style><script>let s = "{{raw}}";</script>
-{{for p in players key p.id}}{{if p.hp &lt; 5}}<div>
-<div class:low="{{p.low}}" style:width="{{p.width}}"><img src="{{p.icon}}">{{p.name}}</div>
-<button on:activated="{{pick(p)}}" data-item="mine">Pick</button></div>{{/if}}{{/for}}
-<input value="{{name}}"><input type=checkbox checked="{{ok}}"><p>{{t('welcome')}}</p>"#;
+{for p in players key p.id}{if p.hp &lt; 5}<div>
+<div class:low="{p.low}" style:width="{p.width}"><img src="{p.icon}">{p.name}</div>
+<button on:activated="{pick(p)}" data-item="mine">Pick</button></div>{/if}{/for}
+<input value="{name}"><input type=checkbox checked="{ok}"><p>{t('welcome')}</p>"#;
     let rust = r#"let s = "<p title=\"Hi {{name}}\" data-if=\"ok\">{{name}}</p>";"#;
     let folder = Folder::new("bindings", &[("a.html", page), ("app.rs", rust)]);
     assert!(folder.upgrade(false).1 > 0);
@@ -84,62 +84,75 @@ fn brace_bindings_upgrade_pages_and_embedded_markup_once() {
     assert_eq!(folder.read("a.html"), expected);
     assert_eq!(
         folder.read("app.rs"),
-        r#"let s = "{{if ok}}<p title=\"Hi {{name}}\">{{name}}</p>{{/if}}";"#
+        r#"let s = "{if ok}<p title=\"Hi {name}\">{name}</p>{/if}";"#
     );
     assert_eq!(folder.upgrade(true).1, 0);
 }
 
-/// Double braces in text are as they were, and single ones are text, as they were.
 #[test]
-fn a_pages_own_braces_and_its_double_ones_stay() {
+fn a_bound_pages_own_braces_stay_text() {
     let page = r#"<p>{{gold}}</p><script>if (a) { b(); }</script>
 <div data-options='{"speed": 3, "deep": {"loop": true}}' title="of {0}" onclick="{ go(); }">x</div>
-<pre>fn main() { if a {b} }</pre><p>Hello {0}, {{gold}} {name} and { alone</p>"#;
-    let old = r#"<b data-class-on="ready" title="{0}">{0} {{gold}} {"a": {"b": 1}}</b>"#;
-    let new = r#"<b class:on="{{ready}}" title="{0}">{0} {{gold}} {"a": {"b": 1}}</b>"#;
-    let folder = Folder::new("own-braces", &[("a.html", page), ("b.html", old)]);
-    folder.upgrade(true);
-    assert_eq!(folder.read("a.html"), page);
-    assert_eq!(folder.read("b.html"), new);
-    assert_eq!(folder.upgrade(true).1, 0);
-}
-
-/// As pages were written between two releases.
-#[test]
-fn a_page_in_single_braces_gets_double_ones_once() {
-    let page = r#"<style>.a { color: red }</style>{for p in players key p.id}<p title="{p.name} {'{'}0{'}'}"
-class:low="{p.hp &lt; 3}" onclick="{ go(); }">{json({a: {b: '}'}})}{if p.ok}{raw}fn a() { b(); }{/raw}{else}{raw}{{x}}{/raw}{/if}
-<x-card who="{ {name: p.name} }" on:picked="{open = !open; emit('a', $event)}"/></p>{/for} a { b"#;
-    let expected = r#"<style>.a { color: red }</style>{{for p in players key p.id}}<p title="{{p.name}} {0}"
-class:low="{{p.hp &lt; 3}}" onclick="{ go(); }">{{json({a: {b: '}'}})}}{{if p.ok}}fn a() { b(); }{{else}}{{raw}}{{x}}{{/raw}}{{/if}}
-<x-card who="{{ {name: p.name} }}" on:picked="{{open = !open; emit('a', $event)}}"/></p>{{/for}} a { b"#;
-    let code = r#"let s = "<p>{if ok}yes{/if}</p>";"#;
-    // Nothing says that these are bindings.
-    let text = r#"<p title="{0}">{gold} {"a": 1}</p>"#;
-    let folder = Folder::new("single", &[("a.html", page), ("b.html", text), ("app.rs", code)]);
+<pre>fn main() { if a {b} }</pre><p>Hello {0}, {{gold}} and { alone</p>"#;
+    let expected = r#"<p>{gold}</p><script>if (a) { b(); }</script>
+<div data-options='{raw}{"speed": 3, "deep": {"loop": true}}{/raw}' title="of {raw}{0}{/raw}" onclick="{ go(); }">x</div>
+<pre>fn main() {raw}{ if a {b} }{/raw}</pre><p>Hello {raw}{0}{/raw}, {gold} and {'{'} alone</p>"#;
+    // One that could be a binding is the person's to say, and a page without old bindings is as it should be already.
+    let unsure = "<p>{{gold}} {name}</p>";
+    let upgraded = r#"<p>{gold}</p><div data-options="{options}">{if gold > 3}{'{'}{/if}</div>"#;
+    let files = [("a.html", page), ("b.html", unsure), ("c.html", upgraded)];
+    let folder = Folder::new("own-braces", &files);
     let (report, _) = folder.upgrade(true);
     assert_eq!(folder.read("a.html"), expected);
-    assert_eq!(
-        (folder.read("b.html"), folder.read("app.rs")),
-        (text.into(), code.into())
-    );
-    assert!(report.contains("single ones are text"), "{report}");
+    assert_eq!(folder.read("b.html"), "<p>{gold} {name}</p>");
+    assert!(report.contains("`{name}` is a binding now"), "{report}");
+    assert_eq!(folder.read("c.html"), upgraded);
     assert_eq!(folder.upgrade(true).1, 0);
+
+    // What's left shows as it did, once it's bound.
+    let mut doc = ruin::document::Document::from_html("a.html", &folder.read("a.html"));
+    let mut binds = ruin::bind::Bindings::new();
+    let model = ruin::bind::Model::new(&binds);
+    let gold = binds.var(25);
+    model.value("gold", &gold);
+    let root = doc.tree().root();
+    assert_eq!(model.bind(&mut binds, &mut doc, root).errors, vec![]);
+    let of = |tag: &str| {
+        let is = |&n: &ruin::dom::NodeId| doc.tree().element(n).is_some_and(|e| doc.atoms().name(e.tag) == tag);
+        doc.tree().descendants(root).filter(is).last().unwrap()
+    };
+    assert_eq!(
+        doc.attr(of("div"), "data-options"),
+        Some(r#"{"speed": 3, "deep": {"loop": true}}"#)
+    );
+    assert_eq!(doc.attr(of("div"), "title"), Some("of {0}"));
+    assert_eq!(doc.text_content(of("pre")), "fn main() { if a {b} }");
+    assert_eq!(doc.text_content(of("p")), "Hello {0}, 25 and { alone");
 }
 
-/// What's left for a person is the same the next time, and nothing else is found.
+/// What one run wrote isn't the page's own to the next, which people do to see what's left.
 #[test]
 fn a_second_run_changes_nothing() {
     let left = r#"<p data-t="hint">Press <b>A</b></p>"#;
-    let page = r#"<i data-if="a == 'x;y'" title="{{-gold}}">{0} {"a": 1} {{gold}}</i><b data-for="p in all">{{p}}</b>"#;
-    let once =
-        r#"{{if a == 'x;y'}}<i title="{{-gold}}">{0} {"a": 1} {{gold}}</i>{{/if}}{{for p in all}}<b>{{p}}</b>{{/for}}"#;
-    let folder = Folder::new("twice", &[("a.html", &format!("{page}{left}"))]);
-    folder.upgrade(true);
-    let once = format!("{once}{left}");
-    assert_eq!(folder.read("a.html"), once);
-    let (report, count) = folder.upgrade(true);
-    assert_eq!((folder.read("a.html"), count), (once, 0), "{report}");
+    for (page, once) in [
+        (
+            r#"<p>{{-gold}}, {{2 * gold}}, {{gold > 3 ? 'rich; spend it' : 'poor'}} {{'a'}} {{"a" + gold}}</p>"#,
+            r#"<p>{-gold}, {2 * gold}, {gold > 3 ? 'rich; spend it' : 'poor'} {'a'} {"a" + gold}</p>"#,
+        ),
+        (
+            r#"<i data-if="a == 'x;y'" title="{{-gold}}">{0} {"a": 1} {{gold}}</i><b data-for="p in all">{{p}}</b>"#,
+            r#"{if a == 'x;y'}<i title="{-gold}">{raw}{0} {"a": 1}{/raw} {gold}</i>{/if}{for p in all}<b>{p}</b>{/for}"#,
+        ),
+    ] {
+        let folder = Folder::new("twice", &[("a.html", &format!("{page}{left}"))]);
+        folder.upgrade(true);
+        let once = format!("{once}{left}");
+        assert_eq!(folder.read("a.html"), once);
+        let (report, count) = folder.upgrade(true);
+        assert_eq!((folder.read("a.html"), count), (once, 0), "{report}");
+        let lists = report.matches("is a binding now").count();
+        assert!(lists == 0 || !page.contains("data-if"), "{report}");
+    }
 }
 
 #[test]

@@ -2,7 +2,7 @@
 
     import ruin
 
-    page = ruin.Page("<p>{{count}}</p><button on:activated='{{more()}}'>More</button>")
+    page = ruin.Page("<p>{count}</p><button on:activated='{more()}'>More</button>")
     page["count"] = 0
 
     @page.handler
@@ -325,7 +325,7 @@ class Element:
     def value(self) -> str | None:
         """What a text field, slider or select holds, and `None` for anything else.
 
-        One with `value="{{name}}"` follows `page["name"]`: set that instead.
+        One with `value="{name}"` follows `page["name"]`: set that instead.
         """
         return _ask(self._element.value)
 
@@ -441,7 +441,7 @@ class Page:
     @overload
     def handler(self, name: str, /) -> Callable[[_F], _F]: ...
     def handler(self, function: Any, /) -> Any:
-        """Names a function for what the user does, `on:activated="{{buy(i)}}"`: `@page.handler`, or
+        """Names a function for what the user does, `on:activated="{buy(i)}"`: `@page.handler`, or
         `@page.handler("name")`. It may change anything."""
         if isinstance(function, str):
             return lambda f: self._name_handler(function, f)
@@ -619,7 +619,7 @@ class Page:
     def row(self, list: str, key: str | float) -> Element:
         """The row with this key in the list whose `id` is `list`, wherever it is now.
 
-        The key is what its `data-key` says: `{{for item in shop key item.name}}<li>` in `<ul id="shop">`.
+        The key is what its `data-key` says: `{for item in shop key item.name}<li>` in `<ul id="shop">`.
         """
         shown = str(int(key)) if isinstance(key, float) and key.is_integer() else str(key)
         return Element(self, _ask(self._page.row, list, shown), f"{shown!r} of {list!r}")

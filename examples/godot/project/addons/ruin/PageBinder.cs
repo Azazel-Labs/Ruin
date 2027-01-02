@@ -236,7 +236,7 @@ internal sealed class PageBinder
                 bool whole = arguments[i] is not null && Values.IsNumber(takes[i].ParameterType);
                 object what = arguments[i]?.GetType().Name ?? (object)given[i];
                 Say("", name + "()", $"was given {what}, and {Written(method)} takes a {Names.Of(takes[i].ParameterType)}"
-                    + (whole ? ". For its row, name it, {{for item, row in items}}, and give it row" : ""));
+                    + (whole ? ". For its row, name it, {for item, row in items}, and give it row" : ""));
                 return default;
             }
         }
@@ -305,7 +305,7 @@ internal sealed class PageBinder
             }
         }
 
-        /// <summary>Whether the page goes through it with <c>{{for …}}</c>, as it can a dictionary's entries.</summary>
+        /// <summary>Whether the page goes through it with <c>{for …}</c>, as it can a dictionary's entries.</summary>
         public bool Listed;
 
         /// <summary>The object of a record, or of row <paramref name="i"/>.</summary>

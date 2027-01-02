@@ -19,11 +19,11 @@ pub enum Value {
     Text {
         value: String,
     },
-    /// What `{{for item in name}}` copies its element for.
+    /// What `{for item in name}` copies its element for.
     List {
         items: Vec<Value>,
     },
-    /// What `{{name.field}}` reads.
+    /// What `{name.field}` reads.
     Record {
         fields: HashMap<String, Value>,
     },

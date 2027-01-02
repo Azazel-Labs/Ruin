@@ -719,7 +719,7 @@ pub unsafe extern "C" fn ruin_document_element(doc: *mut RuinDocument, id: RuinS
 /// again or the element made anew, the page is searched. [`RUIN_NO_NODE`] when there's none.
 ///
 /// With a `key`, it's the row with that key in the list whose `id` is `id`: the first element in it whose `data-key`
-/// attribute is `key`, as `{{for …}}` puts on each row it makes when the list has one. A `key` with a null `ptr` is none.
+/// attribute is `key`, as `{for …}` puts on each row it makes when the list has one. A `key` with a null `ptr` is none.
 ///
 /// # Safety
 ///

@@ -63,11 +63,11 @@ static class ByNameTests
     }
 
     const string Page =
-        "<p id=gold>{{title}} {{money(gold)}} {{maxHealth}} {{mood}} {{limit}}|</p>"
-        + "<p id=target>{{target ? 'near' : 'far'}} {{target.name}} {{target.level}}</p>"
-        + "<ul id=items>{{for item in items}}<li>{{item.name}} {{item.price}};"
-        + "<button on:activated='{{buy(item)}}'></button></li>{{/for}}</ul><p id=empty>{{!items}}</p>"
-        + "<p id=tags>{{for t in tags}}<b>{{t}},</b>{{/for}}</p>";
+        "<p id=gold>{title} {money(gold)} {maxHealth} {mood} {limit}|</p>"
+        + "<p id=target>{target ? 'near' : 'far'} {target.name} {target.level}</p>"
+        + "<ul id=items>{for item in items}<li>{item.name} {item.price};"
+        + "<button on:activated='{buy(item)}'></button></li>{/for}</ul><p id=empty>{!items}</p>"
+        + "<p id=tags>{for t in tags}<b>{t},</b>{/for}</p>";
 
     static void Frame(Document doc, Model model)
     {
@@ -182,8 +182,8 @@ static class ByNameTests
     /// </summary>
     static string Pressed(string list, string call, Action<Bag> change = null, Action<Bag> first = null, string key = null)
     {
-        string by = key == null ? "" : $" key {key}", row = list.StartsWith("item") ? "{{item.name}} {{item.price}}" : "";
-        using var doc = Document.FromHtml($"{{{{for {list}{by}}}}}<i>{row}<button on:activated='{{{{{call}}}}}'>Press</button></i>{{{{/for}}}}");
+        string by = key == null ? "" : $" key {key}", row = list.StartsWith("item") ? "{item.name} {item.price}" : "";
+        using var doc = Document.FromHtml($"{{for {list}{by}}}<i>{row}<button on:activated='{{{call}}}'>Press</button></i>{{/for}}");
         var bag = new Bag();
         first?.Invoke(bag);
         var said = new List<string>();
@@ -214,7 +214,7 @@ static class ByNameTests
         Is(Pressed("e in stock", "look(e.value)"), "looked at Saw");
         Is(Pressed("e in stock", "number(e.value.price)"), "number 8");
         Is(Pressed("item in items", "number(item)"), "`number()`: was given Item, and Bag.Number(int n) takes a int. "
-            + "For its row, name it, {{for item, row in items}}, and give it row");
+            + "For its row, name it, {for item, row in items}, and give it row");
     }
 
     sealed class Mixed
@@ -230,7 +230,7 @@ static class ByNameTests
     /// <summary>A method gets the item itself too when the list had none at first, or had none for a while.</summary>
     public static void ListsStartEmpty()
     {
-        using var doc = Document.FromHtml("<p id=p>{{for item in items}}<i>{{label(item)}} </i>{{/for}}</p>");
+        using var doc = Document.FromHtml("<p id=p>{for item in items}<i>{label(item)} </i>{/for}</p>");
         var bag = new Mixed();
         var said = new List<string>();
         using var model = Model.Of(doc, bag, said.Add);
@@ -253,8 +253,8 @@ static class ByNameTests
     /// <summary>A field of a number or a text in a list is a problem that's said, and the rest is shown.</summary>
     public static void PlainValuesHaveNoFields()
     {
-        using var doc = Document.FromHtml("<p id=g>{{gold}}</p>{{for n in numbers}}<i>{{n.price}}</i>{{/for}}"
-            + "<p id=t>{{for t in things}}<i>{{t.name}},</i>{{/for}}</p>");
+        using var doc = Document.FromHtml("<p id=g>{gold}</p>{for n in numbers}<i>{n.price}</i>{/for}"
+            + "<p id=t>{for t in things}<i>{t.name},</i>{/for}</p>");
         var said = new List<string>();
         using var model = Model.Of(doc, new Mixed(), said.Add);
         Frame(doc, model);
@@ -339,8 +339,8 @@ static class ByNameTests
 
     public static void DictionariesAreLists()
     {
-        using var doc = Document.FromHtml("<p id=all>{{prices}}: {{for e, i in prices}}<i>{{i}} {{e.key}} {{e.value}};</i>{{/for}}</p>"
-            + "<p id=stock>{{for e in stock}}<i>{{e.key}} {{e.value.name}} {{e.value.price}};</i>{{/for}}</p>");
+        using var doc = Document.FromHtml("<p id=all>{prices}: {for e, i in prices}<i>{i} {e.key} {e.value};</i>{/for}</p>"
+            + "<p id=stock>{for e in stock}<i>{e.key} {e.value.name} {e.value.price};</i>{/for}</p>");
         var bag = new Bag();
         using var model = Model.Of(doc, bag);
         Frame(doc, model);
@@ -353,7 +353,7 @@ static class ByNameTests
         Is(Shown(doc, "all"), "2: 0 Oil 5;1 Nut 1;");
         Is(Shown(doc, "stock"), "30 Axe 7;4 Saw 6;12 Jug 2;");
 
-        using var wrong = Document.FromHtml("{{for e in stock}}<i>{{e.value.prise}} {{e.valeu.price}}</i>{{/for}}");
+        using var wrong = Document.FromHtml("{for e in stock}<i>{e.value.prise} {e.valeu.price}</i>{/for}");
         var said = new List<string>();
         using var of = Model.Of(wrong, bag, said.Add);
         Is(string.Join("\n", said.ConvertAll(s => s.Substring(s.IndexOf('`')))), "`.value.prise`: Item has no Prise. Did you mean Price?\n"
@@ -375,7 +375,7 @@ static class ByNameTests
     public static void Typed()
     {
         using var doc = Document.FromHtml(
-            "<input id=name value='{{name}}'><input id=price value='{{price}}'><input id=on type=checkbox checked='{{on}}'>");
+            "<input id=name value='{name}'><input id=price value='{price}'><input id=on type=checkbox checked='{on}'>");
         var form = new Form();
         using var model = Model.Of(doc, form);
         doc.SetEventLog(true);
@@ -426,9 +426,9 @@ static class ByNameTests
 
     public static void Says()
     {
-        const string page = "<p id=gold>{{gold}} {{glod}} {{lives}}</p>\n<p>{{cost(gold)}}</p>"
-            + "<button on:activated='{{buy(1, 2)}}'></button>{{for p in pairs}}<i>{{p.name}}</i>{{/for}}"
-            + "{{for i in items}}<i>{{i.prise}}</i>{{/for}}<input value='{{fixed}}'>{{left}}";
+        const string page = "<p id=gold>{gold} {glod} {lives}</p>\n<p>{cost(gold)}</p>"
+            + "<button on:activated='{buy(1, 2)}'></button>{for p in pairs}<i>{p.name}</i>{/for}"
+            + "{for i in items}<i>{i.prise}</i>{/for}<input value='{fixed}'>{left}";
         using var doc = Document.FromHtml(page);
         string[] wanted =
         {
@@ -490,7 +490,7 @@ static class ByNameTests
     public static void MethodsFollowTheObject()
     {
         using var doc = Document.FromHtml(
-            "<p id=one>{{canBuy(5)}}</p><p id=all>{{for i in items}}<i>{{i.name}} {{canBuy(i.price)}};</i>{{/for}}</p>");
+            "<p id=one>{canBuy(5)}</p><p id=all>{for i in items}<i>{i.name} {canBuy(i.price)};</i>{/for}</p>");
         var game = new Counted { Items = { new Item { Name = "Lamp", Price = 12 }, new Item { Name = "Rope", Price = 3 } } };
         using var model = Model.Of(doc, game);
         Frame(doc, model);
@@ -523,17 +523,17 @@ static class ByNameTests
     {
         foreach (string calls in new[]
         {
-            "{{money(gold)}} {{money(gold, '!')}} {{cost(gold)}} {{cost(gold, 2)}}",
-            "{{cost(gold, 2)}} {{cost(gold)}} {{money(gold, '!')}} {{money(gold)}}",
+            "{money(gold)} {money(gold, '!')} {cost(gold)} {cost(gold, 2)}",
+            "{cost(gold, 2)} {cost(gold)} {money(gold, '!')} {money(gold)}",
         })
         {
-            using var doc = Document.FromHtml($"<p id=all>{calls}</p>{{{{for item, row in items}}}}<i>"
-                + "<button on:activated='{{buy(item)}}'></button><button on:activated='{{buy(item, 2)}}'></button>"
-                + "<button on:activated='{{drop(row)}}'></button><button on:activated='{{drop(item, row)}}'></button></i>{{/for}}");
+            using var doc = Document.FromHtml($"<p id=all>{calls}</p>{{for item, row in items}}<i>"
+                + "<button on:activated='{buy(item)}'></button><button on:activated='{buy(item, 2)}'></button>"
+                + "<button on:activated='{drop(row)}'></button><button on:activated='{drop(item, row)}'></button></i>{/for}");
             var till = new Till();
             using var model = Model.Of(doc, till);
             Frame(doc, model);
-            Is(Shown(doc, "all"), calls.StartsWith("{{money") ? "5g 5! 5 5x2" : "5x2 5 5! 5g");
+            Is(Shown(doc, "all"), calls.StartsWith("{money") ? "5g 5! 5 5x2" : "5x2 5 5! 5g");
             for (int i = 0; i < 4; i++)
             {
                 Press(doc, "Tab");
@@ -544,7 +544,7 @@ static class ByNameTests
         }
 
         // One that's wrong is said, and the others go on.
-        using var mixed = Document.FromHtml("<p id=all>{{cost(gold)}} {{cost(gold, 2, 3)}} {{money(gold)}} {{money()}}</p>");
+        using var mixed = Document.FromHtml("<p id=all>{cost(gold)} {cost(gold, 2, 3)} {money(gold)} {money()}</p>");
         var said = new List<string>();
         using var bound = Model.Of(mixed, new Till(), said.Add);
         Frame(mixed, bound);
@@ -552,8 +552,8 @@ static class ByNameTests
         Check(said.Count == 2, string.Join("\n", said));
 
         // The same by hand.
-        using var page = Document.FromHtml("<p id=all>{{sum(1)}} {{sum(1, 2)}}</p>"
-            + "<button on:activated='{{add(1)}}'></button><button on:activated='{{add(1, 2)}}'></button>");
+        using var page = Document.FromHtml("<p id=all>{sum(1)} {sum(1, 2)}</p>"
+            + "<button on:activated='{add(1)}'></button><button on:activated='{add(1, 2)}'></button>");
         using var hand = new Model(page);
         string added = "";
         hand.Function("sum", 1, a => "one");
@@ -573,7 +573,7 @@ static class ByNameTests
 
     public static void Quiet()
     {
-        using var doc = Document.FromHtml("<p>{{money(gold)}}</p>{{for i in items}}<i>{{i.name}} {{i.price}}</i>{{/for}}");
+        using var doc = Document.FromHtml("<p>{money(gold)}</p>{for i in items}<i>{i.name} {i.price}</i>{/for}");
         var game = new Counted();
         for (int i = 0; i < 100; i++)
         {
@@ -595,7 +595,7 @@ static class ByNameTests
         Console.WriteLine($"  {bytes} bytes of garbage a frame for 101 numbers and 100 strings");
 
         // A method is asked for each row each frame, and only .NET's own way of calling it makes garbage: what it returns.
-        using var asks = Document.FromHtml("{{for i in items}}<i>{{can_buy(i.price)}}</i>{{/for}}");
+        using var asks = Document.FromHtml("{for i in items}<i>{can_buy(i.price)}</i>{/for}");
         using var asking = Model.Of(asks, game);
         for (int i = 0; i < 10; i++)
         {

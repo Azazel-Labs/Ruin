@@ -12,14 +12,13 @@ fn find(doc: &Document, parent: NodeId, name: &str) -> NodeId {
 
 #[test]
 fn one_file_serves_markup_and_a_frontend_without_interpreting_its_strings() {
-    let mut doc = open(
-        "<link rel=components href='cards.html'><main><x-card hp='{{amount}}' label='HTML'/></main><aside></aside>",
-    );
+    let mut doc =
+        open("<link rel=components href='cards.html'><main><x-card hp='{amount}' label='HTML'/></main><aside></aside>");
     let root = doc.tree().root();
     assert!(ComponentLibrary::new(&doc, root).is_err());
     doc.load_components(
         "cards.html",
-        "<template name='x-card'><b>{{label}}</b>{{if hp > 0}}<i>{{hp + 1}}</i>{{/if}}</template>",
+        "<template name='x-card'><b>{label}</b>{if hp > 0}<i>{hp + 1}</i>{/if}</template>",
     );
     let mut library = ComponentLibrary::new(&doc, root).unwrap();
     let mut binds = Bindings::new();
@@ -32,11 +31,11 @@ fn one_file_serves_markup_and_a_frontend_without_interpreting_its_strings() {
     let host = doc
         .create_element(find(&doc, root, "aside"), None, "x-card", &[])
         .unwrap();
-    let inputs = [("hp", 7.into()), ("label", "{{amount}}<b>!".into())];
+    let inputs = [("hp", 7.into()), ("label", "{amount}<b>!".into())];
     assert_eq!(library.show(&mut doc, host, &inputs), Ok(Change::Changed));
     let label = find(&doc, host, "b");
     assert!(doc.written_at(label).unwrap().starts_with("cards.html:"));
-    assert_eq!(doc.text_content(host), "{{amount}}<b>!8");
+    assert_eq!(doc.text_content(host), "{amount}<b>!8");
     assert_eq!(library.show(&mut doc, host, &inputs), Ok(Change::Unchanged));
     library
         .show(&mut doc, host, &[("label", "Ruin".into()), ("hp", 0.into())])
@@ -53,7 +52,7 @@ fn one_file_serves_markup_and_a_frontend_without_interpreting_its_strings() {
 #[test]
 fn field_warnings_belong_to_each_host_even_when_the_program_is_shared() {
     let mut doc = open(
-        "<template name='x-card'>{{if show}}{{player.name}}{{player.title ?? player.rank ?? 'Guest'}}{{for p in player.items}}{{p.id}}{{/for}}{{/if}}<button>Open</button></template><x-card id='a'/><x-card id='b'/>",
+        "<template name='x-card'>{if show}{player.name}{player.title ?? player.rank ?? 'Guest'}{for p in player.items}{p.id}{/for}{/if}<button>Open</button></template><x-card id='a'/><x-card id='b'/>",
     );
     let mut library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
     let a = doc.element_by_id("a").unwrap();
@@ -86,13 +85,13 @@ fn field_warnings_belong_to_each_host_even_when_the_program_is_shared() {
 fn an_editor_can_inspect_a_linked_template_before_mounting_it() {
     let mut doc = open("<link rel=components href='menu.html'><main></main>");
     doc.load_components("menu.html",r#"
-        <template name="x-row"><button on:activated="{{emit('select', row.id)}}">{{row.name}}</button><slot name="private"></slot></template>
-        <template name="x-menu"><slot name="heading">{{title}}</slot>
-        <input value="{{query}}">
-        {{for row, i in rows key row.id}}
-            <x-row row="{{row}}" on:select="{{emit('pick', $event)}}"><slot slot="private">{{i}}</slot></x-row>
-        {{/for}}
-        {{if clearable}}<button on:activated="{{emit('clear')}}">Clear</button>{{/if}}
+        <template name="x-row"><button on:activated="{emit('select', row.id)}">{row.name}</button><slot name="private"></slot></template>
+        <template name="x-menu"><slot name="heading">{title}</slot>
+        <input value="{query}">
+        {for row, i in rows key row.id}
+            <x-row row="{row}" on:select="{emit('pick', $event)}"><slot slot="private">{i}</slot></x-row>
+        {/for}
+        {if clearable}<button on:activated="{emit('clear')}">Clear</button>{/if}
         <slot name="heading"></slot>
         </template>"#);
     let library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
@@ -111,8 +110,7 @@ fn an_editor_can_inspect_a_linked_template_before_mounting_it() {
 
 #[test]
 fn inspection_finds_an_input_that_only_a_row_reads() {
-    let doc =
-        open(r#"<template name="x-prices">{{for item in items}}<b>{{item.name}} {{currency}}</b>{{/for}}</template>"#);
+    let doc = open(r#"<template name="x-prices">{for item in items}<b>{item.name} {currency}</b>{/for}</template>"#);
     let library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
     let info = library.describe(&doc, "x-prices").unwrap();
     assert_eq!(info.inputs, ["currency", "items"]);
@@ -123,7 +121,7 @@ fn inspection_reports_bad_definitions_at_their_source() {
     let mut doc = open("<link rel=components href='menu.html'>");
     doc.load_components(
         "menu.html",
-        r#"<template name="x-bad"><button on:activated="{{emit(event)}}"></button></template>"#,
+        r#"<template name="x-bad"><button on:activated="{emit(event)}"></button></template>"#,
     );
     let library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
     let errors = library.describe(&doc, "x-bad").unwrap_err();
@@ -138,7 +136,7 @@ fn inspection_reports_bad_definitions_at_their_source() {
 #[test]
 fn introspection_and_shared_templates_agree_about_omitted_inputs() {
     let mut doc = open(
-        r#"<template name="x-card"><b>{{title ?? 'Hero'}}</b>{{if visible ?? true}}{{player.name}}{{/if}}<button on:activated="{{emit('pick', selection ?? player)}}">Pick</button></template><main></main>"#,
+        r#"<template name="x-card"><b>{title ?? 'Hero'}</b>{if visible ?? true}{player.name}{/if}<button on:activated="{emit('pick', selection ?? player)}">Pick</button></template><main></main>"#,
     );
     let mut library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
     let info = library.describe(&doc, "x-card").unwrap();
@@ -181,7 +179,7 @@ fn introspection_and_shared_templates_agree_about_omitted_inputs() {
 #[test]
 fn a_cached_binding_still_checks_the_nested_target() {
     let mut doc = open(
-        "<template name='x-field'><input value='{{value}}'></template><template name='x-settings'><x-field bind:value='{{settings.name}}'/></template><main></main>",
+        "<template name='x-field'><input value='{value}'></template><template name='x-settings'><x-field bind:value='{settings.name}'/></template><main></main>",
     );
     let mut library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
     let main = find(&doc, doc.tree().root(), "main");
@@ -199,7 +197,7 @@ fn a_cached_binding_still_checks_the_nested_target() {
 fn identical_calls_share_instructions_and_validate_each_hosts_values() {
     use super::super::blocks::PLANS;
     let mut doc = open(
-        r#"<template name="x-menu"><b>{{heading}}</b>{{for item in rows key item}}<button on:activated="{{emit('pick', item)}}">{{item}}</button>{{/for}}<slot>Empty</slot></template><main></main>"#,
+        r#"<template name="x-menu"><b>{heading}</b>{for item in rows key item}<button on:activated="{emit('pick', item)}">{item}</button>{/for}<slot>Empty</slot></template><main></main>"#,
     );
     let mut library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
     let main = find(&doc, doc.tree().root(), "main");
@@ -248,8 +246,8 @@ fn identical_calls_share_instructions_and_validate_each_hosts_values() {
 #[test]
 fn focus_edits_and_forwarded_events_stay_with_the_keyed_host() {
     let mut doc = open(
-        r#"<template name="x-panel"><input value="{{title}}"><x-act on:choose="{{emit('pick')}}"/></template>
-        <template name="x-act"><button on:activated="{{emit('choose')}}">Select</button></template><main></main>"#,
+        r#"<template name="x-panel"><input value="{title}"><x-act on:choose="{emit('pick')}"/></template>
+        <template name="x-act"><button on:activated="{emit('choose')}">Select</button></template><main></main>"#,
     );
     let mut library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
     let mut ui = Reconciler::new(find(&doc, doc.tree().root(), "main"));
@@ -308,7 +306,7 @@ fn focus_edits_and_forwarded_events_stay_with_the_keyed_host() {
 #[test]
 fn adjacent_slots_follow_the_active_branch_and_keyed_rows_without_wrappers() {
     let mut doc = open(
-        "<template name='x-list'><div>{{for row in rows key row.id}}<b>{{row.id}}</b>{{if row.show}}<slot name='lead'></slot>{{/if}}<slot></slot>!{{/for}}<slot name='end'>Done</slot></div></template><main></main>",
+        "<template name='x-list'><div>{for row in rows key row.id}<b>{row.id}</b>{if row.show}<slot name='lead'></slot>{/if}<slot></slot>!{/for}<slot name='end'>Done</slot></div></template><main></main>",
     );
     let root = doc.tree().root();
     let mut library = ComponentLibrary::new(&doc, root).unwrap();
@@ -360,7 +358,7 @@ fn adjacent_slots_follow_the_active_branch_and_keyed_rows_without_wrappers() {
 #[test]
 fn changing_input_and_slot_names_keeps_focus_and_the_other_slots_children() {
     let mut doc = open(
-        "<template name='x-card'><slot name='start'></slot><input id='draft' value='seed'><slot name='heading'><b>{{caption}}</b>!</slot><slot></slot><i>{{count}}</i></template><x-card id='card'></x-card>",
+        "<template name='x-card'><slot name='start'></slot><input id='draft' value='seed'><slot name='heading'><b>{caption}</b>!</slot><slot></slot><i>{count}</i></template><x-card id='card'></x-card>",
     );
     let mut library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
     let host = doc.element_by_id("card").unwrap();
@@ -438,7 +436,7 @@ fn changing_input_and_slot_names_keeps_focus_and_the_other_slots_children() {
 #[test]
 fn empty_forwarded_slots_restore_fallback_events_only_once() {
     let mut doc = open(
-        r#"<template name="x-inner"><slot><button on:activated="{{emit('pick')}}">Pick</button></slot><em>End</em></template><template name="x-outer"><x-inner on:pick="{{emit('choose')}}"><slot name="action"></slot></x-inner></template><x-outer id="host"></x-outer>"#,
+        r#"<template name="x-inner"><slot><button on:activated="{emit('pick')}">Pick</button></slot><em>End</em></template><template name="x-outer"><x-inner on:pick="{emit('choose')}"><slot name="action"></slot></x-inner></template><x-outer id="host"></x-outer>"#,
     );
     let mut library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
     let host = doc.element_by_id("host").unwrap();
@@ -472,7 +470,7 @@ fn empty_forwarded_slots_restore_fallback_events_only_once() {
 
 #[test]
 fn misspellings_and_invalid_mounts_leave_existing_content_alone() {
-    let mut doc = open("<template name='x-bar'><b id='hp'>{{hp}}</b></template><x-bar id='bar'></x-bar>");
+    let mut doc = open("<template name='x-bar'><b id='hp'>{hp}</b></template><x-bar id='bar'></x-bar>");
     let mut library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
     let host = doc.element_by_id("bar").unwrap();
     assert_eq!(doc.element_by_id("hp"), None);
@@ -494,7 +492,7 @@ fn misspellings_and_invalid_mounts_leave_existing_content_alone() {
 #[test]
 fn what_a_component_inside_a_template_lacks_is_told_once_at_its_call_there() {
     let mut doc = open(
-        "<template name='x-price'>{{gold}}</template>\n<template name='x-shop'>{{title}}<x-price/></template><main id='root'></main>",
+        "<template name='x-price'>{gold}</template>\n<template name='x-shop'>{title}<x-price/></template><main id='root'></main>",
     );
     let mut library = ComponentLibrary::new(&doc, doc.tree().root()).unwrap();
     let root = doc.element_by_id("root").unwrap();

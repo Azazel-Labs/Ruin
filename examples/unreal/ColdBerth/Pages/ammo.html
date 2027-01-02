@@ -21,11 +21,11 @@
   [hidden] { display: none !important; }
 </style>
 </head>
-<body class:on="{{aiming}}">
-  <div class="frame" class:low="{{rounds <= size * 0.25}}">
-    {{if !reloading}}<div class="count"><b>{{rounds}}</b><span>/ {{spare}}</span></div>{{/if}}
-    {{if reloading}}<div class="reload">LOADING</div>{{/if}}
-    <div class="rounds">{{for live in magazine}}<i class:spent="{{!live}}"></i>{{/for}}</div>
+<body class:on="{aiming}">
+  <div class="frame" class:low="{rounds <= size * 0.25}">
+    {if !reloading}<div class="count"><b>{rounds}</b><span>/ {spare}</span></div>{/if}
+    {if reloading}<div class="reload">LOADING</div>{/if}
+    <div class="rounds">{for live in magazine}<i class:spent="{!live}"></i>{/for}</div>
   </div>
 </body>
 </html>

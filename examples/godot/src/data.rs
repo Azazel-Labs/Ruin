@@ -1,5 +1,5 @@
-//! `RuinView`'s values for the page's markup, `{{gold}}` and `{{for item in shop}}`, set by name, and the game's
-//! functions it calls: `{{money(gold)}}` and `on:activated="{{buy(item.id)}}"`.
+//! `RuinView`'s values for the page's markup, `{gold}` and `{for item in shop}`, set by name, and the game's
+//! functions it calls: `{money(gold)}` and `on:activated="{buy(item.id)}"`.
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -15,9 +15,9 @@ use crate::view::RuinView;
 
 #[godot_api(secondary)]
 impl RuinView {
-    /// Gives the page's markup a value: `{{gold}}` shows it, `{{if gold &gt; 0}}` tests it, and a field with
-    /// `value="{{gold}}"` edits it. An Array of Dictionaries is a list for `{{for item in shop}}`, whose rows show
-    /// `{{item.name}}`. It's on the page in the next frame, and the same value again costs next to nothing. Set what
+    /// Gives the page's markup a value: `{gold}` shows it, `{if gold &gt; 0}` tests it, and a field with
+    /// `value="{gold}"` edits it. An Array of Dictionaries is a list for `{for item in shop}`, whose rows show
+    /// `{item.name}`. It's on the page in the next frame, and the same value again costs next to nothing. Set what
     /// the page needs in `_ready`: a page that was never given a value shows its braces as they're written. The values
     /// stay when another page opens. False when no page can read this `name`: it takes letters, digits and `_`.
     #[func]
@@ -36,7 +36,7 @@ impl RuinView {
         given.get(&name.to_string()).map_or_else(Variant::nil, Given::value)
     }
 
-    /// Gives the page's markup a function: `{{money(gold)}}` shows what it returns. It's given what `set_data` was: an int
+    /// Gives the page's markup a function: `{money(gold)}` shows what it returns. It's given what `set_data` was: an int
     /// is an int, and `weight(item)` gets your own Dictionary. It works its answer out from its arguments and changes
     /// nothing, this view included: it's called as the page is drawn, and again only when an argument is different, or
     /// when it's set again. False when no page can call this `name`: it takes letters, digits and `_`, and `t`, `t_attr`,
@@ -53,7 +53,7 @@ impl RuinView {
         true
     }
 
-    /// Gives the page's markup a handler: `on:activated="{{buy(item.name)}}"` calls it when the element is activated,
+    /// Gives the page's markup a handler: `on:activated="{buy(item.name)}"` calls it when the element is activated,
     /// `on:submitted` when Enter is pressed in it, with the values of its arguments then. It's given what `set_data`
     /// was: an int is an int, and `buy(item)` gets your own Dictionary, for `shop.erase(item)`. `buy(row)` gets the row
     /// that what was pressed is in by now, and nothing is called for an item that's gone. It can do anything, `set_data`
