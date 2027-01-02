@@ -217,8 +217,8 @@ impl Instance {
         let mut caller = self.caller.clone();
         if let Some(payload) = args.get(1) {
             // Keep the emitter's lexical loop level even across a chain of listeners.
-            Rc::make_mut(caller.props.get_or_insert_with(Rc::default))
-                .insert("$event".into(), Input::new(payload.clone()));
+            let event = ("$event".into(), Input::new(payload.clone()));
+            caller.props = Some(Rc::new(Names::new(caller.props.take(), [event])));
         }
         caller
             .calls(doc, self.host, trigger, field.body, scope)

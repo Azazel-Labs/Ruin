@@ -5,6 +5,7 @@ mod instance;
 mod library;
 mod live;
 mod named;
+mod names;
 mod own;
 mod props;
 mod seen;
@@ -13,6 +14,8 @@ use crate::dom::{NodeKind, SourceId, Span};
 pub(super) use instance::Instance;
 pub use library::{ComponentEvent, ComponentInfo, ComponentLibrary};
 use named::Block;
+pub(super) use named::named;
+pub(super) use names::Names;
 pub(super) use own::Kept;
 use own::Own;
 pub(super) use props::Input;
@@ -25,6 +28,8 @@ thread_local! {
     pub(super) static PLANS: Cell<usize> = const { Cell::new(0) };
     /// How many texts, classes, attributes and the like were worked out.
     pub(super) static RUNS: Cell<usize> = const { Cell::new(0) };
+    /// How many names were put where a block finds them.
+    pub(super) static NAMED: Cell<usize> = const { Cell::new(0) };
 }
 
 pub(super) struct Region {
@@ -80,9 +85,7 @@ enum Token<'a> {
 
 fn control(body: &str) -> bool {
     let first = body.split_whitespace().next().unwrap_or_default();
-    matches!(first, "if" | "else" | "for" | "/if" | "/for")
-        || first.starts_with('/')
-        || after(body.trim(), "let").is_some()
+    matches!(first, "if" | "else" | "for" | "/if" | "/for") || first.starts_with('/') || named(body.trim()).is_some()
 }
 
 fn has_control(text: &str) -> bool {
@@ -390,7 +393,7 @@ impl<'a> Compiler<'a> {
                     return Err(error("blocks are nested more than 64 levels deep"));
                 }
                 *tokens = tail;
-                if let Some(named) = after(body, "let") {
+                if let Some(named) = named(body) {
                     block.name(doc, n, named, scope).map_err(|m| error(&m))?;
                     continue;
                 }

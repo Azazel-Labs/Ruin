@@ -346,7 +346,7 @@ impl Record for bool {
 #[derive(Clone)]
 pub struct Model {
     shared: Rc<Shared>,
-    props: Option<Rc<HashMap<String, blocks::Input>>>,
+    props: Option<Rc<blocks::Names>>,
     component: Option<Rc<blocks::Instance>>,
     /// Compiling the host attribute of an input already read by a template.
     reflecting: bool,

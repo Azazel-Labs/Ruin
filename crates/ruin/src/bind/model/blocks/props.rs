@@ -4,26 +4,16 @@ use super::*;
 
 #[derive(Clone)]
 pub(in crate::bind::model) struct Input {
-    pub(super) value: Expr,
+    pub(super) value: Rc<Expr>,
     read: Rc<Cell<bool>>,
     /// It was written as an attribute, whose name is lowercase whatever it was written as.
     attribute: bool,
 }
 
-/// The input of `props` that a template reads as `name`: `{{showHealth}}` is the attribute `showHealth`, which is
-/// `showhealth` in the tree.
-pub(super) fn input_of<'a>(props: &'a HashMap<String, Input>, name: &str) -> Option<&'a Input> {
-    props.get(name).or_else(|| {
-        let capitals = name.bytes().any(|c| c.is_ascii_uppercase());
-        let lower = capitals.then(|| name.to_ascii_lowercase())?;
-        props.get(&lower).filter(|i| i.attribute)
-    })
-}
-
 impl Input {
     pub(super) fn new(value: Expr) -> Self {
         Self {
-            value,
+            value: value.into(),
             read: Rc::default(),
             attribute: false,
         }
@@ -31,6 +21,10 @@ impl Input {
 
     pub(in crate::bind::model) fn was_read(&self) -> bool {
         self.read.get()
+    }
+
+    pub(super) fn is_attribute(&self) -> bool {
+        self.attribute
     }
 }
 
@@ -126,7 +120,7 @@ impl Model {
             }
         }
         Ok(Model {
-            props: Some(Rc::new(props)),
+            props: Some(Rc::new(Names::new(None, props))),
             component: Some(Rc::new(Instance::new(self, doc, n, def)?)),
             ..self.clone()
         })
@@ -136,13 +130,11 @@ impl Model {
         let mut inner = self.clone();
         // Capture where a name was declared before passing it into a component.
         // A slot may introduce more loops between the caller and the expression.
-        let props = Rc::make_mut(inner.props.get_or_insert_with(Rc::default));
-        for name in std::iter::once(&scope.item).chain(&scope.index) {
-            props.insert(
-                name.to_string(),
-                Input::new(Expr::Name(Name::local(&**name, scope.level), None)),
-            );
-        }
+        let names = std::iter::once(&scope.item).chain(&scope.index).map(|name| {
+            let item = Expr::Name(Name::local(&**name, scope.level), None);
+            (name.to_string(), Input::new(item))
+        });
+        inner.props = Some(Rc::new(Names::new(inner.props.take(), names)));
         inner
     }
 
@@ -158,7 +150,7 @@ impl Model {
                 let (expr::Step::Call(e) | expr::Step::Set(_, e)) = step;
                 expr::walk(&e, &mut |e| {
                     if let Expr::Name(name, _) = e
-                        && let Some(input) = input_of(props, name)
+                        && let Some(input) = props.read_as(name)
                     {
                         input.read.set(true);
                     }
@@ -179,7 +171,7 @@ impl Model {
                         read(list);
                     }
                 } else {
-                    let named = after(body, "let").and_then(named::parts);
+                    let named = named(body).and_then(named::parts);
                     let body = named.map_or(after(body, "else").unwrap_or(body), |(_, value)| value);
                     read(after(body, "if").unwrap_or(body));
                 }
@@ -221,10 +213,8 @@ impl Model {
         for attr in &doc.tree().element(n).unwrap().attrs {
             let name = doc.atoms().name(attr.name);
             if let Some(key) = name.strip_prefix("bind:") {
-                if let Some(Input {
-                    value: Expr::Name(target, _),
-                    ..
-                }) = props.get(key)
+                if let Some(input) = props.get(key)
+                    && let Expr::Name(target, _) = &*input.value
                     && target.binding.as_ref().is_some_and(|b| !b.get())
                 {
                     errors.push(BindError::at(
@@ -235,7 +225,7 @@ impl Model {
                 }
                 continue;
             }
-            if !crate::dom::markup::is_known_attribute(name) && !props.get(name).is_some_and(Input::was_read) {
+            if !crate::dom::markup::is_known_attribute(name) && !props.get(name).is_some_and(|i| i.was_read()) {
                 errors.push(self.unknown_input(doc, n, name));
             }
         }
@@ -303,16 +293,11 @@ impl Model {
 }
 
 /// Puts what each input is where the template reads it. In `component`, a name that isn't one is marked as not given.
-fn substitute(
-    e: &mut Expr,
-    props: &HashMap<String, Input>,
-    component: Option<&Instance>,
-    remaining: &mut usize,
-) -> Result<(), String> {
+fn substitute(e: &mut Expr, props: &Names, component: Option<&Instance>, remaining: &mut usize) -> Result<(), String> {
     let mut sub = |e: &mut Expr| substitute(e, props, component, remaining);
     match e {
         Expr::Name(name, field) => {
-            if let Some(input) = input_of(props, name) {
+            if let Some(input) = props.read_as(name) {
                 input.read.set(true);
                 let input = &input.value;
                 let mut size = 0;
@@ -321,8 +306,8 @@ fn substitute(
                     .checked_sub(size)
                     .ok_or("expanded component expression is too large")?;
                 *e = match field {
-                    Some(f) => project_field(input.clone(), name, f)?,
-                    None => input.clone(),
+                    Some(f) => project_field(Expr::clone(input), name, f)?,
+                    None => Expr::clone(input),
                 };
             } else if let Some(component) = component.filter(|c| c.inspecting.is_none()) {
                 name.not_given = Some(component.not_given(name));

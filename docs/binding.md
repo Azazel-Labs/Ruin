@@ -707,7 +707,8 @@ An `{{else}}` before the `{{/for}}` is for a list with nothing in it, and for a 
 - **It's always what the page has now.** When the item's count changes, so does everything that reads `total`. It's another way to
   write the same expression, which is worked out at each place that reads it.
 - **It lasts to the end of what it's in:** the element, the branch or the loop. It can read the names given before it, and hides
-  a value of the page with its name until then. Give each name once in the same place.
+  a value of the page with its name until then. Give each name once in the same place. Between a component's tags, that's what
+  goes into the same slot: for a name that every slot reads, put the `{{let}}` before the component.
 - **A name for an item is that item.** After `{{let weapon = hero.weapon}}`, `value="{{weapon.name}}"` changes the hero's own weapon,
   and a handler given `weapon` gets the program's.
 - It goes between elements, not in an attribute. A value that a click changes is a component's [`state`](#a-components-own-values).

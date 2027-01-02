@@ -486,12 +486,11 @@ impl ComponentLibrary {
         let props = shape
             .inputs
             .iter()
-            .map(|name| (name.clone(), Input::new(Expr::Name(Name::local(name, 0), None))))
-            .collect();
+            .map(|name| (name.clone(), Input::new(Expr::Name(Name::local(name, 0), None))));
         let definition = shape.definition;
         let instance = Rc::new(Instance::frontend(model, host, definition, slots));
         let mut inner = Model {
-            props: Some(Rc::new(props)),
+            props: Some(Rc::new(Names::new(None, props))),
             component: Some(instance.clone()),
             ..model.clone()
         };

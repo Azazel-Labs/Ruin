@@ -110,7 +110,7 @@ impl Model {
                     if matches!(field.body, "raw" | "/raw") {
                         return format!("`{whole}`: write `{{{{raw}}}}` and `{{{{/raw}}}}` in the same text, around what has double braces");
                     }
-                    if field.body.trim_start().strip_prefix("let").is_some_and(|b| b.starts_with(char::is_whitespace)) {
+                    if blocks::named(field.body.trim()).is_some() {
                         return format!("`{whole}`: it goes between elements, before what reads the name");
                     }
                     format!("`{whole}`: {m}")
@@ -170,7 +170,7 @@ impl Model {
             let mirror;
             let model = if component
                 .and_then(|m| m.props.as_ref()?.get(name))
-                .is_some_and(blocks::Input::was_read)
+                .is_some_and(|i| i.was_read())
                 && braces_start(value).is_some()
             {
                 mirror = Model {

@@ -1,4 +1,5 @@
 //! `{{let total = item.price * item.count}}`, a name for what markup works out.
+use super::super::blocks::NAMED;
 use super::places::{live, stack};
 use super::*;
 use crate::document::{Event, EventKind};
@@ -163,6 +164,70 @@ fn let_is_still_a_name() {
     model.value("let", &binds.var(5u32));
     bind(&model, &mut binds, &mut doc);
     assert_fresh(&mut doc, "<p>5</p>");
+}
+
+/// And so are the sums that start with it.
+#[test]
+fn let_can_be_reckoned_with() {
+    let mut doc = open(
+        "<p title='{{let * 2}}'>{{let + 1}} {{let - 1}} {{let == 5}} {{let ? 'y' : 'n'}} {{let ?? 0}} {{let > 9 || let < 9}}</p>\
+         {{let let = let + 2}}<a>{{let % 4}}</a>",
+    );
+    let mut binds = Bindings::new();
+    let model = Model::new(&binds);
+    model.value("let", &binds.var(5u32));
+    bind(&model, &mut binds, &mut doc);
+    assert_fresh(&mut doc, "<p title=10>6 4 true y 5 true</p><a>3</a>");
+}
+
+/// Every block finds the names around it where they are: none copies them for its own.
+#[test]
+fn a_block_copies_no_names_from_around_it() {
+    let blocks: [fn(usize) -> String; 4] = [
+        |i| format!("<p>{{{{let b = a{i}}}}}{{{{b}}}}</p>"),
+        |i| format!("{{{{for item in items}}}}<p>{{{{a{i}}}}}{{{{item.name}}}}</p>{{{{/for}}}}"),
+        |i| format!("<my-row><p>{{{{let b = a{i}}}}}{{{{b}}}}</p></my-row>"),
+        |i| format!("<my-button on:press='{{{{go($event, a{i})}}}}'></my-button>"),
+    ];
+    for block in blocks {
+        let named = |many: usize| {
+            let mut page = String::from(
+                "<template name=my-row state='open: true'><div><slot></slot></div></template>\
+                 <template name=my-button><button on:clicked='{{emit(\"press\", 1)}}'></button></template>",
+            );
+            (0..many).for_each(|i| page += &format!("{{{{let a{i} = price + {i}}}}}{}", block(i)));
+            let mut doc = open(&page);
+            let mut binds = Bindings::new();
+            let model = Model::new(&binds);
+            model
+                .data("items", &binds.var(Data::List(vec![stack("axe", 1.0)])))
+                .value("price", &binds.var(5u32));
+            model.handler("go", |_: Data, _: f64| {});
+            let before = NAMED.get();
+            bind(&model, &mut binds, &mut doc);
+            NAMED.get() - before
+        };
+        let (few, many) = (named(20), named(40));
+        assert!(few >= 40 && many <= 2 * few, "{few}, then {many}: {}", block(0));
+    }
+}
+
+/// A name isn't there for what comes before it, which is read again when what it shows comes back.
+#[test]
+fn a_name_is_for_what_follows_it() {
+    let (mut doc, mut binds, _, items) = live(
+        "<section>{{let a = 'one'}}{{let all = items}}{{for x in all}}<p>{{a}} {{items.length}}</p>{{/for}}\
+         {{let items = 'two'}}{{for x in all}}<b>{{a}} {{items}}</b>{{/for}}</section>",
+        Data::List(vec![stack("axe", 1.0)]),
+    );
+    let page = "<section><p>one 1</p><b>one two</b></section>";
+    assert_fresh(&mut doc, page);
+    items.set(Data::List(vec![]));
+    binds.flush(&mut doc);
+    assert_fresh(&mut doc, "<section></section>");
+    items.set(Data::List(vec![stack("bow", 1.0)]));
+    binds.flush(&mut doc);
+    assert_fresh(&mut doc, page);
 }
 
 /// What a name stands for is what it meant where it was given, whatever an inner list calls its own items.

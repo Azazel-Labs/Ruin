@@ -1,7 +1,6 @@
 //! A component's own values, `<template name="fold-out" state="open: false">`: each one on the page has its own.
 use super::*;
 use live::Fragment;
-use props::input_of;
 
 /// What a template's `state` declares.
 pub(in crate::bind::model) struct Own {
@@ -52,7 +51,7 @@ impl Model {
             if !Self::is_name(&name) || names.contains(&name) {
                 return Err(at(format!("`{name}` can't be used twice or as a name")));
             }
-            if self.props.as_ref().is_some_and(|p| input_of(p, &name).is_some()) {
+            if self.props.as_ref().is_some_and(|p| p.read_as(&name).is_some()) {
                 let tag = doc.attr(def, "name").unwrap_or_default();
                 return Err(format!(
                     "`{name}` is one of `<{tag}>`'s own values, so it can't be passed"
@@ -69,12 +68,12 @@ impl Model {
             starts.push(start);
             names.push(name);
         }
-        let props = Rc::make_mut(self.props.get_or_insert_with(Rc::default));
-        for (i, name) in names.into_iter().enumerate() {
+        let names = names.into_iter().enumerate().map(|(i, name)| {
             let own = Name::local(&*name, 0);
             own.place.set(Place::Own(id, i as u32));
-            props.insert(name, Input::new(Expr::Name(own, None)));
-        }
+            (name, Input::new(Expr::Name(own, None)))
+        });
+        self.props = Some(Rc::new(Names::new(self.props.take(), names)));
         _ = component.own.set(Rc::new(Own { id, starts }));
         Ok(())
     }
@@ -90,8 +89,11 @@ impl Model {
         scope: Option<&Scope>,
     ) -> Result<Rc<Calls>, String> {
         let own = self.component.as_ref().and_then(|c| c.own.get());
-        let target = self.props.as_ref().and_then(|p| p.get(name)).map(|i| &i.value);
-        let Some((Expr::Name(target, None), own)) = target.zip(own) else {
+        let target = self.props.as_ref().and_then(|p| p.get(name));
+        let Some((target, own)) = target.zip(own) else {
+            return Err(self.not_own(name));
+        };
+        let Expr::Name(target, None) = &*target.value else {
             return Err(self.not_own(name));
         };
         let Place::Own(id, at) = target.place.get() else {

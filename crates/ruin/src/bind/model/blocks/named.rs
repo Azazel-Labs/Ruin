@@ -8,6 +8,13 @@ pub(super) struct Block {
     given: Vec<String>,
 }
 
+/// What's after the `let` of `{{let total = 1}}`. `{{let + 1}}` and `{{let == 1}}` read a value that is called `let`.
+pub(in crate::bind::model) fn named(body: &str) -> Option<&str> {
+    let rest = after(body, "let")?;
+    let reads = rest.starts_with("==") || rest.starts_with(['+', '-', '*', '/', '%', '?', '<', '>', '!', '&', '|']);
+    (!reads).then_some(rest)
+}
+
 /// The name and the value of `total = item.price * item.count`.
 pub(super) fn parts(named: &str) -> Option<(&str, &str)> {
     let (name, value) = named.split_once('=')?;
@@ -37,8 +44,12 @@ impl Block {
             return Err(format!("`{name}` has been given here already: use another name"));
         }
         let value = self.model.expr(doc, node, value, scope)?;
-        let props = Rc::make_mut(self.model.props.get_or_insert_with(Rc::default));
-        props.insert(name.into(), Input::new(value));
+        let input = Input::new(value);
+        let names = match &self.model.props {
+            Some(names) if !self.given.is_empty() => names.and(name, input),
+            around => Names::new(around.clone(), [(name.into(), input)]),
+        };
+        self.model.props = Some(Rc::new(names));
         self.given.push(name.into());
         Ok(())
     }
