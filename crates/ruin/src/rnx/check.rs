@@ -107,7 +107,10 @@ fn of_component(
     files: &[File],
 ) -> Result<(), (Option<usize>, String)> {
     let name = site.tag.rsplit("::").next().unwrap_or(&site.tag);
-    if BUILT_IN.contains(&name) || files.iter().any(|f| f.compiled.renamed.iter().any(|(_, n)| n == name)) {
+    if BUILT_IN.contains(&name) {
+        return of_built_in(site, name);
+    }
+    if files.iter().any(|f| f.compiled.renamed.iter().any(|(_, n)| n == name)) {
         return Ok(());
     }
     let mut same = signatures.iter().filter(|s| s.function == name);
@@ -141,6 +144,29 @@ fn of_component(
         Some(missing) => Err((None, format!("`<{}>` needs `{}`", signature.function, missing.name))),
         None => Ok(()),
     }
+}
+
+/// The same of one that's ours.
+fn of_built_in(site: &Site, name: &str) -> Result<(), (Option<usize>, String)> {
+    let takes = match name {
+        "Portal" => "to",
+        "ErrorBoundary" => "fallback",
+        "Fragment" => "key",
+        _ => return Ok(()),
+    };
+    let is_known = |n: &str| n == takes || n == "key" || n == "children";
+    for (i, (prop, given)) in site.given.iter().enumerate() {
+        if *given != Given::Spread && !is_known(prop) {
+            return Err((Some(i), format!("`<{name}>` has no `{prop}`: it takes `{takes}`")));
+        }
+    }
+    let is_given = site.given.iter().any(|(n, g)| &**n == takes || *g == Given::Spread);
+    if name == "ErrorBoundary" && !is_given {
+        let message =
+            "`<ErrorBoundary>` needs `fallback`, which is what it shows instead: `fallback={|e| <p>{e.message}</p>}`";
+        return Err((None, message.into()));
+    }
+    Ok(())
 }
 
 // Check every call site, even one on a screen the player hasn't visited.

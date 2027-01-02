@@ -10719,6 +10719,22 @@
     },
     {
      "kind": "function",
+     "name": "ruin_reconciler_at_end",
+     "docs": "The same as `ruin_reconciler_new`, after what's in `root` already: for what goes over a page that something else\nmakes, such as the dialogs and menus of a component that's deep in it. Several can share a root, and each leaves what the\nothers built alone. Returns null on a failure.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "root", "type": "RuinNode"}
+     ],
+     "returns": {
+      "type": {"pointer": "RuinReconciler"},
+      "is": "handle",
+      "free": "ruin_reconciler_free",
+      "free_before": "doc",
+      "failure": null
+     }
+    },
+    {
+     "kind": "function",
      "name": "ruin_reconciler_free",
      "docs": "Frees a reconciler; null does nothing. What it built stays in the page (`ruin_reconciler_clear` removes it).\n\n# Safety\n\n`r` is null, or a live reconciler that's not used again.",
      "params": [{"name": "r", "type": {"pointer": "RuinReconciler"}, "is": "handle", "null": "ignored"}]

@@ -73,6 +73,17 @@ fn is_meant(name: &str) -> bool {
 }
 
 impl Ui {
+    /// What's around `node`: what's in a `<Portal>` is where that's written, and not where it's shown.
+    fn outside(&self, doc: &Document, node: NodeId) -> Option<NodeId> {
+        let written = self.around.get(&node).copied();
+        written.or_else(|| doc.tree().get(node).and_then(|n| n.parent()))
+    }
+
+    /// `node` and all that's around it, from the inside out.
+    fn path(&self, doc: &Document, node: NodeId) -> impl Iterator<Item = NodeId> {
+        std::iter::successors(Some(node), |&n| self.outside(doc, n))
+    }
+
     pub(super) fn hear(&mut self, doc: &mut Document, events: &[Event]) {
         for event in events {
             self.hearing.turn += 1;
@@ -151,7 +162,7 @@ impl Ui {
                 let form = doc.submits_form(node);
                 let submit = sent("onsubmit", form::values(doc, node));
                 // The form, and what's around it, hear of its own instead.
-                let around = doc.tree().ancestors(node).find(|&n| doc.tag_name(n) == Some("form"));
+                let around = self.path(doc, node).skip(1).find(|&n| doc.tag_name(n) == Some("form"));
                 self.dispatch_within(doc, &submit, around);
                 if let Some(form) = form.filter(|_| !submit.happening.is_stopped()) {
                     self.submit(doc, user, form, None, mods);
@@ -216,7 +227,7 @@ impl Ui {
             let node = self.nodes.get(&n);
             node.is_some_and(|n| n.handlers.iter().any(|(name, _)| &**name == "onsubmit"))
         };
-        let is_heard = hears(form) || doc.tree().ancestors(form).any(hears);
+        let is_heard = self.path(doc, form).any(hears);
         if !is_heard && self.tree.listeners("onsubmit").is_empty() {
             return;
         }
@@ -284,14 +295,15 @@ impl Ui {
     fn pointer_is(&mut self, doc: &mut Document, user: User) {
         let (over, mods) = (doc.hovered(user), doc.modifiers(user));
         let point = doc.pointer(user).map(|p| (p.x, p.y));
+        let is_same = self.hearing.users[user.index()].over.first().copied() == over;
+        let now: Vec<NodeId> = match over {
+            Some(node) if !is_same => self.path(doc, node).collect(),
+            _ => vec![],
+        };
         let person = self.person(user);
         let moved = point != person.pointer;
         person.pointer = point;
-        if person.over.first().copied() != over {
-            let now: Vec<NodeId> = over
-                .into_iter()
-                .flat_map(|n| [n].into_iter().chain(doc.tree().ancestors(n)))
-                .collect();
+        if !is_same {
             let was = std::mem::replace(&mut person.over, now.clone());
             let tell = |name: &str, node, other: Option<&NodeId>| {
                 let mut fields = point.map_or_else(Vec::new, |(x, y)| at(x, y));
@@ -372,7 +384,7 @@ impl Ui {
             if !sent.bubbles || sent.happening.is_stopped() {
                 return;
             }
-            at = doc.tree().get(node).and_then(|n| n.parent());
+            at = self.outside(doc, node);
         }
         sent.happening.is_at(None);
         for listener in self.tree.listeners(&sent.name) {

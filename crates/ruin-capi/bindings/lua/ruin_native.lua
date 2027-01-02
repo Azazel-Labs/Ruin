@@ -1054,6 +1054,7 @@ struct RuinElement {
     RuinSite site;
 };
 RuinReconciler *ruin_reconciler_new(RuinDocument *doc, RuinNode root);
+RuinReconciler *ruin_reconciler_at_end(RuinDocument *doc, RuinNode root);
 void ruin_reconciler_free(RuinReconciler *r);
 RuinStatus ruin_reconciler_begin(RuinReconciler *r, RuinDocument *doc);
 RuinNode ruin_reconciler_open(RuinReconciler *r, RuinDocument *doc, const RuinElement *element);

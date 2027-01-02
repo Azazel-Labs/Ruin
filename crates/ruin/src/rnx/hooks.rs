@@ -1,6 +1,6 @@
 //! What a component keeps from one build of the page to the next, and the functions that ask for it: `use_state`,
-//! `use_ref`, `use_memo`, `use_effect`, `use_event` and `use_context`, and in `hooks/` those that take time. The compile step gives each call a name as its first argument
-//! (`markup.rs`).
+//! `use_reducer`, `use_ref`, `use_memo`, `use_effect`, `use_event`, `use_id` and `use_context`, and in `hooks/` those that
+//! take time. The compile step gives each call a name as its first argument (`markup.rs`).
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -33,6 +33,8 @@ thread_local! {
 /// A component while its function runs.
 pub(super) struct Scope {
     component: String,
+    /// What tells it from every other component of the page, those of other apps too.
+    name: (usize, u32),
     hooks: Hooks,
     /// How often each name was asked for: a function with hooks that's called twice has two of each.
     asked: HashMap<String, usize>,
@@ -62,6 +64,8 @@ pub(super) struct Hooks {
     due: Vec<HookId>,
     /// What ends effects that are no longer asked for.
     endings: Vec<Value>,
+    /// How many `use_id`s it has had.
+    ids: u32,
 }
 
 #[derive(Clone)]
@@ -80,6 +84,7 @@ enum Hook {
     /// An event, and what hears each one in the page.
     Event(Rc<str>, Value),
     Timed(timed::Timed),
+    Id(String),
 }
 
 /// An effect to run.
@@ -96,9 +101,17 @@ pub(super) struct Provided {
 }
 
 impl Scope {
-    pub fn new(component: &str, hooks: Hooks, context: Option<Rc<Provided>>, changed: Rc<Cell<bool>>) -> Scope {
+    /// Component `id` of the app in the page's node `root`.
+    pub fn new(
+        component: &str,
+        (root, id): (usize, u32),
+        hooks: Hooks,
+        context: Option<Rc<Provided>>,
+        changed: Rc<Cell<bool>>,
+    ) -> Scope {
         Scope {
             component: component.to_owned(),
+            name: (root, id),
             hooks,
             asked: HashMap::new(),
             reached: vec![],
@@ -148,6 +161,13 @@ impl Scope {
 }
 
 impl Hooks {
+    /// Whether it has something that another component wouldn't.
+    pub fn remembers(&self) -> bool {
+        self.kept
+            .values()
+            .any(|hook| !matches!(hook, Hook::Event(..) | Hook::Memo(..)))
+    }
+
     pub fn has_due(&self) -> bool {
         !self.due.is_empty() || !self.endings.is_empty()
     }
@@ -198,7 +218,7 @@ impl Hooks {
                 state.reloaded.set(true);
                 true
             }
-            Hook::Ref(_) | Hook::Event(..) | Hook::Timed(_) => true,
+            Hook::Ref(_) | Hook::Event(..) | Hook::Timed(_) | Hook::Id(_) => true,
         });
     }
 
@@ -276,6 +296,32 @@ impl State {
             }
         }
         Ok(true)
+    }
+}
+
+/// What `use_reducer` gives: a state that changes only by what its function makes of an action.
+#[derive(Any, Clone)]
+#[rune(item = ::ruin)]
+pub(super) struct Reducer {
+    state: State,
+    /// The one of the component's last run, which sees what that had.
+    reduce: Ref,
+}
+
+impl Reducer {
+    fn dispatch(&self, action: Value) -> Result<(), VmError> {
+        let was = self.state.get();
+        let reduce = self.reduce.get();
+        let reduce = reduce.borrow_ref::<Function>().map_err(VmError::from)?;
+        let now = reduce.call::<Value>((was.clone(), action)).into_result()?;
+        if now.into_unit().is_ok() && was.into_unit().is_err() {
+            return Err(VmError::panic(
+                "the function of this `use_reducer` returned nothing: what it returns is the new state, so end every way \
+                 through it with that"
+                    .to_owned(),
+            ));
+        }
+        self.state.set(now)
     }
 }
 
@@ -368,6 +414,9 @@ impl Snap {
         if let Ok(state) = value.borrow_ref::<State>() {
             return Snap::of(&state.get(), depth + 1);
         }
+        if let Ok(reducer) = value.borrow_ref::<Reducer>() {
+            return Snap::of(&reducer.state.get(), depth + 1);
+        }
         if let Ok(option) = value.borrow_ref::<Option<Value>>() {
             let inside = option.iter().map(|v| Snap::of(v, depth + 1));
             return Ok(Snap::List(inside.collect::<Result<_, _>>()?));
@@ -412,6 +461,16 @@ pub(super) fn is_same(a: &Value, b: &Value) -> bool {
     a == b && !matches!(a, Snap::List(_) | Snap::Object(_))
 }
 
+/// Whether a component that's given `b` shows the same as with `a`, as far as can be told: of functions and the app's own
+/// types it can't.
+pub(super) fn is_alike(a: &Value, b: &Value) -> bool {
+    match (Snap::of(a, 0), Snap::of(b, 0)) {
+        (Ok(a), Ok(b)) => a == b,
+        (Err(_), Err(_)) => true,
+        _ => false,
+    }
+}
+
 pub(super) fn is_function(value: &Value) -> bool {
     value.borrow_ref::<Function>().is_ok()
 }
@@ -422,17 +481,22 @@ fn run(f: &Value) -> Result<Value, VmError> {
 }
 
 fn use_state(name: &str, args: &[Value]) -> Result<Value, VmError> {
-    let id = scoped("use_state", |s| Ok(s.id(name)))?;
-    let kept = scoped("use_state", |s| match s.hooks.kept.get(&id) {
+    state_of("use_state", name, args.first()).map(value)
+}
+
+/// The state that `hook` has by this name, which begins with `first` or what that returns.
+fn state_of(hook: &str, name: &str, first: Option<&Value>) -> Result<State, VmError> {
+    let id = scoped(hook, |s| Ok(s.id(name)))?;
+    let kept = scoped(hook, |s| match s.hooks.kept.get(&id) {
         Some(Hook::State(state)) => Ok(Some(state.clone())),
         _ => Ok(None),
     })?;
     if let Some(state) = &kept
         && !state.reloaded.get()
     {
-        return Ok(value(state.clone()));
+        return Ok(state.clone());
     }
-    let first = match args.first() {
+    let first = match first {
         // A state that takes work to make is made once: `use_state(|| …)`.
         Some(f) if is_function(f) => run(f)?,
         Some(v) => v.clone(),
@@ -441,9 +505,9 @@ fn use_state(name: &str, args: &[Value]) -> Result<Value, VmError> {
     if let Some(state) = kept
         && state.adopt(&first)?
     {
-        return Ok(value(state));
+        return Ok(state);
     }
-    scoped("use_state", |s| {
+    scoped(hook, |s| {
         let state = State {
             began: first.type_hash(),
             reloaded: Rc::default(),
@@ -451,20 +515,57 @@ fn use_state(name: &str, args: &[Value]) -> Result<Value, VmError> {
             changed: s.changed.clone(),
         };
         s.hooks.kept.insert(id, Hook::State(state.clone()));
-        Ok(value(state))
+        Ok(state)
+    })
+}
+
+fn use_reducer(name: &str, args: &[Value]) -> Result<Value, VmError> {
+    let [f, first] = args else {
+        return Err(VmError::panic(
+            "`use_reducer` takes a function and what the state begins with: `use_reducer(|state, action| …, first)`"
+                .to_owned(),
+        ));
+    };
+    if !is_function(f) {
+        return Err(VmError::panic(format!(
+            "`use_reducer` takes a function first, `|state, action| …`, and not {}",
+            type_name(f)
+        )));
+    }
+    let state = state_of("use_reducer", name, Some(first))?;
+    let reduce = ref_of("use_reducer", name, None)?;
+    reduce.set(f.clone());
+    Ok(value(Reducer { state, reduce }))
+}
+
+fn use_id(name: &str, _: &[Value]) -> Result<Value, VmError> {
+    scoped("use_id", |s| {
+        let id = s.id(name);
+        if let Some(Hook::Id(made)) = s.hooks.kept.get(&id) {
+            return Ok(value(made.clone()));
+        }
+        s.hooks.ids += 1;
+        let (root, component) = s.name;
+        let made = format!("id-{root}-{component}-{}", s.hooks.ids);
+        s.hooks.kept.insert(id, Hook::Id(made.clone()));
+        Ok(value(made))
     })
 }
 
 fn use_ref(name: &str, args: &[Value]) -> Result<Value, VmError> {
-    scoped("use_ref", |s| {
+    ref_of("use_ref", name, args.first()).map(value)
+}
+
+fn ref_of(hook: &str, name: &str, first: Option<&Value>) -> Result<Ref, VmError> {
+    scoped(hook, |s| {
         let id = s.id(name);
         if let Some(Hook::Ref(r)) = s.hooks.kept.get(&id) {
-            return Ok(value(r.clone()));
+            return Ok(r.clone());
         }
-        let first = args.first().cloned().unwrap_or_else(|| value(()));
+        let first = first.cloned().unwrap_or_else(|| value(()));
         let r = Ref(Rc::new(RefCell::new(first)));
         s.hooks.kept.insert(id, Hook::Ref(r.clone()));
-        Ok(value(r))
+        Ok(r)
     })
 }
 
@@ -670,12 +771,14 @@ fn is_empty(children: &Value) -> bool {
 type Hooked = fn(&str, &[Value]) -> Result<Value, VmError>;
 
 pub(super) fn install(m: &mut Module, table: Arc<OnceLock<Table>>) -> Result<(), ContextError> {
-    let hooks: [(&str, Hooked); 10] = [
+    let hooks: [(&str, Hooked); 12] = [
         ("use_state", use_state),
+        ("use_reducer", use_reducer),
         ("use_ref", use_ref),
         ("use_memo", use_memo),
         ("use_effect", use_effect),
         ("use_event", use_event),
+        ("use_id", use_id),
         ("use_context", use_context),
         ("use_timeout", timed::use_timeout),
         ("use_interval", timed::use_interval),
@@ -718,6 +821,10 @@ pub(super) fn install(m: &mut Module, table: Arc<OnceLock<Table>>) -> Result<(),
         let new = rune::vm_try!(f.call::<Value>((s.get(),)));
         result(s.set(new))
     })?;
+
+    m.ty::<Reducer>()?;
+    m.field_function(&Protocol::GET, "value", |r: &Reducer| r.state.get())?;
+    m.associated_function("dispatch", |r: &Reducer, action: Value| result(r.dispatch(action)))?;
 
     m.ty::<Ref>()?;
     m.field_function(&Protocol::GET, "current", |r: &Ref| r.get())?;

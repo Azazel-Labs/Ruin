@@ -39,15 +39,42 @@ pub fn Meter({ label: String, value: f64 }) {
     <tide-meter label={label} percent={(value * 100.0).round() as i64} />
 }
 
+/// `children`, and `text` over them while the pointer is there or what's in them has the focus. It's at the end of the page,
+/// so nothing that scrolls cuts it off.
+pub fn Tip({ text: String, children }) {
+    <style>
+        .tip {
+            position: fixed; white-space: nowrap; padding: 6px 10px; border-radius: 8px; font-size: 13px; pointer-events: none;
+            background: var(--foam); color: var(--deep); translate: 0 -100%; box-shadow: 0 6px 24px rgb(0 0 0 / 40%);
+        }
+    </style>
+    let id = use_id();
+    let of = use_ref();
+    let at = use_state(None);
+    let show = || {
+        let box = of.current.rect();
+        at.value = Some(#{ left: box.x, top: box.y - 6.0 });
+    };
+    let hide = || at.value = None;
+    <span ref={of} aria-describedby={if at.value.is_some() { id }} onpointerenter={show} onpointerleave={hide} onfocus={show} onblur={hide}>
+        {children}
+        {if let Some(place) = at.value {
+            <Portal>
+                <span id={id} class="tip" role="tooltip" style={`left: ${place.left}px; top: ${place.top}px`}>{text}</span>
+            </Portal>
+        }}
+    </span>
+}
+
 /// What a boat can do, or one that the yard builds: these are the game's own types.
 pub fn Traits({ of: Boat | Model }) {
     <style>
         ul { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--mist); font-size: 13px; }
     </style>
     <ul>
-        <li>{of.speed} knots</li>
-        <li>room for {of.room}</li>
-        <li>dives to {of.depth} m</li>
+        <li><Tip text="How soon she's at a wreck, and back">{of.speed} knots</Tip></li>
+        <li><Tip text="The finds that fit on board">room for {of.room}</Tip></li>
+        <li><Tip text="The deepest wreck her divers reach">dives to {of.depth} m</Tip></li>
     </ul>
 }
 

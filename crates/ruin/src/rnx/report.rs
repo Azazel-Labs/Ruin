@@ -5,6 +5,7 @@ use std::ops::Range;
 use ruin::dom::CodeSite;
 use ruin::dom::diag::{Source, render_text};
 use ruin::{Diagnostic, Severity, Sources, Span};
+use rune::Value;
 
 use super::markup::Site;
 use super::value::with_article;
@@ -14,6 +15,8 @@ use super::value::with_article;
 pub(super) struct Problems {
     pub list: Vec<Diagnostic>,
     pub sources: Sources,
+    /// What the `Err` has that it's about, when a function of the app returned one.
+    pub returned: Option<Value>,
 }
 
 impl Problems {
@@ -28,7 +31,17 @@ impl Problems {
         let mut sources = Sources::default();
         let source = sources.push(Source::of_site(&site, ""));
         let list = vec![Diagnostic::error(code, source, Span::default(), message)];
-        Problems { list, sources }
+        Problems {
+            list,
+            sources,
+            returned: None,
+        }
+    }
+
+    /// It's about an `Err` with `why`.
+    pub fn of_returned(mut self, why: Value) -> Problems {
+        self.returned = Some(why);
+        self
     }
 
     /// Adds `others`, which are in `sources`.
@@ -125,7 +138,11 @@ pub(super) fn report(
         .map_or(span.end, |i| span.start + i);
     let mut d = Diagnostic::error(code, source, Span::new(span.start, end), message);
     d.help = help;
-    Problems { list: vec![d], sources }
+    Problems {
+        list: vec![d],
+        sources,
+        returned: None,
+    }
 }
 
 /// A mistake at an element's tag.
