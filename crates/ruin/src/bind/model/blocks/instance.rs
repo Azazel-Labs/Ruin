@@ -38,6 +38,15 @@ impl Instance {
         outer.host
     }
 
+    /// Where the component is used, and the model there.
+    pub(in crate::bind::model) fn call(&self) -> NodeId {
+        self.host
+    }
+
+    pub(in crate::bind::model) fn caller(&self) -> &Model {
+        &self.caller
+    }
+
     pub(super) fn frontend(caller: &Model, host: NodeId, definition: NodeId, slots: &[&str]) -> Self {
         Self {
             caller: caller.clone(),

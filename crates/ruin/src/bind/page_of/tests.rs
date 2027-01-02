@@ -789,3 +789,75 @@ fn a_struct_needs_no_methods() {
     assert_eq!(bound.take_problems(), Vec::<String>::new());
     assert_eq!(shown(&doc, doc.element_by_id("p").unwrap()), "Lamp");
 }
+
+/// Puts `text` in place of what's in the field `id`, as someone typing does.
+fn retype(doc: &mut Document, id: &str, text: &str) {
+    let field = doc.element_by_id(id).unwrap_or_else(|| panic!("no {id}"));
+    doc.focus(User::FIRST, Some(field), FocusFrom::Script);
+    let mut all = KeyEvent::down("a", "KeyA");
+    all.mods.ctrl = true;
+    doc.input(User::FIRST, Input::Key(all));
+    doc.input(User::FIRST, Input::Text(text));
+}
+
+#[test]
+fn whats_typed_in_a_list_goes_to_its_item() {
+    let (mut doc, mut bag, mut page) = Bag::page(
+        r#"{{for item, i in items}}<input id="n{{i}}" value="{{item.name}}"><input id="p{{i}}" value="{{item.price}}">{{/for}}
+        {{for n, i in numbers}}<input id="i{{i}}" value="{{n}}">{{/for}}
+        {{for e in prices}}<input id="{{e.key}}" value="{{e.value}}">{{/for}}
+        {{for e in stock}}<input id="s{{e.key}}" value="{{e.value.name}}">{{/for}}
+        <input id="held" value="{{held.price}}">"#,
+    );
+    for (id, text) in [
+        ("n1", "Cord"),
+        ("p0", "13"),
+        ("i1", "81"),
+        ("Ink", "6"),
+        ("s12", "Mug"),
+        ("held", "21"),
+    ] {
+        doc.update(VIEW);
+        retype(&mut doc, id, text);
+        assert!(page.take_events(&doc, &mut bag), "{id}");
+        page.flush(&mut doc, &bag);
+        assert_eq!(doc.value(doc.element_by_id(id).unwrap()), Some(text), "{id}");
+    }
+    assert_eq!(page.take_problems(), Vec::<String>::new());
+    assert_eq!(bag.items, [item("Lamp", 13), item("Cord", 3)]);
+    assert_eq!(bag.numbers, [70, 81]);
+    assert_eq!(bag.prices, BTreeMap::from([("Oil".into(), 4), ("Ink".into(), 6)]));
+    assert_eq!((&*bag.stock[&12].name, &*bag.stock[&4].name), ("Mug", "Saw"));
+    assert_eq!(bag.held, Some(item("Bow", 21)));
+}
+
+/// The program put another item first after the page was drawn: what's typed is still of the one it was typed in.
+#[test]
+fn whats_typed_goes_to_the_item_it_was_typed_in() {
+    for key in ["", " key item.name"] {
+        let (mut doc, mut bag, mut page) = Bag::page(&format!(
+            r#"{{{{for item, i in items{key}}}}}<input id="p{{{{i}}}}" value="{{{{item.price}}}}">{{{{/for}}}}"#
+        ));
+        doc.update(VIEW);
+        bag.items.insert(0, item("Oil", 1));
+        retype(&mut doc, "p1", "4");
+        page.take_events(&doc, &mut bag);
+        assert_eq!(bag.items, [item("Oil", 1), item("Lamp", 12), item("Rope", 4)], "{key}");
+        page.flush(&mut doc, &bag);
+        doc.update(VIEW);
+        // And one that's gone takes nothing with it.
+        bag.items.pop();
+        retype(&mut doc, "p2", "5");
+        page.take_events(&doc, &mut bag);
+        assert_eq!(bag.items, [item("Oil", 1), item("Lamp", 12)], "{key}");
+        assert_eq!(page.take_problems(), Vec::<String>::new());
+    }
+    // With a key, one that changed as it moved is itself.
+    let (mut doc, mut bag, mut page) =
+        Bag::page(r#"{{for item, i in items key item.name}}<input id="p{{i}}" value="{{item.price}}">{{/for}}"#);
+    doc.update(VIEW);
+    bag.items = vec![item("Rope", 30), item("Lamp", 12)];
+    retype(&mut doc, "p1", "4");
+    page.take_events(&doc, &mut bag);
+    assert_eq!(bag.items, [item("Rope", 4), item("Lamp", 12)]);
+}

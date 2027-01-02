@@ -136,6 +136,52 @@ fn what_is_typed_is_taken_once() {
     assert_eq!(page.take().unwrap().changed, HashMap::new());
 }
 
+/// An app that has objects of its own sets what was typed there, so it's told which part of a value that is.
+#[test]
+fn what_is_typed_in_a_part_says_where() {
+    let page = Page::from_html(
+        r#"{{for item in bag key item.id}}<input id="{{'i' + item.id}}" type="number" value="{{item.count}}">{{/for}}
+        {{for n, i in names}}<input id="{{'n' + i}}" value="{{n}}">{{/for}}<input id="h" value="{{hero.maker.name}}">"#,
+    );
+    let record = |fields: Vec<(&str, Value)>| Value::Record {
+        fields: fields.into_iter().map(|(name, v)| (name.to_owned(), v)).collect(),
+    };
+    let item = |id: f64, count: f64| record(vec![("id", number(id)), ("count", number(count))]);
+    let bag = |items| Value::List { items };
+    page.set("bag", bag(vec![item(1.0, 2.0), item(2.0, 3.0)])).unwrap();
+    page.set("names", bag(vec![text("Ada"), text("Bo")])).unwrap();
+    page.set("hero", record(vec![("maker", record(vec![("name", text("Cy"))]))]))
+        .unwrap();
+    page.update(300, 200, 1.0).unwrap();
+    for (id, typed) in [("i2", "0"), ("n1", "b"), ("h", "d")] {
+        page.click(id).unwrap();
+        page.key("End", true, "End", false, false, false, false, false).unwrap();
+        assert!(page.type_text(typed).unwrap());
+    }
+    // The app gives another list before it asks.
+    page.set("bag", bag(vec![item(2.0, 3.0)])).unwrap();
+    let taken = page.take().unwrap();
+    let at = |list: &str, field: Option<&str>, key: &[&str]| Origin::Item {
+        list: list.into(),
+        row: 1,
+        field: field.map(str::to_owned),
+        key: key.iter().map(|k| k.to_string()).collect(),
+    };
+    let maker = Origin::Value {
+        name: "hero".into(),
+        field: Some("maker.name".into()),
+    };
+    let edits: Vec<_> = taken.edits.into_iter().map(|e| (e.origin, e.value)).collect();
+    let expected = [
+        (at("bag", Some("count"), &["id"]), number(30.0)),
+        (at("names", None, &[]), text("Bob")),
+        (maker, text("Cyd")),
+    ];
+    assert_eq!(edits, expected);
+    assert_eq!(taken.changed["bag"], bag(vec![item(1.0, 2.0), item(2.0, 30.0)]));
+    assert_eq!(page.take().unwrap(), Default::default());
+}
+
 /// An app may change a list after a press and before it asks what was pressed: that's of the list that was shown.
 #[test]
 fn a_press_is_of_the_list_that_was_shown() {

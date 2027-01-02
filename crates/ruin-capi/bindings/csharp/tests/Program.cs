@@ -44,6 +44,7 @@ static unsafe partial class Program
         Run("markup calls C# functions and handlers", MarkupCalls);
         Run("a page follows a view model", FollowTests.PageFollows);
         Run("a view model gets what's typed and pressed", FollowTests.ViewModelFollows);
+        Run("what's typed in an item is set on it", FollowTests.WhatIsTypedInItemsFollows);
         Run("a row that changes while it is read is shown again", FollowTests.ChangesWhileReadCount);
         Run("a page that names what a view model hasn't got says so", FollowTests.NamesNobodyHas);
         Run("an object is its page's values and handlers", ByNameTests.IsItsPage);
@@ -55,6 +56,7 @@ static unsafe partial class Program
         Run("a field of a plain value in a list is said to be wrong", ByNameTests.PlainValuesHaveNoFields);
         Run("a dictionary is a list of its entries", ByNameTests.DictionariesAreLists);
         Run("what's typed is set on the object", ByNameTests.Typed);
+        Run("what's typed in a list is set on its item", ByNameTests.TypedInLists);
         Run("a page that names what an object hasn't got says what to write", ByNameTests.Says);
         Run("a method is called with its optional arguments and without", ByNameTests.EachCallHasItsOwnArguments);
         Run("a value that doesn't change isn't given again", ByNameTests.Quiet);

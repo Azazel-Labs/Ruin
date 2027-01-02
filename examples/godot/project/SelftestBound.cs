@@ -37,6 +37,15 @@ public partial class SelftestBound : RuinPage
     public Dictionary<string, Thing> Stock { get; } = new() { ["b"] = new("Axe", 7), ["a"] = new("Saw", 8) };
     public Dictionary<string, int> Prices { get; } = new() { ["Oil"] = 4, ["Ink"] = 9 };
 
+    public struct Gem
+    {
+        public float Carats { get; set; }
+    }
+
+    public List<Gem> Gems { get; } = [new() { Carats = 1.5f }, new() { Carats = 2 }];
+    public Godot.Collections.Array<Godot.Collections.Dictionary> Drawers { get; } = [new() { ["count"] = 3 }, new() { ["count"] = 4 }];
+    public Godot.Collections.Array<int> Numbers { get; } = [1, 2];
+
     /// <summary>The game gives this one itself.</summary>
     public int Given { get; set; } = 1;
 

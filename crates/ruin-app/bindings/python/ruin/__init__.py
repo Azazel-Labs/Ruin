@@ -196,9 +196,24 @@ def _field(value: _Value, path: str | None) -> _Value:
     return _field(fields[first], rest) if dot and first in fields else _Value.NOTHING()
 
 
+def _draw(value: _Value, path: str, new: _Value) -> None:
+    """Sets what `_field` finds."""
+    first, dot, rest = path.partition(".")
+    if value.is_list():
+        if dot:
+            _draw(value.items[int(first)], rest, new)
+        else:
+            value.items[int(first)] = new
+    elif value.is_record():
+        if dot and path not in value.fields:
+            _draw(value.fields[first], rest, new)
+        else:
+            value.fields[path] = new
+
+
 def _row_now(drawn: list[_Value], now: list[_Value], row: int, key: list[str]) -> int | None:
     """Where what was drawn as this row is in the list now, or None when it's gone. `key` has the fields that the list's
-    `data-key` reads, which alone say which item is which. Without one, or with one that a function makes of the whole item
+    `key` reads, which alone say which item is which. Without one, or with one that a function makes of the whole item
     (an empty field), an object is itself, whatever changed in it. A plain value, or an object of a list that was made anew,
     is found by what it shows."""
     own = getattr(drawn[row], "own", None)
@@ -211,6 +226,42 @@ def _row_now(drawn: list[_Value], now: list[_Value], row: int, key: list[str]) -
         if any(id(item.own) in others for item in now if hasattr(item, "own")):
             return None  # The list still has its own objects, so one that looks like it is another.
     return _native.find_row(drawn, now, row, key)
+
+
+def _put(of: Any, path: str, value: Any) -> None:
+    """Sets the field `maker`, or `maker.name`, of an object of the app's, a dict or a list. It raises what Python does for one
+    that can't be set."""
+    first, dot, rest = path.partition(".")
+    if isinstance(of, Mapping):
+        keys = {str(key): key for key in of}
+        if path in keys or not dot:
+            key = keys.get(path, path)
+            of[key] = _like(of.get(key), value)  # type: ignore[index]
+        else:
+            _put(of[keys[first]], rest, value)
+    elif first.isdigit():
+        row = int(first)
+        if dot:
+            _put(of[row], rest, value)
+        else:
+            of[row] = _like(of[row], value)
+    elif dot:
+        _put(getattr(of, first), rest, value)
+    else:
+        setattr(of, first, _like(getattr(of, first), value))
+
+
+def _like(was: Any, new: Any) -> Any:
+    """What the user made of a value, as the type it had: a float stays one when it's whole, and an enum's value is its
+    member."""
+    if type(was) is float and type(new) is int:
+        return float(new)
+    if isinstance(was, enum.Enum):
+        try:
+            return type(was)(new)
+        except ValueError:
+            return new
+    return new
 
 
 class _Gone(Exception):
@@ -395,6 +446,7 @@ class Page:
         self._drawn = self._sent
         self._handlers: dict[str, Callable[..., Any]] = {}
         self._raised: list[Exception] = []
+        self._unkept: list[str] = []
         self._timers: list[tuple[float, int, Callable[..., Any], tuple[Any, ...]]] = []
         self._timers_lock = threading.Lock()
         self._order = itertools.count()
@@ -466,10 +518,14 @@ class Page:
         now = time.monotonic()
         while True:
             taken = _ask(self._page.take)
+            # What's changed in a part stays your own object.
+            parts = {edit.origin.name if edit.origin.is_value() else edit.origin.list for edit in taken.edits}
             for name, value in taken.changed.items():
                 self._sent[name] = value
-                new = _from_page(value)
-                self._values[name] = float(new) if type(self._values[name]) is float and type(new) is int else new
+                if name not in parts:
+                    self._values[name] = _like(self._values[name], _from_page(value))
+            for edit in taken.edits:
+                self._edit(edit)
             for call in taken.calls:
                 try:
                     given = [self._pressed(argument) for argument in call.arguments]
@@ -490,6 +546,32 @@ class Page:
         self._drawn = dict(self._sent)
         _ask(self._page.flush)
         self._check()
+
+    def _edit(self, edit: _native.Edit) -> None:
+        """Sets what the user changed in an item or a field, in your own object. The program may have changed a list since it
+        was drawn: it's the item that was drawn, wherever it is by now."""
+        origin, path = edit.origin, edit.origin.field
+        name = origin.name if origin.is_value() else origin.list
+        drawn = self._drawn[name]
+        try:
+            if origin.is_value():
+                _put(self._values[name], path, _from_page(edit.value))
+            else:
+                now = _to_page(self._values[name])
+                row = _row_now(drawn.items, now.items if now.is_list() else [], origin.row, origin.key)
+                if row is None:
+                    return
+                _put(self._values[name], f"{row}.{path}" if path else str(row), _from_page(edit.value))
+        except (AttributeError, LookupError, TypeError) as e:
+            self._unkept.append(f"what's typed in `{name}{'.' + path if path else ''}` can't be kept: {e}")
+            return
+        # What's pressed after it, and the next letter, are of the item as it looks now.
+        if origin.is_value():
+            _draw(drawn, path, edit.value)
+        elif path:
+            _draw(drawn.items[origin.row], path, edit.value)
+        else:
+            drawn.items[origin.row] = edit.value
 
     def _shown(self, argument: _native.Argument) -> Any:
         """What a function is given for an argument: your own object, where it's one."""
@@ -536,6 +618,8 @@ class Page:
             raised = self._raised[0]
             self._raised.clear()
             raise raised
+        wrong = "\n".join([*self._unkept, *filter(None, [wrong])])
+        self._unkept.clear()
         if wrong:
             warnings.warn(wrong, PageWarning, stacklevel=4)
 
@@ -619,7 +703,7 @@ class Page:
     def row(self, list: str, key: str | float) -> Element:
         """The row with this key in the list whose `id` is `list`, wherever it is now.
 
-        The key is what its `data-key` says: `{{for item in shop key item.name}}<li>` in `<ul id="shop">`.
+        The key is what the list's `key` says: `{{for item in shop key item.name}}<li>` in `<ul id="shop">`.
         """
         shown = str(int(key)) if isinstance(key, float) and key.is_integer() else str(key)
         return Element(self, _ask(self._page.row, list, shown), f"{shown!r} of {list!r}")

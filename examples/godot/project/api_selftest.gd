@@ -116,7 +116,15 @@ const SCRIPT := """<p id=gold>{{gold}}{{low ? ' low' : ''}}</p><p id=max>{{maxHe
 		on:activated="{{take(entry.key)}}"></button></p>{{/for}}</div>
 	<p id=hero>{{hero.name}} {{hero.kind.of}} {{nobody ? 'one' : 'none'}}{{nobody.name}}</p>
 	<input id=count type=number value='{{count}}' on:edited="{{edited()}}"><input id=word value='{{word}}'>
-	<input id=volume type=range min=0 max=10 value='{{volume}}'>"""
+	<input id=volume type=range min=0 max=10 value='{{volume}}'>
+	{{for item, row in items}}<p><input id="{{'name-' + row}}" value="{{item.name}}"><input id="{{'price-' + row}}" type=number value="{{item.price}}"></p>{{/for}}
+	{{for entry in prices}}<p><input id="{{'of-' + entry.key}}" type=number value="{{entry.value}}"></p>{{/for}}
+	<input id=hero-name value="{{hero.name}}">"""
+const EDITED := """{{for i, row in shop key i.name}}<p><input id="{{'name-' + row}}" value="{{i.name}}">
+		<input id="{{'price-' + row}}" type=number value="{{i.price}}"><input id="{{'weight-' + row}}" type=number step=any value="{{i.weight}}">
+		<input id="{{'of-' + row}}" value="{{i.kind.of}}"></p>{{/for}}
+	{{for n, row in numbers}}<p><input id="{{'n-' + row}}" type=number value="{{n}}"></p>{{/for}}
+	<input id=day value="{{today.day}}"><input id=oil type=number value="{{today.oil}}"><p id=names>{{for i in shop}}<i>{{i.name}} {{i.price}};</i>{{/for}}</p>"""
 
 var checks := 0
 var failures := 0
@@ -211,6 +219,17 @@ func a_script_is_its_page() -> void:
 	key(KEY_END)
 	await frames()
 	check("a setter has the last word", [view.volume, view.get_element_value("volume")], [8, 8.0])
+
+	# An item's field, in the script's own object.
+	var bells: Item = view.items[0]
+	type_in(view, "name-0", KEY_S, "s")
+	type_in(view, "price-0", KEY_1, "1")
+	type_in(view, "hero-name", KEY_S, "s")
+	check("a field of an item of its list", [bells.name, bells.price, is_same(view.items[0], bells), view.hero.name], ["Bells", 51, true, "Bos"])
+	type_in(view, "of-Oil", KEY_2, "2")
+	check("an entry of its dictionary", view.prices["Oil"], 42)
+	await frames()
+	check("and the page shows it", view.get_element_text("items").begins_with("Bells 51 "), true)
 
 	# Another object, and then none.
 	var game := GameState.new()
@@ -314,6 +333,44 @@ func the_games_own_values(view: Hud) -> void:
 	view.set_data("shop", [{"name": "Cord", "price": 3}])
 	view.activate_element("drop-Cord")
 	check("which was pressed, by the whole", heard.filter(func(h): return h is not Array), [1, 0])
+
+
+## What's typed in a part of what `set_data` was given is in the game's own, and an int is still one.
+func typed_in_a_part(view: Hud) -> void:
+	var lamp := {"name": "Lamp", "price": 12, "weight": 2.0, "kind": {"of": "light"}}
+	var rope := {"name": "Rope", "price": 3, "weight": 1.5, "kind": {"of": "tool"}}
+	var shop: Array[Dictionary] = [lamp, rope]
+	var today := {"day": &"Monday", "oil": 4}
+	view.load_html(EDITED)
+	view.set_data("shop", shop)
+	view.set_data("numbers", PackedInt32Array([7, 8]))
+	view.set_data("today", today)
+	await frames()
+	type_in(view, "price-1", KEY_4, "4")
+	type_in(view, "weight-1", KEY_5, "5")
+	type_in(view, "of-1", KEY_S, "s")
+	check("a field of an item", rope, {"name": "Rope", "price": 34, "weight": 1.55, "kind": {"of": "tools"}})
+	shop.reverse()
+	view.set_data("shop", shop)
+	type_in(view, "name-1", KEY_Y, "y")
+	check("the item that it was drawn for", [rope.name, lamp.name], ["Ropey", "Lamp"])
+	type_in(view, "oil", KEY_2, "2")
+	type_in(view, "n-1", KEY_9, "9")
+	type_in(view, "day", KEY_S, "s")
+	check("a record's fields, and what a StringName is", today, {"day": &"Mondays", "oil": 42})
+	check("a packed array, which is a copy", view.get_data("numbers"), PackedInt32Array([7, 89]))
+	await frames()
+	check("the rest of the page shows it", view.get_element_text("names"), "Ropey 34;Lamp 12;")
+	rope.price = 1
+	view.set_data("shop", shop)
+	await frames()
+	check("the game has the last word", view.get_element_text("names"), "Ropey 1;Lamp 12;")
+
+
+func type_in(view: RuinView, id: String, code: Key, letter: String) -> void:
+	view.focus_element(id)
+	key(KEY_END)
+	key(code, letter.unicode_at(0))
 
 
 ## An element in a variable: it's a name, so it outlives its page, and what it names is looked up each time.
@@ -630,6 +687,7 @@ func play() -> void:
 	await frames()
 	check("another function", [view.get_element_text("gold"), view.get_element_text("count")], ["1 s", "1 in all"])
 	await the_games_own_values(view)
+	await typed_in_a_part(view)
 	await a_script_is_its_page()
 	await elements_to_keep()
 	await it_reads_aloud()

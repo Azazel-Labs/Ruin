@@ -258,6 +258,84 @@ static class FollowTests
         Check($"{shop.Gold} {doc.Value(doc.Element("number"))}", "402 402.5");
     }
 
+    sealed class Part : Notifies
+    {
+        float size = 2;
+        string name;
+
+        public string Name
+        {
+            get => name;
+            set => Set(ref name, value.Replace("?", ""));
+        }
+
+        public float Size
+        {
+            get => size;
+            set => Set(ref size, value);
+        }
+    }
+
+    sealed class Kit : Notifies
+    {
+        float scale = 1;
+
+        public float Scale
+        {
+            get => scale;
+            set => Set(ref scale, value);
+        }
+
+        public ObservableCollection<Part> Parts { get; } = new ObservableCollection<Part> { new Part { Name = "Bolt" }, new Part { Name = "Nut" } };
+
+        public ObservableCollection<string> Notes { get; } = new ObservableCollection<string> { "Shut", "Cold" };
+
+        public Part Best { get; } = new Part { Name = "Gear" };
+    }
+
+    public static void WhatIsTypedInItemsFollows()
+    {
+        using var doc = Document.FromHtml(
+            "<input id=scale value='{{scale}}'><input id=best value='{{best.size}}'><p id=all>{{for p in parts}}{{p.name}} {{p.size}};{{/for}}</p>"
+            + "{{for p, i in parts}}<input id=\"{{'size-' + i}}\" value='{{p.size}}'><input id=\"{{'name-' + i}}\" value='{{p.name}}'>{{/for}}"
+            + "{{for n, i in notes}}<input id=\"{{'note-' + i}}\" value='{{n}}'>{{/for}}");
+        var kit = new Kit();
+        using var model = Model.Follow(doc, kit);
+        doc.SetEventLog(true);
+        doc.Update(400, 400, 1);
+        void Type(string id, string text, Action meanwhile = null)
+        {
+            doc.Element(id).Focus();
+            doc.Key("a", "KeyA", RuinPress.Down, RuinNative.RUIN_MOD_CTRL);
+            foreach (char c in text)
+            {
+                doc.Text(c.ToString());
+                meanwhile?.Invoke();
+                meanwhile = null;
+                model.TakeEvents();
+                model.Flush();
+                doc.Update(400, 400, 1);
+            }
+        }
+        string All() => doc.TextContent(doc.Element("all"));
+
+        // A number stays as it's typed while it's half of one.
+        Type("scale", "1.50");
+        Check($"{kit.Scale} {doc.Value(doc.Element("scale"))}", "1.5 1.50");
+        Type("best", "3.0");
+        Check($"{kit.Best.Size} {doc.Value(doc.Element("best"))}", "3 3.0");
+        Type("size-1", "4.50");
+        Check($"{kit.Parts[1].Size} {doc.Value(doc.Element("size-1"))} {All()}", "4.5 4.50 Bolt 2;Nut 4.5;");
+        kit.Parts[1].Size = 7;
+        Type("name-0", "Bo?lt");
+        Check($"{kit.Parts[0].Name} {doc.Value(doc.Element("name-0"))} {All()}", "Bolt Bolt Bolt 2;Nut 7;");
+        // It goes to the item that it was typed in, which the app moved meanwhile.
+        Type("size-0", "9", () => kit.Parts.Move(0, 1));
+        Check(All(), "Nut 7;Bolt 9;");
+        Type("note-1", "Warm");
+        Check(string.Join(" ", kit.Notes), "Shut Warm");
+    }
+
     sealed class Busy : System.ComponentModel.INotifyPropertyChanged
     {
         public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;

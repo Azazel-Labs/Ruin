@@ -19,6 +19,14 @@
 <button id="hit" on:activated="{{hit(3)}}">Hit</button>
 <button id="hits" on:activated="{{hit(3, 2)}}">Hit</button>
 <button id="plain">Plain</button>
+<div>{{for t, row in shop}}<i><input id="{{'name-' + row}}" value="{{t.name}}"><input id="{{'price-' + row}}" type="number" value="{{t.price}}"></i>{{/for}}</div>
+<div>{{for t, row in tags}}<i><input id="{{'tag-' + row}}" value="{{t}}"></i>{{/for}}</div>
+<div>{{for e, row in stock}}<i><input id="{{'stock-' + row}}" type="number" value="{{e.value.price}}"></i>{{/for}}</div>
+<div>{{for e, row in prices}}<i><input id="{{'cost-' + row}}" type="number" value="{{e.value}}"></i>{{/for}}</div>
+<div>{{for g, row in gems}}<i><input id="{{'gem-' + row}}" type="number" value="{{g.carats}}"></i>{{/for}}</div>
+<div>{{for d, row in drawers}}<i><input id="{{'drawer-' + row}}" type="number" value="{{d.count}}"></i>{{/for}}</div>
+<div>{{for n, row in numbers}}<i><input id="{{'number-' + row}}" type="number" value="{{n}}"></i>{{/for}}</div>
+<input id="hero-name" value="{{player.name}}">
 <input id="name" value="{{player_name}}" on:edited="{{name_typed()}}">
 <input id="volume" type="range" min="0" max="10" value="{{volume}}">
 <input id="sound" type="checkbox" checked="{{sound}}">

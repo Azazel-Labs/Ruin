@@ -235,7 +235,7 @@ fn immediate_mode() {
 #[cfg(feature = "bind")]
 #[test]
 fn values_in_markup() {
-    use ruin::bind::{Bindings, ComponentLibrary, Model};
+    use ruin::bind::{Bindings, ComponentLibrary, Data, Model};
 
     let mut doc = Document::from_html(
         "values.html",
@@ -252,11 +252,12 @@ fn values_in_markup() {
          <div class=t id=list>{{for step, at in steps}}<check-mark good='{{step == at * 2}}'/>{{/for}}</div>
          <div class=t id=handler><step-button bind:amount='{{initial}}' on:increment='{{add($event)}}'><span slot='label'>+</span></step-button><i class:ok='{{count == 2 && initial == 5}}'></i><em></em></div>
          <div class=t id=style><i style:background='{{count == 2 && \"#0a0\"}}' style:width='{{count * 10 + \"px\"}}'></i></div>
+         <div class=t id=bag>{{for item, i in bag}}<input id='c{{i}}' style='width: 60px' value='{{item.count}}'><i class:ok='{{item.count == 7}}'></i>{{/for}}</div>
          </main><div class=t id=frontend></div>",
     );
     let viewport = Viewport {
         width: 300.0,
-        height: 200.0,
+        height: 240.0,
         auto_height: false,
     };
     let mut binds = Bindings::new();
@@ -267,6 +268,8 @@ fn values_in_markup() {
         .value("count", &count)
         .list("steps", &steps)
         .value("initial", &binds.var(0u32));
+    let stack = |count: f64| Data::map([("count", count.into())]);
+    model.data("bag", &binds.var(Data::List(vec![stack(7.0), stack(1.0)])));
     model.function("word", |n: usize| ["none", "one", "two"][n]);
     let counter = count.clone();
     model.handler("add", move |n: u32| counter.update(|c| *c += n));
@@ -285,6 +288,9 @@ fn values_in_markup() {
     let initial = id(&doc, "initial");
     doc.set_value(initial, "5");
     binds.take_events(&doc, &[Event::new(User::FIRST, initial, EventKind::Edited)]);
+    let second = id(&doc, "c1");
+    doc.set_value(second, "7");
+    binds.take_events(&doc, &[Event::new(User::FIRST, second, EventKind::Edited)]);
     assert_eq!(doc.text_content(button), "+");
     let at = center(&doc, button);
     click(&mut doc, at);
@@ -315,8 +321,8 @@ fn values_in_markup() {
     let mut failures = Vec::new();
     no_red(&doc, &cpu, "CPU", &mut failures);
     let green = cpu.pixels.chunks(4).filter(|p| p[..3] == [0, 0xaa, 0]).count();
-    if green < 9 * 20 * 20 {
-        failures.push(format!("{green} green pixels, fewer than nine boxes of them"));
+    if green < 11 * 20 * 20 {
+        failures.push(format!("{green} green pixels, fewer than eleven boxes of them"));
     }
     report(failures);
     if let Some(mut gpu) = common::gpu() {

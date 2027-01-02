@@ -68,6 +68,14 @@ internal sealed class PageBinder
                     field.Typed(typed[1]);
                 }
                 break;
+            case "edited":
+                var edited = argument.AsGodotArray();
+                var at = Origin.Of(edited, 0);
+                if (_shown.TryGetValue(at.Name, out var of))
+                {
+                    of.Edited(at, edited[1]);
+                }
+                break;
             case "call":
                 var call = argument.AsGodotArray();
                 return Call(call[0].AsString(), call[1].AsGodotArray(), call[2].AsGodotArray());
@@ -468,6 +476,148 @@ internal sealed class PageBinder
             Member.Set(_of._page, read);
         }
 
+        /// <summary>
+        /// Takes what the user typed or picked in a row, in a field of one or in a record's: it's set in the class's own
+        /// object. A row that's gone by now takes nothing.
+        /// </summary>
+        public void Edited(Origin from, Variant value)
+        {
+            object? own = Member.Get(_of._page);
+            own = own is Variant held ? held.Obj : own;
+            object? record = own;
+            int row = from.Part == "value" ? -1 : RowNow(from.Row, from.Key, out record);
+            if (own is null || row < 0 && from.Part != "value")
+            {
+                return;
+            }
+            string? wrong = null;
+            object? read = null;
+            bool took;
+            if (row < 0)
+            {
+                took = Put(own, from.Field, Member.CanSet, value, out read, ref wrong);
+                if (took && own.GetType().IsValueType)
+                {
+                    Member.Set(_of._page, own);
+                }
+            }
+            else if (EntryKey(own, record) is object key)
+            {
+                took = PutEntry(own, key, from.Field, value, out read, ref wrong);
+            }
+            else
+            {
+                // What's worked out each time is a list of its own, and a struct in it a copy.
+                bool keeps = Slots.Keeps(own) && (Member.CanSet || ReferenceEquals(Member.Get(_of._page), own));
+                if (from.Field.Length > 0)
+                {
+                    took = record is not null && Put(record, from.Field, keeps, value, out read, ref wrong);
+                }
+                else if (keeps)
+                {
+                    took = Values.Read(value, Slots.Holds(own, record), out read);
+                    record = read;
+                }
+                else
+                {
+                    took = false;
+                    wrong = "an item of it can't be set, so what's typed there is lost";
+                }
+                if (took && keeps && (from.Field.Length == 0 || record!.GetType().IsValueType))
+                {
+                    Slots.Set(own, row, record);
+                }
+            }
+            if (wrong is not null)
+            {
+                string place = _fields.Find(f => f.Name == from.Field).Place ?? "";
+                _of.Say(place, from.Field.Length == 0 ? _name : $"{_name}.{from.Field}", wrong);
+            }
+            if (!took)
+            {
+                _kind = Kind.Nothing; // Shown again as it is.
+                return;
+            }
+            int f = _fields.Count == 0 ? 0 : _fields.FindIndex(f => f.Name == from.Field);
+            int cell = Math.Max(from.Row, 0) * Width + f;
+            if (f >= 0 && cell < _cells.Count)
+            {
+                _cells[cell] = Values.Plain(read); // What the class makes of it is on the page in the next frame.
+            }
+            if (row >= 0 && record?.GetType().IsValueType == true)
+            {
+                _records[from.Row] = record;
+            }
+        }
+
+        /// <summary>
+        /// Sets what's at <paramref name="path"/> in a record. <paramref name="keeps"/> is whether what has the record keeps
+        /// another in its place, which a struct needs. False for what's no value of its type, and where it can't be set, which
+        /// <paramref name="wrong"/> then says.
+        /// </summary>
+        private static bool Put(object record, string path, bool keeps, Variant value, out object? read, ref string? wrong)
+        {
+            read = null;
+            if (record is Godot.Collections.Dictionary or IDictionary)
+            {
+                if (!Slots.Keeps(record))
+                {
+                    wrong = "the dictionary is read-only, so what's typed there is lost";
+                    return false;
+                }
+                object? was = ReadField(record, path, null);
+                return Values.Read(value, Slots.Holds(record, was), out read) && Slots.Set(record, path, read);
+            }
+            if (Member.Find(record.GetType(), path) is not Member member)
+            {
+                return false;
+            }
+            if (member.Stuck(keeps) is Member stuck)
+            {
+                wrong = stuck.CanSet
+                    ? $"{stuck.Owner.Name} is a struct, and this is a copy of it, so what's typed there is lost. Make it a class"
+                    : $"{stuck.Owner.Name}.{stuck.Name} can't be set, so what's typed there is lost. Give it a setter";
+                return false;
+            }
+            return Values.Read(value, member.Type, out read) && member.Put(record, read);
+        }
+
+        /// <summary>The key of a dictionary's entry, or null when it's a row of a list.</summary>
+        private static object? EntryKey(object own, object? entry)
+        {
+            bool isEntry = entry?.GetType() is { IsGenericType: true } type
+                && type.GetGenericTypeDefinition() == typeof(KeyValuePair<,>) && own is not IList && Slots.Keyed(own);
+            return isEntry ? Member.Find(entry!.GetType(), "key")!.Get(entry) : null;
+        }
+
+        /// <summary>Sets what a dictionary has for a key, or a field of it: the entries it gives out are copies.</summary>
+        private static bool PutEntry(object entries, object key, string path, Variant value, out object? read, ref string? wrong)
+        {
+            read = null;
+            int dot = path.IndexOf('.');
+            if (!Names.Same(dot < 0 ? path : path[..dot], "value"))
+            {
+                wrong = "a dictionary's key can't be set, so what's typed there is lost";
+                return false;
+            }
+            object? held = Slots.Get(entries, key);
+            if (dot < 0)
+            {
+                if (!Slots.Keeps(entries))
+                {
+                    wrong = "the dictionary is read-only, so what's typed there is lost";
+                    return false;
+                }
+                return Values.Read(value, Slots.Holds(entries, held), out read) && Slots.Set(entries, key, read);
+            }
+            held = held is Variant v ? v.Obj : held;
+            if (held is null || !Put(held, path[(dot + 1)..], Slots.Keeps(entries), value, out read, ref wrong))
+            {
+                return false;
+            }
+            return !held.GetType().IsValueType || Slots.Set(entries, key, held);
+        }
+
         /// <summary>Reads the rows, and says whether there are more or fewer. What else changed is in <c>_changed</c>.</summary>
         private bool ReadList(IEnumerable list)
         {
@@ -622,6 +772,76 @@ internal sealed class PageBinder
         }
     }
 
+    /// <summary>
+    /// What a list has in a row and a dictionary for a key, of C#'s own and of Godot's, whose generic ones are neither an
+    /// <c>IList</c> nor an <c>IDictionary</c>.
+    /// </summary>
+    private static class Slots
+    {
+        private static PropertyInfo? Indexer(Type type) => type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .FirstOrDefault(p => p.GetIndexParameters().Length == 1);
+
+        private static bool IsReadOnly(object of) => of switch
+        {
+            IList list => list.IsReadOnly,
+            IDictionary entries => entries.IsReadOnly,
+            _ => of.GetType().GetProperty("IsReadOnly")?.GetValue(of) is true,
+        };
+
+        /// <summary>Whether another value can be put in it.</summary>
+        public static bool Keeps(object of) => (of is IList or IDictionary || Indexer(of.GetType())?.SetMethod is not null) && !IsReadOnly(of);
+
+        /// <summary>Whether it goes by keys, and not by the number of a row.</summary>
+        public static bool Keyed(object of) => of is IDictionary or Godot.Collections.Dictionary
+            || of.GetType().GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IDictionary<,>));
+
+        /// <summary>The type of what it holds, where <paramref name="now"/> is.</summary>
+        public static Type Holds(object of, object? now)
+        {
+            var type = of.GetType().GetElementType() ?? Indexer(of.GetType())?.PropertyType;
+            if (type is not null && type != typeof(object) && type != typeof(Variant))
+            {
+                return type;
+            }
+            // An int stays one, as far as what's typed is one.
+            now = now is Variant v ? v.Obj : now;
+            return now is null || !Values.IsPlain(now.GetType()) ? typeof(Variant) : now.GetType();
+        }
+
+        public static object? Get(object of, object key) => of is IDictionary entries
+            ? entries[key]
+            : Indexer(of.GetType())?.GetValue(of, BindingFlags.DoNotWrapExceptions, null, new[] { key }, null);
+
+        public static bool Set(object of, object key, object? value)
+        {
+            if (of is IList list)
+            {
+                list[(int)key] = value;
+                return true;
+            }
+            if (of is IDictionary entries)
+            {
+                entries[key] = value;
+                return true;
+            }
+            if (Indexer(of.GetType()) is not PropertyInfo indexer)
+            {
+                return false;
+            }
+            // Godot's own hold a Variant, and have one for a key.
+            if (indexer.GetIndexParameters()[0].ParameterType == typeof(Variant) && key is string name)
+            {
+                key = (Variant)name;
+            }
+            if (indexer.PropertyType == typeof(Variant) && value is not Variant)
+            {
+                value = Values.ToVariant(value);
+            }
+            indexer.SetValue(of, value, BindingFlags.DoNotWrapExceptions, null, new[] { key }, null);
+            return true;
+        }
+    }
+
     /// <summary>A property or a field, by the name markup has for it.</summary>
     private sealed class Member
     {
@@ -665,6 +885,33 @@ internal sealed class PageBinder
             {
                 _field!.SetValue(of, value);
             }
+        }
+
+        /// <summary>What it's a member of.</summary>
+        public Type Owner => (_property ?? (MemberInfo)_field!).DeclaringType!;
+
+        /// <summary>
+        /// The first member on the way to this one that what's set in it is lost at, or null. <paramref name="keeps"/> is
+        /// whether what has the record keeps a changed copy of it, if it's a struct.
+        /// </summary>
+        public Member? Stuck(bool keeps)
+        {
+            if (!CanSet)
+            {
+                return this;
+            }
+            return !Owner.IsValueType ? null : _outer is not null ? _outer.Stuck(keeps) : keeps ? null : this;
+        }
+
+        /// <summary>Sets it in a record, through the one that it's a field of. False when there's none.</summary>
+        public bool Put(object record, object? value)
+        {
+            if ((_outer is null ? record : _outer.Get(record)) is not object of)
+            {
+                return false;
+            }
+            Set(of, value);
+            return _outer is null || !of.GetType().IsValueType || _outer.Put(record, of);
         }
 
         /// <summary>A public one of a record's, or of one of those: <c>price</c>, or <c>value.price</c>.</summary>
@@ -797,6 +1044,7 @@ internal sealed class PageBinder
             string s => s,
             bool b => b,
             int i => i,
+            long l => l,
             // As it's written, 0.1, and not as the double nearest to the float, 0.10000000149011612.
             float f => double.Parse(f.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture),
             double d => d,

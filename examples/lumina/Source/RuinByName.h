@@ -424,7 +424,7 @@ namespace RuinLumina
             Member.member = Property;
             Member.method = Name[0] == 'K' ? &KeyOf : &ValueOf;
             Member.holds = HoldsOf(Property);
-            Member.can_set = false;
+            Member.can_set = Name[0] != 'K'; // The map finds its entries by those.
             return Member;
         }
 

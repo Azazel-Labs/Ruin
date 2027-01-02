@@ -94,11 +94,13 @@ impl Region {
                     memos: &memos,
                     game,
                 };
-                let hit = Hit {
-                    doc,
-                    model: &model,
-                    event: &event,
-                };
+                if &*event == "edited" {
+                    for beside in doc.radios_beside(node) {
+                        let hit = Hit { doc, event: UNPICKED };
+                        view.dispatch(&plan, &hit, &Env { node: beside, ..env }, &mut vec![]);
+                    }
+                }
+                let hit = Hit { doc, event: &event };
                 view.dispatch(&plan, &hit, &env, &mut vec![]);
                 if !frontend && !model.shared.missing_fields.borrow().is_empty() {
                     let missing = model.shared.missing_fields.take();
@@ -110,9 +112,11 @@ impl Region {
     }
 }
 
+/// What happens to the radio buttons beside the one that's picked, for which there's no event of the page's.
+const UNPICKED: &str = "";
+
 struct Hit<'a> {
     doc: &'a Document,
-    model: &'a Model,
     event: &'a str,
 }
 
@@ -386,15 +390,8 @@ impl Fragment {
                         continue;
                     }
                     // Handlers see the new value regardless of attribute order.
-                    if hit.event == "edited" {
-                        for op in &spec.ops {
-                            if env.write_own(op, hit.doc) {
-                                continue;
-                            }
-                            if let Some((_, mut write)) = hit.model.writer(op) {
-                                write(hit.doc, *n);
-                            }
-                        }
+                    if matches!(hit.event, "edited" | UNPICKED) {
+                        spec.ops.iter().for_each(|op| env.write(op, hit.doc));
                     }
                     for op in &spec.ops {
                         if let Op::On(calls) = op
@@ -535,7 +532,9 @@ impl Repeat {
     fn at<'a>(&'a self, env: &'a Env<'_>, list: &'a dyn List, index: usize, written: u64) -> Env<'a> {
         Env {
             item: Some(Item {
-                name: &self.scope.list,
+                scope: &self.scope,
+                of: self.field.as_ref(),
+                key: self.key.as_ref(),
                 list,
                 index,
                 written,

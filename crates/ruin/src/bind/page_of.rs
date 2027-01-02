@@ -4,13 +4,13 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use super::{Bindings, Data, Document, Model, Origin, Part, Used, Value, Var, closest, find_row, same};
+use super::{Bindings, Data, Document, Edit, Model, Origin, Part, Used, Value, Var, closest, find_row, same};
 use crate::document::EventCursor;
 
 mod given;
 mod lists;
 pub use given::{Given, Gives, Own, wrong};
-use lists::own_at;
+use lists::{own_at, take_at};
 
 pub use ruin_macros::{Bind, calls};
 
@@ -63,6 +63,13 @@ pub trait Bind {
     fn own_row(&self, i: usize, path: &str) -> Own {
         _ = (i, path);
         None
+    }
+
+    /// Has what's at `path` in a list's row `i` become what a control holds, or returns false, where it can't.
+    #[doc(hidden)]
+    fn take_row(&mut self, i: usize, path: &str, value: &Value) -> bool {
+        _ = (i, path, value);
+        false
     }
 }
 
@@ -200,11 +207,23 @@ impl<T: Bind> Bind for Option<T> {
             None => matches!(data, Data::Null),
         }
     }
+    fn fields(&self) -> &'static [&'static str] {
+        self.as_ref().map_or(&[], T::fields)
+    }
+    fn field(&self, i: usize) -> Option<&dyn Bind> {
+        self.as_ref()?.field(i)
+    }
+    fn field_mut(&mut self, i: usize) -> Option<&mut dyn Bind> {
+        self.as_mut()?.field_mut(i)
+    }
     fn own(&self) -> Own {
         self.as_ref()?.own()
     }
     fn own_row(&self, i: usize, path: &str) -> Own {
         self.as_ref()?.own_row(i, path)
+    }
+    fn take_row(&mut self, i: usize, path: &str, value: &Value) -> bool {
+        self.as_mut().is_some_and(|v| v.take_row(i, path, value))
     }
     fn take(&mut self, value: &Value) -> bool {
         // An emptied field is nothing. Of what's nothing yet, the type can't be asked for one.
@@ -228,6 +247,12 @@ macro_rules! pointers {
             fn is(&self, data: &Data) -> bool {
                 (**self).is(data)
             }
+            fn fields(&self) -> &'static [&'static str] {
+                (**self).fields()
+            }
+            fn field(&self, i: usize) -> Option<&dyn Bind> {
+                (**self).field(i)
+            }
             fn own(&self) -> Own {
                 (**self).own()
             }
@@ -249,11 +274,23 @@ impl<T: Bind> Bind for Box<T> {
     fn take(&mut self, value: &Value) -> bool {
         (**self).take(value)
     }
+    fn fields(&self) -> &'static [&'static str] {
+        (**self).fields()
+    }
+    fn field(&self, i: usize) -> Option<&dyn Bind> {
+        (**self).field(i)
+    }
+    fn field_mut(&mut self, i: usize) -> Option<&mut dyn Bind> {
+        (**self).field_mut(i)
+    }
     fn own(&self) -> Own {
         (**self).own()
     }
     fn own_row(&self, i: usize, path: &str) -> Own {
         (**self).own_row(i, path)
+    }
+    fn take_row(&mut self, i: usize, path: &str, value: &Value) -> bool {
+        (**self).take_row(i, path, value)
     }
 }
 
@@ -524,19 +561,23 @@ pub struct PageOf<T: Game> {
     _of: std::marker::PhantomData<fn(&mut T)>,
 }
 
-fn write_field(mut target: &mut dyn Bind, path: &str, value: &Value) -> bool {
-    for name in path.split('.') {
-        let Some(child) = target
-            .fields()
-            .iter()
-            .position(|n| same(n, name))
-            .and_then(|i| target.field_mut(i))
-        else {
-            return false;
+/// Where what was at `path` in the page's `drawn` is in the program's `now`, which may have changed since: its lists' rows
+/// can be elsewhere. `None` when one is gone.
+fn path_now(mut drawn: &Data, mut now: &Data, path: &str, keys: &[Vec<Rc<str>>]) -> Option<String> {
+    let (mut found, mut keys) = (Vec::new(), keys.iter());
+    for step in path.split('.') {
+        let at = match (drawn, now, step.parse()) {
+            (Data::List(was), Data::List(is), Ok(row)) => {
+                let key = keys.next().map_or(&[][..], Vec::as_slice);
+                find_row(was, is, row, key)?.to_string()
+            }
+            _ => step.to_owned(),
         };
-        target = child;
+        drawn = drawn.at(step).unwrap_or(&Data::Null);
+        now = now.at(&at).unwrap_or(&Data::Null);
+        found.push(at);
     }
-    target.take(value)
+    Some(found.join("."))
 }
 
 impl<T: Game> PageOf<T> {
@@ -575,10 +616,18 @@ impl<T: Game> PageOf<T> {
         if events.is_empty() {
             return false;
         }
+        // Of what the program has changed since it was drawn, what was drawn: a control is one of that.
+        let changed = |s: &Shown| match (&s.var, s.at) {
+            (Held::Read(data), At::Field(i)) if !data.with(|d| game.field(i).is_some_and(|f| f.is(d))) => {
+                Some(data.peek())
+            }
+            _ => None,
+        };
+        let drawn: Vec<Option<Data>> = self.shown.iter().map(changed).collect();
         self.binds.take_events_of(page, events, Some(&*game));
         let edits = self.model.read_edits();
         let mut gave = false;
-        for s in &mut self.shown {
+        for (s, drawn) in self.shown.iter_mut().zip(drawn) {
             if s.var.version() == s.given {
                 continue;
             }
@@ -588,12 +637,20 @@ impl<T: Game> PageOf<T> {
             if let Held::Read(data) = &s.var {
                 // Only commit the specific fields touched by controls. The
                 // game can have changed a sibling since the last frame.
-                for (name, path) in &edits {
-                    if let Some(path) = path
-                        && name == &s.name
-                        && let Some(value) = data.with(|d| d.at(path).map(Data::shown))
-                        && !game.field_mut(i).is_some_and(|f| write_field(f, path, &value))
-                    {
+                for Edit { name, path, keys } in &edits {
+                    let Some(path) = path.as_deref().filter(|_| name == &s.name) else {
+                        continue;
+                    };
+                    let Some(value) = data.with(|d| d.at(path).map(Data::shown)) else {
+                        continue;
+                    };
+                    let at = match (&drawn, game.field(i)) {
+                        (Some(drawn), Some(now)) => path_now(drawn, &now.data(), path, keys),
+                        _ => Some(path.to_owned()),
+                    };
+                    // What was typed in may be gone by now, and then there's nothing to do to it.
+                    let Some(at) = at else { continue };
+                    if !game.field_mut(i).is_some_and(|f| take_at(f, &at, &value)) {
                         self.problems.push(format!("cannot write `{name}.{path}`"));
                     }
                 }

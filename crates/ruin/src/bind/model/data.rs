@@ -3,7 +3,9 @@
 #[cfg(doc)]
 use super::Model;
 use super::{List, Record, Value};
+use crate::Change;
 use crate::bind::Var;
+use ruin_css::SetError;
 
 /// A value, a list or a record, as JSON has them: for values that come from a script, another language or a file
 /// rather than a Rust type of your own. [`Model::data`] names one for markup.
@@ -81,11 +83,20 @@ impl Data {
 
     /// The field at `path`: its name, or `value.price` for a field of a field. A field with the whole of it as its name
     /// goes first, as a host may give it so.
-    pub(in crate::bind) fn at(&self, path: &str) -> Option<&Data> {
-        self.get(path).or_else(|| {
+    /// An item of a list is at its index, `2.price`.
+    #[doc(hidden)]
+    pub fn at(&self, path: &str) -> Option<&Data> {
+        self.step(path).or_else(|| {
             let (first, rest) = path.split_once('.')?;
-            self.get(first)?.at(rest)
+            self.step(first)?.at(rest)
         })
+    }
+
+    fn step(&self, name: &str) -> Option<&Data> {
+        match self {
+            Data::List(items) => items.get(name.parse::<usize>().ok()?),
+            _ => self.get(name),
+        }
     }
 
     pub(super) fn field_or_all(&self, field: Option<&str>) -> Option<&Data> {
@@ -116,12 +127,53 @@ impl Data {
     }
 
     pub(super) fn at_mut(&mut self, path: &str) -> Option<&mut Data> {
-        let Data::Map(fields) = self else { return None };
-        if let Some(i) = fields.iter().position(|(n, _)| n == path) {
-            return Some(&mut fields[i].1);
+        if self.step(path).is_some() {
+            return self.step_mut(path);
         }
         let (first, rest) = path.split_once('.')?;
-        fields.iter_mut().find(|(n, _)| n == first)?.1.at_mut(rest)
+        self.step_mut(first)?.at_mut(rest)
+    }
+
+    fn step_mut(&mut self, name: &str) -> Option<&mut Data> {
+        match self {
+            Data::List(items) => items.get_mut(name.parse::<usize>().ok()?),
+            Data::Map(fields) => fields.iter_mut().find(|(n, _)| n == name).map(|(_, v)| v),
+            _ => None,
+        }
+    }
+
+    /// What [`put`](Self::put) would do.
+    pub(super) fn takes(&self, path: Option<&str>, value: &Value) -> Change {
+        match self.field_or_all(path) {
+            Some(Data::List(_) | Data::Map(_)) => Change::Failed(SetError::NotTaken),
+            // `1.` is still 1, and `-` is no number yet.
+            Some(Data::Num(n)) => Change::when(value.num().is_finite() && value.num() != *n),
+            Some(d) => Change::when(d.shown().to_string() != value.to_string()),
+            None => match self.field_or_all(path.and_then(|p| p.rsplit_once('.')).map(|(of, _)| of)) {
+                Some(Data::Map(_)) => Change::when(!value.to_string().is_empty()),
+                _ => Change::Failed(SetError::Gone),
+            },
+        }
+    }
+
+    /// Takes what a control holds at `path`. A record gets a field it didn't have.
+    pub(super) fn put(&mut self, path: Option<&str>, value: &Value) {
+        let Some(path) = path else {
+            return self.take(value);
+        };
+        if let Some(d) = self.at_mut(path) {
+            return d.take(value);
+        }
+        let (of, name) = path
+            .rsplit_once('.')
+            .map_or((None, path), |(of, name)| (Some(of), name));
+        let into = match of {
+            Some(of) => self.at_mut(of),
+            None => Some(self),
+        };
+        if let Some(of) = into {
+            of.set(name, value.clone().into());
+        }
     }
 
     /// What's at `path`, and the value itself for an empty one.
@@ -144,7 +196,8 @@ impl Data {
 
     /// What an expression sees: a list is how many records it has, as a list's name is, a record is true, and nothing is
     /// no text.
-    pub(in crate::bind) fn shown(&self) -> Value {
+    #[doc(hidden)]
+    pub fn shown(&self) -> Value {
         match self {
             Data::Bool(b) => Value::Bool(*b),
             Data::Num(n) => Value::Num(*n),

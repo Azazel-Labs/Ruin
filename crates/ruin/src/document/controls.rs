@@ -353,6 +353,16 @@ impl Document {
             .find(|&n| self.checked(n) == Some(true))
     }
 
+    /// The other radio buttons of `node`'s group, when `node` is one.
+    #[cfg(feature = "bind")]
+    pub(crate) fn radios_beside(&self, node: NodeId) -> Vec<NodeId> {
+        if self.control_kind(node) != Some(Kind::Radio) {
+            return Vec::new();
+        }
+        let group = self.group_of(node).into_iter().map(|j| self.controls.list[j].node);
+        group.filter(|&n| n != node).collect()
+    }
+
     /// Every radio button that has a name, with its group (its `form` and name) and whether it's checked.
     pub(crate) fn grouped_radios(&self) -> SlimMap<NodeId, ((Option<NodeId>, &str), bool)> {
         (self.controls.list.iter())

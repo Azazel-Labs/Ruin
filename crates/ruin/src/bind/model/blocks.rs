@@ -1,5 +1,6 @@
 //! Parse sibling ranges once. A block has no element of its own: selectors,
 //! tables, flex boxes and accessible children see just the active branch.
+pub(super) mod edit;
 mod instance;
 mod library;
 mod live;
@@ -281,7 +282,7 @@ struct Compiler<'a> {
     budget: usize,
     changing_slots: bool,
     editable: HashSet<String>,
-    targets: Vec<Edit>,
+    targets: Vec<(String, Option<String>)>,
 }
 
 type Body = Result<Vec<Part>, BindError>;
@@ -298,6 +299,24 @@ impl<'a> Compiler<'a> {
             changing_slots: false,
             editable: HashSet::new(),
             targets: vec![],
+        }
+    }
+
+    /// Notes the input that a control writes, or writes in.
+    fn edits(&mut self, name: &Name, path: Option<&str>, scope: Option<&Scope>) {
+        match name.place.get() {
+            Place::Model(_) | Place::Optional(_) => {
+                self.editable.insert(name.to_string());
+                if name.binding.is_some() {
+                    self.targets.push((name.to_string(), path.map(str::to_owned)));
+                }
+            }
+            Place::Item(depth) => {
+                let mut loops = std::iter::successors(scope, |s| s.outer.as_deref());
+                let root = loops.nth(depth).and_then(|s| s.root.as_deref());
+                self.editable.extend(root.map(str::to_owned));
+            }
+            _ => {}
         }
     }
 
@@ -473,18 +492,12 @@ impl<'a> Compiler<'a> {
                 for (_, op) in attrs.steps {
                     let event: Option<Rc<str>> = match &op {
                         Op::On(calls) => Some(calls[0].event.clone()),
-                        Op::Checked(Expr::Name(name, path)) | Op::Value(Expr::Name(name, path))
-                            if model.writer(&op).is_some() || op.own().is_some() =>
-                        {
-                            if self.changing_slots && op.own().is_none() {
-                                self.editable.insert(name.to_string());
-                                if name.binding.is_some() {
-                                    self.targets.push((name.to_string(), path.clone()));
-                                }
+                        op => op.written().map(|(name, path)| {
+                            if self.changing_slots {
+                                self.edits(name, path, scope);
                             }
-                            Some("edited".into())
-                        }
-                        _ => None,
+                            "edited".into()
+                        }),
                     };
                     if let Some(e) = event
                         && !self.events.contains(&e)

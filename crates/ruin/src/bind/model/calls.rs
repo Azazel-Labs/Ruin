@@ -476,8 +476,9 @@ impl Shared {
             }
         }
         if self.function_origins.get() {
-            self.origins
-                .replace(origins(from, |depth| env.row(depth).map(|i| (i.name, i.index, None))));
+            self.origins.replace(origins(from, |depth| {
+                env.row(depth).map(|i| (&i.scope.list, i.index, None))
+            }));
         }
         let (answer, reads) = rt.capture(|| {
             changed.with(|_| ());
@@ -615,7 +616,7 @@ fn origins<'a>(args: &[Expr], row_at: impl Fn(usize) -> Option<InRow<'a>>) -> Ve
 }
 
 /// The fields of the list's item that an expression reads: `id` for `item.id`, and an empty one for `item`.
-fn item_fields(e: &Expr) -> Vec<Rc<str>> {
+pub(super) fn item_fields(e: &Expr) -> Vec<Rc<str>> {
     let mut fields = Vec::new();
     super::expr::walk(e, &mut |e| {
         if let Expr::Name(name, field) = e

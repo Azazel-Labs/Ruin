@@ -54,6 +54,7 @@ public:
             member.member = &f;
             member.holds = holds(f);
             member.is_bool = f.type == Type::Bool;
+            member.can_set = f.name != std::string("Key"); // A map finds its entries by those.
             out.push_back(member);
         }
         // A method that takes nothing and returns something could be one too, with `Member::method`.
@@ -590,6 +591,62 @@ void takes_what_is_typed() {
     CHECK(game.said(), "");
 }
 
+/// What's typed in a list goes to the item that it's typed in, wherever the game has that by then.
+void takes_what_is_typed_in_a_list() {
+    Game game(R"html(<body style="margin: 0; font: 16px sans-serif">
+{{for item, i in items key item.name}}<input id="{{item.name}}" value="{{item.price}}">{{/for}}
+{{for item, i in items key item.name}}<input id="{{'name-' + i}}" value="{{item.name}}">{{/for}}
+{{for bird, i in cages}}<input id="{{'cage-' + i}}" value="{{bird.name}}">{{/for}}
+{{for n in notes}}<input id="note" value="{{n}}">{{/for}}
+{{for e in prices}}<input id="{{e.key}}" value="{{e.value}}"><input id="{{'key-' + e.key}}" value="{{e.key}}">{{/for}}
+{{for e in shelf}}<input id="{{e.key}}" value="{{e.value.price}}">{{/for}}
+<input id="best" value="{{best.name}}"><input id="chosen" value="{{chosen.name}}">
+<p id="all">{{for item in items}}{{item.name}} {{item.price}};{{/for}}</p></body>)html");
+    CHECK(game.said(), "");
+    const auto items = [&game] {
+        std::string all;
+        for (const Item &item : game.shop.items) all += item.name + " " + std::to_string(item.price) + ";";
+        return all;
+    };
+    game.type("Map", "44");
+    CHECK(items(), "Lamp 12;Map 44;Rope 5;");
+    CHECK(game.text("all"), "Lamp 12;Map 44;Rope 5;");
+    // The game moves it in the frame that it's typed in.
+    game.shop.items = {{"Rope", 5}, {"Map", 44}, {"Bell", 1}, {"Lamp", 12}};
+    game.type("Lamp", "13");
+    CHECK(items(), "Rope 5;Map 44;Bell 1;Lamp 13;");
+    CHECK(game.text("all"), "Rope 5;Map 44;Bell 1;Lamp 13;");
+    // It's gone, and the one in its place isn't it.
+    game.shop.items = {{"Map", 44}, {"Bell", 1}};
+    game.type("Rope", "99");
+    CHECK(items(), "Map 44;Bell 1;");
+    CHECK(game.text("all"), "Map 44;Bell 1;");
+    // The key itself.
+    game.type("name-1", "Gong");
+    CHECK(items(), "Map 44;Gong 1;");
+    game.type("Gong", "2");
+    CHECK(items(), "Map 44;Gong 2;");
+
+    game.type("cage-1", "Robin");
+    CHECK(game.shop.twins[0].name + game.shop.twins[1].name, "DoveRobin");
+    game.type("note", "Open");
+    CHECK(game.shop.notes[0], "Open");
+    game.type("Oil", "6");
+    CHECK(std::to_string(game.shop.prices["Oil"]), "6");
+    game.type("b", "70");
+    CHECK(std::to_string(game.shop.shelf["b"].price), "70");
+    game.type("best", "Tiara");
+    CHECK(game.shop.best.name, "Tiara");
+    game.shop.chosen = &game.shop.twins[0];
+    game.frame();
+    game.type("chosen", "Wren");
+    CHECK(game.shop.twins[0].name, "Wren");
+    CHECK(game.said(), "");
+    game.type("key-Oil", "Tar");
+    CHECK(std::to_string(game.shop.prices.size()) + game.shop.prices.begin()->first, "2Ink");
+    CHECK(game.said().find("`prices.key`: can't be set, so what's typed there is lost") != std::string::npos ? "said" : "", "said");
+}
+
 void may_close_its_own_page() {
     Game game(PAGE);
     game.press("close");
@@ -633,6 +690,7 @@ int main() {
     gives_the_item_itself();
     calls_from_where_its_right();
     takes_what_is_typed();
+    takes_what_is_typed_in_a_list();
     may_close_its_own_page();
     says_what_is_wrong();
     if (!failures) std::puts("A page found its values and methods in a C++ object");

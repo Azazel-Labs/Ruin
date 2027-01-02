@@ -292,6 +292,38 @@ test("typing writes the state", function()
     equal(page:text "p", "Bo")
 end)
 
+test("typing in a list writes the item that it's typed in", function()
+    local lamp, rope, map = { name = "Lamp", price = 12 }, { name = "Rope", price = 3 }, { name = "Map", price = 40 }
+    local state = { shop = { lamp, rope, map }, notes = { "Shut", "Cold" }, hero = { name = "Ada" } }
+    local page = ruin.page [[{{for item in shop key item.name}}<input id="{{item.name}}" value="{{item.price}}">{{/for}}
+        {{for n, i in notes}}<input id="{{'note-' + i}}" value="{{n}}">{{/for}}<input id="hero" value="{{hero.name}}">
+        <p id="all">{{for item in shop}}{{item.name}} {{item.price}};{{/for}}</p>]]
+    page:bind { state = state }
+    page:update(300, 200)
+    local function type_in(id, typed, meanwhile)
+        page:element(id):focus()
+        page:key("a", "down", { code = "KeyA", mods = K.RUIN_MOD_CTRL })
+        page:type(typed)
+        if meanwhile then
+            meanwhile()
+        end
+        page:update(300, 200)
+    end
+    type_in("Rope", "3.")
+    type_in("Rope", "3.50")
+    equal(rope.price, 3.5)
+    equal(page:text "all", "Lamp 12;Rope 3.5;Map 40;")
+    type_in("Lamp", "13", function() state.shop = { map, rope, lamp } end)
+    equal(lamp.price .. " " .. map.price, "13 40")
+    equal(page:text "all", "Map 40;Rope 3.5;Lamp 13;")
+    type_in("Map", "99", function() table.remove(state.shop, 1) end)
+    equal(page:text "all", "Rope 3.5;Lamp 13;")
+    type_in("note-1", "Warm")
+    equal(table.concat(state.notes, " "), "Shut Warm")
+    type_in("hero", "Bo")
+    equal(state.hero.name, "Bo")
+end)
+
 test("an element is read, changed and gone through", function()
     local page = ruin.page [[<style>.on { --size: 4px; color: #f00 }</style><body>
         <button id="play" class="big">Play</button>

@@ -421,7 +421,7 @@ fn lists_next_to_each_other_keep_their_order() {
     assert_fresh(&mut doc, "<div><p>x3</p><p>y4</p></div>");
 }
 
-/// A control that looks as though it wrote its value says that it doesn't, and one that can't be mistaken says nothing.
+/// A control that shows a row's number looks as though it wrote it, so it says that it doesn't. The others say nothing.
 #[test]
 fn a_control_that_only_shows_says_so() {
     let told = |markup: &str| {
@@ -443,18 +443,13 @@ fn a_control_that_only_shows_says_so() {
         let told = model.take_problems();
         told.into_iter().map(|p| p.message).collect::<Vec<_>>()
     };
-    let field = told("<input type=range value='{{settings.volume}}'>");
-    assert_eq!(field.len(), 1, "{field:?}");
-    assert!(
-        field[0].contains("only a name by itself is, as `value=\"{{volume}}\"`"),
-        "{field:?}"
-    );
-    let checked = told("<input type=checkbox checked='{{settings.sound}}'>");
-    assert!(checked[0].contains("`checked=\"{{sound}}\"`"), "{checked:?}");
-    let listed = told("{{for item in shop}}<p><input value='{{item.count}}'></p>{{/for}}");
-    assert_eq!(listed.len(), 1, "{listed:?}");
-    assert!(listed[0].contains("in a list, a control only shows"), "{listed:?}");
+    let row = told("{{for item, row in shop}}<p><input value='{{row}}'></p>{{/for}}");
+    let why = "`value=\"{{row}}\"`: what's typed or picked here isn't written back: it's the number of the row";
+    assert!(row[0].ends_with(why), "{row:?}");
     for quiet in [
+        "<input type=range value='{{settings.volume}}'>",
+        "<input type=checkbox checked='{{settings.sound}}'>",
+        "{{for item in shop}}<p><input value='{{item.count}}'></p>{{/for}}",
         "<input value='{{volume}}'>",
         "<input value='{{settings.volume * 2}}'>",
         "<input value='{{settings.volume}}' readonly>",
@@ -605,6 +600,7 @@ mod calls;
 mod combinations;
 mod components;
 mod data;
+mod edits;
 mod files;
 mod keys;
 mod library;

@@ -185,13 +185,14 @@ impl Model {
                         if let Some(binding) = &name.binding {
                             binding.set(true);
                         }
+                        self.write_back(doc, node, name, field.is_some());
                         // In a loop too: what isn't an item of it is the model's.
                         let own = matches!(name.place.get(), Place::Model(_) | Place::Optional(_));
-                        if field.is_none() && (own || name.binding.is_some()) {
+                        if field.is_none() && own {
                             self.used(doc, node, name, Used::Edited);
                         }
+                        self.tell_one_way(doc, node, &op, value);
                     }
-                    self.tell_one_way(doc, node, &op, value, scope);
                     found.steps.push((node, op));
                 }
                 Err(m) => found

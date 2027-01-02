@@ -157,6 +157,8 @@ pub mod model;
 #[cfg(feature = "bind")]
 pub mod model_calls;
 #[cfg(feature = "bind")]
+pub mod model_edits;
+#[cfg(feature = "bind")]
 pub mod model_lists;
 #[cfg(feature = "bind")]
 pub mod model_uses;

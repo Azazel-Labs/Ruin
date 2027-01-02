@@ -127,7 +127,7 @@ model.Flush();
 | In the view model | In the page |
 |---|---|
 | `string`, a number, `bool` or an enum | `{{gold}}`. An enum is its name |
-| the same, with a public setter | `value="{{name}}"`: what's typed is set on the property |
+| the same, with a public setter | `value="{{name}}"`, and `value="{{item.count}}"` of an item or another object: what's typed is set on the property |
 | `ObservableCollection<Item>` or another collection | `{{for item in shop}}`, with the item's own properties: `{{item.price}}` |
 | another object | `{{hero.name}}` |
 | `ICommand` | `on:activated="{{buy(i)}}"` executes `Buy`, if it can be executed |

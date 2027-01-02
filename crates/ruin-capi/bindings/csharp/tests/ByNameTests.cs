@@ -414,6 +414,105 @@ static class ByNameTests
         Check(form.On, "the box isn't on");
     }
 
+    struct Spot
+    {
+        public int X;
+        public string Name { get; set; }
+    }
+
+    sealed class Holder
+    {
+        public Spot Spot;
+        public Spot Fixed { get; } = new Spot { X = 1 };
+    }
+
+    sealed class Lists
+    {
+        public List<Item> Items = new List<Item> { new Item { Name = "Lamp", Price = 12 }, new Item { Name = "Map", Price = 4 }, new Item { Name = "Rope", Price = 5 } };
+        public Spot[] Spots = { new Spot { X = 1, Name = "a" }, new Spot { X = 2, Name = "b" } };
+        public IEnumerable<Spot> Copies => new List<Spot>(Spots);
+        public List<string> Notes = new List<string> { "Shut" };
+        public Dictionary<string, int> Prices = new Dictionary<string, int> { ["Ink"] = 3, ["Oil"] = 5 };
+        public Dictionary<string, Spot> Places = new Dictionary<string, Spot> { ["den"] = new Spot { X = 7 } };
+        public List<Dictionary<string, object>> Bags = new List<Dictionary<string, object>> { new Dictionary<string, object> { ["count"] = 1 } };
+        public Item Best = new Item { Name = "Crown", Price = 90 };
+        public Spot Home { get; set; } = new Spot { X = 8 };
+        public List<Holder> Holders = new List<Holder> { new Holder { Spot = new Spot { X = 2 } } };
+    }
+
+    /// <summary>What's typed in a list goes to the item that it's typed in, wherever the game has that by then.</summary>
+    public static void TypedInLists()
+    {
+        using var doc = Document.FromHtml(
+            "{{for item in items key item.name}}<input id='{{item.name}}' value='{{item.price}}'>{{/for}}"
+            + "{{for item, i in items key item.name}}<input id=\"{{'name-' + i}}\" value='{{item.name}}'>{{/for}}"
+            + "{{for s, i in spots}}<input id=\"{{'spot-' + i}}\" value='{{s.x}}'>{{/for}}"
+            + "{{for s, i in copies}}<input id=\"{{'copy-' + i}}\" value='{{s.x}}'>{{/for}}"
+            + "{{for n in notes}}<input id=note value='{{n}}'>{{/for}}"
+            + "{{for e in prices}}<input id='{{e.key}}' value='{{e.value}}'><input id=\"{{'key-' + e.key}}\" value='{{e.key}}'>{{/for}}"
+            + "{{for e in places}}<input id='{{e.key}}' value='{{e.value.x}}'>{{/for}}"
+            + "{{for b in bags}}<input id=bag value='{{b.count}}'>{{/for}}"
+            + "{{for h in holders}}<input id=held value='{{h.spot.x}}'><input id=fixed value='{{h.fixed.x}}'>{{/for}}"
+            + "<input id=best value='{{best.price}}'><input id=home value='{{home.x}}'>"
+            + "<p id=all>{{for item in items}}{{item.name}} {{item.price}};{{/for}}</p>");
+        var game = new Lists();
+        var said = new List<string>();
+        using var model = Model.Of(doc, game, said.Add);
+        doc.SetEventLog(true);
+        Frame(doc, model);
+        void Type(string id, string text, Action meanwhile = null)
+        {
+            doc.Element(id).Focus();
+            doc.Key("a", "KeyA", RuinPress.Down, RuinNative.RUIN_MOD_CTRL);
+            doc.Text(text);
+            meanwhile?.Invoke();
+            Frame(doc, model);
+        }
+        string Items() => string.Concat(game.Items.ConvertAll(i => $"{i.Name} {i.Price};"));
+
+        Type("Map", "44");
+        Is(Items(), "Lamp 12;Map 44;Rope 5;");
+        Is(Shown(doc, "all"), "Lamp 12;Map 44;Rope 5;");
+        Type("Lamp", "13", () => game.Items.Reverse());
+        Is(Items(), "Rope 5;Map 44;Lamp 13;");
+        Type("Rope", "99", () => game.Items.RemoveAt(0));
+        Is(Items(), "Map 44;Lamp 13;");
+        Is(Shown(doc, "all"), "Map 44;Lamp 13;");
+        Type("name-1", "Lantern");
+        Type("Lantern", "14");
+        Is(Items(), "Map 44;Lantern 14;");
+
+        Type("spot-1", "20");
+        Is($"{game.Spots[0].X} {game.Spots[1].X} {game.Spots[1].Name}", "1 20 b");
+        Type("note", "Open");
+        Is(game.Notes[0], "Open");
+        Type("Oil", "6");
+        Is($"{game.Prices["Ink"]} {game.Prices["Oil"]}", "3 6");
+        Type("den", "70");
+        Is($"{game.Places["den"].X}", "70");
+        Type("bag", "2");
+        Is($"{game.Bags[0]["count"]} {game.Bags[0]["count"].GetType().Name}", "2 Int32");
+        Type("held", "3");
+        Is($"{game.Holders[0].Spot.X}", "3");
+        Type("best", "91");
+        Is($"{game.Best.Price}", "91");
+        Type("home", "9");
+        Is($"{game.Home.X}", "9");
+        // Half of a number is the field's alone.
+        Type("home", "-");
+        Is($"{game.Home.X} {doc.Value(doc.Element("home"))}", "9 -");
+        Is(string.Join("; ", said), "");
+
+        Type("key-Oil", "Tar");
+        Type("fixed", "2");
+        Type("copy-0", "2");
+        string all = string.Join("; ", said);
+        Check(all.Contains("`prices.key`: a dictionary's key can't be set"), all);
+        Check(all.Contains("`holders.fixed.x`: Holder.Fixed can't be set"), all);
+        Check(all.Contains("`copies.x`: Spot is a struct, and this is a copy of it"), all);
+        Check(said.Count == 3, all);
+    }
+
     sealed class Wrong
     {
         public int Gold = 1;

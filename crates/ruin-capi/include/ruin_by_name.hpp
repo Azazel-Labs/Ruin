@@ -7,6 +7,7 @@
 //     on:activated="{{buy(item)}}"        calls its Buy with the item, or for `item, row in items` buy(row) with its row
 //     {{money(gold)}}                     shows what its Money returns
 //     value="{{name}}"                    what's typed is set on its Name
+//     value="{{item.count}}"              and on the Count of the item that the field is in
 //
 // Nothing is registered, and nothing has to be told when a value changes. A name is the same whatever its case and
 // underscores: `max_health` and `maxHealth` are both MaxHealth, and `poisoned` is a bool bPoisoned. One the class doesn't
@@ -239,6 +240,8 @@ public:
     virtual Object record(Place place) = 0;
     /// What each row of a list is. A map's are records with a `Key` and a `Value`.
     virtual Holds rows_hold(const Member &list) = 0;
+    /// Whether a row may be changed where it is, when someone types in it. Not a set's, which finds it by what it has.
+    virtual bool can_set_rows(const Member &) { return true; }
     virtual size_t count(Place list) = 0;
     virtual Place row(Place list, size_t row) = 0;
     /// Calls a method, or says in `wrong` why it can't be called with these.
@@ -294,6 +297,9 @@ public:
         if (!model) return true;
         if (ruin_model_take_events(model, page) != RUIN_OK) failed("ruin_model_take_events");
         for (auto &s : shown) take_typed(*s);
+        RuinOrigin edited;
+        RuinModelValue typed;
+        while (ruin_model_next_edit(model, &edited, &typed)) take_edit(edited, typed);
         const std::shared_ptr<bool> here = alive;
         RuinCall next;
         while (ruin_model_next_call(model, &next)) {
@@ -688,7 +694,8 @@ private:
         const bool record = in_list ? s->of_records : s->member->holds == Holds::Record;
         if (from->part != RUIN_PART_ROW && !record) return true;
         if (in_list) {
-            const size_t row = find_row(*s, from->row, key_of(*s, i));
+            const auto key = key_of(*s, [this, i](size_t k, RuinStr &name) { return ruin_model_call_key(model, i, k, &name); });
+            const size_t row = find_row(*s, from->row, key);
             if (from->part == RUIN_PART_ROW) out.value.set_number(static_cast<double>(row));
             if (row == NONE) return is_plain(*s, from->row, field);
             at = engine.row(s->at, row);
@@ -716,12 +723,12 @@ private:
         return false;
     }
 
-    /// Which of the fields that the page shows of a list's rows the list's `data-key` reads, for argument `i` of a handler.
-    /// None without a key, and `NONE` for the whole record, as in `id_of(item)`.
-    std::vector<size_t> key_of(const Shown &s, size_t i) {
+    /// Which of the fields that the page shows of a list's rows the list's `key` reads, whose names `next` gives. None without
+    /// a key, and `NONE` for the whole record, as in `id_of(item)`.
+    template <typename Next> static std::vector<size_t> key_of(const Shown &s, const Next &next) {
         std::vector<size_t> key;
         RuinStr name;
-        for (size_t k = 0; ruin_model_call_key(model, i, k, &name); ++k) {
+        for (size_t k = 0; next(k, name); ++k) {
             size_t f = 0;
             while (f < s.fields.size() && !same_text(name, s.fields[f].name)) ++f;
             const bool itself = name.len == 0 && !s.of_records;
@@ -915,18 +922,21 @@ private:
         if (at.member) engine.read(at, now);
     }
 
-    /// Where a field of a record is, and what it holds. Nowhere, where the record has none.
-    Place field_of(Field &field, Object record, Holds &holds) {
+    /// Where a field of a record is, and what it holds. Nowhere, where the record has none. `kept`, which says whether what's
+    /// set in what has the record is kept, is then that of the field: an object keeps it, whatever gave the page the object.
+    Place field_of(Field &field, Object record, Holds &holds, bool *kept = nullptr) {
         Place at;
         for (Field::Step &step : field.steps) {
             if (at.member) record = engine.record(at);
             if (!record.at || !record.type) return Place();
+            if (kept && record.stays) *kept = true;
             const std::vector<Member> &all = members_of(record.type);
             if (step.type != record.type) find_step(field, step, record.type, all, &step == &field.steps.back());
             if (step.member == NONE) return Place();
             const Member &member = all[step.member];
             at = member.method ? engine.work_out(member, record.at) : Place{member.member, record.at};
             holds = member.holds;
+            if (kept) *kept = *kept && member.can_set;
         }
         return at;
     }
@@ -984,6 +994,46 @@ private:
         if (!engine.write(at, s.known)) return;
         // So the page is given it only if the class made something else of it: 1.50 isn't made 1.5 while it's typed.
         s.cells[0].value = as(s.known, before);
+    }
+
+    /// Sets what someone typed in a field of a record or of a list's item, or in an item that's a plain value.
+    void take_edit(const RuinOrigin &from, const RuinModelValue &typed) {
+        Shown *s = shown_as(std::string(from.name.ptr, from.name.len));
+        if (!s || s->holds == Holds::Value || !s->member || s->member->holds != s->holds) return;
+        const size_t width = std::max<size_t>(s->fields.size(), 1);
+        size_t f = 0;
+        while (f < s->fields.size() && !same_text(from.field, s->fields[f].name)) ++f;
+        const size_t cell = from.row * width + f;
+        if (f == width || cell >= s->cells.size()) return;
+        Value value;
+        value.read(typed);
+        const Value before = s->cells[cell].value;
+        Place at = s->at;
+        bool kept = s->member->can_set;
+        if (s->holds == Holds::List) {
+            const auto key = key_of(*s, [this](size_t k, RuinStr &name) { return ruin_model_edit_key(model, k, &name); });
+            const size_t row = find_row(*s, from.row, key);
+            if (row == NONE) {
+                // The game has taken it from its list since it was drawn, and the page does at the next flush.
+                s->cells[cell].value = as(value, before);
+                return;
+            }
+            at = engine.row(at, row);
+            kept = kept && engine.can_set_rows(*s->member);
+        }
+        if (!s->fields.empty()) {
+            Holds holds = Holds::Other;
+            at = field_of(s->fields[f], engine.record(at), holds, &kept);
+            if (!at.member || holds != Holds::Value) return;
+        }
+        if (!kept) {
+            const Field *field = s->fields.empty() ? nullptr : &s->fields[f];
+            say(field ? field->place : std::string(), s->name + (field ? "." + field->name : std::string()),
+                "can't be set, so what's typed there is lost");
+            return;
+        }
+        // As in `take_typed`.
+        if (engine.write(at, value)) s->cells[cell].value = as(value, before);
     }
 
     /// What was typed as the member has it: a number typed in a field of text is a number there.

@@ -118,7 +118,8 @@ using var model = Model.Of(doc, shop); // {{gold}}, {{for item in items}}, on:ac
 ```
 
 Then `TakeEvents` and `Flush` each frame, as above: `Flush` compares what the page uses with what it shows, so there's
-nothing to call when a value changes. `buy(item)` gives your method the object itself. When `shop` doesn't have a name of
+nothing to call when a value changes. `buy(item)` gives your method the object itself, and what's typed in
+`value="{{item.count}}"` is set on it. When `shop` doesn't have a name of
 the page's, `Of` throws, with its line and what to write, or tells `problem:` if you give it that. Unity's and Godot's `RuinPage` do this for you.
 
 ### A view model

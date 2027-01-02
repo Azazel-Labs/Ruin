@@ -68,6 +68,16 @@ public partial class BindingSelftest : Node
         }
     }
 
+    /// <summary>Types a letter at the end of a field.</summary>
+    private void Type(RuinPage page, string id, char letter)
+    {
+        page[id].Focus();
+        foreach (var (key, typed) in new[] { (Key.End, '\0'), ((Key)char.ToUpperInvariant(letter), letter) })
+        {
+            GetViewport().PushInput(new InputEventKey { Keycode = key, PhysicalKeycode = key, Unicode = typed, Pressed = true });
+        }
+    }
+
     /// <summary>The sample: made with new and nothing more, it finds its page, fills the window, and sells.</summary>
     private async Task TheShop()
     {
@@ -215,6 +225,36 @@ public partial class BindingSelftest : Node
         }
         await Frames();
         Check("a setter that has its own idea", (page.Volume, page["volume"].Value.AsInt32()), (8, 8));
+
+        // And into the object that a row or a record is, wherever the class has moved it since.
+        page.Shop.Clear();
+        page.Shop.AddRange([new("Lamp", 12), new("Rope", 3)]);
+        await Frames();
+        var rope = page.Shop[1];
+        Type(page, "name-1", 'y');
+        Type(page, "price-1", '4');
+        Check("a field of a row", (rope.Name, rope.Price, page.Shop[0].Name), ("Ropey", 34, "Lamp"));
+        await Frames();
+        Check("and the rest of the page shows it", page["shop"].Text, "Lamp 12BuyRopey 34Buy");
+        page.Shop.RemoveAt(0);
+        Type(page, "price-1", '5');
+        Check("a row that moved", (rope.Price, page.Shop.Count), (345, 1));
+        Type(page, "tag-1", 'y');
+        Type(page, "stock-0", '1');
+        Type(page, "cost-1", '1');
+        Type(page, "gem-1", '5');
+        Type(page, "drawer-1", '2');
+        Type(page, "number-0", '9');
+        Type(page, "hero-name", 'h');
+        Check("a row that's a plain value", page.Tags[1], "cy");
+        Check("an entry's field, and an entry", (page.Stock["b"].Price, page.Prices["Ink"]), (71, 91));
+        Check("a struct in a list", (page.Gems[0].Carats, page.Gems[1].Carats), (1.5f, 25f));
+        Check("Godot's own", (page.Drawers[1]["count"].Obj, page.Numbers[0]), ((object)42L, 19));
+        Check("a record's field", page.Player.Name, "Adah");
+        await Frames();
+        Check("all on the page", (page["hero"].Text, page["tags"].Text, page["stock"].Text),
+            ("Adah 12", "z;cy;", "0 b Axe 71;1 a Saw 8;"));
+        page.Player.Name = "Ada";
 
         Check("reload", page.Reload(), true);
         await Frames(3);

@@ -130,7 +130,8 @@ An editor with the Lua language server completes all of them, and shows what eac
 - A table with string keys is a record: `{{hero.name}}`.
 - An array is a list, for `{{for item in shop}}`, of records or of plain values.
 - `nil` shows as nothing.
-- What the user types into a field with `value="{{name}}"` is written into `state.name`.
+- What the user types into a field with `value="{{name}}"` is written into `state.name`, and with
+  `value="{{item.count}}"` or `value="{{hero.name}}"` into that table.
 
 Every name the page uses must be in the table when you call `bind`, an empty table for an empty list. A name keeps its
 kind: a list stays a list. Functions in the table are left out, and so are tables inside records.

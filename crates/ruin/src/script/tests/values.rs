@@ -161,6 +161,20 @@ fn a_page_opened_again_is_bound_again() {
 }
 
 #[test]
+fn what_a_user_types_in_an_item_goes_back_as_the_list() {
+    let (mut doc, mut s, log) = start(
+        "{{for x, i in xs}}<input id=\"{{'f' + i}}\" value='{{x.name}}'>{{/for}}<script type=text/x-give>\nxs a,b\n</script>",
+    );
+    let field = doc.element_by_id("f1").unwrap();
+    doc.focus(User::FIRST, Some(field), FocusFrom::Script);
+    doc.input(User::FIRST, Input::Text("!"));
+    s.dispatch(&mut doc);
+    assert_eq!(s.take_problems(), []);
+    let typed = log.borrow().join("");
+    assert!(typed.starts_with("xs is List") && typed.contains("\"b!\""), "{typed}");
+}
+
+#[test]
 fn what_a_user_types_goes_back_to_the_script() {
     let (mut doc, mut s, log) =
         start("<input id=f value='{{who}}'><p id=p>{{who}}</p><script type=text/x-give>\nwho Ada\n</script>");

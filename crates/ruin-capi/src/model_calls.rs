@@ -62,9 +62,9 @@ pub const RUIN_PART_FIELD: u32 = 3;
 /// The value itself, outside any list: `gold`, or `enemy.name`.
 pub const RUIN_PART_VALUE: u32 = 4;
 
-/// Which of the model's values an argument of a handler is from: the value's `name`, for a list its `row` as the page has
-/// it, and for a field its name, `price` or `value.price`, which is empty otherwise. `part`, one of `RUIN_PART_*`, is what
-/// the argument is of it. The strings end with a NUL byte.
+/// Which of the model's values an argument of a handler is from, or where what was typed goes (`ruin_model_next_edit`): the
+/// value's `name`, for a list its `row` as the page has it, and for a field its name, `price` or `value.price`, which is
+/// empty otherwise. `part`, one of `RUIN_PART_*`, is what the argument is of it. The strings end with a NUL byte.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct RuinOrigin {
@@ -72,6 +72,21 @@ pub struct RuinOrigin {
     pub name: RuinStr,
     pub row: usize,
     pub field: RuinStr,
+}
+
+impl HeldOrigin {
+    pub(crate) fn origin(&self) -> RuinOrigin {
+        RuinOrigin {
+            part: self.part,
+            name: RuinStr::of_terminated(&self.name),
+            row: self.row,
+            field: RuinStr::of_terminated(&self.field),
+        }
+    }
+
+    pub(crate) fn key(&self, i: usize) -> Option<RuinStr> {
+        self.key.get(i).map(|f| RuinStr::of_terminated(f))
+    }
 }
 
 /// A call's name and arguments, held where a `RuinCall` points.
@@ -84,7 +99,7 @@ pub(crate) struct Held {
 }
 
 /// An argument's origin, held where a `RuinOrigin` points.
-struct HeldOrigin {
+pub(crate) struct HeldOrigin {
     part: u32,
     name: String,
     row: usize,
@@ -93,7 +108,7 @@ struct HeldOrigin {
 }
 
 impl HeldOrigin {
-    fn of(o: &Origin) -> HeldOrigin {
+    pub(crate) fn of(o: &Origin) -> HeldOrigin {
         let (part, field) = match &o.part {
             Part::Row => (RUIN_PART_ROW, ""),
             Part::Item => (RUIN_PART_ITEM, ""),
@@ -336,13 +351,7 @@ pub unsafe extern "C" fn ruin_model_call_origin(model: *mut RuinModel, arg: usiz
             let Some(Some(o)) = m.call.origins.get(arg) else {
                 return Ok(false);
             };
-            let from = RuinOrigin {
-                part: o.part,
-                name: RuinStr::of_terminated(&o.name),
-                row: o.row,
-                field: RuinStr::of_terminated(&o.field),
-            };
-            put(origin, from);
+            put(origin, o.origin());
             Ok(true)
         })
     }
@@ -368,10 +377,10 @@ pub unsafe extern "C" fn ruin_model_call_key(model: *mut RuinModel, arg: usize, 
     unsafe {
         with(model, false, |m| {
             let origin = m.call.origins.get(arg).and_then(Option::as_ref);
-            let Some(name) = origin.and_then(|o| o.key.get(i)) else {
+            let Some(name) = origin.and_then(|o| o.key(i)) else {
                 return Ok(false);
             };
-            put(field, RuinStr::of_terminated(name));
+            put(field, name);
             Ok(true)
         })
     }

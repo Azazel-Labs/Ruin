@@ -66,6 +66,8 @@ pub(crate) struct Name {
     /// Preserve the template's spelling when `player.name` resolves to `hero.name`.
     pub(super) input_path: Option<std::rc::Rc<str>>,
     pub(super) required_field: Cell<bool>,
+    /// Whether the control that shows it writes what's typed and picked there back to it.
+    pub written: Cell<bool>,
 }
 
 impl Name {
@@ -78,6 +80,7 @@ impl Name {
             binding: None,
             input_path: None,
             required_field: Cell::new(false),
+            written: Cell::new(false),
         }
     }
 }
@@ -687,6 +690,15 @@ fn selected<'a>(choices: &'a [Choice], names: &dyn Names) -> &'a Expr {
         })
         .expect("the last record has no guard")
         .field
+}
+
+/// The name that `e` is, or the one of its choices that's shown now.
+pub(crate) fn named<'a>(e: &'a Expr, names: &dyn Names) -> Option<(&'a Name, Option<&'a str>)> {
+    match e {
+        Expr::Name(name, field) => Some((name, field.as_deref())),
+        Expr::Choice(choices) => named(selected(choices, names), names),
+        _ => None,
+    }
 }
 
 /// What `e` gives a function it's an argument of: a name's list or record whole, else its value.

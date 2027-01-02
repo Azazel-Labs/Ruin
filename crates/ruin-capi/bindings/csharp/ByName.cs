@@ -163,6 +163,14 @@ namespace Ruin
                 }
             }
 
+            public override void TakeEdit(Origin from, ModelValue typed)
+            {
+                if (shown.TryGetValue(from.Name, out var s))
+                {
+                    s.TakeEdit(from, typed);
+                }
+            }
+
             public override void Stop()
             {
                 all.Clear();
@@ -426,23 +434,33 @@ namespace Ruin
             {
                 public ModelValue Value;
                 object from;
-                bool read;
+                bool read, lost;
 
                 /// <summary>Whether <paramref name="now"/> is another value than it was, which it becomes.</summary>
                 public bool Becomes(object now)
                 {
                     // What can say something else and still be the same object is asked each time.
                     bool fixedValue = now == null || Scalar.Is(now.GetType());
-                    if (read && fixedValue && Equals(now, from))
+                    if (read && !lost && fixedValue && Equals(now, from))
                     {
                         return false;
                     }
                     var value = Scalar.Text(now);
                     bool changed = !read || !value.Equals(Value);
                     read = true;
+                    lost = false;
                     from = now;
                     Value = value;
                     return changed;
+                }
+
+                /// <summary>What someone typed, which the page shows and the game doesn't have.</summary>
+                public void IsTyped(ModelValue typed)
+                {
+                    Value = typed;
+                    from = null;
+                    read = true;
+                    lost = true;
                 }
             }
 
@@ -704,6 +722,169 @@ namespace Ruin
                     cells[0] = cell;
                 }
 
+                /// <summary>
+                /// Sets what someone typed in a field of a record or of a list's item, or in an item that's a plain value: in the
+                /// item that it was typed in, wherever the game has that by now.
+                /// </summary>
+                public void TakeEdit(Origin from, ModelValue typed)
+                {
+                    int f = fields.Count == 0 ? 0 : fields.IndexOf(from.Field);
+                    int at = from.Row * Width + f;
+                    if (Member == null || kind == Kind.Value || f < 0 || at >= cells.Count)
+                    {
+                        return;
+                    }
+                    object own = Now(), record = own, value = null;
+                    int row = 0;
+                    bool took;
+                    string wrong = null;
+                    if (kind == Kind.List && (row = RowNow(from.Row, from.Key, out record)) < 0)
+                    {
+                        // The game has taken it from its list since it was drawn, and the page does at the next flush.
+                        took = false;
+                    }
+                    else if (kind == Kind.Record)
+                    {
+                        took = Put(ref record, f, Member.CanSet, typed, out value, ref wrong);
+                        if (took && record.GetType().IsValueType)
+                        {
+                            Member.Set(of.game, record);
+                        }
+                    }
+                    else if (own is IDictionary entries)
+                    {
+                        took = PutEntry(entries, record, f, typed, out value, ref wrong);
+                    }
+                    else
+                    {
+                        // What's worked out each time is a list of its own, and a struct in it a copy.
+                        var list = own as IList;
+                        bool keeps = list != null && !list.IsReadOnly && ReferenceEquals(Now(), own);
+                        took = Put(ref record, f, keeps, typed, out value, ref wrong);
+                        if (took && keeps && (fields.Count == 0 || record.GetType().IsValueType))
+                        {
+                            list[row] = record;
+                        }
+                    }
+                    if (wrong != null)
+                    {
+                        string field = fields.Count == 0 ? "" : fields[f];
+                        of.Say(fields.Count == 0 ? "" : places[f], field.Length == 0 ? name : name + "." + field, wrong);
+                    }
+                    var cell = cells[at];
+                    if (took)
+                    {
+                        // As in `TakeTyped`.
+                        cell.Becomes(value);
+                        if (record != null && record.GetType().IsValueType)
+                        {
+                            records[from.Row] = record;
+                        }
+                    }
+                    else if (kind == Kind.List && row < 0)
+                    {
+                        cell.IsTyped(typed);
+                    }
+                    cells[at] = cell;
+                }
+
+                /// <summary>
+                /// Sets field <paramref name="f"/> of a record, or what's a plain value itself. <paramref name="keeps"/> is
+                /// whether what has the record keeps another in its place, which a struct and a plain value need. False for what's
+                /// no value of its type, half of a number, and where it can't be set, which <paramref name="wrong"/> then says.
+                /// </summary>
+                bool Put(ref object record, int f, bool keeps, ModelValue typed, out object value, ref string wrong)
+                {
+                    value = null;
+                    if (fields.Count == 0)
+                    {
+                        if (!keeps)
+                        {
+                            wrong = $"an item of {name} can't be set, so what's typed there is lost";
+                            return false;
+                        }
+                        if (!Scalar.Read(typed, record?.GetType() ?? typeof(string), out value))
+                        {
+                            return false;
+                        }
+                        record = value;
+                        return true;
+                    }
+                    if (record is IDictionary d)
+                    {
+                        if (!Scalar.Read(typed, HeldIn(d, fields[f]), out value))
+                        {
+                            return false;
+                        }
+                        d[fields[f]] = value;
+                        return true;
+                    }
+                    var member = record == null ? null : Member.Find(record.GetType(), fields[f]);
+                    return member != null && Put(record, member, keeps, typed, out value, ref wrong);
+                }
+
+                static bool Put(object record, Member member, bool keeps, ModelValue typed, out object value, ref string wrong)
+                {
+                    value = null;
+                    if (member.Stuck(keeps) is Member stuck)
+                    {
+                        wrong = stuck.CanSet
+                            ? $"{stuck.Owner.Name} is a struct, and this is a copy of it, so what's typed there is lost. Make it a class"
+                            : $"{stuck.Owner.Name}.{stuck.Name} can't be set, so what's typed there is lost. Give it a setter";
+                        return false;
+                    }
+                    return Scalar.Read(typed, member.Type, out value) && member.Put(record, value);
+                }
+
+                /// <summary>Sets what a dictionary has for a key, or a field of it: the entries it gives out are copies.</summary>
+                bool PutEntry(IDictionary entries, object entry, int f, ModelValue typed, out object value, ref string wrong)
+                {
+                    value = null;
+                    string path = fields.Count == 0 ? "" : fields[f];
+                    int dot = path.IndexOf('.');
+                    string first = dot < 0 ? path : path.Substring(0, dot);
+                    if (!Names.Same(first, "value"))
+                    {
+                        wrong = "a dictionary's key can't be set, so what's typed there is lost";
+                        return false;
+                    }
+                    object key = Member.Find(entry.GetType(), "key").Get(entry);
+                    if (dot < 0)
+                    {
+                        if (!Scalar.Read(typed, HeldIn(entries, key), out value))
+                        {
+                            return false;
+                        }
+                        entries[key] = value;
+                        return true;
+                    }
+                    object held = entries[key];
+                    var member = held == null ? null : Member.Find(held.GetType(), path.Substring(dot + 1));
+                    if (member == null || !Put(held, member, !entries.IsReadOnly, typed, out value, ref wrong))
+                    {
+                        return false;
+                    }
+                    if (held.GetType().IsValueType)
+                    {
+                        entries[key] = held;
+                    }
+                    return true;
+                }
+
+                /// <summary>The type of what a dictionary has for a key.</summary>
+                static Type HeldIn(IDictionary entries, object key)
+                {
+                    foreach (var i in entries.GetType().GetInterfaces())
+                    {
+                        if (i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IDictionary<,>)
+                            && i.GetGenericArguments()[1] is Type type && type != typeof(object))
+                        {
+                            return type;
+                        }
+                    }
+                    return entries[key]?.GetType() ?? typeof(string);
+                }
+
                 /// <summary>Reads the rows, and says whether there are more or fewer. What else changed is in <c>changed</c>.</summary>
                 bool Rows(IEnumerable list)
                 {
@@ -900,6 +1081,34 @@ namespace Ruin
                     {
                         ExceptionDispatchInfo.Capture(e.InnerException).Throw();
                     }
+                }
+
+                /// <summary>What it's a member of.</summary>
+                public Type Owner => (property ?? (MemberInfo)field).DeclaringType;
+
+                /// <summary>
+                /// The first member on the way to this one that what's set in it is lost at, or null. <paramref name="keeps"/> is
+                /// whether what has the record keeps a changed copy of it, if it's a struct.
+                /// </summary>
+                public Member Stuck(bool keeps)
+                {
+                    if (!CanSet)
+                    {
+                        return this;
+                    }
+                    return !Owner.IsValueType ? null : outer != null ? outer.Stuck(keeps) : keeps ? null : this;
+                }
+
+                /// <summary>Sets it in a record, through the one that it's a field of. False when there's none.</summary>
+                public bool Put(object record, object value)
+                {
+                    object of = outer == null ? record : outer.Get(record);
+                    if (of == null)
+                    {
+                        return false;
+                    }
+                    Set(of, value);
+                    return outer == null || !of.GetType().IsValueType || outer.Put(record, of);
                 }
 
                 /// <summary>A public one of a record's, or of one of those: <c>price</c>, or <c>value.price</c>.</summary>

@@ -352,7 +352,8 @@ func buy(item: Dictionary) -> void:
 ```
 
 Nothing is registered, and nothing has to say that it changed: Ruin reads the variables the page uses each frame, writes what
-differs, and sets `volume` when the slider moves. When they're on another node, the player say, it's `$Hud.bind_object(self)`
+differs, and sets `volume` when the slider moves. `value="{{item.count}}"` in a list sets that item's `count`, in your own
+Dictionary or object. When they're on another node, the player say, it's `$Hud.bind_object(self)`
 in its `_ready`.
 
 - **A list** is an Array of Dictionaries, of plain values, or of objects with a script of their own: `{{item.price}}` is
@@ -367,7 +368,7 @@ cheaper for a list of thousands, which is only read when you give it.
 With `set_data`, set a value again whenever it may have changed: only what reads it is written to the page, and rows are added, removed
 and changed in place. A function works out what to show from its arguments, and a handler does something when an element
 is used. Both are given what you gave `set_data`: an int is an int, and `buy(item)` gets your own Dictionary, so
-`shop.erase(item)` works. For its place in the Array write `{{for item, row in shop}}` and `buy(row)`: it's the place
+`shop.erase(item)` works, and what's typed in `value="{{item.count}}"` is set in that Dictionary. For its place in the Array write `{{for item, row in shop}}` and `buy(row)`: it's the place
 the item has now, even if the Array changed after the page was drawn. In C# there's less to do: [your class is the page](#your-class-is-the-page). A name the page reads and the game never gave is a warning with its line.
 [docs/binding.md](../../docs/binding.md) has everything markup can say.
 

@@ -107,11 +107,9 @@ impl Model {
                 let Expr::Name(target, path) = &mut input else {
                     return Err(bad());
                 };
-                if target.level != 0 {
-                    return Err(bad());
-                }
                 match self.shared.names.borrow().get(target) {
-                    _ if path.is_none() && matches!(target.place.get(), Place::Own(..)) => {}
+                    // An item of a loop is found once it's shown.
+                    _ if target.level != 0 || matches!(target.place.get(), Place::Own(..)) => {}
                     Some(Source::Data(var, _)) if var.with(|d| d.writable(path.as_deref())) => {}
                     Some(Source::Value { .. }) if path.is_none() => {}
                     None if self.shared.late.get() => {}
@@ -259,6 +257,15 @@ impl Model {
             return Err(bad());
         }
         let expr = self.parse_local(list.trim())?;
+        let root = match &expr {
+            Expr::Name(name, _) if name.level == 0 && !matches!(name.place.get(), Place::Own(..)) => {
+                Some(name.to_string().into())
+            }
+            Expr::Name(name, _) => std::iter::successors(outer, |s| s.outer.as_deref())
+                .find(|s| s.level == name.level)
+                .and_then(|s| s.root.clone()),
+            _ => None,
+        };
         let (slot, field, list) = match &expr {
             Expr::Name(name, None)
                 if name.level == 0 && name.not_given.is_none() && !matches!(name.place.get(), Place::Own(..)) =>
@@ -277,6 +284,7 @@ impl Model {
             item: item.into(),
             index: index.map(Into::into),
             list,
+            root,
             slot,
         };
         let key = key

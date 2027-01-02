@@ -12,6 +12,7 @@ mod baked;
 mod by_name;
 mod compose;
 mod data;
+mod edits;
 mod element;
 mod elements;
 mod export_pages;

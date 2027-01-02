@@ -10,7 +10,9 @@ mod names;
 mod one_way;
 mod pressed;
 mod translation;
-use crate::Change;
+use crate::{Change, SetError};
+#[doc(hidden)]
+pub use blocks::edit::Edit;
 pub use blocks::{ComponentEvent, ComponentInfo, ComponentLibrary};
 pub use calls::{Answer, Argument, Function, Handler, Outcome};
 pub use data::{Data, find_row};
@@ -180,6 +182,10 @@ macro_rules! numbers {
             fn value(&self) -> Value {
                 self.to_value()
             }
+
+            fn take(&mut self, name: Option<&str>, value: &Value) -> Change {
+                take_plain(self, name, value)
+            }
         }
     )*};
 }
@@ -198,17 +204,60 @@ pub trait Record: 'static {
     fn value(&self) -> Value {
         Value::Str("".into())
     }
+
+    /// Takes what's typed or picked in a control that shows field `name`, `value="{{item.count}}"`, or the record itself,
+    /// `value="{{item}}"`. Without this, a control shows a record and can't change it, which is a problem that says so.
+    ///
+    /// ```
+    /// use ruin::bind::{Record, ToValue, Value};
+    /// use ruin::{Change, SetError};
+    ///
+    /// struct Stack { count: u32 }
+    ///
+    /// impl Record for Stack {
+    ///     fn field(&self, name: &str) -> Option<Value> {
+    ///         (name == "count").then(|| self.count.to_value())
+    ///     }
+    ///     fn take(&mut self, name: Option<&str>, value: &Value) -> Change {
+    ///         match name {
+    ///             Some("count") => self.count.take(None, value),
+    ///             _ => Change::Failed(SetError::NotTaken),
+    ///         }
+    ///     }
+    /// }
+    /// ```
+    fn take(&mut self, name: Option<&str>, value: &Value) -> Change {
+        _ = (name, value);
+        Change::Failed(SetError::NotTaken)
+    }
+}
+
+/// Sets a plain value to what a control holds, when it can be made from that.
+fn take_plain<T: ToValue + PartialEq>(into: &mut T, name: Option<&str>, value: &Value) -> Change {
+    match T::from_value(value) {
+        _ if name.is_some() => Change::Failed(SetError::NotTaken),
+        Some(value) => Change::set(into, value),
+        None => Change::Failed(SetError::Invalid),
+    }
 }
 
 impl Record for String {
     fn value(&self) -> Value {
         self.to_value()
     }
+
+    fn take(&mut self, name: Option<&str>, value: &Value) -> Change {
+        take_plain(self, name, value)
+    }
 }
 
 impl Record for Rc<str> {
     fn value(&self) -> Value {
         self.to_value()
+    }
+
+    fn take(&mut self, name: Option<&str>, value: &Value) -> Change {
+        take_plain(self, name, value)
     }
 }
 
@@ -221,6 +270,10 @@ impl Record for &'static str {
 impl Record for bool {
     fn value(&self) -> Value {
         self.to_value()
+    }
+
+    fn take(&mut self, name: Option<&str>, value: &Value) -> Change {
+        take_plain(self, name, value)
     }
 }
 
@@ -468,6 +521,12 @@ trait List {
         self.item(i, field, false).map(Data::from)
     }
 
+    /// Gives record `i`, or its `field`, what a control holds.
+    fn take(&self, i: usize, field: Option<&str>, held: &Value) -> Change {
+        _ = (i, field, held);
+        Change::Failed(SetError::NotTaken)
+    }
+
     /// Whether [`item`](Self::item) is still `was`.
     fn is_item(&self, i: usize, field: Option<&str>, required: bool, was: Option<&Value>) -> bool {
         self.item(i, field, required).as_ref() == was
@@ -477,6 +536,21 @@ trait List {
     fn is_data(&self, i: usize, field: Option<&str>, was: Option<&Data>) -> bool {
         self.data(i, field).as_ref() == was
     }
+}
+
+fn shown(r: &impl Record, field: Option<&str>) -> Option<Value> {
+    match field {
+        Some(f) => r.field(f),
+        None => Some(r.value()),
+    }
+}
+
+/// Has a record take what a control holds, unless it has that.
+fn take(r: &mut impl Record, field: Option<&str>, held: &Value) -> Change {
+    if shown(r, field).is_some_and(|now| now.to_string() == held.to_string()) {
+        return Change::Unchanged;
+    }
+    r.take(field, held)
 }
 
 impl<T: Record> List for Var<Vec<T>> {
@@ -489,11 +563,13 @@ impl<T: Record> List for Var<Vec<T>> {
     }
 
     fn item(&self, i: usize, field: Option<&str>, _required: bool) -> Option<Value> {
-        self.peek_with(|v| {
-            v.get(i).and_then(|r| match field {
-                Some(f) => r.field(f),
-                None => Some(r.value()),
-            })
+        self.peek_with(|v| shown(v.get(i)?, field))
+    }
+
+    fn take(&self, i: usize, field: Option<&str>, held: &Value) -> Change {
+        self.change(|v| match v.get_mut(i) {
+            Some(r) => take(r, field, held),
+            None => Change::Failed(SetError::Gone),
         })
     }
 }
@@ -728,15 +804,13 @@ impl Model {
 
     /// Names `var` `name`, for markup to read its fields (`name.field`).
     pub fn record<T: Record>(&self, name: &str, var: &Var<T>) -> &Model {
-        let var = var.clone();
+        let (read, write) = (var.clone(), var.clone());
         self.name(
             name,
-            Source::Record(Rc::new(move |field| {
-                var.with(|r| match field {
-                    Some(f) => r.field(f),
-                    None => Some(r.value()),
-                })
-            })),
+            Source::Record(
+                Rc::new(move |field| read.with(|r| shown(r, field))),
+                Rc::new(move |field, held| write.change(|r| take(r, field, held))),
+            ),
         )
     }
 
@@ -859,55 +933,30 @@ impl Model {
         bound
     }
 
-    pub(super) fn read_edits(&self) -> Vec<Edit> {
+    #[doc(hidden)]
+    pub fn read_edits(&self) -> Vec<Edit> {
         self.shared.edits.replace(Some(vec![])).unwrap_or_default()
     }
 
     /// What writes a two-way binding's control back to its value, if it's one: whether it runs for every edit, and
     /// the writer.
     fn writer(&self, op: &Op) -> Option<(bool, impl FnMut(&Document, NodeId) + 'static)> {
-        let (Op::Value(Expr::Name(name, field)) | Op::Checked(Expr::Name(name, field))) = op else {
-            return None;
-        };
-        if field.is_some() && name.binding.is_none() {
-            return None;
-        }
-        let field = field.clone();
-        let input = name.to_string();
+        let (name, field) = op.written()?;
+        let (name, field) = (name.clone(), field.map(str::to_owned));
         let checked = matches!(op, Op::Checked(_));
         let shared = self.shared.clone();
-        // A list's own names bind one way.
-        let Place::Model(slot) = name.place.get() else {
-            return None;
-        };
         Some((checked, move |doc: &Document, node| {
-            let v = held(doc, node, checked);
-            // Edits are taken outside any binding's run, so reading the value here makes no dependency.
-            let source = shared.names.borrow().at(slot).cloned();
-            match (v, source) {
-                (Some(v), Some(Source::Value { set, get }))
-                    if field.is_none() && get().to_string() != v.to_string() =>
-                {
-                    set(&v)
-                }
-                (Some(v), Some(Source::Data(var, _))) => {
-                    let old = var.with(|d| field.as_deref().map_or(Some(d), |p| d.at(p)).map(Record::value));
-                    if old.is_some_and(|old| old.to_string() != v.to_string()) {
-                        var.update(|data| {
-                            let target = match &field {
-                                Some(p) => data.at_mut(p),
-                                None => Some(data),
-                            };
-                            if let Some(d) = target {
-                                d.take(&v);
-                            }
-                        });
-                        if let Some(edits) = shared.edits.borrow_mut().as_mut() {
-                            edits.push((input.clone(), field.clone()));
-                        }
-                    }
-                }
-                _ => {}
+            let env = Env {
+                shared: &shared,
+                node,
+                host: node,
+                item: None,
+                own: None,
+                memos: &Memos::default(),
+                game: None,
+            };
+            if let Some(held) = held(doc, node, checked) {
+                env.write_name(doc, &name, field.as_deref(), &held);
             }
         }))
     }
@@ -1098,7 +1147,7 @@ impl Model {
                         "`{name}` is a value, with no fields: name it with `Model::record`"
                     ));
                 }
-                Some(Source::Record(_)) if field.is_some_and(|f| f.contains('.')) => {
+                Some(Source::Record(..)) if field.is_some_and(|f| f.contains('.')) => {
                     return Err(format!(
                         "`{name}.{}`: a field's own fields are read of a record that's `Data`, or a struct's with `PageOf`",
                         field.unwrap_or_default()
@@ -1144,8 +1193,6 @@ impl Model {
     }
 }
 
-type Edit = (String, Option<String>);
-
 /// What a binding in markup does to its node.
 enum Op {
     Text(Vec<Seg>),
@@ -1169,13 +1216,12 @@ fn held(doc: &Document, node: NodeId, checked: bool) -> Option<Value> {
 }
 
 impl Op {
-    /// The component's own value that the control shows, when what's done to the control is written back to one.
-    fn own(&self) -> Option<(u32, u32)> {
+    /// What the control shows, when what's done to the control is written back to it.
+    fn written(&self) -> Option<(&Name, Option<&str>)> {
         match self {
-            Op::Value(Expr::Name(name, None)) | Op::Checked(Expr::Name(name, None)) => match name.place.get() {
-                Place::Own(id, at) => Some((id, at)),
-                _ => None,
-            },
+            Op::Value(Expr::Name(name, field)) | Op::Checked(Expr::Name(name, field)) if name.written.get() => {
+                Some((name, field.as_deref()))
+            }
             _ => None,
         }
     }
@@ -1232,6 +1278,8 @@ struct Scope {
     item: Rc<str>,
     index: Option<Rc<str>>,
     list: Rc<str>,
+    /// The model's name that the list is, or is in.
+    root: Option<Rc<str>>,
     slot: Slot,
 }
 
@@ -1260,8 +1308,12 @@ struct Env<'a> {
 #[derive(Clone, Copy)]
 struct Item<'a> {
     outer: Option<&'a Item<'a>>,
-    /// The list's.
-    name: &'a Rc<str>,
+    /// The loop's.
+    scope: &'a Scope,
+    /// What the list is read from, when it's in something else.
+    of: Option<&'a Expr>,
+    /// What tells its items apart.
+    key: Option<&'a Expr>,
     list: &'a dyn List,
     index: usize,
     /// When the list, or the one around it, was last written: see [`Runtime::capture`](super::Runtime::capture).
@@ -1328,7 +1380,7 @@ impl expr::Names for Env<'_> {
         };
         let value = match source? {
             Source::Value { get, .. } => Some(get()),
-            Source::Record(r) => r(field),
+            Source::Record(read, _) => read(field),
             Source::List(l) => Some(Value::Num(l.len() as f64)),
             Source::Data(var, _) => var.with(|d| d.present(field, name.required_field.get())),
         };
@@ -1423,8 +1475,9 @@ fn apply(op: &Op, node: NodeId, doc: &mut Document, buf: &mut String, env: &Env<
         }
         Op::Value(e) => {
             buf.clear();
-            _ = write!(buf, "{}", env.eval(e));
-            if doc.value(node) != Some(buf.as_str()) {
+            let now = env.eval(e);
+            _ = write!(buf, "{now}");
+            if doc.value(node) != Some(buf.as_str()) && !op.is_half_typed(doc, node, &now) {
                 doc.set_value(node, buf);
             }
         }

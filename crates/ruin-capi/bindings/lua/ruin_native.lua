@@ -1104,6 +1104,9 @@ bool ruin_model_call_origin(RuinModel *model, size_t arg, RuinOrigin *origin);
 bool ruin_model_call_key(RuinModel *model, size_t arg, size_t i, RuinStr *field);
 RuinStr ruin_model_take_problems(RuinModel *model);
 
+bool ruin_model_next_edit(RuinModel *model, RuinOrigin *at, RuinModelValue *value);
+bool ruin_model_edit_key(RuinModel *model, size_t i, RuinStr *field);
+
 RuinChange ruin_model_set_list(RuinModel *model, RuinStr name, const RuinStr *fields, size_t field_count, const RuinModelValue *values, size_t row_count);
 RuinChange ruin_model_set_list_value(RuinModel *model, RuinStr name, size_t row, RuinStr field, RuinModelValue value);
 RuinStatus ruin_model_get_list_value(RuinModel *model, RuinStr name, size_t row, RuinStr field, RuinModelValue *out);

@@ -61,7 +61,8 @@ The package has type hints and needs no other package.
 | An `Enum` member | Its value |
 
 Read a value with `page["gold"]`: it's the object you gave, or what the user has made of it since. What they type into a
-field with `value="{{name}}"` is in `page["name"]`.
+field with `value="{{name}}"` is in `page["name"]`, and with `value="{{item.count}}"` it's set on your own object or dict. One
+that can't be changed, such as a tuple or a frozen dataclass, stays as it was, with a `PageWarning`.
 
 [Values in markup](binding.md) has everything that markup can say.
 

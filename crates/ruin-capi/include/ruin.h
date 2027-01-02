@@ -6617,7 +6617,8 @@ RuinStatus ruin_model_flush(RuinModel *model, RuinDocument *doc);
 
 // Feeds the current document event log to two-way field bindings, then to the handlers the page's elements name,
 // whose calls `ruin_model_next_call` gives. Call it once a frame, after input and before flush/update (update clears
-// events). Bind turned the event log on if the page has either. Host event processing can read the same log.
+// events). `ruin_model_next_edit` says what the fields wrote. Bind turned the event log on if the page has either. Host
+// event processing can read the same log.
 // Safety:
 // Both handles are null or live and exclusive, on the model's owning thread.
 RuinStatus ruin_model_take_events(RuinModel *model, RuinDocument *doc);
@@ -6676,9 +6677,9 @@ typedef void (*RuinFunction)(const RuinCall *call, RuinAnswer *answer, void *dat
 // The value itself, outside any list: `gold`, or `enemy.name`.
 #define RUIN_PART_VALUE 4u
 
-// Which of the model's values an argument of a handler is from: the value's `name`, for a list its `row` as the page has
-// it, and for a field its name, `price` or `value.price`, which is empty otherwise. `part`, one of `RUIN_PART_*`, is what
-// the argument is of it. The strings end with a NUL byte.
+// Which of the model's values an argument of a handler is from, or where what was typed goes (`ruin_model_next_edit`): the
+// value's `name`, for a list its `row` as the page has it, and for a field its name, `price` or `value.price`, which is
+// empty otherwise. `part`, one of `RUIN_PART_*`, is what the argument is of it. The strings end with a NUL byte.
 typedef struct RuinOrigin {
     uint32_t part;
     RuinStr name;
@@ -6766,6 +6767,40 @@ bool ruin_model_call_key(RuinModel *model, size_t arg, size_t i, RuinStr *field)
 // Safety:
 // `model` is null or live and exclusive on its owning thread, outside callbacks.
 RuinStr ruin_model_take_problems(RuinModel *model);
+
+// model_edits ---------------------------------------------------------------------------------------------------------
+//
+// What was typed and picked in the page's controls, for a host that keeps the values itself.
+//
+// `<input value="{{item.count}}">` in `{{for item in items}}` writes to the model's list, which is a copy of the host's.
+// After `ruin_model_take_events`, `ruin_model_next_edit` says what was written and where, and the host puts it in its own.
+
+// The next value that was typed or picked in the page, oldest first, or false when there are no more: where it is, in
+// `at`, and what it is now. Ask after `ruin_model_take_events`, until it says false, and before the handlers' calls: the
+// next events' edits take the place of those that weren't read.
+//
+//     RuinOrigin at;
+//     RuinModelValue value;
+//     while (ruin_model_next_edit(model, &at, &value)) {
+//         if (ruin_str_is(at.name, "items") && ruin_str_is(at.field, "count")) bag->items[at.row].count = (int)value.number;
+//     }
+//
+// A value of its own, `value="{{name}}"`, is `RUIN_PART_VALUE` with no field, and `ruin_model_get` has it too. A row is as
+// the page has it: when the program has changed the list since the page was drawn, look for the item before writing to it, by
+// its key if the list has one (`ruin_model_edit_key`).
+//
+// The strings last until this or `ruin_model_take_events` is called again, or the model is freed.
+// Safety:
+// `model` is null or live and exclusive on its owning thread; `at` and `value` are null or writable.
+bool ruin_model_next_edit(RuinModel *model, RuinOrigin *at, RuinModelValue *value);
+
+// Field `i` of those that say which item `ruin_model_next_edit` gave last is of: what the `key` of its list reads, as
+// `ruin_model_call_key` has it for what was pressed. False past the last, which is at once in a list without a key.
+//
+// `field` lasts until `ruin_model_next_edit` or `ruin_model_take_events` is called again, or the model is freed.
+// Safety:
+// `model` is null or live and exclusive on its owning thread; `field` is null or writable.
+bool ruin_model_edit_key(RuinModel *model, size_t i, RuinStr *field);
 
 // model_lists ---------------------------------------------------------------------------------------------------------
 //

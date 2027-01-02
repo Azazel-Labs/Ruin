@@ -11,6 +11,7 @@ use crate::ffi::{
     free, keep, last_failure, utf8, with, with_change, with_status,
 };
 use crate::model_calls::Held;
+use crate::model_edits::{HeldEdit, hear};
 use crate::model_uses::HeldUse;
 use ruin::Change;
 use ruin::bind::{Bindings, Data, Model, Value, Var};
@@ -88,6 +89,9 @@ pub struct RuinModel {
     /// The handler calls events made and the host hasn't read, and the one it read last.
     pub(crate) calls: Rc<RefCell<VecDeque<Held>>>,
     pub(crate) call: Held,
+    /// What the last events wrote and the host hasn't read, and the one it read last.
+    pub(crate) edits: VecDeque<HeldEdit>,
+    pub(crate) edit: Option<HeldEdit>,
     document: u64,
     pub(crate) bound: bool,
     problems: String,
@@ -122,6 +126,8 @@ pub unsafe extern "C" fn ruin_model_new(doc: *mut RuinDocument) -> *mut RuinMode
                 lists: Rc::default(),
                 uses: Vec::new(),
                 calls: Rc::default(),
+                edits: VecDeque::new(),
+                edit: None,
                 call: Held::default(),
                 document: d.id,
                 bound: false,
@@ -218,6 +224,7 @@ pub unsafe extern "C" fn ruin_model_bind(model: *mut RuinModel, doc: *mut RuinDo
             }
             let root = if root == 0 { d.doc.tree().root() } else { d.node(root)? };
             m.bound = true;
+            m.model.read_edits(); // From now on it keeps them.
             let bound = m.model.bind(&mut m.binds, &mut d.doc, root);
             m.problems = bound
                 .errors
@@ -249,7 +256,8 @@ pub unsafe extern "C" fn ruin_model_flush(model: *mut RuinModel, doc: *mut RuinD
 
 /// Feeds the current document event log to two-way field bindings, then to the handlers the page's elements name,
 /// whose calls `ruin_model_next_call` gives. Call it once a frame, after input and before flush/update (update clears
-/// events). Bind turned the event log on if the page has either. Host event processing can read the same log.
+/// events). `ruin_model_next_edit` says what the fields wrote. Bind turned the event log on if the page has either. Host
+/// event processing can read the same log.
 /// # Safety
 /// Both handles are null or live and exclusive, on the model's owning thread.
 #[unsafe(no_mangle)]
@@ -258,6 +266,7 @@ pub unsafe extern "C" fn ruin_model_take_events(model: *mut RuinModel, doc: *mut
     unsafe {
         on_document(model, doc, |m, d| {
             m.binds.take_events(&d.doc, d.doc.events());
+            hear(m);
             Ok(())
         })
     }
@@ -356,6 +365,8 @@ pub(crate) unsafe fn on_document(
 
 #[cfg(test)]
 mod calls_tests;
+#[cfg(test)]
+mod edits_tests;
 #[cfg(test)]
 mod lists_tests;
 #[cfg(test)]

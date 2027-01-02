@@ -135,6 +135,9 @@ namespace Ruin
             /// <summary>Takes what was typed and picked.</summary>
             public abstract void TakeTyped();
 
+            /// <summary>Takes what was typed in a field of a record or of a list's item, or in an item that's a plain value.</summary>
+            public abstract void TakeEdit(Origin from, ModelValue typed);
+
             public abstract void Stop();
         }
 
@@ -466,7 +469,17 @@ namespace Ruin
         {
             Check(RuinNative.ruin_model_take_events(Raw, document.Raw), "ruin_model_take_events");
             GC.KeepAlive(document);
-            source?.TakeTyped();
+            if (source != null)
+            {
+                source.TakeTyped();
+                RuinOrigin at;
+                RuinModelValue typed;
+                // A setter can dispose of this, as a handler can.
+                while (handle != null && RuinNative.ruin_model_next_edit(handle, &at, &typed))
+                {
+                    source.TakeEdit(OriginOf(at, KeyOf(null)), ModelValue.From(typed));
+                }
+            }
             RuinCall call;
             // A handler can dispose of this.
             while (handle != null && RuinNative.ruin_model_next_call(handle, &call))
@@ -505,24 +518,31 @@ namespace Ruin
                 RuinOrigin from;
                 if (RuinNative.ruin_model_call_origin(handle, (nuint)i, &from))
                 {
-                    all[i] = new Origin { Part = from.part, Name = from.name.ToString(), Field = from.field.ToString(), Row = (int)from.row, Key = KeyOf(i) };
+                    all[i] = OriginOf(from, KeyOf(i));
                 }
             }
             return all;
         }
 
-        string[] KeyOf(int argument)
+        static Origin OriginOf(RuinOrigin from, string[] key) =>
+            new Origin { Part = from.part, Name = from.name.ToString(), Field = from.field.ToString(), Row = (int)from.row, Key = key };
+
+        /// <summary>The key of the list that an argument is from, or without one, that what was typed goes to.</summary>
+        string[] KeyOf(int? argument)
         {
             RuinStr field;
+            bool Next(int i, RuinStr* name) => argument is int a
+                ? RuinNative.ruin_model_call_key(handle, (nuint)a, (nuint)i, name)
+                : RuinNative.ruin_model_edit_key(handle, (nuint)i, name);
             int count = 0;
-            while (RuinNative.ruin_model_call_key(handle, (nuint)argument, (nuint)count, &field))
+            while (Next(count, &field))
             {
                 count++;
             }
             var key = count == 0 ? Array.Empty<string>() : new string[count];
             for (int i = 0; i < count; i++)
             {
-                RuinNative.ruin_model_call_key(handle, (nuint)argument, (nuint)i, &field);
+                Next(i, &field);
                 key[i] = field.ToString();
             }
             return key;

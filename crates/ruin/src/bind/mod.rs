@@ -45,11 +45,12 @@ use std::cell::{Cell, RefCell};
 use std::fmt::{self, Display, Write as _};
 use std::rc::Rc;
 
+use crate::Change;
 /// The document bindings change: re-exported for [`bind!`].
 pub use crate::document::Document;
 use crate::document::{Event, EventKind, NodeId, event_name};
 pub use model::{
-    Answer, Argument, BindError, Bound, ComponentEvent, ComponentInfo, ComponentLibrary, Data, Function, Handler,
+    Answer, Argument, BindError, Bound, ComponentEvent, ComponentInfo, ComponentLibrary, Data, Edit, Function, Handler,
     Model, Outcome, Record, ToValue, Translation, TranslationArg, Use, Used, Value,
 };
 
@@ -367,6 +368,15 @@ impl<T> Var<T> {
         let r = f(&mut self.0.value.borrow_mut());
         self.changed();
         r
+    }
+
+    /// Changes the value in place. The bindings that read it run at the next flush when `f` did change it.
+    fn change(&self, f: impl FnOnce(&mut T) -> Change) -> Change {
+        let did = f(&mut self.0.value.borrow_mut());
+        if did.changed() {
+            self.changed();
+        }
+        did
     }
 
     /// How many times it's been written: a cheap way to tell whether it changed since you last looked.

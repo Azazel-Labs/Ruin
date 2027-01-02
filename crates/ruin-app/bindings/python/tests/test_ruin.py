@@ -110,6 +110,84 @@ class Pages(unittest.TestCase):
         page.update(400, 300)
         self.assertEqual((page["size"], type(page["size"])), (5.0, float))
 
+    def test_what_the_user_types_in_an_item_is_in_your_own_object(self):
+        class Kind(enum.Enum):
+            TOOL = "tool"
+            GIFT = "gift"
+
+        @dataclasses.dataclass
+        class Item:
+            name: str
+            weight: float
+            kind: Kind = Kind.TOOL
+
+        page = ruin.Page(
+            """{{for it, i in bag key it.name}}<p><input id="{{'n' + i}}" value="{{it.name}}">
+            <input id="{{'w' + i}}" type="number" step="any" value="{{it.weight}}"><input id="{{'k' + i}}" value="{{it.kind}}"></p>{{/for}}
+            {{for n, i in numbers}}<input id="{{'m' + i}}" type="number" value="{{n}}">{{/for}}
+            <input id="hero" value="{{hero.maker.name}}">{{for b in hero.bag}}<input id="second" value="{{b}}">{{/for}}
+            <p id="all">{{for it in bag}}{{it.name}} {{it.weight}};{{/for}}</p>"""
+        )
+        lamp, rope = Item("lamp", 1.0), {"name": "rope", "weight": 3, "kind": "tool"}
+        bag, numbers, hero = [lamp, rope], [7, 8], {"maker": Item("Bo", 0), "bag": ["map"]}
+        page["bag"], page["numbers"], page["hero"] = bag, numbers, hero
+        page.update(600, 400)
+
+        def type_in(id, text):
+            page.click(id)
+            page.press("End")
+            self.assertTrue(page.type(text))
+
+        type_in("w0", "2")
+        # Two letters, in what its key reads.
+        type_in("n1", "e")
+        type_in("n1", "s")
+        type_in("m1", "0")
+        type_in("hero", "b")
+        type_in("second", "s")
+        # It's the item that was drawn, wherever it is by now.
+        bag.reverse()
+        page.update(600, 400)
+        self.assertEqual((lamp.weight, type(lamp.weight), rope["name"], numbers), (12.0, float, "ropees", [7, 80]))
+        self.assertEqual((hero["maker"].name, hero["bag"]), ("Bob", ["maps"]))
+        self.assertIs(page["bag"], bag)
+        self.assertEqual(page.text("all"), "ropees 3;lamp 12;")
+        # What you make of it is what's shown.
+        type_in("w0", "1")
+        page.update(600, 400)
+        self.assertEqual((rope["weight"], type(rope["weight"])), (31, int))
+        rope["weight"] = 30
+        page.update(600, 400)
+        self.assertEqual(page.text("all"), "ropees 30;lamp 12;")
+        # An item that's gone isn't there to change, and the one in its place is another.
+        type_in("w1", "9")
+        bag[1] = Item("bell", 1.0)
+        page.update(600, 400)
+        self.assertEqual((lamp.weight, bag[1].weight), (12.0, 1.0))
+        # An enum's value is its member.
+        lamp.kind = Kind.TOOL
+        page.element("k1").focus()
+        page.press("a", ctrl=True)
+        page.type("gift")
+        page.update(600, 400)
+        self.assertIs(bag[1].kind, Kind.GIFT)
+
+    def test_what_cant_be_typed_in_says_so(self):
+        frozen = dataclasses.make_dataclass("Item", ["name"], frozen=True)("lamp")
+        for bag in [frozen], ("lamp",):
+            with self.subTest(type(bag[0]).__name__):
+                shown = "it.name" if bag[0] is frozen else "it"
+                page = ruin.Page(f"{{{{for it in bag}}}}<input id='n' value='{{{{{shown}}}}}'>{{{{/for}}}}")
+                page["bag"] = bag
+                page.update(300, 200)
+                page.click("n")
+                page.press("End")
+                page.type("s")
+                with self.assertRaisesRegex(ruin.PageWarning, "what's typed in `bag.*` can't be kept: "):
+                    page.update(300, 200)
+                page.update(300, 200)
+                self.assertEqual(page.element("n").value, "lamp")
+
     def test_python_values_of_every_kind(self):
         class Color(enum.Enum):
             RED = "red"

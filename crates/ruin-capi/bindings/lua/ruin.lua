@@ -212,10 +212,11 @@ end
 
 local origin, key_field = ffi.new "RuinOrigin", ffi.new "RuinStr"
 
---- The fields that say which item argument `i` is from, which its list's `data-key` reads.
+--- The fields that say which item argument `i` is from, which its list's `key` reads. Without `i`, which one was typed in.
 local function key_of(model, i)
     local key = {}
-    while C.ruin_model_call_key(model, i - 1, #key, key_field) do
+    while i and C.ruin_model_call_key(model, i - 1, #key, key_field)
+        or not i and C.ruin_model_edit_key(model, #key, key_field) do
         key[#key + 1] = text(key_field)
     end
     return key
@@ -241,6 +242,35 @@ local function pressed(self, call)
         end
     end
     return args, count
+end
+
+--- Sets what was typed in a field of a record or of a list's item, or in an item that's a plain value: in the item that it was
+--- typed in, wherever the game has that by now.
+local function take_edit(self, at, value)
+    local name, field = text(at.name), text(at.field)
+    local list, kind = self.state[name], self.shown.kinds[name]
+    if type(list) ~= "table" then
+        return
+    elseif kind == "record" then
+        list[field] = value
+        return
+    elseif kind ~= "list" then
+        return
+    end
+    local kept, fields, i = self.shown.rows[name], self.shown.fields[name], tonumber(at.row) + 1
+    local now = row_now(kept, fields, list, i, key_of(self.model))
+    if not now then
+        return
+    elseif #fields == 0 then
+        list[now], kept.rows[i], kept.cells[i] = value, value, value
+        return
+    end
+    list[now][field] = value
+    for f = 1, #fields do
+        if fields[f] == field then
+            kept.cells[(i - 1) * kept.width + f] = value
+        end
+    end
 end
 
 --- How many arguments a function names.
@@ -488,8 +518,8 @@ end
 ---
 --- `state`'s names are what markup reads: a number, string or boolean as `{{gold}}`, a table with string keys as a
 --- record, `{{hero.name}}`, and an array as a list, `{{for item in shop}}`, of records or plain values. Change it
---- however you like: the page follows at the next `update`. What the user types into a field with `value="{{name}}"`
---- is written back into it. Functions, and tables inside records, are left out; every name the page uses must be
+--- however you like: the page follows at the next `update`. What the user types into a field with `value="{{name}}"`,
+--- `"{{hero.name}}"` or `"{{item.count}}"` is written back into it, and into that item's own table. Functions, and tables inside records, are left out; every name the page uses must be
 --- there by now, an empty table for an empty list.
 ---
 --- `functions` work out what a page shows, `{{money(gold)}}`, and change nothing. `handlers` are called for the page's
@@ -559,6 +589,9 @@ function Page:update(width, height, scale)
                     self.state[name], shown.values[name] = now, now
                 end
             end
+        end
+        while C.ruin_model_next_edit(self.model, origin, scratch) do
+            take_edit(self, origin, read(scratch))
         end
         local call = ffi.new "RuinCall"
         while self.model and C.ruin_model_next_call(self.model, call) do

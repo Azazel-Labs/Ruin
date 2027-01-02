@@ -151,6 +151,17 @@ namespace Ruin
                 }
             }
 
+            public override void TakeEdit(Origin from, ModelValue typed)
+            {
+                foreach (var n in named)
+                {
+                    if (n.IsNamed(from.Name))
+                    {
+                        n.TakeEdit(from, typed);
+                    }
+                }
+            }
+
             void Changed(object sender, PropertyChangedEventArgs e)
             {
                 lock (changes)
@@ -275,6 +286,32 @@ namespace Ruin
                 /// <summary>Gives the page what changed: all of it, where the property did.</summary>
                 public abstract void Show(bool changed);
 
+                public bool IsNamed(string name) => Name == name;
+
+                /// <summary>Takes what was typed in a field of it, or of one of its items.</summary>
+                public virtual void TakeEdit(Origin from, ModelValue typed)
+                {
+                }
+
+                /// <summary>Sets a property, or says false where it can't be or that's no value of its type.</summary>
+                protected static bool Set(PropertyInfo property, object of, ModelValue typed)
+                {
+                    if (of == null || property.SetMethod == null || !property.SetMethod.IsPublic
+                        || !Scalar.Read(typed, property.PropertyType, out object value))
+                    {
+                        return false;
+                    }
+                    try
+                    {
+                        property.SetValue(of, value);
+                    }
+                    catch (TargetInvocationException e) when (e.InnerException != null)
+                    {
+                        ExceptionDispatchInfo.Capture(e.InnerException).Throw();
+                    }
+                    return true;
+                }
+
                 /// <summary>Stops listening to what the property has.</summary>
                 public virtual void Leave()
                 {
@@ -306,17 +343,9 @@ namespace Ruin
                         return;
                     }
                     known = typed;
-                    if (!Scalar.Read(typed, Property.PropertyType, out object value))
+                    if (!Set(Property, Of.source, typed))
                     {
                         return;
-                    }
-                    try
-                    {
-                        Property.SetValue(Of.source, value);
-                    }
-                    catch (TargetInvocationException e) when (e.InnerException != null)
-                    {
-                        ExceptionDispatchInfo.Capture(e.InnerException).Throw();
                     }
                     if (!Scalar.Of(Property, Of.source).Equals(typed))
                     {
@@ -356,6 +385,29 @@ namespace Ruin
                     Of.model.SetRecord(Name, Array.ConvertAll(fields, f => (f.name, Scalar.Of(f.property, record))));
                 }
 
+                public override void TakeEdit(Origin from, ModelValue typed)
+                {
+                    int f = Array.FindIndex(fields, x => x.name == from.Field);
+                    object record = f < 0 ? null : Property.GetValue(Of.source);
+                    bool copy = record is ValueType;
+                    if (copy && (Property.SetMethod == null || !Property.SetMethod.IsPublic)
+                        || !Set(fields[Math.Max(f, 0)].property, record, typed))
+                    {
+                        return;
+                    }
+                    if (copy)
+                    {
+                        Property.SetValue(Of.source, record);
+                    }
+                    if (!Scalar.Of(fields[f].property, record).Equals(typed))
+                    {
+                        lock (Of.changes)
+                        {
+                            Changed = true;
+                        }
+                    }
+                }
+
                 void Heard(object sender, PropertyChangedEventArgs e)
                 {
                     lock (Of.changes)
@@ -378,6 +430,7 @@ namespace Ruin
             {
                 /// <summary>None in a list of plain values.</summary>
                 readonly (string name, Func<object, ModelValue> read)[] fields;
+                readonly PropertyInfo[] properties;
                 readonly List<object> rows = new List<object>();
                 /// <summary>The items that said they changed.</summary>
                 HashSet<object> changedRows = new HashSet<object>(Same.One);
@@ -385,9 +438,49 @@ namespace Ruin
                 HashSet<object> stale = new HashSet<object>(Same.One);
                 INotifyCollectionChanged heard;
 
-                public Rows(Follower of, PropertyInfo property, PropertyInfo[] fields) : base(of, property) =>
+                public Rows(Follower of, PropertyInfo property, PropertyInfo[] fields) : base(of, property)
+                {
+                    properties = fields;
                     this.fields = Array.ConvertAll<PropertyInfo, (string, Func<object, ModelValue>)>(
                         fields, f => (InMarkup(f), row => Scalar.Of(f, row)));
+                }
+
+                public override void TakeEdit(Origin from, ModelValue typed)
+                {
+                    if (from.Row >= rows.Count)
+                    {
+                        return;
+                    }
+                    // The very item, wherever the collection has it by now.
+                    object row = rows[from.Row];
+                    int f = Array.FindIndex(fields, x => x.name == from.Field);
+                    bool plain = fields.Length == 0, copy = plain || row is ValueType;
+                    var list = copy ? Property.GetValue(Of.source) as IList : null;
+                    object value = null;
+                    // One that's a copy is put back in its place, if it's still there.
+                    if (copy && (list == null || list.IsReadOnly || from.Row >= list.Count || !Equals(list[from.Row], row))
+                        || (plain
+                            ? !Scalar.Read(typed, row?.GetType() ?? typeof(string), out value)
+                            : f < 0 || !Set(properties[f], row, typed)))
+                    {
+                        return;
+                    }
+                    lock (Of.changes)
+                    {
+                        if (copy)
+                        {
+                            Changed = true;
+                        }
+                        else if (!Scalar.Of(properties[f], row).Equals(typed))
+                        {
+                            changedRows.Add(row);
+                        }
+                    }
+                    if (copy)
+                    {
+                        list[from.Row] = plain ? value : row;
+                    }
+                }
 
                 /// <summary>What a collection is of: null when it doesn't say.</summary>
                 public static Type ItemsOf(Type type)

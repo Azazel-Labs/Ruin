@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use super::{Data, List, Value};
+use crate::Change;
 use crate::bind::Var;
 
 /// Where a name's source is, in [`Sources`]: its own for as long as the model is there, whether it has one or not.
@@ -13,13 +14,16 @@ pub(super) type Slot = u32;
 /// Reads a record's field (`None`: the record itself).
 type Field = dyn Fn(Option<&str>) -> Option<Value>;
 
+/// Writes one.
+type Take = dyn Fn(Option<&str>, &Value) -> Change;
+
 #[derive(Clone)]
 pub(super) enum Source {
     Value {
         get: Rc<dyn Fn() -> Value>,
         set: Rc<dyn Fn(&Value)>,
     },
-    Record(Rc<Field>),
+    Record(Rc<Field>, Rc<Take>),
     List(Rc<dyn List>),
     /// A value, a record or a list, whichever it holds now.
     Data(Var<Data>, Rc<dyn List>),

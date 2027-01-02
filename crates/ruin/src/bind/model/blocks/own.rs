@@ -122,21 +122,6 @@ impl Model {
     }
 }
 
-impl Env<'_> {
-    /// Writes what the control of `op` holds to the component's own value it shows. Whether it shows one.
-    pub(super) fn write_own(&self, op: &Op, doc: &Document) -> bool {
-        let Some(var) = op.own().and_then(|(id, at)| self.own(id, at)) else {
-            return false;
-        };
-        if let Some(held) = op.held(doc, self.node)
-            && var.with(|d| d.shown().to_string() != held.to_string())
-        {
-            var.update(|d| d.take(&held));
-        }
-        true
-    }
-}
-
 impl Fragment {
     /// The component's own values, which start now if it has just come.
     pub(super) fn keep<'a>(&mut self, own: &Own, env: &Env<'a>) -> Kept<'a> {

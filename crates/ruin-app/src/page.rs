@@ -54,8 +54,8 @@ pub enum Origin {
     /// The value `name`, or its field: `gold`, `hero.weapon`.
     Value { name: String, field: Option<String> },
     /// An item of a list, or its field: `item`, `item.maker` or `item.maker.name`. The row is the one it was drawn in, and
-    /// [`find_row`](crate::find_row) says where it is now. The key is for a handler in a list with a `data-key`: the fields of
-    /// an item that it reads, `["id"]` for `data-key="item.id"`, and an empty one for the item itself.
+    /// [`find_row`](crate::find_row) says where it is now. The key is for a list with one: the fields of an item that
+    /// it reads, `["id"]` for `{{for item in shop key item.id}}`, and an empty one for the item itself.
     Item {
         list: String,
         row: u32,
@@ -102,11 +102,23 @@ fn arguments(values: &[Data], origins: &Origins) -> Vec<Argument> {
     values.iter().enumerate().map(argument).collect()
 }
 
+/// What the user made of an item of a list, or of a field of one or of a record, with `value="{{item.count}}"`, say.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct Edit {
+    /// Where it is: a value with a field, or an item of a list.
+    pub origin: Origin,
+    pub value: Value,
+}
+
 /// What the input since the last time asks of the app.
 #[derive(Clone, Debug, Default, PartialEq, uniffi::Record)]
 pub struct Taken {
-    /// The values that the user changed, by typing into a field with `value="{{name}}"`, say.
+    /// The values that the user changed, by typing into a field with `value="{{name}}"`, say. One that was changed in a part
+    /// is here as it is by now, all of it.
     pub changed: HashMap<String, Value>,
+    /// The parts of those that were changed, oldest first, for an app that keeps objects of its own: it sets them there and
+    /// leaves what `changed` has of that name.
+    pub edits: Vec<Edit>,
     /// The handlers to call, oldest first.
     pub calls: Vec<Call>,
 }
@@ -182,6 +194,7 @@ pub(crate) struct Live {
     model: Model,
     values: BTreeMap<String, Named>,
     calls: Rc<RefCell<Vec<Call>>>,
+    edits: Vec<Edit>,
     /// Up to which of the document's events the app has heard.
     heard: EventCursor,
     /// Whether the markup has been read.
@@ -208,6 +221,8 @@ impl Live {
         self.bound = true;
         self.doc.set_event_log(true);
         let root = self.doc.tree().root();
+        // From here on the model keeps them.
+        self.model.read_edits();
         let errors = self.model.bind(&mut self.binds, &mut self.doc, root).errors;
         if errors.is_empty() {
             return Ok(());
@@ -222,6 +237,18 @@ impl Live {
     /// the calls.
     fn hear(&mut self) {
         self.binds.take_events(&self.doc, self.heard.read(&self.doc));
+        // Read now: the app may set another list before it takes these.
+        for edit in self.model.read_edits() {
+            let (Some(path), Some(named)) = (&edit.path, self.values.get(&edit.name)) else {
+                continue;
+            };
+            self.edits.extend(named.var.with(|data| {
+                Some(Edit {
+                    origin: Origin::from(&edit.origin(data)),
+                    value: data.at(path)?.into(),
+                })
+            }));
+        }
     }
 
     fn element(&self, id: &str) -> Result<NodeId, PageError> {
@@ -330,6 +357,7 @@ impl Page {
             binds,
             values: BTreeMap::new(),
             calls: Rc::default(),
+            edits: Vec::new(),
             heard: EventCursor::default(),
             bound: false,
             running: false,
@@ -498,7 +526,8 @@ impl Page {
                 }
             }
             let calls = std::mem::take(&mut *p.calls.borrow_mut());
-            Ok(Taken { changed, calls })
+            let edits = std::mem::take(&mut p.edits);
+            Ok(Taken { changed, edits, calls })
         })
     }
 

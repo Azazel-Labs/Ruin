@@ -84,7 +84,7 @@ struct Plan {
     emits: HashSet<String>,
     editable: HashSet<String>,
     checks: Vec<(String, Used)>,
-    targets: Vec<Edit>,
+    targets: Vec<(String, Option<String>)>,
 }
 
 impl Plan {
@@ -576,7 +576,7 @@ impl ComponentLibrary {
             for node in std::iter::once(event.node).chain(doc.tree().ancestors(event.node)) {
                 if let Some(instance) = self.mounted.get_mut(&node) {
                     instance.binds.take_events(doc, std::slice::from_ref(event));
-                    for (name, _) in instance.model.read_edits() {
+                    for Edit { name, .. } in instance.model.read_edits() {
                         let value = instance.inputs[&name].peek();
                         self.edits.push((node, name, value));
                     }

@@ -2,15 +2,17 @@
 //! than Godot has: an int isn't a float there, and a Dictionary is one that the game holds too. So a function or a
 //! handler is given what the game gave, not what the page made of it.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use godot::builtin::VariantType;
 use godot::global::is_same;
 use godot::prelude::*;
-use ruin::bind::{Data, Origin, Part, Var, find_row};
+use ruin::bind::{Data, Edit, Origin, Part, Var, find_row};
 
 use crate::by_name::is_thing;
+use crate::edits::{Typed, put, put_at};
 
 /// Every value of the page's, by its name.
 #[derive(Default)]
@@ -36,21 +38,44 @@ impl AllGiven {
         }
     }
 
-    /// Each value's version, to find what `typed` finds.
-    pub fn versions(&self) -> HashMap<String, u64> {
-        self.0.iter().map(|(n, g)| (n.clone(), g.var.version())).collect()
+    /// What the user changed, of the model's `edits`. It goes before what the game gave earlier in the frame.
+    pub fn typed(&mut self, edits: Vec<Edit>) -> Vec<Typed> {
+        let typed = |edit: Edit| {
+            let given = self.0.get_mut(&edit.name)?;
+            let Some(path) = &edit.path else {
+                given.next = None;
+                return Some(Typed::Whole(edit.name, given.var.peek()));
+            };
+            let part = |of: &Data| Some(Typed::Part(edit.origin(of), of.at(path)?.clone()));
+            given.var.with(part)
+        };
+        edits.into_iter().filter_map(typed).collect()
     }
 
-    /// What the user changed since the `versions` before. It goes before what the game gave earlier in the frame.
-    pub fn typed(&mut self, before: &HashMap<String, u64>) -> Vec<(String, Data)> {
-        let mut typed = Vec::new();
-        for (name, given) in &mut self.0 {
-            if before.get(name) != Some(&given.var.version()) {
-                given.next = None;
-                typed.push((name.clone(), given.var.peek()));
+    /// Sets what was typed in a part of a value in the game's own, which is `now` by now if it's known. Returns what has it
+    /// then, when Godot copies such a value, for whoever gave it. A script's setter may use the page, so `all` is let go of
+    /// while it runs.
+    pub fn put(all: &RefCell<AllGiven>, from: &Origin, value: &Data, now: Option<Variant>) -> Option<Variant> {
+        let (own, key, rest) = {
+            let mut all = all.borrow_mut();
+            let given = all.get_mut(&from.name)?;
+            if let Some(now) = now {
+                given.is_now(now);
             }
+            given.place(from)?
+        };
+        let wrote = match key {
+            Some(key) => put_at(&own, &key, &rest, value),
+            None => put(&own, &rest, value),
+        };
+        let mut all = all.borrow_mut();
+        let given = all.get_mut(&from.name)?;
+        if given.own.as_ref().is_some_and(|now| is_same(now, &own)) {
+            // As the game has it now: what was typed, or what a setter made of it.
+            let wanted = given.wanted.clone();
+            given.set(wrote.clone().unwrap_or(own), wanted);
         }
-        typed
+        wrote.filter(|v| !is_thing_of_its_own(v))
     }
 
     /// The arguments of a function, `args`, which are `from` these values.
@@ -286,6 +311,28 @@ impl Given {
         }
     }
 
+    /// Where what was typed `from` a control goes: the game's own value, the key of the item in it, and the path from there.
+    fn place(&self, from: &Origin) -> Option<(Variant, Option<Variant>, String)> {
+        let own = self.own.clone()?;
+        let path = match &from.part {
+            Part::Value(path) => return Some((own, None, path.to_string())),
+            Part::Field(path) => &**path,
+            Part::Item => "",
+            Part::Row => return None,
+        };
+        let now = self.wanted.rows(&own)?;
+        // By what it is first: what the page has is changed already, so a key that was typed in finds another.
+        let same = self.rows.get(from.row).filter(|was| is_thing_of_its_own(was));
+        let same = same.and_then(|was| nearest(&now, from.row, was));
+        let row = same.or_else(|| self.row_now(&now, from.row, &from.key))?;
+        if own.get_type() != VariantType::DICTIONARY {
+            return Some((own, Some(int(row)), path.to_owned()));
+        }
+        // An entry is made for the page, and its key is what it's found by.
+        let (first, rest) = path.split_once('.').unwrap_or((path, ""));
+        (first == "value").then(|| (own, at(&now[row], "key"), rest.to_owned()))
+    }
+
     /// Where what was drawn as row `row` is in the game's list, `now`. The fields in `key` alone say which it is.
     fn row_now(&self, now: &[Variant], row: usize, key: &[Rc<str>]) -> Option<usize> {
         let was = self.rows.get(row)?;
@@ -297,20 +344,12 @@ impl Given {
                 _ => None,
             })
         };
-        let thing = matches!(
-            was.get_type(),
-            VariantType::DICTIONARY | VariantType::ARRAY | VariantType::OBJECT
-        );
+        let thing = is_thing_of_its_own(was);
         // A key that's worked out from a whole thing says no more than that it's the same one.
         if !key.is_empty() && !(thing && key.iter().any(|f| f.is_empty())) {
             return find(key);
         }
-        let is_it = |i: usize| now.get(i).is_some_and(|v| is_same(v, was));
-        let most = row.max(now.len());
-        let nearest = (0..=most).find_map(|by| {
-            let both = [row.checked_sub(by), Some(row + by)];
-            both.into_iter().flatten().find(|&i| is_it(i))
-        });
+        let nearest = nearest(now, row, was);
         if nearest.is_some() {
             return nearest;
         }
@@ -330,8 +369,21 @@ impl Given {
     }
 }
 
+/// Whether it's one thing wherever it is, and not a copy of it each time.
+pub fn is_thing_of_its_own(value: &Variant) -> bool {
+    use VariantType as T;
+    matches!(value.get_type(), T::DICTIONARY | T::ARRAY | T::OBJECT)
+}
+
+/// The row that `was` has in the list `now`, the one nearest to `row` if it's in it more than once.
+fn nearest(now: &[Variant], row: usize, was: &Variant) -> Option<usize> {
+    let is_it = |i: &usize| now.get(*i).is_some_and(|v| is_same(v, was));
+    let beside = |by| [row.checked_sub(by), Some(row + by)].into_iter().flatten();
+    (0..=row.max(now.len())).find_map(|by| beside(by).find(is_it))
+}
+
 /// What's at `path` in a value: a key, or `value.price` for one in a Dictionary of it.
-fn at(value: &Variant, path: &str) -> Option<Variant> {
+pub fn at(value: &Variant, path: &str) -> Option<Variant> {
     if path.is_empty() {
         return Some(value.clone());
     }
@@ -356,7 +408,7 @@ fn part(of: &Variant, key: &Variant, name: &StringName) -> Option<Variant> {
 }
 
 /// `data` as what it `was` for the game: its own value if that's what it still is, and else one of the same type.
-fn like(data: &Data, was: Option<Variant>) -> Variant {
+pub fn like(data: &Data, was: Option<Variant>) -> Variant {
     let Some(was) = was else { return plain(data) };
     match (data, was.get_type()) {
         (Data::Map(_), VariantType::DICTIONARY | VariantType::OBJECT) => was,
@@ -365,6 +417,7 @@ fn like(data: &Data, was: Option<Variant>) -> Variant {
         (Data::List(_), _) if rows_of(&was).is_some() => was,
         _ if to_data(&was, 0) == *data => was,
         (Data::Num(n), VariantType::FLOAT) => n.to_variant(),
+        (Data::Str(s), VariantType::STRING_NAME) => StringName::from(s.as_str()).to_variant(),
         _ => plain(data),
     }
 }
@@ -386,7 +439,7 @@ fn int(n: usize) -> Variant {
 const DEEPEST: usize = 8;
 
 /// The elements of an Array of any kind.
-fn rows_of(value: &Variant) -> Option<Vec<Variant>> {
+pub fn rows_of(value: &Variant) -> Option<Vec<Variant>> {
     fn each<T: ToGodot>(all: &[T]) -> Vec<Variant> {
         all.iter().map(ToGodot::to_variant).collect()
     }

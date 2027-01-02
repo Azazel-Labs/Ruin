@@ -310,11 +310,38 @@ gradient too. A value that's text by itself, such as `tint` or `fixed(x, 1) + 'p
 is one with a `var()` and a custom property (`style:--full`). A value CSS doesn't take, such as a width of -4px, is a
 problem, and the style stays what it was.
 
-`value` and `checked` go **both ways** when the expression is only a name. `value="{{name}}"` shows `name` in
-the field, and typing changes `name`. A field for a number takes only what's a number: with anything else typed,
-the value stays as it was. Any other expression, `value="{{volume * 100}}"`, goes one way. So does a field,
-`value="{{settings.volume}}"`, which is a problem that says so, unless a handler hears the control (`on:edited`) or it's
-`readonly`: give your class a `volume` of its own that reads and writes the settings.
+`value` and `checked` go **both ways** when the expression is only a name, or a field of one. `value="{{name}}"` shows `name`
+in the field, and typing changes `name`. `value="{{settings.volume}}"` changes that record's `volume`, and a control in a list
+changes its own item:
+
+```html
+{{for item in bag key item.id}}
+  <label>{{item.name}} <input type="number" min="0" value="{{item.count}}"></label>
+{{/for}}
+```
+
+- **It's your own item that changes:** the object, struct, table or Dictionary that you gave the page, in C#, Unity, Godot, Unreal,
+  C++, Lua, Python and for a Rust struct. When your program moved the item since the page was drawn, the change goes with it. An
+  item that's gone takes none.
+- **An item that's a plain value** is written in its place: `{{for name in names}}<input value="{{name}}">{{/for}}`. So is a field
+  of a field, `value="{{item.maker.name}}"`, and a list in a list.
+- **A field for a number** takes only what's a number: with anything else typed, the value stays as it was. What's typed stays as it
+  is on the way, so "1." doesn't turn into "1" before the 5 of "1.5".
+- **Any other expression,** `value="{{volume * 100}}"`, goes one way, and so does a row's number.
+- **With a handler that hears the control,** `on:edited="{{counted(item)}}"`, a field or an item isn't written: the program reads
+  the control and makes the change. Nor is one from a `readonly` control.
+
+What can't be written, such as a property with no setter, is a problem that says so. In Rust, a `Record` of your own says what
+it takes in `Record::take`, and the structs of `#[derive(PageOf)]` need nothing. In C the host keeps the values, so
+`ruin_model_next_edit` says what was typed where:
+
+```c
+RuinOrigin at;
+RuinModelValue value;
+while (ruin_model_next_edit(model, &at, &value)) {
+    if (ruin_str_is(at.name, "bag") && ruin_str_is(at.field, "count")) bag->items[at.row].count = (int)value.number;
+}
+```
 
 The program gives the name its first value, which also says whether it's a number, a text or a yes or no. A control
 doesn't make a name by itself: until the program does, what's typed or dragged in it goes nowhere, and asking an engine's
@@ -500,10 +527,11 @@ branch stops reading it.
 
 `bind:value` connects the control to the caller's writable name or field. Changes travel both ways.
 Use the input's own name after `bind:`, for example `bind:enabled` for `checked="{{enabled}}"`.
-You can forward the binding through another component. A calculation, a loop variable, a second
+You can forward the binding through another component, and bind an item of a list or its field,
+`bind:value="{{item.count}}"`. A calculation, a row's number, a second
 value for the same input or a template with no matching editable control is an error.
 For fields, supply an existing scalar in `Model::data` or a nested struct with `PageOf`.
-An ordinary control such as `<input value="{{name}}">` still writes a bare model name directly.
+An ordinary control, `<input value="{{name}}">` or `<input value="{{item.count}}">`, writes what it shows without `bind:`.
 
 ### A component's own values
 
@@ -821,7 +849,7 @@ The events used most:
 |---|---|
 | `activated` | a button or link was clicked, or pressed with a key or a gamepad |
 | `submitted` | Enter was pressed in a text field |
-| `edited` | what a control holds changed. Its value is written first, so the handler sees the new one |
+| `edited` | what a control holds changed. The value that it's bound to by name is written first, so the handler sees the new one |
 | `focused` | the element got the focus |
 | `context-menu` | a right click, or a long press |
 
@@ -846,7 +874,7 @@ Where the result stays the same, the page needs no change.
 - **A component** is worked out when something it reads changes: an input's value, a value of its own, or one field of the
   record it was given. When it isn't, neither is anything in it. One that the page fills a slot of from code runs each time.
 - **A control in a row** is set back to its record's value when the list changes, as one outside is when its value is set. So what's typed
-  in a field that only shows (`value="{{item.name}}"`) goes at the next change of the list.
+  in a field that only shows (`value="{{item.price * 2}}"`) goes at the next change of the list.
 - **`a && b`, `a ? b : c`** read only what they need: `ready && slow(x)` doesn't call `slow` until `ready` is true.
 
 ## When something's wrong
@@ -862,7 +890,7 @@ Nothing in the markup stops the page. What's wrong is told once, with its place,
 | an event there isn't | ``there's no event `clicked` ``, and the names there are |
 | a style CSS doesn't take | `` `style:width`: `` and what's wrong with it |
 | a function or handler that failed | `` `money` failed: `` and its message |
-| a control that can't write what it shows | `` `value="{{settings.volume}}"`: what's typed or picked here isn't written back `` |
+| a control that can't write what it shows | `` `{{settings.volume}}`: what's typed or picked here can't be written back: ``, and why |
 
 The first five, and a property there isn't, are found when the page is bound: `Bound::errors` in Rust,
 `ruin_model_problems` in C, an exception from C#'s `Model.Of`. The others are found as the page runs: ask `Model::take_problems`, `ruin_model_take_problems` or `TakeProblems` each
@@ -879,8 +907,6 @@ function that failed shows nothing, and so does a name a script or a Godot game 
 - **Reach into a list by a number, or ask how long a text is:** there's no `items[0]` or `name.length`. Give the page a value or
   a function for it. A field's own field, `item.owner.name`, is fine, except with `Model::record`, `Model::list` and the `ruin_model_set_…`
   calls, unless the host gives a field that name.
-- **Bind a control in a list both ways, or one to a field:** `value="{{item.count}}"` shows the count, and typing doesn't
-  change it. It's a problem that says so.
 - **Mix the two in Unreal:** while a view is bound to an object, `SetData`, `SetNumber`, `SetHandler` and the like do nothing,
   and there's no `SetFunction`. The integration kit's plugin binds an object, but its page is opened from memory: it has no
   `ShowPage`.

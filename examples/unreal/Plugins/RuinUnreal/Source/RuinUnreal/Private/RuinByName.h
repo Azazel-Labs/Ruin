@@ -44,6 +44,7 @@ public:
 		if (const FMapProperty* const* Map = Maps.Find(Type))
 		{
 			Out.push_back(MemberOf("Key", (*Map)->KeyProp));
+			Out.back().can_set = false; // The map finds its entries by those.
 			Out.push_back(MemberOf("Value", (*Map)->ValueProp));
 			return;
 		}
@@ -199,6 +200,11 @@ public:
 		if (const FArrayProperty* Array = CastField<FArrayProperty>(Property)) { return HoldsOf(Array->Inner); }
 		if (const FSetProperty* Of = CastField<FSetProperty>(Property)) { return HoldsOf(Of->ElementProp); }
 		return ruin::Holds::Record;
+	}
+
+	virtual bool can_set_rows(const ruin::Member& List) override
+	{
+		return !Unwrapped(static_cast<const FProperty*>(List.member))->IsA<FSetProperty>();
 	}
 
 	virtual size_t count(ruin::Place List) override

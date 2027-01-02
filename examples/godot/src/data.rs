@@ -10,6 +10,7 @@ use ruin::bind::{BindError, Binding, Bindings, Data, Model, Origin, Part, Record
 use ruin::{Document, Event, EventCursor};
 
 use crate::by_name::ByName;
+use crate::edits::Typed;
 use crate::given::{AllGiven, Given, Wanted, to_data, to_variant};
 use crate::view::RuinView;
 
@@ -71,8 +72,9 @@ impl RuinView {
 
     /// Finds the page's values in `follower`, a script object of another language that has them under the names markup
     /// uses. It's called with what is wanted and an argument: `uses`, the names the page that opened uses; `frame`, to
-    /// `_give` what changed; `typed`, a name and what the user made of it; `call`, a name, the arguments of a function or
-    /// a handler that `_give_call` said it has, and where a handler's are from.
+    /// `_give` what changed; `typed`, a name and what the user made of it; `edited`, where in a list or a record that was,
+    /// as for an argument, and what it's now; `call`, a name, the arguments of a function or a handler that `_give_call`
+    /// said it has, and where a handler's are from.
     #[func(rename = _follow)]
     fn follow(&mut self, follower: Callable) {
         self.data.follower = Some(follower);
@@ -207,14 +209,35 @@ impl RuinView {
         let (script, own) = (self.data.script.clone(), self.data.own.clone());
         self.with_host(|_| {
             if let Some(follower) = &follower {
-                for (name, value) in typed {
-                    let typed = varray![&name.to_variant(), &to_variant(&value)];
-                    follower.call(&["typed".to_variant(), typed.to_variant()]);
+                for typed in typed {
+                    let (what, typed) = match typed {
+                        Typed::Whole(name, value) => ("typed", varray![&name.to_variant(), &to_variant(&value)]),
+                        Typed::Part(from, value) if own.contains(&*from.name) => {
+                            AllGiven::put(&given, &from, &value, None);
+                            continue;
+                        }
+                        Typed::Part(from, value) => ("edited", varray![&origin(&Some(from)), &to_variant(&value)]),
+                    };
+                    follower.call(&[what.to_variant(), typed.to_variant()]);
                 }
-            } else if let Some(script) = &script {
-                for (name, _) in typed {
-                    let value = given.borrow().get(&name).map(Given::value);
-                    script.take(&name, &value.unwrap_or_default());
+            } else {
+                for typed in typed {
+                    match (typed, &script) {
+                        (Typed::Whole(name, _), Some(script)) => {
+                            let value = given.borrow().get(&name).map(Given::value);
+                            script.take(&name, &value.unwrap_or_default());
+                        }
+                        (Typed::Part(from, value), Some(script)) if !own.contains(&*from.name) => {
+                            let now = script.value(&from.name);
+                            if let Some(wrote) = AllGiven::put(&given, &from, &value, now) {
+                                script.take(&from.name, &wrote);
+                            }
+                        }
+                        (Typed::Part(from, value), _) => {
+                            AllGiven::put(&given, &from, &value, None);
+                        }
+                        (Typed::Whole(..), None) => {}
+                    }
                 }
             }
             for c in called {
@@ -316,8 +339,8 @@ pub struct PageData {
     bound: Option<Vec<Binding>>,
     /// Where the page's events were read to, for what the user changed.
     seen: EventCursor,
-    /// What the user changed that the follower isn't told of yet.
-    typed: Vec<(String, Data)>,
+    /// What the user changed that the game's own values don't have yet.
+    typed: Vec<Typed>,
     /// What the follower found wrong, until it's told.
     pub warnings: Vec<String>,
     /// The names the game gave itself, by `set_data` and the others: they stay the game's.
@@ -343,6 +366,7 @@ impl Default for PageData {
         let model = Model::new(&binds);
         model.set_accepts_late_names(true);
         model.set_function_origins(true);
+        model.read_edits(); // From now on it keeps them.
         PageData {
             binds,
             model,
@@ -508,18 +532,18 @@ impl PageData {
         }
     }
 
-    /// Takes what the user changed into its values, and keeps which those are when there's a follower to tell.
+    /// Takes what the user changed into the page's values, and keeps which those are, for the game's.
     fn take_events(&mut self, doc: &Document, events: &[Event]) {
         if events.is_empty() {
             return;
         }
-        let before = self.given.borrow().versions();
         self.binds.take_events(doc, events);
-        let typed = self.given.borrow_mut().typed(&before);
-        if self.follower.is_some() || self.script.is_some() {
-            let its = typed.into_iter().filter(|(name, _)| !self.own.contains(name));
-            self.typed.extend(its);
-        }
+        let typed = self.given.borrow_mut().typed(self.model.read_edits());
+        let follows = self.follower.is_some() || self.script.is_some();
+        self.typed.extend(typed.into_iter().filter(|t| match t {
+            Typed::Whole(name, _) => follows && !self.own.contains(name),
+            Typed::Part(..) => true,
+        }));
     }
 
     /// The names the open page uses, the first time it's asked.
