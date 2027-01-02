@@ -107,6 +107,7 @@ pub fn run(scene: Scene, frames: Frames) -> Stats {
         | Scene::Gizmos
         | Scene::Layers
         | Scene::HoverRecorded
+        | Scene::HoverPage
         | Scene::Document { .. }
         | Scene::OpenDocument { .. } => unreachable!("a scene for Ruin only"),
         Scene::Startup => {

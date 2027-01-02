@@ -135,7 +135,7 @@ fn button_centers(doc: &Document) -> Vec<(f32, f32)> {
 fn open(scene: Scene) -> Result<(Document, Viewport), String> {
     let doc = |name: &str, html: &str| Document::from_html(name, html);
     Ok(match scene {
-        Scene::Startup | Scene::Idle | Scene::Restyle | Scene::Resize => (
+        Scene::Startup | Scene::Idle | Scene::Restyle | Scene::Resize | Scene::HoverPage => (
             doc("dashboard.html", &dashboard_html()),
             viewport(WIDTH, DASHBOARD_HEIGHT),
         ),
@@ -473,6 +473,24 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
                     let target = doc.hit_test(x, y);
                     hover.set(&mut doc, target);
                     let damage = doc.update(viewport(WIDTH, BUTTONS_HEIGHT));
+                    upload(gpu, &mut doc, damage)
+                },
+                &mut submit,
+            )
+        }
+        Scene::HoverPage => {
+            let (mut doc, at) = opened(scene);
+            let damage = doc.update(at);
+            upload(gpu, &mut doc, damage);
+            let centers = button_centers(&doc);
+            let mut hover = compat::Hover::new();
+            measure_with(
+                frames,
+                |i| {
+                    let (x, y) = centers[i % centers.len()];
+                    let target = doc.hit_test(x, y).filter(|_| i % 2 == 0);
+                    hover.set(&mut doc, target);
+                    let damage = doc.update(at);
                     upload(gpu, &mut doc, damage)
                 },
                 &mut submit,
