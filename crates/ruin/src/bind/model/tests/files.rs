@@ -106,7 +106,7 @@ fn a_picture_with_braces_in_its_address_is_drawn() {
         assert_eq!(open(&html).wanted_animations(), pair[..1]);
     }
     // Without its file, it's said.
-    let doc = open("<img src='icon{{1}}.svg'>");
+    let mut doc = open("<img src='icon{{1}}.svg'>");
     assert!(doc.lints().iter().any(|d| d.code == "file-not-loaded"));
     // One that waits for a value is told of.
     for src in [
