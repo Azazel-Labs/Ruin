@@ -22,6 +22,7 @@ mod city_tests;
 mod combat_tests;
 #[cfg(test)]
 mod deck_tests;
+mod fmt;
 mod gpu_time;
 mod help;
 mod inspect;
@@ -110,6 +111,7 @@ struct Args {
     look: Look,
     /// What a page in `.rnx` files is given.
     rnx: rnx::Given,
+    fmt: fmt::Given,
 }
 
 /// Another system's look, to see on this one: `--platform`, `--color-scheme`, `--paper` and `--pad`.
@@ -245,6 +247,7 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
         },
         look: Look::default(),
         rnx: rnx::Given::default(),
+        fmt: fmt::Given::default(),
     };
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -393,6 +396,13 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             "--page" => args.page_name = Some(it.next().ok_or("--page needs a page's name")?),
             "--no-open" => args.open = false,
             "--export" => args.export = Some(it.next().ok_or("--export needs a directory")?.into()),
+            "--check" if args.command == "fmt" => args.fmt.check = true,
+            "--width" if args.command == "fmt" => {
+                let v = it.next().ok_or("--width needs a number of characters")?;
+                let width = v.parse().ok().filter(|w| (20..=1000).contains(w));
+                args.fmt.width = Some(width.ok_or_else(|| format!("bad --width `{v}`: expected 20 to 1000"))?);
+            }
+            "-" if args.command == "fmt" => args.fmt.input = true,
             "--json" => args.json = true,
             "--access" => args.access = true,
             "--deck" => args.deck = true,
@@ -463,6 +473,7 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             s if s.starts_with('-') => {
                 return Err(help::mistake(&args.command, &format!("unknown option `{s}`")));
             }
+            _ if args.command == "fmt" => args.fmt.paths.push(a.into()),
             _ if args.page.is_none() => args.page = Some(a.into()),
             _ => return Err(help::mistake(&args.command, &format!("unexpected argument `{a}`"))),
         }
@@ -489,7 +500,7 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let has_rnx = args.command != "view" && args.page.as_deref().is_some_and(rnx::is_one);
+    let has_rnx = args.command == "fmt" || (args.command != "view" && args.page.as_deref().is_some_and(rnx::is_one));
     let ran = if has_rnx {
         rnx::with_room(|| run(args))
     } else {
@@ -548,6 +559,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
         }
         "render" | "check" | "dump" => draw(&args),
         "cook" => cook(&args),
+        "fmt" => fmt::run(&args.fmt),
         "upgrade" => upgrade::run(args.page.as_deref(), args.from.as_deref(), args.write),
         other => Err(help::unknown_command(other)),
     }

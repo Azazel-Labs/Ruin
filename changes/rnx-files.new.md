@@ -25,6 +25,9 @@ Props have types as precise as TypeScript's: `size: "small" | "large"`, `crew?: 
 `type BoatProps = { … }` to share them between files. `size="smal"` is told at its place before the page runs, with what it was
 meant to be. Habits from JavaScript, `===`, `null`, `(e) => …` and `export` among them, are told with what Rune has for them.
 
+`ruin fmt` lays these files out, markup, code and CSS together, as Prettier does `.tsx`. `--check` is for a build, and `ruin fmt -`
+for an editor that formats as you save. It never changes what a page does, down to the spaces between words.
+
 The `ruin` command knows these files too: `ruin view ui/main.rnx` opens a page as you write it, and `ruin render`, `ruin record`
 and `ruin check` (with `--json` for an editor) draw one and say what's wrong with it. `--prop name=Ada` gives `App` a prop, and
 `--in page.html` has the page it goes in.

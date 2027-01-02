@@ -110,4 +110,6 @@ and a loop that doesn't end, which is stopped.
 `python ../../scripts/webp-anim.py target/film/game low-tide.webp --fps 15 --size 1100x720`, and the same with
 `target/film/mistake` and `mistake.webp`.
 
+The files are laid out with `ruin fmt`, which the tests check.
+
 Saved games are left out: the game's state is a Rust struct, so how to keep it is up to your game.

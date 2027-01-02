@@ -39,6 +39,7 @@ mod check;
 mod events;
 mod files;
 mod form;
+mod format;
 mod hooks;
 mod markup;
 mod node;
@@ -55,6 +56,7 @@ mod value;
 pub use app::App;
 pub use background::background;
 pub use files::Files;
+pub use format::{WIDTH, format};
 pub use ui::Ui;
 
 pub use crate::__rnx_files as files;

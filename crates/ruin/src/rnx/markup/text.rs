@@ -1,7 +1,7 @@
 //! The texts of markup: literals, what's said between tags, and entities.
 
 /// How long the literal is that `rest` starts with, its quotes too.
-pub(super) fn quoted(rest: &str, quote: char) -> usize {
+pub(in crate::rnx) fn quoted(rest: &str, quote: char) -> usize {
     let mut escaped = false;
     for (i, c) in rest.char_indices().skip(1) {
         if c == quote && !escaped {

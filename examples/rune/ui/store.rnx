@@ -63,10 +63,12 @@ pub fn Store() {
         {if all.is_empty() {
             <Empty>There's nothing here yet. Send a boat out, and see what it brings.</Empty>
         } else if finds.is_empty() {
-            <Empty>Nothing like that. Try another search, or <button onclick={|| {
-                typed.value = "";
-                kind.value = "All";
-            }}>show everything</button></Empty>
+            <Empty>
+                Nothing like that. Try another search, or <button onclick={|| {
+                    typed.value = "";
+                    kind.value = "All";
+                }}>show everything</button>
+            </Empty>
         } else {
             <ul>
                 {for f in finds { <Find key={f.id} find={f} /> }}

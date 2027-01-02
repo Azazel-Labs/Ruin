@@ -33,7 +33,7 @@ use std::sync::Arc;
 use super::types::{Alias, Literal};
 use branch::Branch;
 pub(super) use props::{Needed, Prop, Signature};
-use text::quoted;
+pub(super) use text::quoted;
 
 /// What a [`Site`] is of.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -132,7 +132,7 @@ impl Compiled {
 }
 
 /// Elements that have nothing in them, and no closing tag.
-const VOID: [&str; 5] = ["br", "hr", "img", "input", "wbr"];
+pub(super) const VOID: [&str; 5] = ["br", "hr", "img", "input", "wbr"];
 /// The functions that are told which one they are.
 const HOOKS: [&str; 12] = [
     "use_state",
@@ -827,7 +827,7 @@ impl<'a> Compiler<'a> {
 }
 
 /// Whether `text` starts with a `<style>`.
-fn is_style(text: &str) -> bool {
+pub(super) fn is_style(text: &str) -> bool {
     let after = text.strip_prefix("<style");
     after.is_some_and(|a| a.starts_with(|c: char| c == '>' || c == '/' || c.is_whitespace()))
 }

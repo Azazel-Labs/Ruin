@@ -56,6 +56,7 @@ ruin check  page.html [--json]                                        report eve
 ruin dump   page.html [--json]                                        the laid-out boxes and text
 ruin cook   page.html | folder [-o DIR]                               parse pages now, for a game to open them without
                                                                        doing so (see "Pages cooked for a build")
+ruin fmt    [files or folders] [--check]                              lay out .rnx files the one way; --check only says which
 ruin upgrade [folder] [--from 0.220] [--write]                        move a project to this Ruin: show what has another
                                                                        name now, or change it (see "Moving to a newer Ruin")
 ruin playground [--port N] [--no-open]                                edit a page in a browser and see it drawn as you type
