@@ -254,7 +254,14 @@ where
                 ) && style.size.height.is_auto()
                     && (style.contain.contains(crate::flow::Contain::BLOCK_SIZE) || !style.max_size.height.is_auto())
             });
-            if !shortest && (auto_block || !matches!(own.available_space.width, AvailableSpace::Definite(_))) {
+            // A grid sizing rows asks for the item's max-content contribution
+            // before it has a track size. Its own height is not a wrapping limit.
+            let intrinsic_row =
+                in_grid && own.available_space.width == AvailableSpace::MaxContent && own.parent_size.width.is_none();
+            if !shortest
+                && !intrinsic_row
+                && (auto_block || !matches!(own.available_space.width, AvailableSpace::Definite(_)))
+            {
                 let available = own
                     .parent_size
                     .width

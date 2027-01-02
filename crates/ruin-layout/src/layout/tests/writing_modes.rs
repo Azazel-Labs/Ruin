@@ -180,6 +180,31 @@ fn horizontal_lines_use_the_physical_width_of_a_vertical_scroller() {
     assert_eq!(p.by_id("line").rect.w, 90.0);
 }
 
+#[test]
+fn an_orthogonal_max_content_row_can_exceed_the_grid_height() {
+    let p = page(
+        "<div id='grid'><div id='item'><span></span><span id='second'></span></div></div>",
+        "body { margin: 0 } #grid { display: grid; width: 80px; height: 100px; grid-template-rows: max-content }
+         #item { writing-mode: vertical-lr; line-height: 0 } span { display: inline-block; width: 20px; height: 80px }",
+        fixed(500.0, 400.0),
+    );
+    assert_eq!(p.by_id("item").rect.h, 160.0);
+    assert_eq!(p.by_id("second").rect.y, 80.0);
+}
+
+#[test]
+fn an_orthogonal_grid_item_wraps_to_the_grid_height_when_sizing_columns() {
+    let p = page(
+        "<div id='flex'><div id='grid'><div id='item'><span></span><span id='second'></span></div></div><div>text</div></div>",
+        "body { margin: 0 } #flex { display: flex; width: 100px; overflow: hidden }
+         #grid { display: grid; height: 100px } #item { writing-mode: vertical-lr; line-height: 0 }
+         span { display: inline-block; width: 50px; height: 100px }",
+        fixed(500.0, 400.0),
+    );
+    assert_eq!(p.by_id("grid").rect.w, 100.0);
+    assert_eq!(p.by_id("second").rect.x, 50.0);
+}
+
 /// An orthogonal box with a height lays its lines that long; one in vertical-lr stacks its blocks rightwards.
 #[test]
 fn orthogonal_boxes_take_their_own_height() {
