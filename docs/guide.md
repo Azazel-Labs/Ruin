@@ -613,7 +613,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   such an element can't use (a transform, a size, a filter, a clip path or mask, `isolation`)
   `ruin check` reports; make it `display: inline-block` to give it a box. `filter` (blur, drop shadows, and the color functions, run
   together as one matrix) draws into a pass the size of the element, a blur in two more (a big blur, four pixels or more, in four, at
-  a fraction of the size, animated or not). `backdrop-filter` runs the
+  a fraction of the size, animated or not). On an `<svg>` it draws all that's in it; on an element inside one it isn't drawn, and
+  `ruin check` says so. `backdrop-filter` runs the
   same functions over all that's under an element (frosted glass): the page, game canvases and the engine's frame.
 - **Transforms:** `transform` with `translate`, `scale`, `rotate`, `skew` (and their X and Y forms) and `matrix()`,
   `transform-origin`, and the `translate`, `rotate` and `scale` properties, which apply before `transform` and
@@ -996,7 +997,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `white-space` is the shorthand of `white-space-collapse` (`collapse`, `discard`, `preserve`,
   `preserve-breaks`, `preserve-spaces`, `break-spaces`) and `text-wrap-mode` (`wrap`, `nowrap`); `text-wrap`
   sets `text-wrap-mode` and `text-wrap-style` (`auto`, `balance`, `pretty`, `stable`). Balanced lines come out
-  near the same width; `pretty` keeps a paragraph's last line from being a lone word. A `white-space: nowrap`
+  near the same width, and break no word that fits its box; `pretty` keeps a paragraph's last line from being a lone word. A `white-space: nowrap`
   element in a paragraph that wraps keeps its own words on one line. A `<br>`, or a kept newline, at the end of a
   block adds no empty line: write two for one. A preserved tab reaches
   the next stop of `tab-size` (a number of spaces or a length). `text-indent` (a length, or a percentage of

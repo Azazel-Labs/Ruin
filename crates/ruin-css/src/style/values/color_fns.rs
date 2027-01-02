@@ -425,6 +425,7 @@ fn color_mix(args: &mut Input<'_, '_>) -> Option<Color> {
                 args.pos += 1;
                 Some(p as f64 / 100.0)
             }
+            Some(Tok::Function(f)) if is_math(&lowercase(f)) => math_percentage(args),
             _ => None,
         };
         let before = pct(args);
@@ -453,6 +454,33 @@ fn color_mix(args: &mut Input<'_, '_>) -> Option<Color> {
     let (w1, w2) = (p1 / total, p2 / total);
     let c = mixing.mix([(a, w1), (b, w2)]);
     Some(c.with_alpha((f64::from(c.a) * total.min(1.0)) as f32))
+}
+
+/// A math function that works out to a percentage, next, as a fraction within 0 and 1, which CSS holds the result of one
+/// to where a plain percentage beyond them is invalid. Takes nothing when it isn't one: a number, or the two added.
+fn math_percentage(args: &mut Input<'_, '_>) -> Option<f64> {
+    let start = args.pos;
+    // A percentage is as many times more as `100%` stands for, where a number stays and the two added do neither.
+    let mut at = |percent: f64| {
+        args.pos = start;
+        let refs = Refs {
+            names: [""; 3],
+            origin: None,
+            percent,
+            hue: false,
+        };
+        channel(args, &refs).flatten()
+    };
+    let (one, two) = (at(1.0), at(2.0));
+    let written = args.toks[start..args.pos].iter();
+    let found = written.clone().any(|t| matches!(t.tok, Tok::Percentage(_)));
+    match (one, two) {
+        (Some(one), Some(two)) if found && (two - 2.0 * one).abs() < 1e-9 => Some(one.clamp(0.0, 1.0)),
+        _ => {
+            args.pos = start;
+            None
+        }
+    }
 }
 
 /// A color interpolation method: the space `color-mix()` or a gradient mixes in, and the way it goes from one hue

@@ -907,6 +907,25 @@ fn a_rule_with_only_an_attribute_applies_in_cascade_order_to_elements_that_have_
 }
 
 #[test]
+fn a_filter_on_what_an_svg_draws_warns() {
+    let svg = "<svg><g><rect/></g></svg><p>Text</p>";
+    for (css, warnings) in [
+        ("g { filter: blur(4px) }", 1),
+        ("rect { filter: drop-shadow(0 0 4px blue) }", 1),
+        ("rect { filter: none }", 0),
+        ("svg, p { filter: blur(4px) }", 0),
+    ] {
+        let d = doc(svg, css);
+        assert_eq!(d.diags.len(), warnings, "{css}: {:?}", d.diags);
+        assert!(
+            d.diags
+                .iter()
+                .all(|d| d.code == "unsupported-value" && d.help.is_some())
+        );
+    }
+}
+
+#[test]
 fn svg_pattern_strokes_warn_at_the_declaration_but_pattern_fills_and_gradient_strokes_do_not() {
     let svg = r##"<svg><defs><pattern id="p" width="1" height="1"/><linearGradient id="g"/></defs>
         <circle fill="url(#p)" stroke="url(#g)"/><rect stroke="url(#p) green"/><ellipse/></svg>"##;

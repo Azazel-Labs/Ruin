@@ -333,6 +333,29 @@ impl TextEngine {
         Some((glyph, advance))
     }
 
+    /// `style` with lines that end between words alone, for text that may be broken in a word too wide for its line: made
+    /// narrower to balance it, a line is never to break a word that fits `width`. `None` when one doesn't fit.
+    fn between_words(
+        &mut self,
+        text: &str,
+        ids: &[FontId],
+        spans: &[Span],
+        style: &ParagraphStyle,
+        fallback: FontId,
+        width: f32,
+    ) -> Option<ParagraphStyle> {
+        if style.break_words != BreakWords::Overflowing {
+            return Some(*style);
+        }
+        let style = ParagraphStyle {
+            break_words: BreakWords::Never,
+            ..*style
+        };
+        let mut whole = Paragraph::default();
+        self.lay_lines(text, ids, spans, &style, fallback, &mut whole);
+        (whole.content_width <= width + 1e-3).then_some(style)
+    }
+
     /// Sets `out`, laid out `width` wide, again as `wrap_style` balances it: the narrowest width that keeps its
     /// lines as many and none overflowing, found by halving; its content width stays the unbalanced one, which
     /// is what it's sized by.
@@ -370,6 +393,9 @@ impl TextEngine {
             WrapStyle::Pretty if words(out) => return,
             WrapStyle::Pretty => (width, 0.75 * width, 6),
         };
+        let Some(style) = self.between_words(text, ids, spans, style, fallback, width) else {
+            return;
+        };
         let unbalanced = out.content_width;
         // Cut, it's to have as much of the text in as many lines.
         let cut = out.clamped.then(|| out.lines.last().map_or(0, |l| l.range.end));
@@ -377,7 +403,7 @@ impl TextEngine {
         let lay = |engine: &mut TextEngine, w: f32, p: &mut Paragraph| {
             let at = ParagraphStyle {
                 width: Some(w),
-                ..*style
+                ..style
             };
             engine.lay_lines(text, ids, spans, &at, fallback, p);
             if spaced {

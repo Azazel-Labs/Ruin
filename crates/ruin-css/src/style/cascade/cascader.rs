@@ -1446,6 +1446,21 @@ where
             );
         }
     }
+    // An svg is filtered whole, not what's drawn in it.
+    if in_svg_parent && !style.filter.is_empty() {
+        let declared = decls().rfind(|(_, d, _, _)| matches!(&d.decl, Decl::Filter(f) if !f.is_empty()));
+        if let Some((src, d, _, _)) = declared {
+            ctx.report(
+                Diagnostic::warning(
+                    "unsupported-value",
+                    src,
+                    d.span,
+                    "a `filter` on an element inside an `svg` isn't drawn",
+                )
+                .with_help("put the filter on the `svg` element, with what it's for in an `svg` of its own"),
+            );
+        }
+    }
     // An svg element inside an svg isn't placed along a motion path.
     if in_svg_parent && style.has_motion_path() {
         let declared = decls().rfind(|(_, d, _, _)| matches!(d.decl, Decl::OffsetPath(..)));

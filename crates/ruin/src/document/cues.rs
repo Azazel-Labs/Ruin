@@ -105,8 +105,10 @@ impl Document {
             return false;
         }
         self.tree.touch(node, crate::dom::Touch::Restarted);
-        if !self.animating.restart.contains(&node) {
-            self.animating.restart.push(node);
+        for n in std::iter::once(node).chain(self.tree.generated(node).into_iter().flatten()) {
+            if !self.animating.restart.contains(&n) {
+                self.animating.restart.push(n);
+            }
         }
         true
     }

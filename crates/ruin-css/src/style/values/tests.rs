@@ -470,6 +470,45 @@ fn color_mix_mixes_in_the_space_asked() {
     assert!(short[2] > short[1] && long[1] > long[2], "{short:?} {long:?}");
     // White has no hue in HSL, so it takes red's: hsl(0 50% 75%).
     near("color-mix(in hsl, white, red)", [0.875, 0.625, 0.625, 1.0], 1e-6);
+    // Percentages worked out, before the color or after it, and held to 0% and 100%.
+    near(
+        "color-mix(in srgb, red calc(20% + 5%), blue)",
+        [0.25, 0.0, 0.75, 1.0],
+        1e-6,
+    );
+    near(
+        "color-mix(in srgb, calc(100% * 0.25) red, blue)",
+        [0.25, 0.0, 0.75, 1.0],
+        1e-6,
+    );
+    near(
+        "color-mix(in srgb, red, blue min(75%, 90%))",
+        [0.25, 0.0, 0.75, 1.0],
+        1e-6,
+    );
+    near(
+        "color-mix(in srgb, red calc(60% * 2), blue)",
+        [1.0, 0.0, 0.0, 1.0],
+        1e-6,
+    );
+    near(
+        "color-mix(in srgb, red calc(0% - 20%), blue)",
+        [0.0, 0.0, 1.0, 1.0],
+        1e-6,
+    );
+    for not_one in [
+        "calc(0.5)",
+        "calc(50% + 0.1)",
+        "calc(50% * 50%)",
+        "calc(50%",
+        "calc(1px)",
+    ] {
+        assert_eq!(
+            rgba(&format!("color-mix(in srgb, red {not_one}, blue)")),
+            None,
+            "{not_one}"
+        );
+    }
     assert_eq!(rgba("color-mix(red, blue)"), None);
     assert_eq!(rgba("color-mix(in srgb, red 120%, blue)"), None);
     assert_eq!(rgba("color-mix(in srgb, red 0%, blue 0%)"), None);

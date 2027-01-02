@@ -195,6 +195,43 @@ fn balanced_lines_are_near_the_same_width() {
     assert!(gap(&balanced) < gap(&auto) && gap(&balanced) < 40.0);
 }
 
+/// Text whose long words may be broken is balanced between words: one that fits its box stays whole.
+#[test]
+fn balancing_breaks_no_word_that_fits() {
+    for wrap in [
+        "overflow-wrap: anywhere",
+        "overflow-wrap: break-word",
+        "word-break: break-word",
+    ] {
+        for (words, style) in [
+            ("aa bbbbbbbbbb cc", "balance"),
+            ("bbbbbbbbbb cc", "balance"),
+            ("aaaa bbbbbbbbbb cc", "pretty"),
+        ] {
+            let css = format!("{CSS} div {{ width: 100px; text-wrap: {style}; {wrap} }}");
+            let p = page(&format!("<div>{words}</div>"), &css, fixed(400.0, 300.0));
+            let lines = &text(&p, words).paragraph.lines;
+            assert!(lines.len() > 1, "{words}");
+            for l in lines {
+                let end = l.range.end;
+                assert!(
+                    end == words.len() || words[..end].ends_with(' ') || words[end..].starts_with(' '),
+                    "{style}, {wrap}: {:?}",
+                    &words[l.range.clone()]
+                );
+            }
+        }
+    }
+    // One too wide for it is broken where it fills its line.
+    let css = |style| format!("{CSS} div {{ width: 60px; text-wrap: {style}; overflow-wrap: anywhere }}");
+    let lines = |style| {
+        let p = page("<div>aa bbbbbbbbbbbbbbbb</div>", &css(style), fixed(400.0, 300.0));
+        let lines = &text(&p, "aa bbbbbbbbbbbbbbbb").paragraph.lines;
+        lines.iter().map(|l| l.range.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(lines("balance"), lines("wrap"));
+}
+
 #[test]
 fn a_line_broken_at_a_soft_hyphen_shows_one_unless_hyphens_are_none() {
     let css = format!("{CSS} div {{ width: 60px }}");

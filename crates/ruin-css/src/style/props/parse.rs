@@ -1046,6 +1046,12 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                         while let Some(w) = part.ident() {
                             words.push(crate::style::token::name_value(w));
                         }
+                        // Alone, a word that means something for every property isn't a name.
+                        if let [word] = words.as_slice()
+                            && is_wide_keyword(word)
+                        {
+                            return Err(None);
+                        }
                         (words.join(" "), false)
                     }
                 };

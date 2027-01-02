@@ -179,6 +179,14 @@ impl TextEngine {
         };
         let kept = |p: &Paragraph| p.lines.last().map_or(0, |l| ends(text, runs, 0, l.range.end));
         let all = kept(&whole);
+        // A word that fits isn't broken to balance the lines.
+        let mut params = *params;
+        if params.break_words == BreakWords::Overflowing {
+            params.break_words = BreakWords::Never;
+            if self.layout_around(text, runs, &params, &[]).content_width > width + SLACK {
+                return whole;
+            }
+        }
         let total: f32 = whole.lines.iter().map(|l| l.width).sum();
         // Between a width that keeps it all and one that doesn't, halved toward the one that does.
         let (mut fails, mut works) = ((total / n as f32 - 1.0).max(0.0), width);
@@ -188,7 +196,7 @@ impl TextEngine {
             let at = ParagraphParams {
                 width: Some(mid),
                 max_lines: Some(n as u16),
-                ..*params
+                ..params
             };
             let p = self.layout_around(text, runs, &at, &[]);
             let p = self.ended(&p, text, runs, &at, end);

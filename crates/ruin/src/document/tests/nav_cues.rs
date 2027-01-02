@@ -196,6 +196,38 @@ fn hits_restart_the_shake() {
     assert_eq!(start(&doc), Some(1.75));
 }
 
+/// What `::before` and `::after` play starts again with their element.
+#[test]
+fn restarting_an_element_restarts_its_pseudo_elements() {
+    let mut doc = Document::from_html(
+        "pseudo",
+        "<style>@keyframes fade { from { opacity: 0 } to { opacity: 1 } }
+        p::before, p::after { content: 'x'; display: block; animation: fade 4s } p::after { animation-delay: 1s }</style>
+        <p id='p'>Text</p><p>Another</p>",
+    );
+    step(&mut doc, |_| {});
+    let p = id(&doc, "p");
+    let [Some(before), Some(after), ..] = doc.tree.generated(p) else {
+        panic!("no boxes before and after");
+    };
+    let starts = |doc: &Document| {
+        let of = |n| doc.media.tracks.iter().find(|t| t.node == n).map(|t| t.start);
+        (of(before), of(after), doc.media.tracks.len())
+    };
+    assert_eq!(starts(&doc), (Some(0.0), Some(1.0), 4));
+    step(&mut doc, |d| {
+        d.set_time(2.0);
+        assert!(d.restart_animations(p));
+    });
+    assert_eq!(starts(&doc), (Some(2.0), Some(3.0), 4));
+    let others = doc.media.tracks.iter().filter(|t| t.node != before && t.node != after);
+    assert_eq!(
+        others.map(|t| t.start).fold(0.0, f64::max),
+        1.0,
+        "the other paragraph's go on"
+    );
+}
+
 /// Clicks confirm and change; typing doesn't; an app's own cues queue in turn; off, nothing's kept.
 #[test]
 fn cues_follow_what_input_did() {

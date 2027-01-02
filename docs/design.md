@@ -3538,6 +3538,8 @@ differences, not a claim of complete browser compatibility. The
   reported. `scrollbar-width` and `scrollbar-color` win over them. As with Ruin's own, a styled bar lies over the
   content of an `overflow: auto` box, where a browser makes room for it, and one with nothing to scroll isn't drawn. The page's
   bars take the rules for `body` as well as those for `html`.
+- **Filters inside an SVG:** a `filter` on an element inside an `<svg>` isn't drawn, which is a warning: the `<svg>` is filtered
+  whole. Put it there, with what it's for in an `<svg>` of its own.
 - **Containing blocks in a line:** a `filter` or `backdrop-filter` on inline text, or a `will-change` that names one,
   doesn't hold the `position: fixed` boxes in it, as the standard has it do. Make it an `inline-block`.
 - **Overscroll:** Ruin draws no bounce, stretch or glow at a scroll container's edge, so `overscroll-behavior:

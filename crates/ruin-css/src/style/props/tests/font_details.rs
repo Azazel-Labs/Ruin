@@ -233,3 +233,33 @@ fn a_palette_is_the_fonts_a_named_one_or_a_mix() {
             .any(|d| matches!(d, Decl::FontDetail(FontDetailDecl::Palette(_))))
     );
 }
+
+/// As in WPT's css/css-fonts/parsing/font-family-invalid.html.
+#[test]
+fn a_keyword_for_every_property_is_no_family() {
+    for word in [
+        "Initial",
+        "inherit",
+        "unset",
+        "default",
+        "revert",
+        "revert-layer",
+        "revert-rule",
+    ] {
+        for list in [
+            format!("First, {word}, Last"),
+            format!("{word}, First"),
+            format!("First, {word}"),
+        ] {
+            assert!(parse_str("font-family", &list).is_err(), "{list}");
+            assert!(parse_str("font", &format!("12px {list}")).is_err(), "{list}");
+        }
+        for name in [
+            format!("First, '{word}'"),
+            format!("First, {word} bongo"),
+            format!("bongo {word}"),
+        ] {
+            assert!(parse_str("font-family", &name).is_ok(), "{name}");
+        }
+    }
+}
