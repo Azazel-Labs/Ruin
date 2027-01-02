@@ -9,6 +9,7 @@ fn sample() -> Chart {
         .insert("ruin-cpu".into(), 0.);
     let release = Release {
         version: "1.0.0".into(),
+        main: None,
         cpu: String::new(),
         changed: false,
         prepare: Times::new(),
@@ -46,6 +47,7 @@ fn latest_times_compare_libraries_and_trends_compare_releases() {
             }
             Release {
                 version: format!("0.219.{i}"),
+                main: None,
                 cpu: String::new(),
                 changed: false,
                 prepare: Times::new(),
@@ -91,6 +93,7 @@ fn only_exact_ties_share_the_fastest_marker() {
         }
         let release = Release {
             version: "1.0.0".into(),
+            main: None,
             cpu: String::new(),
             changed: false,
             prepare: row,

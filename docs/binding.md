@@ -292,7 +292,14 @@ A block can surround text, one element or several siblings. Open and close it un
 When a branch goes away, so do its controls. To keep a control and its state, use `hidden="{!ready}"`
 instead. If a rule sets its display, add `[hidden] { display: none !important }`.
 
-Write `{'{'}` and `{'}'}` to show braces in bound text. CSS and scripts keep their own syntax.
+CSS and scripts keep their own syntax. To show braces in bound text, or in an attribute:
+
+| | |
+|---|---|
+| `<pre>{raw}fn main() { run(); }{/raw}</pre>` | Nothing between `{raw}` and `{/raw}` is an expression. Both go in the same text: an element can't be between them. |
+| `{'{'}` and `{'}'}` | One brace in a sentence. |
+| `data-options="{json({speed: 3, loop: true})}"` | `data-options` is `{"speed":3,"loop":true}`. Values can go in it: `{json({speed: speed})}`. |
+
 Double braces and the former binding attributes are errors. See [Upgrading a page](#upgrading-a-page).
 
 **`style:…` is made for what changes every frame:** a bar's width, a marker's place, a needle's turn. In
@@ -320,7 +327,7 @@ Check the places it leaves for you, especially format strings, markup split acro
 that would have two values. Then run `ruin check` on the page.
 
 Braces of the page's own were text and are read as expressions now, in text and in every attribute but `on…`. The
-upgrade writes `{'{'}` and `{'}'}` for those that can't be a binding, such as JSON in `data-options`, code and `{0}`, in
+upgrade puts `{raw}` and `{/raw}` around those that can't be a binding, such as JSON in `data-options`, code and `{0}`, in
 each page that still has old bindings. It lists one like `{name}` for you to decide. In a page that has none of the old
 bindings, and in strings in code, look for them yourself.
 
@@ -347,7 +354,9 @@ An expression is a name, a value, or some of them put together:
 | Names | `gold`, and a record's field: `item.price`, or a field's own: `entry.value.price` |
 | Numbers | `12`, `0.5` |
 | Text | `'sold out'` or `"sold out"`: whichever quote the attribute doesn't use. There are no escapes |
-| True and false | `true`, `false` |
+| True, false and nothing | `true`, `false`, `null` |
+| An object | `{speed: 3, 'max-speed': limit}`: for a function or a component. JSON is one too |
+| A list | `[1, 2, gold]` |
 | A call | `fixed(speed, 1)`, `money(gold)` |
 
 The operators, from those that take hold first to those that do last:
@@ -383,6 +392,7 @@ Ruin's own functions:
 |---|---|
 | `fixed(x, digits)` | the number as text with that many digits after the point |
 | `round(x)` | the nearest whole number; a half goes away from 0 |
+| `json(x)` | `x` as JSON, with everything in it: `json({speed: 3})`, `json(player)`, `json(shop)`. A list given by `Model::list` is how many records it has |
 | `t(key, name: value, ...)` | a translation, with its named arguments |
 | `t_attr(key, attribute, name: value, ...)` | an attribute of a message: [localization.md](localization.md) |
 

@@ -383,6 +383,10 @@ impl<'a> Compiler<'a> {
                     };
                     *tokens = rest;
                     parts.push(Part::For(Box::new(repeat)));
+                } else if body == "/raw" {
+                    return Err(error(
+                        "put `{raw}` before it, in the same text: an element between them isn't taken",
+                    ));
                 } else {
                     return Err(error("unexpected block marker"));
                 }

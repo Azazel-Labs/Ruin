@@ -71,6 +71,21 @@ Today's harness still builds against every release back to 0.12, though older on
 To make the harness work with an older version, add a cfg to `build.rs` and a shim or an availability check in
 `compat.rs`, or a fix in `fixes.py`, not a version check.
 
+## Where main is
+
+The workflow also runs on `main` once a day, and **store** keeps those numbers as one point, `main/<platform>.json`, which the
+next day's run replaces. The charts and the page show it as a ring at the end of each line, apart from the releases: the
+numbers in the README's charts stay the newest release's. To move it now:
+
+```sh
+gh workflow run bench.yml -f store=true   # with no ref, on main
+```
+
+A run of an earlier commit than the one stored doesn't move it back. When a release's commit is later than main's point, the
+index leaves the point out until the next run, as it would be behind the release. Its video isn't stored. Each day's run is
+on whichever machine GitHub picks, so on the page it's always on **Every machine**, and on a hardware setup only when
+it was measured there.
+
 ## Same machine: comparing refs, and commits between releases
 
 A release's record and the next one's usually come from different machines: hosted runners change CPU model
@@ -197,7 +212,7 @@ timed stages have none, and releases from before `Document::update_timings` have
 
 ## The data
 
-`bench-data` is a single commit, replaced on each store:
+`bench-data` is a single commit, replaced on each store, so also once a day for main:
 
 - `frames.svg`, `completed.svg` and `gpu.svg`, each with a `-dark.svg` version. [The charts](src/chart.rs) separate
   frame preparation, CPU mode and GPU mode. The first two use the
@@ -211,7 +226,8 @@ timed stages have none, and releases from before `Document::update_timings` have
   the same thing in every row. A row with fewer than two results or a zero minimum shows times alone.
   Each line tracks a library's frame time relative to its
   first nonzero result, marked by the horizontal guide. These changes share a linear scale within each row.
-  Gaps mean a measurement is missing. New completed-frame scenes appear with their first results.
+  Gaps mean a measurement is missing. New completed-frame scenes appear with their first results in a release.
+  A ring past the newest release is [main](#where-main-is), and its commit is under the title.
   To redraw the images from stored records, run
   `cargo run --locked -p ruin-charts -- bench-data` with the data branch in `bench-data/`. This reads
   `index.json` and the records it names and writes only the six SVGs.
@@ -219,7 +235,9 @@ timed stages have none, and releases from before `Document::update_timings` have
   file, harness, CPU, device label and type, and when it was measured) and `platforms` (each platform's first
   record on a GitHub-hosted runner, for Every machine and for pages from before setups); `setups`, every hardware
   setup with its platform, CPU, device label and type, versions and number of commit batches, the most versions
-  first; and `batches`.
+  first; `batches`; and `main`, null or its `platforms`, each with the file, harness, CPU, hardware key, commit and date.
+- `main/<platform>.json`: main as last measured there, a record like a release's. Its `version` is the one in the
+  workspace, which is the last release's.
 - `runs/<version>/<platform>@<hardware>.json`: one record (schema 1):
   - `version`, `tag`, `commit`, `date` (the commit's), `measured`, `run` (the workflow run);
   - `harness`: the harness commit, `tree` (the identity of the bench's code, manifest, assets and RmlUi and ThorVG runners),

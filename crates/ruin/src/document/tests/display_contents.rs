@@ -272,3 +272,15 @@ fn counters_pass_it_by() {
     let texts = &doc.current().unwrap().layout.texts;
     assert_eq!(texts.iter().map(|t| &*t.content.text).collect::<String>(), "123");
 }
+
+/// A template is a definition and doesn't show, but what's in a shadow root written in markup does, where it is.
+#[test]
+fn a_shadow_root_in_markup_shows() {
+    let texts = |html: &str| {
+        let doc = page("", html);
+        let texts = &doc.current().unwrap().layout.texts;
+        texts.iter().map(|t| &*t.content.text).collect::<Vec<_>>().join("|")
+    };
+    let html = "<div><template name=x-a><p>no</p></template><template shadowrootmode=open><p>yes</p></template></div>";
+    assert_eq!(texts(html), "yes");
+}

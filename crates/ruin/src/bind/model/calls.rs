@@ -184,7 +184,7 @@ struct Memo {
 }
 
 /// The functions Ruin has, whose names an app's own can't take.
-const BUILT_IN: [&str; 4] = ["t", "t_attr", "fixed", "round"];
+const BUILT_IN: [&str; 5] = ["t", "t_attr", "fixed", "round", "json"];
 
 impl Model {
     /// Names a function for expressions: `{money(gold)}`, `{if can_buy(item.price)}`. Its arguments are
@@ -210,7 +210,7 @@ impl Model {
     /// assert!(model.bind(&mut binds, &mut doc, root).errors.is_empty());
     /// ```
     ///
-    /// `t`, `t_attr`, `fixed` and `round` stay Ruin's: a function of such a name is never called. A function named
+    /// `t`, `t_attr`, `fixed`, `round` and `json` stay Ruin's: a function of such a name is never called. A function named
     /// again is the new one from the next flush.
     pub fn function<A>(&self, name: &str, function: impl Function<A>) -> &Model {
         self.function_with(name, takes(&function), move |args| function.call(args))

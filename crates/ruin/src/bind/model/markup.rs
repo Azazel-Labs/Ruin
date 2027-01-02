@@ -5,16 +5,34 @@ pub(super) struct Field<'a> {
     pub open: usize,
     pub body: &'a str,
     pub end: usize,
+    /// What's between `{raw}` and `{/raw}`, which is text. There's no expression then.
+    pub raw: Option<&'a str>,
 }
 
-// Quoted braces belong to the expression.
+/// Whether `body`, which was in braces, is JSON's or code's: a name in double quotes and a colon.
+fn is_json(body: &str) -> bool {
+    let name = body.trim_start().strip_prefix('"').and_then(|s| s.split_once('"'));
+    name.is_some_and(|(_, rest)| rest.trim_start().starts_with(':'))
+}
+
+// Quoted braces belong to the expression, and so do an object's.
 pub(super) fn next(text: &str) -> Result<Option<Field<'_>>, String> {
     let Some(open) = text.find('{') else { return Ok(None) };
+    if let Some(after) = text[open..].strip_prefix("{raw}")
+        && let Some(len) = after.find("{/raw}")
+    {
+        return Ok(Some(Field {
+            open,
+            body: "",
+            end: open + "{raw}".len() + len + "{/raw}".len(),
+            raw: Some(&after[..len]),
+        }));
+    }
     if text[open..].starts_with("{{") {
         return Err(crate::dom::markup::old_braces(&text[open..]));
     }
     let start = open + 1;
-    let mut quote = None;
+    let (mut quote, mut inside) = (None, 0);
     for (offset, c) in text[start..].char_indices() {
         if let Some(q) = quote {
             if c == q {
@@ -22,16 +40,24 @@ pub(super) fn next(text: &str) -> Result<Option<Field<'_>>, String> {
             }
         } else if matches!(c, '\'' | '"') {
             quote = Some(c);
+        } else if c == '{' {
+            inside += 1;
+        } else if c == '}' && inside > 0 {
+            inside -= 1;
         } else if c == '}' {
             let close = start + offset;
             return Ok(Some(Field {
                 open,
                 body: &text[start..close],
                 end: close + 1,
+                raw: None,
             }));
         }
     }
-    Err(format!("`{{` with no `}}` in \"{}\"", text.trim()))
+    Err(format!(
+        "`{{` with no `}}` in \"{}\": write `{{'{{'}}` to show one",
+        text.trim()
+    ))
 }
 
 impl Model {
@@ -47,10 +73,24 @@ impl Model {
             if field.open > 0 {
                 segs.push(Seg::Lit(text[..field.open].into()));
             }
-            let expr = self
-                .expr(doc, node, field.body, scope)
-                .map_err(|m| format!("`{}`: {m}", &text[field.open..field.end]))?;
-            segs.push(Seg::Expr(expr));
+            if let Some(raw) = field.raw {
+                segs.push(Seg::Lit(raw.into()));
+            } else {
+                let expr = self.expr(doc, node, field.body, scope).map_err(|m| {
+                    let whole = &text[field.open..field.end];
+                    if is_json(field.body) {
+                        let shown = if whole.len() > 80 { "{…}" } else { whole };
+                        return format!(
+                            "`{shown}` is JSON: write `{{json({shown})}}`, or put `{{raw}}` before it and `{{/raw}}` after"
+                        );
+                    }
+                    if matches!(field.body, "raw" | "/raw") {
+                        return format!("`{whole}`: write `{{raw}}` and `{{/raw}}` in the same text, around what has braces");
+                    }
+                    format!("`{whole}`: {m}")
+                })?;
+                segs.push(Seg::Expr(expr));
+            }
             text = &text[field.end..];
         }
         if !text.is_empty() {

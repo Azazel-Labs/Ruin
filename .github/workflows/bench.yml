@@ -5,6 +5,9 @@ name: Bench
 # (bench/history/record.py) and a video of what every scene draws in Ruin, as artifacts, and puts the tables in
 # its summary.
 #
+# The daily run stores main's numbers on the bench-data branch too, as one point that says where main is between
+# releases, which the next day's replaces.
+#
 # When the Gauntlet has tagged a release, it runs this on the tag, which stores the records and the video on the
 # bench-data branch (bench/history/store.py), which the performance history page charts and shows. Run it by hand with an earlier tag
 # to measure that release with this branch's harness: its bench/ and toolchain are laid over the tag's sources,
@@ -21,7 +24,7 @@ on:
         default: ''
         required: false
       store:
-        description: Store the results on bench-data (release tags only)
+        description: Store the results on bench-data (release tags, or main with no ref)
         type: boolean
         default: false
       windows:
@@ -83,6 +86,7 @@ jobs:
     outputs:
       refs: ${{ steps.plan.outputs.refs }}
       store: ${{ steps.plan.outputs.store }}
+      main: ${{ steps.plan.outputs.main }}
       matrix: ${{ steps.plan.outputs.matrix }}
       video: ${{ steps.plan.outputs.video }}
       compare: ${{ steps.plan.outputs.compare }}
@@ -105,9 +109,12 @@ jobs:
         run: |
           case "$EVENT" in
             workflow_dispatch)
-              refs="${INPUT_REF:-$GITHUB_SHA}"; store="$INPUT_STORE" ;;
+              refs="${INPUT_REF:-$GITHUB_SHA}"; store="$INPUT_STORE"
+              if [ "$INPUT_STORE$INPUT_COMPARE$INPUT_REF$INPUT_FROM_RUN" = truefalse ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+                store=main
+              fi ;;
             *)
-              refs="$GITHUB_SHA"; store=false ;;
+              refs="$GITHUB_SHA"; store=main ;;
           esac
           git show origin/bench-data:index.json > index.json 2>/dev/null || echo '{"versions": []}' > index.json
           # One or more refs, separated by spaces or commas: each is measured on each runner, in parallel, and they're
@@ -117,6 +124,7 @@ jobs:
           import json, os, re, subprocess, sys
           refs = [r for r in re.split(r"[\s,]+", os.environ["REFS"]) if r]
           store = os.environ["STORE"] == "true"
+          main = os.environ["STORE"] == "main"
           compare = os.environ.get("INPUT_COMPARE") == "true"
           tag = re.compile(r"v(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?")
           def key(version):
@@ -164,8 +172,8 @@ jobs:
               if stored and key(max(stored, key=key)) > key(video):
                   print(f"{max(stored, key=key)} is stored, which is later than {video}: no video")
                   video = ""
-          print(f"Measuring {' '.join(refs)} (store: {store}; video: {video or 'none'})")
-          out.write(f"refs={' '.join(refs)}\nstore={str(store).lower()}\nvideo={video}\ncompare=[]\n")
+          print(f"Measuring {' '.join(refs)} (store: {'as main' if main else store}; video: {video or 'none'})")
+          out.write(f"refs={' '.join(refs)}\nstore={str(store or main).lower()}\nmain={str(main).lower()}\nvideo={video}\ncompare=[]\n")
           out.write("matrix=" + json.dumps([{**p, "ref": r} for r in refs for p in platforms]) + "\n")
           EOF
 
@@ -526,11 +534,11 @@ jobs:
     needs: [plan, measure, compare, video]
     # The video is skipped when a later release is stored already. A ref that didn't measure (an earlier release
     # the harness no longer builds against, say) leaves the others to be stored. A comparison skips measure and
-    # video; a release skips compare.
+    # video; a release skips compare. Main's point has no video there, so it doesn't matter how that went.
     if: >-
       !cancelled() && needs.plan.outputs.store == 'true' &&
       needs.measure.result != 'cancelled' && needs.compare.result != 'cancelled' &&
-      (needs.video.result == 'success' || needs.video.result == 'skipped')
+      (needs.video.result == 'success' || needs.video.result == 'skipped' || needs.plan.outputs.main == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # The only job that writes: it pushes the records and the video to the bench-data branch. It reads an earlier
@@ -565,7 +573,7 @@ jobs:
           merge-multiple: true
           path: batches
       - uses: actions/download-artifact@v8
-        if: needs.video.result == 'success'
+        if: needs.video.result == 'success' && needs.plan.outputs.main != 'true'
         with:
           name: video
           path: video
@@ -573,11 +581,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REFS: ${{ needs.plan.outputs.refs }}
+          MAIN: ${{ needs.plan.outputs.main }}
           VIDEO: ${{ needs.plan.outputs.video }}
         run: |
           if ! compgen -G 'records/record/*.json' > /dev/null && ! compgen -G 'batches/*.json' > /dev/null; then
             echo "::error::No records to store"; exit 1
           fi
+          kind=--record
+          if [ "$MAIN" = true ]; then kind=--main; REFS="main at ${REFS:0:9}"; fi
           git init -q data && cd data
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -595,7 +606,7 @@ jobs:
             fi
             video=(); [ -f ../video/scenes.mp4 ] && video=(--video ../video --video-version "${VIDEO#v}")
             records=()
-            for record in ../records/record/*.json; do [ -f "$record" ] && records+=(--record "$record"); done
+            for record in ../records/record/*.json; do [ -f "$record" ] && records+=("$kind" "$record"); done
             for batch in ../batches/*.json; do [ -f "$batch" ] && records+=(--batch "$batch"); done
             python3 ../harness/bench/history/store.py --data . --charts ../harness/target/debug/ruin-charts "${video[@]}" "${records[@]}"
             git add -A

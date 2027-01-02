@@ -93,10 +93,10 @@ fn brace_bindings_upgrade_pages_and_embedded_markup_once() {
 fn a_bound_pages_own_braces_stay_text() {
     let page = r#"<p>{{gold}}</p><script>if (a) { b(); }</script>
 <div data-options='{"speed": 3, "deep": {"loop": true}}' title="of {0}" onclick="{ go(); }">x</div>
-<pre>fn main() { run(); }</pre><p>Hello {0}, {{gold}} and { alone</p>"#;
+<pre>fn main() { if a {b} }</pre><p>Hello {0}, {{gold}} and { alone</p>"#;
     let expected = r#"<p>{gold}</p><script>if (a) { b(); }</script>
-<div data-options='{"{"}"speed": 3, "deep": {"{"}"loop": true{"}"}{"}"}' title="of {'{'}0{'}'}" onclick="{ go(); }">x</div>
-<pre>fn main() {'{'} run(); {'}'}</pre><p>Hello {'{'}0{'}'}, {gold} and {'{'} alone</p>"#;
+<div data-options='{raw}{"speed": 3, "deep": {"loop": true}}{/raw}' title="of {raw}{0}{/raw}" onclick="{ go(); }">x</div>
+<pre>fn main() {raw}{ if a {b} }{/raw}</pre><p>Hello {raw}{0}{/raw}, {gold} and {'{'} alone</p>"#;
     // One that could be a binding is the person's to say, and a page without old bindings is as it should be already.
     let unsure = "<p>{{gold}} {name}</p>";
     let upgraded = r#"<p>{gold}</p><div data-options="{options}">{if gold > 3}{'{'}{/if}</div>"#;
@@ -126,7 +126,7 @@ fn a_bound_pages_own_braces_stay_text() {
         Some(r#"{"speed": 3, "deep": {"loop": true}}"#)
     );
     assert_eq!(doc.attr(of("div"), "title"), Some("of {0}"));
-    assert_eq!(doc.text_content(of("pre")), "fn main() { run(); }");
+    assert_eq!(doc.text_content(of("pre")), "fn main() { if a {b} }");
     assert_eq!(doc.text_content(of("p")), "Hello {0}, 25 and { alone");
 }
 

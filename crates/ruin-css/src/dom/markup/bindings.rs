@@ -31,6 +31,19 @@ pub fn old_binding(tag: &str, name: &str, value: &str) -> Option<String> {
     ))
 }
 
+/// Where the first `{{` in `text` is that isn't between `{raw}` and `{/raw}`.
+pub fn find_old_braces(text: &str) -> Option<usize> {
+    let mut at = 0;
+    loop {
+        let old = at + text[at..].find("{{")?;
+        let raw = text[at..old].find("{raw}").map(|i| at + i);
+        match raw.and_then(|i| Some(i + text[i..].find("{/raw}")? + "{/raw}".len())) {
+            Some(end) => at = end,
+            None => return Some(old),
+        }
+    }
+}
+
 pub fn old_braces(text: &str) -> String {
     let name = text
         .strip_prefix("{{")

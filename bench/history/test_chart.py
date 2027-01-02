@@ -18,7 +18,7 @@ class Chart(unittest.TestCase):
         self.data = Path(folder.name)
 
     def store(self, version, times, *, platform="linux-x64", cpu="A & B", harness="one",
-              hosted="github-hosted", software=None, rendered=None):
+              hosted="github-hosted", software=None, rendered=None, main=None):
         record = {
             "schema": 1, "version": version, "platform": platform, "commit": "abc", "date": "2026-12-01",
             "machine": {"cpu": cpu, "runner_environment": hosted}, "harness": {"tree": harness},
@@ -27,9 +27,12 @@ class Chart(unittest.TestCase):
         }
         if rendered is not None:
             record["rendered"] = rendered
+        if main:
+            record |= {"commit": main[0], "date": main[1], "tag": None}
         path = self.data / "record.json"
         path.write_text(json.dumps(record), encoding="utf-8")
-        subprocess.run([sys.executable, "-B", STORE, "--data", self.data, "--record", path], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run([sys.executable, "-B", STORE, "--data", self.data,
+                        "--main" if main else "--record", path], check=True, stdout=subprocess.DEVNULL)
 
     def test_latest_linux_release_and_backfill(self):
         self.store("0.221.0", {"ruin": 777}, platform="windows-x64")
@@ -146,6 +149,59 @@ class Chart(unittest.TestCase):
             self.assertIn(">1 µs<", cpu_chart)
             self.assertNotIn(">21 µs<", cpu_chart)
             self.assertIn(">17 µs<", (self.data / ("frames" + suffix)).read_text(encoding="utf-8"))
+
+    def test_main_is_one_point_past_the_releases_and_apart_from_them(self):
+        def rows(us):
+            return {"1x": {"results": [{"scene": "hover", "backend": lib, "complete_us": value}
+                                       for lib, value in [("ruin-cpu", us), ("thorvg-sw", 50)]]}}
+
+        def chart(name):
+            root = ET.parse(self.data / name)
+            return root, [node.text for node in root.findall("{*}text")]
+
+        def index():
+            return json.loads((self.data / "index.json").read_text(encoding="utf-8"))
+
+        self.store("0.219.0", {"ruin": 10, "egui": 40}, software=rows(30))
+        self.store("0.220.0", {"ruin": 20, "egui": 40}, software=rows(20))
+        before, (_, without) = index(), chart("frames.svg")
+        # The workspace still has the last release's version on main.
+        self.store("0.220.0", {"ruin": 77, "egui": 88}, software=rows(66), main=("1" * 40, "2026-12-02T10:00:00-05:00"))
+        newest = rows(10)
+        newest["1x"]["results"].append({"scene": "scroll", "backend": "ruin-cpu", "complete_us": 9})
+        self.store("0.220.0", {"ruin": 5, "egui": 40}, software=newest, main=("2" * 40, "2026-12-03T10:00:00-05:00"))
+        # A run of an earlier commit that ends last doesn't move it back.
+        self.store("0.220.0", {"ruin": 77}, main=("1" * 40, "2026-12-02T10:00:00-05:00"))
+        after = index()
+        self.assertEqual((after["versions"], after["setups"]), (before["versions"], before["setups"]))
+        self.assertIsNone(before["main"])
+        self.assertEqual(after["main"]["platforms"]["linux-x64"]["commit"], "2" * 40)
+        self.assertEqual([p.name for p in (self.data / "main").iterdir()], ["linux-x64.json"])
+        for name in ("frames.svg", "frames-dark.svg", "completed.svg", "completed-dark.svg"):
+            root, labels = chart(name)
+            self.assertIn("Linux x64 · 2 releases · Ring: main at 222222222, 2026-12-03", labels)
+            self.assertTrue(labels[labels.index("Scene") - 2].startswith("v0.220.0"))
+            self.assertIn("main", labels)
+            if name.startswith("completed"):
+                self.assertNotIn("Scroll a list", labels)  # No release has it yet.
+            rings = [n for n in root.iter() if n.get("class") == "main" and n.tag.endswith("circle")]
+            self.assertEqual(len(rings), 2)
+            dots = [float(n.get("cx")) for n in root.findall("{*}circle") if n.get("class") != "main"]
+            self.assertEqual(len(dots), 4)
+            self.assertGreaterEqual(min(float(rings[0].get("cx")) - x for x in dots[:2]), 34)
+        # The numbers are still the release's.
+        _, labels = chart("frames.svg")
+        self.assertEqual([t for t in labels if t.endswith(("µs", "×"))], [t for t in without if t.endswith(("µs", "×"))])
+
+        # Main's point would be behind a release that came out since.
+        self.store("0.221.0", {"ruin": 20})
+        self.assertIsNotNone(index()["main"])  # Its commit is of 2026-12-01, so main is still past it.
+        path = self.data / "runs" / "0.221.0"
+        for file in path.iterdir():
+            file.write_text(file.read_text(encoding="utf-8").replace('"2026-12-01"', '"2026-12-04T00:00:00+00:00"'), encoding="utf-8")
+        subprocess.run([sys.executable, "-B", STORE, "--data", self.data, "--migrate"], check=True, stdout=subprocess.DEVNULL)
+        self.assertIsNone(index()["main"])
+        self.assertNotIn("main", chart("frames.svg")[1])
 
     def test_remeasurement_replaces_the_point(self):
         self.store("1.0.0", {"ruin": 13})

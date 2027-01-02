@@ -10,6 +10,8 @@ pub type Times = BTreeMap<String, BTreeMap<String, f64>>;
 
 pub struct Release {
     pub version: String,
+    // The commit and its date, for the point past the releases that says where main is.
+    pub main: Option<String>,
     pub cpu: String,
     pub changed: bool,
     pub prepare: Times,
@@ -86,9 +88,23 @@ pub fn releases(data: &Path) -> Result<Histories, String> {
     let Value::Array(versions) = index.at("versions") else {
         return Err("index.json has no versions array".into());
     };
+    let mut hosted = collect(data, versions, Source::Hosted)?;
+    // The index lists main only while it's past every release.
+    let main = index.at("main").at("platforms").at("linux-x64");
+    if !main.is_null()
+        && let Some((_, previous)) = hosted.last()
+        && let Some((mut point, setup)) = release(data, "main", main, Source::Hosted)?
+    {
+        let (commit, date) = (field(main, "commit")?, field(main, "date")?);
+        let short = |text: &str, end| text.get(..end).unwrap_or(text).to_owned();
+        point.main = Some(format!("{}, {}", short(commit, 9), short(date, 10)));
+        point.changed = previous != &setup;
+        hosted.push((point, setup));
+    }
+    let releases = |history: Vec<(Release, Setup)>| history.into_iter().map(|(release, _)| release).collect();
     Ok(Histories {
-        hosted: collect(data, versions, Source::Hosted)?,
-        gpu: collect(data, versions, Source::ProfilingPc)?,
+        hosted: releases(hosted),
+        gpu: releases(collect(data, versions, Source::ProfilingPc)?),
     })
 }
 
@@ -98,9 +114,11 @@ enum Source {
     ProfilingPc,
 }
 
-fn collect(data: &Path, versions: &[Value], source: Source) -> Result<Vec<Release>, String> {
-    let mut history = Vec::new();
-    let mut previous = None;
+// The harness and the other libraries' versions: a change of either resets the comparison, as in page/index.html.
+type Setup = (String, BTreeMap<String, Value>);
+
+fn collect(data: &Path, versions: &[Value], source: Source) -> Result<Vec<(Release, Setup)>, String> {
+    let mut history: Vec<(Release, Setup)> = Vec::new();
     let first = version_key(FIRST)?;
     for version in versions {
         let name = field(version, "version")?;
@@ -119,56 +137,61 @@ fn collect(data: &Path, versions: &[Value], source: Source) -> Result<Vec<Releas
         if entry.is_null() {
             continue;
         }
-        let path = field(entry, "file")?;
-        let record = read(&data.join(path))?;
-        let (prepare, suite) = match source {
-            Source::Hosted => {
-                // The index falls back to a self-hosted machine for a version
-                // with no hosted run. A GPU-only run has no software results.
-                if !record.at("rendered").is_null()
-                    && record.at("software").at("1x").is_null()
-                    && record.at("machine").at("runner_environment").as_str() == Some("self-hosted")
-                {
-                    continue;
-                }
-                let prepare =
-                    times(record.at("prepare"), "library", "median_us").map_err(|e| format!("{path}: {e}"))?;
-                (prepare, record.at("software").at("1x"))
-            }
-            Source::ProfilingPc => {
-                let suite = record.at("rendered").at("1x");
-                if suite.at("environment").at("device type").as_str() != Some("DiscreteGpu") {
-                    continue;
-                }
-                (Times::new(), suite)
-            }
-        };
-        let complete = times(suite, "backend", "complete_us").map_err(|e| format!("{path}: {e}"))?;
-        // A change of harness or of another library, as in page/index.html.
-        let mut libraries = BTreeMap::new();
-        if let Value::Object(pairs) = record.at("libraries") {
-            for (name, value) in pairs {
-                if !name.starts_with("glyphux") {
-                    libraries.insert(name.clone(), value.clone());
-                }
-            }
+        if let Some((mut release, setup)) = release(data, name, entry, source)? {
+            release.changed = history.last().is_some_and(|(_, previous)| previous != &setup);
+            history.push((release, setup));
         }
-        let setup = (field(entry, "harness")?, libraries);
-        let cpu = record
-            .at("hardware")
-            .at("cpu")
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .or_else(|| entry.at("cpu").as_str())
-            .unwrap_or_default();
-        history.push(Release {
-            version: name.to_owned(),
-            cpu: cpu.to_owned(),
-            changed: previous.as_ref().is_some_and(|p| p != &setup),
-            prepare,
-            complete,
-        });
-        previous = Some(setup);
     }
     Ok(history)
+}
+
+fn release(data: &Path, name: &str, entry: &Value, source: Source) -> Result<Option<(Release, Setup)>, String> {
+    let path = field(entry, "file")?;
+    let record = read(&data.join(path))?;
+    let (prepare, suite) = match source {
+        Source::Hosted => {
+            // The index falls back to a self-hosted machine for a version
+            // with no hosted run. A GPU-only run has no software results.
+            if !record.at("rendered").is_null()
+                && record.at("software").at("1x").is_null()
+                && record.at("machine").at("runner_environment").as_str() == Some("self-hosted")
+            {
+                return Ok(None);
+            }
+            let prepare = times(record.at("prepare"), "library", "median_us").map_err(|e| format!("{path}: {e}"))?;
+            (prepare, record.at("software").at("1x"))
+        }
+        Source::ProfilingPc => {
+            let suite = record.at("rendered").at("1x");
+            if suite.at("environment").at("device type").as_str() != Some("DiscreteGpu") {
+                return Ok(None);
+            }
+            (Times::new(), suite)
+        }
+    };
+    let complete = times(suite, "backend", "complete_us").map_err(|e| format!("{path}: {e}"))?;
+    let mut libraries = BTreeMap::new();
+    if let Value::Object(pairs) = record.at("libraries") {
+        for (name, value) in pairs {
+            if !name.starts_with("glyphux") {
+                libraries.insert(name.clone(), value.clone());
+            }
+        }
+    }
+    let cpu = record
+        .at("hardware")
+        .at("cpu")
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .or_else(|| entry.at("cpu").as_str())
+        .unwrap_or_default();
+    let release = Release {
+        version: name.to_owned(),
+        main: None,
+        cpu: cpu.to_owned(),
+        changed: false,
+        prepare,
+        complete,
+    };
+    Ok(Some((release, (field(entry, "harness")?.to_owned(), libraries))))
 }

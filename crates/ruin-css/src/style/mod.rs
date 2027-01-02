@@ -76,6 +76,7 @@ use crate::dom::markup::{ATTRIBUTES, ELEMENTS};
 /// The defaults every page starts from, before its own sheets.
 pub const USER_AGENT_CSS: &str = r#"
 head, title, meta, link, style, script, template, [hidden] { display: none }
+template[shadowrootmode] { display: contents }
 bdi { unicode-bidi: plaintext }
 [dir="rtl"] { direction: rtl; unicode-bidi: isolate }
 [dir="ltr"] { direction: ltr; unicode-bidi: isolate }

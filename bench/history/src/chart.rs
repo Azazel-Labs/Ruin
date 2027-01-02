@@ -161,10 +161,13 @@ fn duration(us: f64) -> String {
     format!("{} µs", number(us))
 }
 
+// Main's point stands this far past the newest release, or a release's step if that's more.
+const APART: f64 = 34.;
+
 // Compare only measured medians from this release, on this runner. A zero
 // denominator or a lone result can't support a comparison.
-fn fastest(series: &[Vec<Option<f64>>]) -> Option<f64> {
-    let mut times = series.iter().filter_map(|s| s.last().copied().flatten());
+fn fastest(series: &[Vec<Option<f64>>], release: usize) -> Option<f64> {
+    let mut times = series.iter().filter_map(|s| s[release]);
     let first = times.next()?;
     let best = times.reduce(f64::min)?.min(first);
     (best > 0.).then_some(best)
@@ -190,6 +193,8 @@ struct Column {
     left: f64,
     right: f64,
     xs: Vec<f64>,
+    // How many of `xs` are releases: main's point, if there's one, is past them.
+    releases: usize,
     color: &'static str,
     changes: Vec<f64>,
 }
@@ -198,16 +203,25 @@ impl Column {
     fn new(history: &[Release], index: usize, width: f64, color: &'static str) -> Self {
         let left = 148. + index as f64 * width + 12.;
         let right = left + width - 24.;
-        let n = history.len();
-        let xs: Vec<_> = (0..n)
+        let main = history.last().is_some_and(|r| r.main.is_some());
+        let n = history.len() - usize::from(main);
+        let end = if main {
+            right - APART.max((right - left) / n as f64)
+        } else {
+            right
+        };
+        let mut xs: Vec<_> = (0..n)
             .map(|i| {
-                if i == n - 1 {
-                    right
+                if i == n - 1 && (n > 1 || !main) {
+                    end
                 } else {
-                    left + (right - left) * i as f64 / (n - 1) as f64
+                    left + (end - left) * i as f64 / (n - 1).max(1) as f64
                 }
             })
             .collect();
+        if main {
+            xs.push(right);
+        }
         let changes = xs
             .windows(2)
             .zip(history.iter().skip(1))
@@ -218,6 +232,7 @@ impl Column {
             left,
             right,
             xs,
+            releases: n,
             color,
             changes,
         }
@@ -256,7 +271,7 @@ impl Chart {
         let first = self.points.len();
         let mut start = true;
         self.svg.push_str("<path d=\"");
-        for (&x, value) in column.xs.iter().zip(values) {
+        for (&x, value) in column.xs.iter().zip(&values[..column.releases]) {
             let Some(relative) = *value else {
                 start = true;
                 continue;
@@ -277,8 +292,8 @@ impl Chart {
         )
         .unwrap();
         for &(x, y, _) in &self.points[first..] {
-            let latest = x == column.right;
-            if latest || values.len() <= 12 {
+            let latest = x == column.xs[column.releases - 1];
+            if latest || column.releases <= 12 {
                 let radius = if latest { 3 } else { 2 };
                 write!(
                     self.svg,
@@ -287,6 +302,29 @@ impl Chart {
                 .unwrap();
             }
         }
+        if let Some(&Some(relative)) = values.get(column.releases) {
+            let (x, y) = (column.right, y(relative));
+            let radius = 3.5;
+            if values[column.releases - 1].is_some() {
+                let &(from, start, _) = self.points.last().expect("the newest release's point");
+                let length = (x - from).hypot(y - start);
+                let edge = |from: f64, to: f64| to - (to - from) * radius / length;
+                write!(
+                    self.svg,
+                    r#"<path class="main" d="M{from:.1},{start:.1}L{:.1},{:.1}" fill="none" stroke="{color}" stroke-width="1.5" stroke-dasharray="3 3"/>"#,
+                    edge(from, x),
+                    edge(start, y)
+                )
+                .unwrap();
+            }
+            write!(
+                self.svg,
+                r#"<circle class="main" cx="{x:.1}" cy="{y:.1}" r="{radius}" fill="none" stroke="{color}" stroke-width="1.5"/>"#
+            )
+            .unwrap();
+            // Its middle is empty.
+            self.points.push((x + radius, y, color));
+        }
         self.svg.push('\n');
     }
 
@@ -294,7 +332,7 @@ impl Chart {
         let (left, right) = (col.left, col.right);
         let center = (left + right) / 2.;
         let y = top + 25;
-        let Some(us) = values.last().copied().flatten() else {
+        let Some(us) = values[col.releases - 1] else {
             let y = if values.iter().all(Option::is_none) {
                 top + ROW / 2 + 4
             } else {
@@ -453,13 +491,15 @@ impl Chart {
     }
 
     pub fn new(history: &[Release], suite: &Suite, theme: Theme) -> Self {
+        let main = history.last().and_then(|r| r.main.as_deref());
         let times: Vec<_> = history.iter().map(suite.times).collect();
-        // New completed-frame workloads appear with their first result.
+        let count = history.len() - usize::from(main.is_some());
+        // New completed-frame workloads appear with their first result in a release.
         let mut scenes = suite.scenes.to_vec();
         let gpu = suite.name == GPU.name;
         let completed = suite.name == COMPLETE.name || gpu;
         if completed {
-            scenes.retain(|(key, _, _)| times.iter().any(|t| suite.measured(t, key)));
+            scenes.retain(|(key, _, _)| times[..count].iter().any(|t| suite.measured(t, key)));
         }
         if gpu && scenes.is_empty() {
             return Self::upcoming_gpu(theme);
@@ -469,7 +509,6 @@ impl Chart {
         let height = bottom + 56;
         let title = suite.title;
         let mut chart = Self::blank(&format!("{title} by Ruin release on Linux x64"), height, theme);
-        let count = history.len();
         let muted = theme.muted;
         if history.is_empty() || scenes.is_empty() {
             let message = if history.is_empty() {
@@ -493,7 +532,10 @@ impl Chart {
         chart.text((14., 27), title, 19, theme.ink, 700, "start");
         chart.text(
             (14., 50),
-            &format!("Linux x64 · {count} release{plural}"),
+            &match main {
+                Some(commit) => format!("Linux x64 · {count} release{plural} · Ring: main at {commit}"),
+                None => format!("Linux x64 · {count} release{plural}"),
+            },
             14,
             muted,
             400,
@@ -545,7 +587,15 @@ impl Chart {
                     "middle",
                 );
             }
-            chart.text((col.right, bottom + 22), &latest.version, 14, muted, 400, "end");
+            let (x, anchor) = if main.is_some() && count == 1 {
+                (col.left, "start")
+            } else {
+                (col.xs[count - 1], "end")
+            };
+            chart.text((x, bottom + 22), &latest.version, 14, muted, 400, anchor);
+            if main.is_some() {
+                chart.text((col.right + 9., bottom + 22), "main", 14, theme.ink, 600, "end");
+            }
             columns.push(col);
         }
         for (j, &(key, name, detail)) in scenes.iter().enumerate() {
@@ -558,7 +608,7 @@ impl Chart {
             chart.divider(top, theme);
             chart.text((14., top + 32), name, 16, theme.ink, 600, "start");
             chart.text((14., top + 54), detail, 14, muted, 400, "start");
-            let best = fastest(&series);
+            let best = fastest(&series, count - 1);
             for (col, values) in columns.iter().zip(&series) {
                 chart.latest(col, top, values, best, theme);
             }
