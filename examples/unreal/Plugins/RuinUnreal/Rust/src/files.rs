@@ -123,7 +123,7 @@ pub fn style(doc: &mut Document, name: &str, css: &str) -> Result<(), String> {
     }
 }
 
-fn read(view: &impl ViewBase, path: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn read(view: &impl ViewBase, path: &str) -> Result<Vec<u8>, String> {
     match view.file_time(path) {
         0 => Err(format!("there's no file at {path}")),
         _ => Ok(view.read_file(path)),

@@ -220,6 +220,15 @@ impl ViewBase for Host {
         false
     }
     fn page_reloaded(&self) {}
+    fn text_revision(&self) -> u32 {
+        0
+    }
+    fn language(&self) -> String {
+        String::new()
+    }
+    fn word(&self, word: &str) -> String {
+        word.to_owned()
+    }
 }
 
 fn main() {

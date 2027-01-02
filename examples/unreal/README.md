@@ -255,6 +255,38 @@ Set **Default Touch Interface** to None in the project's input settings, or Unre
 
 It builds in Unreal 5.9, and nobody has played with it there or on a phone yet. A phone's keyboard doesn't open for a page's text field yet.
 
+## Translation
+
+A page's words are translated as the rest of your game's are, by Unreal's own localization. Write them in the page, with a key
+beside each ([localization.md](../../docs/localization.md)):
+
+```html
+<button>{{t('repair', 'Repair all of it')}}</button>
+<p>{{t('crew', '{count} hand', plural: '{count} hands', count: crew)}}</p>
+```
+
+**Gathering.** "Gather Text" in the Localization Dashboard finds them, with those of your C++: the target needs "Gather from Text
+Files" on. They're in the namespace `Ruin`, by their keys: that of `t_attr('repair', 'title')` is `repair.title`. A translator sees
+the page and the line each is from. The pages are those in "Additional Non-Asset Directories to Package", as for the cook. To do
+it, the plugin writes them as C++ to `Intermediate/Ruin/Localization` each time; a target that shouldn't have them excludes that
+folder.
+
+**In the game.** Nothing to call: the page has the player's language when it opens, and changes with it, as `FText` does.
+What has no translation shows the page's own words. `FText::Format` fills in the values, so Unreal's
+[plurals and genders](https://dev.epicgames.com/documentation/en-us/unreal-engine/text-formatting-in-unreal-engine) work, and a
+translator gets `{count}|plural(one="{count} hand",other="{count} hands")` for the example. A number is written the language's
+way, 1,250 or 1.250. Give the page a year, or a number that's a name, as text.
+
+**The words Ruin says itself,** such as Copy in a text field's menu and what a screen reader says of a checkbox, are gathered
+too, in the namespace `RuinWords`, once the game has a page.
+
+**`lang` and `dir`.** A page that has keys gets the language's `lang` on its `html` element, and `dir="rtl"` for Arabic or Hebrew, so
+its layout turns around. While the game isn't translated to the player's language, it has its own. Put `dir="ltr"` on an element inside it that
+should never turn.
+
+In the editor, a page is in the language it's written in, until you turn on the game's localization preview.
+[`localization_test.py`](localization_test.py) takes the sample's [`translated.html`](Pages/translated.html) through all of it.
+
 ## Screen readers
 
 While a screen reader is on, the page's headings, text, buttons, fields, lists and tabs are in Unreal's own support for
@@ -673,6 +705,9 @@ and presses their buttons with the pointer and a gamepad, and works a lever, a b
 `-RuinPanels` does only that, and needs no graphics card: run it with `-nullrhi`, and look for `RUIN PANELS: PASS` and an exit
 status of 0. Without `-nullrhi` it also lays pages over one another and over a widget of Unreal's, and clicks and presses keys to
 see whose each is, and saves a page twice with the inspector open over it, which has to stay as it was.
+
+`python localization_test.py "C:\Program Files\Epic Games\UE_5.8"` gathers a page's words with Unreal's own commandlet, translates them to
+German and Arabic, and plays the page in both. It needs no graphics card either, and ends with `RUIN LOCALIZATION: PASS`.
 
 All but the inspector's comparisons also replay each page into larger RGBA8 and BGRA8 surfaces with an offset, an interior
 host clip and existing background pixels. They compare against a replay with the same clip/background at the

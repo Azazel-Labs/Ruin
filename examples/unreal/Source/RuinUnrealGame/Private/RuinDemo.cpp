@@ -6,6 +6,7 @@
 #include "RuinPagesSelftest.h"
 #include "RuinPanelSelftest.h"
 #include "RuinReaderSelftest.h"
+#include "RuinTranslationSelftest.h"
 
 #include "Engine/GameViewportClient.h"
 #include "Engine/StaticMesh.h"
@@ -109,6 +110,13 @@ void URuinDemo::Tick(float DeltaTime)
 		const FString Wrong = Pages + Reload + CheckRuinBinding(GetWorld()) + CheckRuinControls(GetWorld()) + CheckRuinPanels(GetWorld())
 			+ CheckRuinReader(GetWorld());
 		UE_LOG(LogRuinDemo, Display, TEXT("RUIN PANELS: %s"), Wrong.IsEmpty() ? TEXT("PASS") : *(TEXT("FAIL: ") + Wrong));
+		ExitAfterChecks(Wrong.IsEmpty());
+		return;
+	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("RuinTranslation")))
+	{
+		const FString Wrong = CheckRuinTranslation();
+		UE_LOG(LogRuinDemo, Display, TEXT("RUIN TRANSLATION: %s"), Wrong.IsEmpty() ? TEXT("PASS") : *(TEXT("FAIL: ") + Wrong));
 		ExitAfterChecks(Wrong.IsEmpty());
 		return;
 	}

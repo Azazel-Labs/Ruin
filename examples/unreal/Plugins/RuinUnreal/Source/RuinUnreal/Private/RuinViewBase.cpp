@@ -27,6 +27,7 @@
 #include "Ferreal/RuinView.h"
 #include "RuinByName.h"
 #include "RuinRenderer.h"
+#include "RuinLanguage.h"
 #include "SRuinView.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRuin, Log, All);
@@ -593,6 +594,8 @@ struct FRuinBinding
 	/** The page's own names, once it's found them, and which page that was. */
 	TUniquePtr<ruin::ByName> Names;
 	uint64 Page = 0;
+	/** The game's texts as they were when the page last asked for its messages. */
+	uint32 Texts = 0;
 	/** ShowPage's view, which stays until it's closed. */
 	TStrongObjectPtr<URuinViewBase> Shown;
 	FDelegateHandle Cleanup;
@@ -705,10 +708,21 @@ void URuinViewBase::FrameBound()
 		if (!Page) { return; }
 		Now->Names = MakeUnique<ruin::ByName>(Now->Reflection, reinterpret_cast<RuinDocument*>(PageAddress()),
 			ruin::Object{ static_cast<const UStruct*>(Game->GetClass()), Game, true },
-			[](const std::string& Problem) { UE_LOG(LogRuin, Warning, TEXT("Ruin: %s"), UTF8_TO_TCHAR(Problem.c_str())); });
+			[](const std::string& Problem) { UE_LOG(LogRuin, Warning, TEXT("Ruin: %s"), UTF8_TO_TCHAR(Problem.c_str())); },
+			&RuinLanguage::Install);
+		Now->Texts = RuinLanguage::Revision();
+	}
+	if (const uint32 Texts = RuinLanguage::Revision(); Texts != Now->Texts)
+	{
+		Now->Texts = Texts;
+		Now->Names->language_changed();
 	}
 	if (Now->Names->flush()) { BoundValues(true); }
 }
+
+uint32 URuinViewBase::TextRevision() { return RuinLanguage::Revision(); }
+FString URuinViewBase::Language() { return RuinLanguage::Language(); }
+FString URuinViewBase::Word(const FString& Word) { return RuinLanguage::Word(Word); }
 
 static FString JsonText(const TSharedPtr<FJsonValue>& Value)
 {
