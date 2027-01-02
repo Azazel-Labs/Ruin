@@ -57,7 +57,7 @@ fn the_page_is_on_the_screen_piece_by_piece_as_it_would_be_whole() {
     );
     let mut drawing = Drawing {
         mirror: Mirror::new(),
-        layers: Layers::new(&crate::window::Options::default()),
+        layers: Layers::new(&Options::default()),
         view: Some((size, (0.0, 0.0))),
         scale: 1.0,
         flat: Vec::new(),
