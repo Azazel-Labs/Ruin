@@ -38,7 +38,7 @@ fn seam_radii_advance_from_the_clock_and_survive_geometry_patches() {
             assert!(list.cmds.iter().any(|c| matches!(c, Cmd::SeamUnderlay(_))));
             gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
             let size = ((vp.width * scale) as u32, (vp.height * scale) as u32);
-            for step in 0..4 {
+            for step in 0..5 {
                 if step != 0 {
                     match step {
                         1 => {
@@ -47,8 +47,12 @@ fn seam_radii_advance_from_the_clock_and_survive_geometry_patches() {
                         2 => {
                             doc.set_attr(p, "style", Some(&format!("{parent};width:110px;margin-left:5px")));
                         }
-                        _ => {
+                        3 => {
                             doc.set_attr(c, "style", Some("width:52px;height:50px"));
+                        }
+                        // Shorter than the corners are long.
+                        _ => {
+                            doc.set_attr(c, "style", Some("width:100px;height:12px"));
                         }
                     }
                     let damage = doc.update(vp);
