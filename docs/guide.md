@@ -2974,6 +2974,12 @@ Validate before saving. `Edits::commit` checks the latest value for one key, `co
 batch before returning any changes. Apply the returned edits to that same model snapshot. On a conflict,
 keep the draft for review, `cancel` it, or `rebase` it explicitly on the newer value.
 
+For a tree, `collections::Tree` remembers which keys are expanded. Pass the roots and a function returning
+children to `Tree::rows`. Closed branches cost no child lookups. `Tree::window(roots, start..end, children)`
+walks only through the requested end, even with a lazy sibling iterator. It checks preceding keys for
+duplicates, so for repeated jumps build a `Tree::index` when the branches change and borrow
+`index.window(start..end)` as you scroll. Represent loading or retry rows with distinct keys.
+
 Menus in both Rust front ends and the C immediate API support arrows, Home/End, Enter, nested Escape and
 Tab exit and per-user Unicode label type-ahead. Context Menu and Shift+F10 open context menus from focus. [Menu input](menus.md) describes the controls and remaining gaps.
 Menus, pickers and tooltips stay in view at the screen's edges: one with no room on its side of what it opens from
