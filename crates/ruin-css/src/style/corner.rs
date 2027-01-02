@@ -48,6 +48,17 @@ pub fn corner([x, y]: [f32; 2]) -> f32 {
     }
 }
 
+/// [`corner`] of a box whose shorter side is twice `half`: a circle's that's longer than that comes back as a pair, as
+/// renderers hold one radius to it.
+#[inline]
+pub fn within([x, y]: [f32; 2], half: f32) -> f32 {
+    if x == y && x > half + SAME {
+        pack([x, y])
+    } else {
+        corner([x, y])
+    }
+}
+
 /// [`corner`], but keeping one radius where the other is 0: what a corner is drawn with depends on both once they've
 /// moved.
 #[inline]
@@ -143,7 +154,7 @@ pub fn elliptical(r: &[f32; 4]) -> bool {
 }
 
 /// The radii of a box `w` by `h` whose corners were given `r`, reduced together where neighbors would overlap, as CSS
-/// does. A circle's corner longer than half a side comes back as a pair, as renderers hold one radius to that.
+/// does, each as [`within`] the box.
 pub fn fit(r: [f32; 4], (w, h): (f32, f32)) -> [f32; 4] {
     let half = w.min(h) * 0.5;
     if r.iter().all(|&r| r >= 0.0 && r <= half) {
@@ -161,14 +172,7 @@ pub fn fit(r: [f32; 4], (w, h): (f32, f32)) -> [f32; 4] {
             f = f.min(side / sum);
         }
     }
-    r.map(|r| {
-        let [x, y] = r.map(|v| v * f);
-        if x == y && x > half + SAME {
-            pack([x, y])
-        } else {
-            corner([x, y])
-        }
-    })
+    r.map(|r| within(r.map(|v| v * f), half))
 }
 
 #[cfg(test)]

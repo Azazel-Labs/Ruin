@@ -132,7 +132,7 @@ fn path_gradients_spread_past_their_ends() {
 }
 use crate::style::{CascadeInput, GRID_CSS, Origin, RuleIndex, USER_AGENT_CSS, compute, parse_sheet};
 
-fn draw(body: &str, css: &str, w: f32, h: f32) -> (DisplayList, cpu::Image) {
+pub(super) fn draw(body: &str, css: &str, w: f32, h: f32) -> (DisplayList, cpu::Image) {
     let (list, image, _) = draw_with_engine(body, css, w, h);
     (list, image)
 }
