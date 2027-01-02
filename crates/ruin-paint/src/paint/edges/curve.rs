@@ -52,74 +52,116 @@ fn cbrt_signed(x: f32) -> f32 {
 /// steps, each kept only when it comes closer, then polish it. A curve nearly straight, where the cubic is badly
 /// conditioned in f32, starts from the point's projection on its chord instead.
 pub fn quad_closest(p: Point, a: Point, c: Point, b: Point) -> f32 {
-    let e = sub(c, a);
-    let f = [a[0] - 2.0 * c[0] + b[0], a[1] - 2.0 * c[1] + b[1]];
-    let d = sub(a, p);
-    let ee = dot(e, e);
-    let ff = dot(f, f);
-    let ch = sub(b, a);
-    let size2 = ee.max(dot(ch, ch));
-    let mut cand = [0.0f32, 1.0, 0.0, 0.0, 0.0];
-    let n;
-    if ff <= 1e-4 * size2 {
+    QuadClosest::new(a, c, b).closest(p)
+}
+
+/// A quadratic curve, with what [`quad_closest`] works out of it that's the same for every point.
+#[derive(Clone, Copy)]
+pub(crate) struct QuadClosest {
+    a: Point,
+    c: Point,
+    b: Point,
+    e: Point,
+    f: Point,
+    ch: Point,
+    /// The lengths of `ch` and `e`, squared, and whether it's nearly straight.
+    ll: f32,
+    ee: f32,
+    straight: bool,
+    /// The cubic's parts.
+    kk: f32,
+    kx: f32,
+}
+
+impl QuadClosest {
+    pub(crate) fn new(a: Point, c: Point, b: Point) -> QuadClosest {
+        let e = sub(c, a);
+        let f = [a[0] - 2.0 * c[0] + b[0], a[1] - 2.0 * c[1] + b[1]];
+        let ee = dot(e, e);
+        let ff = dot(f, f);
+        let ch = sub(b, a);
         let ll = dot(ch, ch);
-        if ll > 0.0 {
-            cand[2] = (dot(sub(p, a), ch) / ll).clamp(0.0, 1.0);
-        }
-        n = 3;
-    } else {
         let kk = 1.0 / ff;
-        let kx = kk * dot(e, f);
-        let ky = kk * (2.0 * ee + dot(d, f)) / 3.0;
-        let kz = kk * dot(d, e);
-        let pp = ky - kx * kx;
-        let qq = kx * (2.0 * kx * kx - 3.0 * ky) + kz;
-        let h = qq * qq + 4.0 * pp * pp * pp;
-        if h >= 0.0 {
-            let hs = h.sqrt();
-            let sq = if qq >= 0.0 { hs } else { -hs };
-            let u = cbrt_signed(-0.5 * (qq + sq));
-            let v = if u != 0.0 { -pp / u } else { 0.0 };
-            cand[2] = u + v - kx;
+        QuadClosest {
+            a,
+            c,
+            b,
+            e,
+            f,
+            ch,
+            ll,
+            ee,
+            straight: ff <= 1e-4 * ee.max(ll),
+            kk,
+            kx: kk * dot(e, f),
+        }
+    }
+
+    /// [`quad_closest`] to `p`.
+    pub(crate) fn closest(&self, p: Point) -> f32 {
+        let &QuadClosest {
+            a, c, b, e, f, kk, kx, ..
+        } = self;
+        let mut cand = [0.0f32, 1.0, 0.0, 0.0, 0.0];
+        let n;
+        if self.straight {
+            if self.ll > 0.0 {
+                cand[2] = (dot(sub(p, a), self.ch) / self.ll).clamp(0.0, 1.0);
+            }
             n = 3;
         } else {
-            let z = (-pp).sqrt();
-            let ang = (qq / (pp * z * 2.0)).clamp(-1.0, 1.0).acos() / 3.0;
-            let m = ang.cos();
-            let k = ang.sin() * 1.732_050_8;
-            cand[2] = (m + m) * z - kx;
-            cand[3] = (-k - m) * z - kx;
-            cand[4] = (k - m) * z - kx;
-            n = 5;
-        }
-    }
-    let mut best = f32::MAX;
-    let mut bt = 0.0f32;
-    for &t in &cand[..n] {
-        let t = t.clamp(0.0, 1.0);
-        let q = sub(quad_point(a, c, b, t), p);
-        let dd = dot(q, q);
-        if dd < best {
-            best = dd;
-            bt = t;
-        }
-    }
-    for _ in 0..2 {
-        let q = sub(quad_point(a, c, b, bt), p);
-        let dp = quad_deriv(a, c, b, bt);
-        let g = dot(q, dp);
-        let gp = dot(dp, dp) + 2.0 * dot(q, f);
-        if gp > 0.0 {
-            let tn = (bt - g / gp).clamp(0.0, 1.0);
-            let qn = sub(quad_point(a, c, b, tn), p);
-            let dn = dot(qn, qn);
-            if dn <= best {
-                best = dn;
-                bt = tn;
+            let d = sub(a, p);
+            let ky = kk * (2.0 * self.ee + dot(d, f)) / 3.0;
+            let kz = kk * dot(d, e);
+            let pp = ky - kx * kx;
+            let qq = kx * (2.0 * kx * kx - 3.0 * ky) + kz;
+            let h = qq * qq + 4.0 * pp * pp * pp;
+            if h >= 0.0 {
+                let hs = h.sqrt();
+                let sq = if qq >= 0.0 { hs } else { -hs };
+                let u = cbrt_signed(-0.5 * (qq + sq));
+                let v = if u != 0.0 { -pp / u } else { 0.0 };
+                cand[2] = u + v - kx;
+                n = 3;
+            } else {
+                let z = (-pp).sqrt();
+                let ang = (qq / (pp * z * 2.0)).clamp(-1.0, 1.0).acos() / 3.0;
+                let m = ang.cos();
+                let k = ang.sin() * 1.732_050_8;
+                cand[2] = (m + m) * z - kx;
+                cand[3] = (-k - m) * z - kx;
+                cand[4] = (k - m) * z - kx;
+                n = 5;
             }
         }
+        let mut best = f32::MAX;
+        let mut bt = 0.0f32;
+        for &t in &cand[..n] {
+            let t = t.clamp(0.0, 1.0);
+            let q = sub(quad_point(a, c, b, t), p);
+            let dd = dot(q, q);
+            if dd < best {
+                best = dd;
+                bt = t;
+            }
+        }
+        for _ in 0..2 {
+            let q = sub(quad_point(a, c, b, bt), p);
+            let dp = quad_deriv(a, c, b, bt);
+            let g = dot(q, dp);
+            let gp = dot(dp, dp) + 2.0 * dot(q, f);
+            if gp > 0.0 {
+                let tn = (bt - g / gp).clamp(0.0, 1.0);
+                let qn = sub(quad_point(a, c, b, tn), p);
+                let dn = dot(qn, qn);
+                if dn <= best {
+                    best = dn;
+                    bt = tn;
+                }
+            }
+        }
+        bt
     }
-    bt
 }
 
 /// The parameter of the point on the line from `a` to `b` closest to `p` (paths.wgsl `line_closest`).

@@ -135,23 +135,20 @@ impl Raster {
     /// Fills `reg` with what `rows` covers of it, a row at a time: the pixels near an edge each as it's covered, and those
     /// between them as the first.
     fn fill_rows(&mut self, mut rows: FillRows<'_>, reg: Region, xf: &Xf, ink: &Ink<'_>) {
-        let mut near = Vec::new();
         for y in reg.y0..reg.y1 {
             let inside = self.inside(y, reg);
-            near.clear();
-            near.extend_from_slice(rows.near(local(xf, reg.x0, y), reg.x1 - reg.x0));
-            let covered = |x: usize| rows.flat.coverage(local(xf, x, y));
+            let row = rows.row(|i| local(xf, reg.x0 + i, y), reg.x1 - reg.x0);
             let mut from = reg.x0;
-            for edge in near
-                .iter()
-                .map(|r| reg.x0 + r.start..reg.x0 + r.end)
-                .chain(std::iter::once(reg.x1..reg.x1))
-            {
+            for s in row.stretches {
+                let edge = reg.x0 + s.pixels.start..reg.x0 + s.pixels.end;
                 if from < edge.start {
-                    self.ink_flat(y, from..edge.start, covered(from), ink, inside);
+                    self.ink_flat(y, from..edge.start, s.before, ink, inside);
                 }
+                self.ink_each(y, edge.start, &row.covered[s.pixels.clone()], ink, inside);
                 from = edge.end;
-                self.ink_covered(y, edge, ink, inside, covered);
+            }
+            if from < reg.x1 {
+                self.ink_flat(y, from..reg.x1, row.after, ink, inside);
             }
         }
     }

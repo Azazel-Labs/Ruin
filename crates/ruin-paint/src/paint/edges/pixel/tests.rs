@@ -49,22 +49,30 @@ fn a_row_is_covered_as_its_pixels_are() {
                 // From the left of the page, and from within the shape.
                 for (x0, y) in (0..200).flat_map(|y| [(0, y), (150, y)]) {
                     let own = |x: usize| coverage(&prog.stops, local(&xf, x, y), xf.axes(x, y));
-                    let covered = |x: usize| rows.flat.coverage(local(&xf, x, y));
-                    let first: Vec<f32> = (x0..320).map(covered).collect();
-                    let near = rows.near(local(&xf, x0, y), 320 - x0).to_vec();
-                    let mut from = x0;
-                    for (x, v) in (x0..).zip(&first) {
-                        let at = format!("({x}, {y}) of {d} {style:?} {fwd:?}");
-                        assert_eq!(v.to_bits(), own(x).to_bits(), "{at}: {v}");
-                        match near.iter().any(|r| r.contains(&(x - x0))) {
-                            true => from = x + 1,
-                            false => assert_eq!(*v, first[from - x0], "{at}: {v}, unlike ({from}, {y})"),
-                        }
+                    let row = whole(&mut rows, &xf, (x0, y), 320 - x0);
+                    for (x, v) in (x0..).zip(row) {
+                        let own = own(x);
+                        assert!(
+                            v.to_bits() == own.to_bits(),
+                            "({x}, {y}) of {d} {style:?} {fwd:?}: {v}, not {own}"
+                        );
                     }
                 }
             }
         }
     }
+}
+
+/// How much of each of a row's `count` pixels from `at` on is covered.
+fn whole(rows: &mut FillRows<'_>, xf: &Xf, at: (usize, usize), count: usize) -> Vec<f32> {
+    let row = rows.row(|i| local(xf, at.0 + i, at.1), count);
+    let mut out = Vec::new();
+    for s in row.stretches {
+        out.resize(s.pixels.start, s.before);
+        out.extend_from_slice(&row.covered[s.pixels.clone()]);
+    }
+    out.resize(count, row.after);
+    out
 }
 
 /// Shapes of lines and curves at random, big enough to lean every way, are covered by the row as by the pixel.
@@ -99,14 +107,14 @@ fn rows_of_random_shapes_are_covered_as_their_pixels_are() {
             .expect("upright");
         let wide = ((size * scale) as usize).min(1500);
         for y in (0..300).step_by(7) {
-            let near = rows.near(local(&xf, 0, y), wide).to_vec();
-            let mut from = 0;
-            for near in near.into_iter().chain(std::iter::once(wide..wide)) {
-                let covered = |x: usize| rows.flat.coverage(local(&xf, x, y)).to_bits();
-                if let Some(x) = (from..near.start).find(|x| covered(*x) != covered(from)) {
-                    panic!("({x}, {y}) of {d} {:?}, unlike ({from}, {y})", xf.fwd);
-                }
-                from = near.end;
+            let axes = xf.axes(0, 0);
+            for (x, v) in whole(&mut rows, &xf, (0, y), wide).into_iter().enumerate() {
+                let own = coverage(&prog.stops, local(&xf, x, y), axes);
+                assert!(
+                    v.to_bits() == own.to_bits(),
+                    "({x}, {y}) of {d} {:?}: {v}, not {own}",
+                    xf.fwd
+                );
             }
         }
     }
@@ -123,7 +131,8 @@ fn a_row_works_out_few_pixels() {
         .expect("upright");
     let mut near = 0;
     for y in 0..200 {
-        near += rows.near(local(&xf, 0, y), 320).iter().map(Range::len).sum::<usize>();
+        let row = rows.row(|x| local(&xf, x, y), 320);
+        near += row.stretches.iter().map(|s| s.pixels.len()).sum::<usize>();
     }
     assert!((900..3000).contains(&near), "{near} of {}", 320 * 200);
 }

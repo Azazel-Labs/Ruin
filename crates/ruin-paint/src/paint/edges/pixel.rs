@@ -1,7 +1,10 @@
 //! How much of a pixel a program covers: what the CPU reads of it, as paths.wgsl does on the GPU.
 
 use super::*;
-use std::ops::Range;
+
+mod rows;
+
+pub(crate) use rows::FillRows;
 
 /// The nearest edge found so far: its distance in device pixels, its direction there, and how many local units a
 /// device pixel spans along it.
@@ -105,185 +108,6 @@ impl<'a> Flat<'a> {
             None => tile.coverage(self.prog, &Frame { p, ..self.frame }),
         }
     }
-}
-
-/// How much of each pixel a fill covers, a row of them at a time, where rows are level in its path's coordinates too: only
-/// pixels that an edge is near are worked out one by one, and between those a row is covered alike ([`FillRows::near`]).
-/// What it covers is what [`coverage`] has for each pixel, at a cost that grows with a shape's edges, not with its area.
-pub(crate) struct FillRows<'a> {
-    pub(crate) flat: Flat<'a>,
-    /// The row of tiles `edges` are of.
-    row: Option<usize>,
-    /// Those the row's tiles list as near their pixels, each once.
-    edges: Vec<Edge>,
-    /// Room for what the tiles list.
-    listed: Vec<u32>,
-    near: Vec<Range<usize>>,
-}
-
-impl<'a> FillRows<'a> {
-    /// The rows of a fill's program; `None` for a stroke's, whose edges aren't what its pieces' points are near, or where
-    /// rows aren't level, or go the other way.
-    pub(crate) fn new(flat: Flat<'a>) -> Result<FillRows<'a>, Flat<'a>> {
-        let Flat { prog, m, frame } = &flat;
-        let level = m[1] == 0.0 && frame.j[1] == 0.0 && frame.j[0] > 0.0;
-        if !level || prog[H_MODE][0] as u32 & 3 == MODE_STROKE {
-            return Err(flat);
-        }
-        Ok(FillRows {
-            flat,
-            row: None,
-            edges: Vec::new(),
-            listed: Vec::new(),
-            near: Vec::new(),
-        })
-    }
-
-    /// Which pixels of a row an edge may be near enough to cover in part, or pass between it and the next, in order, by how
-    /// many pixels right of the row's first they are: that one is centered at `l`, and the row has `count`. Those between
-    /// two of these, like those before the first and after the last, are to one side of every edge, so all covered alike.
-    pub(crate) fn near(&mut self, l: Point, count: usize) -> &[Range<usize>] {
-        self.near.clear();
-        let Flat { prog, m, .. } = &self.flat;
-        let p = vector::apply(m, l);
-        let down = (p[1] - prog[H_ORIGIN][1]) * prog[H_INV_TILE][1];
-        // Above or below every tile, where nothing is covered.
-        if !(down >= 0.0 && down < prog[H_GRID][1]) {
-            return &self.near;
-        }
-        if self.row != Some(down as usize) {
-            self.list(down as usize);
-        }
-        let step = self.flat.frame.j[0];
-        let per_step = 1.0 / step;
-        // For rounding, of the pixels' centers.
-        let most = p[0].abs().max((p[0] + count as f32 * step).abs()) * 1e-6;
-        // The first pixel at or past `x`.
-        let pixel = |x: f32| ((x - p[0]) * per_step).ceil().clamp(0.0, count as f32) as usize;
-        for edge in &self.edges {
-            let Some([left, right]) = edge.beside(p[1], step) else {
-                continue;
-            };
-            let (from, to) = (pixel(left - most), pixel(right + most));
-            if from < to {
-                self.near.push(from..to);
-            }
-        }
-        self.near.order_by_key(|near| near.start);
-        // Those that meet are one.
-        self.near.dedup_by(|next, last| {
-            let meets = next.start <= last.end;
-            if meets {
-                last.end = last.end.max(next.end);
-            }
-            meets
-        });
-        &self.near
-    }
-
-    /// Lists the edges near row `row` of tiles.
-    fn list(&mut self, row: usize) {
-        let Flat { prog, frame, .. } = self.flat;
-        self.row = Some(row);
-        self.listed.clear();
-        self.edges.clear();
-        let (cols, entries) = (prog[H_GRID][0] as usize, prog[H_AT][1] as usize);
-        for &[start, word] in &prog[prog[H_AT][0] as usize + row * cols..][..cols] {
-            let (start, count) = (start as usize, (word as u32 % TILE_LEFT) as usize);
-            let listed = (start..start + count.min(MAX_TILE_ENTRIES)).map(|i| prog[entries + i / 2][i % 2] as u32);
-            self.listed.extend(listed.filter(|e| e & ENTRY_WINDING == 0));
-        }
-        self.listed.sort_unstable();
-        self.listed.dedup();
-        let edge = |&e: &u32| Edge::new(prog, e, frame.smax);
-        self.edges.extend(self.listed.iter().map(edge));
-    }
-}
-
-/// An edge of a fill, a line or a curve monotone in y, as a row of pixels looks for it.
-struct Edge {
-    a: Point,
-    c: Point,
-    b: Point,
-    quad: bool,
-    top: f32,
-    bottom: f32,
-    /// How far across a line goes for each unit down.
-    slope: f32,
-    /// As far as it changes coverage, and a little for rounding.
-    reach: f32,
-}
-
-impl Edge {
-    /// The one that entry `e` of a program lists, where a pixel is at most `smax` of the path's units.
-    fn new(prog: &[[f32; 2]], e: u32, smax: f32) -> Edge {
-        let at = (e / ENTRY) as usize;
-        let quad = e & ENTRY_QUAD != 0;
-        let (a, b) = (prog[at], prog[at + 1 + usize::from(quad)]);
-        let c = if quad { prog[at + 1] } else { a };
-        let most = [a, b, c].iter().flatten().fold(0.0f32, |m, v| m.max(v.abs()));
-        Edge {
-            a,
-            c,
-            b,
-            quad,
-            top: a[1].min(b[1]),
-            bottom: a[1].max(b[1]),
-            slope: (b[0] - a[0]) / (b[1] - a[1]),
-            reach: (CULL + 0.01) * smax + most * 1e-6,
-        }
-    }
-
-    /// How far left and right the points at height `y` are that it may be near enough to reach: `None` when it reaches none.
-    /// A curve that goes no further across than `step`, a pixel, is taken whole.
-    fn beside(&self, y: f32, step: f32) -> Option<[f32; 2]> {
-        let Edge { a, c, b, reach, .. } = *self;
-        let (y0, y1) = ((y - reach).max(self.top), (y + reach).min(self.bottom));
-        if y0 > y1 {
-            return None;
-        }
-        // Where it is at `y`, or at its end nearest there.
-        let level = y.clamp(self.top, self.bottom);
-        // Between those heights it stays between its ends there, and for a curve the control of that piece of it. It goes no
-        // further across for each unit down than `lean`.
-        let (x, at, lean) = match self.quad {
-            true if (a[0] - b[0]).abs() <= step => return Some(between([a[0], c[0], b[0]], reach)),
-            true => {
-                let root = |y: f32| match y {
-                    _ if y == a[1] => 0.0,
-                    _ if y == b[1] => 1.0,
-                    _ => mono_root(a[1], c[1], b[1], y),
-                };
-                let on = |s: f32, t: f32| {
-                    a[0] * ((1.0 - s) * (1.0 - t)) + c[0] * (s * (1.0 - t) + t * (1.0 - s)) + b[0] * (s * t)
-                };
-                let (s, t, m) = (root(y0), root(y1), root(level));
-                // It turns one way all along, so it leans most at one of the two.
-                let lean = [s, t].map(|t| {
-                    let [x, y] = quad_deriv(a, c, b, t);
-                    (x / y).abs()
-                });
-                ([on(s, s), on(s, t), on(t, t)], on(m, m), lean[0].max(lean[1]))
-            }
-            false if a[1] == b[1] => return Some(between([a[0], b[0], b[0]], reach)),
-            false => {
-                let on = |y: f32| a[0] + (y - a[1]) * self.slope;
-                ([on(y0), on(y1), on(y1)], on(level), self.slope.abs())
-            }
-        };
-        let [left, right] = between(x, reach);
-        // A point that far to the side of it at `y` is as far from a line that leans as much, so at least that far from it.
-        let aside = reach * (1.0 + lean * lean).sqrt();
-        match aside.is_finite() {
-            true => Some([left.max(at - aside), right.min(at + aside)]),
-            false => Some([left, right]),
-        }
-    }
-}
-
-/// From `reach` left of the leftmost of `x` to as far right of the rightmost.
-fn between(x: [f32; 3], reach: f32) -> [f32; 2] {
-    [x[0].min(x[1]).min(x[2]) - reach, x[0].max(x[1]).max(x[2]) + reach]
 }
 
 /// The transform from the command's coordinates to the program's path's.
@@ -404,27 +228,31 @@ impl Tile {
                 *best = near;
             }
         }
-        let inside = match mode {
-            MODE_EVEN_ODD => w % 2 != 0,
-            _ => w != 0,
-        };
-        let near = match (mode, w) {
-            (MODE_EVEN_ODD, _) | (_, 0) => {
-                if neg.d < pos.d {
-                    neg
-                } else {
-                    pos
-                }
-            }
-            (_, 1) => pos,
-            (_, -1) => neg,
-            _ => Nearest::NONE,
-        };
-        if near.d >= CULL {
-            return if inside { 1.0 } else { 0.0 };
-        }
-        edge_coverage(if inside { -near.d } else { near.d }, near.n)
+        bounded(w, mode == MODE_EVEN_ODD, &pos, &neg)
     }
+}
+
+/// How much of a pixel whose winding number is `w` a fill covers, `pos` and `neg` being the nearest edges that bound it when
+/// that's 0 or 1, and 0 or -1.
+#[inline(always)]
+fn bounded(w: i32, even_odd: bool, pos: &Nearest, neg: &Nearest) -> f32 {
+    let inside = if even_odd { w % 2 != 0 } else { w != 0 };
+    let near = match (even_odd, w) {
+        (true, _) | (_, 0) => {
+            if neg.d < pos.d {
+                neg
+            } else {
+                pos
+            }
+        }
+        (_, 1) => pos,
+        (_, -1) => neg,
+        _ => &Nearest::NONE,
+    };
+    if near.d >= CULL {
+        return if inside { 1.0 } else { 0.0 };
+    }
+    edge_coverage(if inside { -near.d } else { near.d }, near.n)
 }
 
 #[cfg(test)]
