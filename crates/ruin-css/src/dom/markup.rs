@@ -106,7 +106,7 @@ mod elements;
 
 pub use attributes::{ARIA_ROLES, ATTRIBUTES, PLANNED_ARIA};
 #[doc(hidden)]
-pub use bindings::{binding_name, old_binding, old_braces};
+pub use bindings::{binding_name, find_old_braces, old_binding, old_braces};
 #[doc(hidden)]
 pub use built::BUILT;
 pub use checks::{
@@ -380,7 +380,7 @@ impl<'a> Parser<'a> {
     fn text_run(&mut self, end: usize) {
         let start = self.pos;
         let raw = &self.text[start..end];
-        if let Some(i) = raw.find("{{") {
+        if let Some(i) = find_old_braces(raw) {
             let tail = &raw[i..];
             let len = tail.find("}}").map_or(2, |j| j + 2);
             self.error("old-binding", Span::new(start + i, start + i + len), old_braces(tail))
@@ -770,7 +770,7 @@ impl<'a> Parser<'a> {
         let given = if value == *written { written } else { value.as_str() };
         if let Some(why) = old_binding(tag, &name, given) {
             self.error("old-binding", name_span, why).help = Some("run `ruin upgrade` to update the page".into());
-        } else if let Some(i) = given.find("{{") {
+        } else if let Some(i) = find_old_braces(given) {
             self.error("braces-in-attribute", value_span, old_braces(&given[i..]))
                 .help = Some(format!(
                 "write `{name}=\"{}\"`",

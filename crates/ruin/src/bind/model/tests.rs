@@ -593,6 +593,7 @@ fn a_select_takes_its_options_from_a_list() {
 }
 
 mod blocks;
+mod braces;
 mod calls;
 mod combinations;
 mod components;

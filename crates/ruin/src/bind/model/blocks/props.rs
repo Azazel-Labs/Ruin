@@ -73,7 +73,10 @@ impl Model {
                 if field.open > 0 {
                     parts.push(Expr::Lit(rest[..field.open].into()));
                 }
-                parts.push(self.parse_local(field.body)?);
+                parts.push(match field.raw {
+                    Some(raw) => Expr::Lit(raw.into()),
+                    None => self.parse_local(field.body)?,
+                });
                 rest = &rest[field.end..];
             }
             if !rest.is_empty() || parts.is_empty() {
@@ -300,7 +303,7 @@ fn substitute(
             }
         }
         // Choices already contain the caller's resolved names.
-        Expr::Lit(_) | Expr::Choice(_) => {}
+        Expr::Lit(_) | Expr::Choice(_) | Expr::Null => {}
         Expr::Not(a) | Expr::Neg(a) => sub(a)?,
         Expr::Bin(_, a, b) | Expr::Fallback(a, b, _) => {
             sub(a)?;
@@ -311,7 +314,8 @@ fn substitute(
             sub(b)?;
             sub(c)?;
         }
-        Expr::Call(_, args) | Expr::App { args, .. } => args.iter_mut().try_for_each(sub)?,
+        Expr::Call(_, args) | Expr::App { args, .. } | Expr::List(args) => args.iter_mut().try_for_each(sub)?,
+        Expr::Object(fields) => fields.iter_mut().try_for_each(|(_, e)| sub(e))?,
         Expr::Translate { key, attribute, args } => {
             sub(key)?;
             if let Some(a) = attribute {
@@ -353,6 +357,24 @@ fn project_field(mut input: Expr, name: &str, field: &str) -> Result<Expr, Strin
             }
             *choices = next;
         }
+        Expr::Object(fields) => {
+            let (first, rest) = match field.split_once('.') {
+                Some((first, rest)) => (first, Some(rest)),
+                None => (field, None),
+            };
+            let Some(at) = fields.iter().position(|(n, _)| n == first) else {
+                return Err(format!(
+                    "`{name}` has no field `{first}`: write `{first}: null` in the object for none"
+                ));
+            };
+            let value = fields.swap_remove(at).1;
+            return match rest {
+                Some(rest) => project_field(value, first, rest),
+                None => Ok(value),
+            };
+        }
+        // Nothing has nothing in it.
+        Expr::Null => {}
         _ => return Err(format!("`{name}` has no field `{field}`")),
     }
     Ok(input)
