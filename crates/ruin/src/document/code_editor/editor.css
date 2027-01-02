@@ -155,7 +155,10 @@ ruin-code-piece.u.s { text-decoration: underline line-through }
 ruin-code-piece.faded { opacity: var(--ruin-code-faded, 0.6) }
 ruin-code-piece.old { text-decoration: line-through }
 ruin-code-piece.u.old { text-decoration: underline line-through }
-ruin-code-current, ruin-code-hovered, ruin-code-selected, ruin-code-within, ruin-code-found, ruin-code-at, ruin-code-bracket, ruin-code-place, ruin-code-end, ruin-code-composing, ruin-code-caret, ruin-code-folded, ruin-code-more, ruin-code-error, ruin-code-warning, ruin-code-info, ruin-code-hint, ruin-code-unused {
+/* What a click goes to the definition of, while the key for that is held. */
+ruin-code-piece.link { cursor: pointer; text-decoration: underline; color: var(--vscode-editorLink-activeForeground, light-dark(#0000ff, #4e94ce)) !important }
+ruin-code-piece.link.old { text-decoration: underline line-through }
+ruin-code-current, ruin-code-hovered, ruin-code-arrived, ruin-code-selected, ruin-code-within, ruin-code-found, ruin-code-at, ruin-code-bracket, ruin-code-place, ruin-code-end, ruin-code-composing, ruin-code-caret, ruin-code-folded, ruin-code-more, ruin-code-error, ruin-code-warning, ruin-code-info, ruin-code-hint, ruin-code-unused {
     display: block;
     position: absolute;
     box-sizing: border-box;
@@ -177,6 +180,12 @@ ruin-code-more { padding: 0 0.2em; cursor: pointer; color: var(--vscode-editor-f
 ruin-code-more::before { content: "\22ef" }
 ruin-code-hovered { background-color: var(--vscode-editor-hoverHighlightBackground, light-dark(#add6ff26, #264f7840)) }
 ruin-code-within { width: 100%; background-color: var(--vscode-editor-findRangeHighlightBackground, light-dark(#b4b4b44d, #3a3d4166)) }
+/* Where someone has just gone. */
+ruin-code-arrived {
+    box-sizing: border-box;
+    border: 1px solid var(--vscode-editor-symbolHighlightBorder, transparent);
+    background-color: var(--vscode-editor-symbolHighlightBackground, var(--vscode-editor-findMatchHighlightBackground, #ea5c0055));
+}
 ruin-code-found, ruin-code-at { z-index: 1; border: 1px solid transparent }
 ruin-code-found {
     border-color: var(--vscode-editor-findMatchHighlightBorder, transparent);
@@ -229,7 +238,7 @@ ruin-code-hint {
 ruin-code-unused { border-bottom: 2px dashed var(--vscode-editorUnnecessaryCode-border, transparent) }
 ruin-code-caret { width: 2px; background-color: var(--vscode-editorCursor-foreground, light-dark(#000000, #aeafad)) }
 ruin-code-composing { border-bottom: 1px solid currentColor }
-:is(ruin-code-error, ruin-code-warning, ruin-code-info, ruin-code-hint, ruin-code-unused).on, ruin-code-current.on, ruin-code-hovered.on, ruin-code-folded.on, ruin-code-more.on, ruin-code-selected.on, ruin-code-within.on, ruin-code-found.on, ruin-code-at.on, ruin-code-place.on, ruin-code-end.on, ruin-code-composing.on, code-editor:focus-within ruin-code-bracket.on, code-editor:focus ruin-code-caret.on { visibility: visible }
+:is(ruin-code-error, ruin-code-warning, ruin-code-info, ruin-code-hint, ruin-code-unused).on, ruin-code-current.on, ruin-code-hovered.on, ruin-code-arrived.on, ruin-code-folded.on, ruin-code-more.on, ruin-code-selected.on, ruin-code-within.on, ruin-code-found.on, ruin-code-at.on, ruin-code-place.on, ruin-code-end.on, ruin-code-composing.on, code-editor:focus-within ruin-code-bracket.on, code-editor:focus ruin-code-caret.on { visibility: visible }
 code-editor:focus ruin-code-caret.on { animation: ruin-caret-blink 1s step-end infinite }
 
 /* What's beside the scroll bar: where in the whole text there's something. */
@@ -383,6 +392,80 @@ ruin-code-hover-action { display: block; cursor: pointer; color: var(--vscode-te
 ruin-code-hover-action:hover { color: var(--vscode-textLink-activeForeground, light-dark(#006ab1, #3794ff)) }
 
 /* The find box. What a page says of its own fields isn't for these. */
+/* What's said at the cursor, such as that there's no definition. */
+ruin-code-message {
+    display: block;
+    position: fixed;
+    left: 0;
+    top: 0;
+    overlay: auto;
+    z-index: 2;
+    width: max-content;
+    max-width: min(500px, 100vw);
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 0.1s, visibility 0.1s;
+    cursor: default;
+    color: var(--vscode-editorHoverWidget-foreground, light-dark(#616161, #cccccc));
+}
+ruin-code-message.on { visibility: visible; opacity: 1; transition-duration: 0.15s }
+ruin-code-message.away { visibility: hidden; transition: none }
+ruin-code-message-text {
+    display: block;
+    padding: 2px 4px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: 13px/19px system-ui, sans-serif;
+    background-color: var(--vscode-editorHoverWidget-background, light-dark(#f3f3f3, #252526));
+    border: 1px solid var(--vscode-inputValidation-infoBorder, #007acc);
+    border-radius: 3px;
+}
+ruin-code-message-arrow {
+    display: block;
+    position: absolute;
+    left: 2px;
+    top: 100%;
+    width: 16px;
+    height: 8px;
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+    background-color: var(--vscode-inputValidation-infoBorder, #007acc);
+}
+ruin-code-message.under ruin-code-message-arrow { top: auto; bottom: 100%; clip-path: polygon(0 100%, 100% 100%, 50% 0) }
+
+/* The field for another name. */
+ruin-code-rename {
+    display: none;
+    position: fixed;
+    left: 0;
+    top: 0;
+    overlay: auto;
+    z-index: 2;
+    box-sizing: border-box;
+    padding: 4px 4px 3px;
+    color: var(--vscode-editorWidget-foreground, light-dark(#616161, #cccccc));
+    background-color: var(--vscode-editorWidget-background, light-dark(#f3f3f3, #252526));
+    border: 1px solid var(--vscode-widget-border, transparent);
+    border-radius: 4px;
+    box-shadow: 0 0 8px 2px var(--vscode-widget-shadow, light-dark(#00000029, #0000005c));
+}
+ruin-code-rename.on { display: block }
+ruin-code-rename.away { visibility: hidden }
+ruin-code-rename input {
+    display: block !important;
+    box-sizing: content-box !important;
+    width: max(200px, var(--ruin-code-name)) !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 3px !important;
+    outline: none !important;
+    font: inherit !important;
+    color: var(--vscode-input-foreground, light-dark(#616161, #cccccc)) !important;
+    background: var(--vscode-input-background, light-dark(#ffffff, #3c3c3c)) !important;
+    border: 1px solid var(--vscode-input-border, transparent) !important;
+    border-radius: 2px !important;
+}
+ruin-code-rename input:focus { border-color: var(--vscode-focusBorder, light-dark(#0090f1, #007fd4)) !important }
+
 ruin-code-finder {
     display: none;
     position: absolute;

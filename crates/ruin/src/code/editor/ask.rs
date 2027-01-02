@@ -6,15 +6,23 @@ use ruin_css::Change;
 
 use super::{Editor, Place};
 
-/// What an app answers when it's asked about the text: see [`Editor::take_question`].
+/// What an app answers when it's asked about the text, which is nothing unless it's said here: see [`Editor::take_question`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Answers {
     /// What there's to say about what the mouse is on, with [`Editor::answer_hover`].
     pub hovers: bool,
+    /// Where what's named somewhere is defined, with [`Editor::answer_definition`]. F12 and a click with Ctrl go there, or with
+    /// Command on a Mac.
+    pub definitions: bool,
+    /// What to change for something to have another name everywhere, with [`Editor::answer_rename`]. F2 asks for the name.
+    pub renames: bool,
+    /// Which text is the name, and whether it can be another, with [`Editor::answer_rename_place`]. Without this it's the word at
+    /// the cursor.
+    pub rename_places: bool,
 }
 
 /// Something that an editor asks the app.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Question {
     /// Which question it is, for the answer.
     pub id: u64,
@@ -24,11 +32,42 @@ pub struct Question {
 }
 
 /// What's asked.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Ask {
     /// What there's to say about it, for the box that shows when the mouse rests on it.
     Hover,
+    /// Where it's defined.
+    Definition,
+    /// Which text is renamed there.
+    RenamePlace,
+    /// What to change, here and in other files, for what's there to have this name.
+    Rename { to: String },
+    /// To show a place in another file, where someone is going. There's no answer to it.
+    Open(Target),
+}
+
+/// A place to go to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Target {
+    /// The file it's in, by whatever name the app has for it. `None` is the one that the editor has.
+    pub file: Option<String>,
+    /// What's there, such as the name of a function. The cursor goes to its start.
+    pub range: Range<Place>,
+}
+
+impl Target {
+    /// A place in the editor's own text.
+    pub fn here(range: Range<Place>) -> Target {
+        Target { file: None, range }
+    }
+
+    pub fn in_file(file: impl Into<String>, range: Range<Place>) -> Target {
+        Target {
+            file: Some(file.into()),
+            range,
+        }
+    }
 }
 
 /// What there's to say about a part of the text.
@@ -64,23 +103,66 @@ pub enum HoverPart {
 /// What an editor asks, and what it was told.
 #[derive(Default)]
 pub(super) struct Asking {
-    answers: Answers,
+    pub(super) answers: Answers,
     /// How many questions there were so far.
     count: u64,
     hover: Option<Asked<Hover>>,
+    /// Where someone who has asked for it goes.
+    pub(super) going: Option<Asked<()>>,
+    /// Where someone would go who clicks on what the mouse is on.
+    pub(super) link: Option<Asked<Vec<Target>>>,
+    pub(super) rename_place: Option<Asked<()>>,
+    pub(super) rename: Option<Asked<()>>,
+    /// What the app is to open.
+    open: Option<Asked<()>>,
 }
 
-struct Asked<T> {
-    question: Question,
+pub(super) struct Asked<T> {
+    pub(super) question: Question,
     /// The app has it.
     taken: bool,
-    answer: Option<T>,
+    pub(super) answer: Option<T>,
+}
+
+impl<T> Asked<T> {
+    fn take(&mut self) -> Option<Question> {
+        let first = !std::mem::replace(&mut self.taken, true);
+        first.then(|| self.question.clone())
+    }
+
+    pub(super) fn is(&self, id: u64) -> bool {
+        self.question.id == id
+    }
 }
 
 impl Asking {
     /// What was asked was about other text.
     pub(super) fn start_over(&mut self) {
-        self.hover = None;
+        *self = Asking {
+            answers: self.answers,
+            count: self.count,
+            // It's about a place in another.
+            open: self.open.take(),
+            ..Asking::default()
+        };
+    }
+
+    pub(super) fn ask<T>(&mut self, place: Place, ask: Ask) -> Asked<T> {
+        self.count += 1;
+        Asked {
+            question: Question {
+                id: self.count,
+                place,
+                ask,
+            },
+            taken: false,
+            answer: None,
+        }
+    }
+
+    /// Asks the app to open something.
+    pub(super) fn open(&mut self, from: Place, target: Target) {
+        self.open = Some(self.ask(from, Ask::Open(target)));
     }
 }
 
@@ -92,8 +174,16 @@ impl Editor {
 
     pub fn set_answers(&mut self, answers: Answers) -> Change {
         let change = Change::set(&mut self.asking.answers, answers);
+        let asking = &mut self.asking;
         if !answers.hovers {
-            self.asking.hover = None;
+            asking.hover = None;
+        }
+        if !answers.definitions {
+            (asking.going, asking.link) = (None, None);
+        }
+        if !answers.renames {
+            (asking.rename_place, asking.rename) = (None, None);
+            self.stop_renaming();
         }
         change
     }
@@ -103,21 +193,25 @@ impl Editor {
     ///
     /// [`Document::take_code_question`](crate::document::Document::take_code_question) has those of a page's editors.
     pub fn take_question(&mut self) -> Option<Question> {
-        let asked = self.asking.hover.as_mut().filter(|asked| !asked.taken)?;
-        asked.taken = true;
-        Some(asked.question)
+        let asking = &mut self.asking;
+        let of_keys = [
+            &mut asking.open,
+            &mut asking.rename_place,
+            &mut asking.rename,
+            &mut asking.going,
+        ];
+        (of_keys.into_iter().flatten().find_map(Asked::take))
+            .or_else(|| asking.link.as_mut()?.take())
+            .or_else(|| asking.hover.as_mut()?.take())
     }
 
     /// Answers [`Ask::Hover`]. With no parts there's nothing to say.
     pub fn answer_hover(&mut self, id: u64, hover: Hover) -> Change {
-        let Some(asked) = (self.asking.hover.as_mut()).filter(|asked| asked.question.id == id) else {
+        let Some(asked) = (self.asking.hover.as_mut()).filter(|asked| asked.is(id)) else {
             return Change::Unchanged;
         };
         let range = match hover.range {
-            Some(range) => {
-                let start = self.text.nearest(range.start);
-                start..self.text.nearest(range.end).max(start)
-            }
+            Some(range) => self.text.nearest_range(range),
             None => {
                 let place = asked.question.place;
                 let word = self.rules.words.at(self.text.line(place.line), place.at);
@@ -134,19 +228,8 @@ impl Editor {
 
     /// Asks the app what there's to say about a place, when it answers that.
     pub(crate) fn ask_hover(&mut self, place: Place) {
-        self.asking.hover = self.asking.answers.hovers.then(|| {
-            self.asking.count += 1;
-            let question = Question {
-                id: self.asking.count,
-                place,
-                ask: Ask::Hover,
-            };
-            Asked {
-                question,
-                taken: false,
-                answer: None,
-            }
-        });
+        let asks = self.asking.answers.hovers;
+        self.asking.hover = asks.then(|| self.asking.ask(place, Ask::Hover));
     }
 
     pub(crate) fn stop_asking_hover(&mut self) {
@@ -172,7 +255,11 @@ mod tests {
         let place = Place::new(0, 6);
         editor.ask_hover(place);
         assert_eq!((editor.take_question(), editor.hover_answer()), (None, Some(None)));
-        assert!(editor.set_answers(Answers { hovers: true }).changed());
+        let answers = Answers {
+            hovers: true,
+            ..Answers::default()
+        };
+        assert!(editor.set_answers(answers).changed());
         editor.ask_hover(place);
         let asked = editor.take_question().unwrap();
         assert_eq!(

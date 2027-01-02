@@ -57,6 +57,7 @@ pub(super) struct Shown {
     beside: u32,
     tab: usize,
     problems: u64,
+    link: Option<Range<crate::code::Place>>,
 }
 
 impl Document {
@@ -103,6 +104,7 @@ impl Document {
             beside: view.minimap.takes().to_bits(),
             tab: view.editor.tabs().width,
             problems: view.editor.problems_version(),
+            link: view.link.text.clone(),
         };
         if shown == view.shown && colored {
             return changed;

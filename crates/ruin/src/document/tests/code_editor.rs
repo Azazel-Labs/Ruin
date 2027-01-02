@@ -2,11 +2,13 @@
 
 mod finder;
 mod folding;
+mod go;
 mod headings;
 mod hover;
 mod minimap;
 mod problems;
 mod reader;
+mod rename;
 mod suggestions;
 mod ways;
 
@@ -99,7 +101,10 @@ fn draws_a_picture_when_asked() {
         if std::env::var("RUIN_CODE_HOVER").is_ok() {
             let places = [Selection::at(Place::new(95, 12))];
             e.set_selections(places);
-            e.set_answers(crate::code::Answers { hovers: true });
+            e.set_answers(crate::code::Answers {
+                hovers: true,
+                ..Default::default()
+            });
             key(&mut d, "ctrl", "k");
             key(&mut d, "ctrl", "i");
             d.update(viewport());
@@ -118,6 +123,46 @@ fn draws_a_picture_when_asked() {
         }
         d.update(viewport());
     }
+    // What's shown while something is renamed, or for a place that has no definition.
+    if let Ok(what) = std::env::var("RUIN_CODE_GO") {
+        let e = d.code_editor_mut(n).unwrap();
+        e.set_selections([Selection::at(Place::new(95, 12))]);
+        e.set_answers(crate::code::Answers {
+            definitions: true,
+            renames: true,
+            ..Default::default()
+        });
+        // A place that was just gone to, with a link under the mouse.
+        let goes = what == "link";
+        key(&mut d, "", if goes { "F12" } else { &what });
+        d.update(viewport());
+        if goes {
+            let to = |line, at: Range<usize>| {
+                [crate::code::Target::here(
+                    Place::new(line, at.start)..Place::new(line, at.end),
+                )]
+            };
+            let (_, question) = d.take_code_question().unwrap();
+            let arrives = to(101, 9..16);
+            d.code_editor_mut(n).unwrap().answer_definition(question.id, arrives);
+            d.update(viewport());
+            let at = point(&mut d, n, 92, 14);
+            moved(&mut d, at);
+            d.input(User::FIRST, Input::Key(KeyEvent::down("Control", "ControlLeft")));
+            d.update(viewport());
+            let (_, question) = d.take_code_question().unwrap();
+            d.code_editor_mut(n)
+                .unwrap()
+                .answer_definition(question.id, to(5, 0..3));
+            d.update(viewport());
+        } else if what == "F12" {
+            let (_, question) = d.take_code_question().unwrap();
+            d.code_editor_mut(n).unwrap().answer_definition(question.id, []);
+            d.update(viewport());
+            d.set_time(1.0);
+        }
+        d.update(viewport());
+    }
     if let Ok(typed) = std::env::var("RUIN_CODE_SUGGEST") {
         suggestions::offer(&mut d, n, &typed);
         for _ in 0..3 {
@@ -133,8 +178,10 @@ fn draws_a_picture_when_asked() {
         d.update(viewport());
     }
     // The pointer is on the numbers, which shows the arrows.
-    moved(&mut d, (20.0, 100.0));
-    d.update(viewport());
+    if std::env::var("RUIN_CODE_GO").is_err() {
+        moved(&mut d, (20.0, 100.0));
+        d.update(viewport());
+    }
     let frame = d.frame(viewport());
     let image = d.render(&frame, 2.0);
     let file = std::fs::File::create(png).unwrap();

@@ -533,7 +533,7 @@ impl Editor {
             snippet.edited(&done, &undo);
         }
         self.problems.edited(&done, &undo);
-        self.asking.start_over();
+        self.forget_answers();
         self.folds
             .edited(&self.text, self.tabs.width, &self.rules.folding, &done, &undo);
         self.text_changed();

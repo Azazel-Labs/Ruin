@@ -15,9 +15,12 @@ mod finder;
 mod headings;
 mod hover;
 mod input;
+mod link;
 mod marks;
+mod message;
 mod minimap;
 mod problems;
+mod rename;
 mod rows;
 mod spoken;
 mod suggestions;
@@ -66,6 +69,9 @@ struct View {
     minimap: minimap::Shown,
     problems: problems::Shown,
     hover: hover::Shown,
+    link: link::Shown,
+    message: message::Shown,
+    rename: rename::Shown,
     /// How tall a line is.
     height: f32,
     /// The widest line that was shown so far, of this text: which that is of those that were opened.
@@ -90,6 +96,8 @@ enum Reveal {
     Pressed,
     /// In the middle, when it isn't in view, so that what's around a match is too.
     Middle,
+    /// A few lines under the top, when it isn't in view, so that most of what's there is: where something is defined.
+    Top,
 }
 
 /// What an editor is made of.
@@ -281,6 +289,9 @@ impl Document {
             minimap: minimap::Shown::default(),
             problems: problems::Shown::default(),
             hover: hover::Shown::default(),
+            link: link::Shown::default(),
+            message: message::Shown::default(),
+            rename: rename::Shown::default(),
             height: 0.0,
             widest: 0.0,
             opened: 0,
@@ -328,9 +339,11 @@ impl Document {
             changed |= self.sync_find_box(view);
             changed |= self.sync_list_box(view);
             changed |= self.sync_problem_box(view);
+            self.sync_link(view);
             let rows = self.sync_code_rows(view, viewport);
             changed |= rows;
             changed |= self.sync_hover_box(view);
+            changed |= self.sync_message(view);
             changed |= self.sync_code_headings(view);
             changed |= self.sync_code_minimap(view);
             changed |= self.sync_code_ruler(view);
@@ -340,11 +353,17 @@ impl Document {
                 changed |= self.sync_code_marks(view);
                 changed |= self.place_list_box(view);
                 changed |= self.place_hover_box(view);
+                changed |= self.place_arrival(view);
+                changed |= self.place_message(view).unwrap_or(false);
+                changed |= self.place_rename(view).unwrap_or(false);
             }
         }
         // None came while they were out: what's made is in an editor.
         self.code.list = list;
         self.leave_closed_hovers();
+        for i in 0..self.code.list.len() {
+            changed |= self.sync_rename(i);
+        }
         changed
     }
 

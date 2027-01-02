@@ -140,6 +140,7 @@ pub(super) fn bindings(system: usize) -> Vec<Binding> {
         .chain(FIND)
         .chain(PROBLEMS)
         .chain(HOVER)
+        .chain(GO)
         .chain(SUGGEST)
         .copied();
     for (command, when, every, own) in usual.chain(over) {
@@ -223,6 +224,16 @@ const HOVER: &[FindKeys] = &[
     ("editor.action.hideHover", "editorHoverFocused", "escape", NONE),
 ];
 
+/// The keys that go to what's defined and give it another name, and those of the field for that and of the message at the cursor.
+#[rustfmt::skip]
+const GO: &[FindKeys] = &[
+    ("editor.action.revealDefinition", "editorHasDefinitionProvider && editorTextFocus", "f12", NONE),
+    ("editor.action.rename", "editorHasRenameProvider && editorTextFocus && !editorReadonly", "f2", NONE),
+    ("acceptRenameInput", "editorFocus && renameInputVisible", "enter", NONE),
+    ("cancelRenameInput", "editorFocus && renameInputVisible", "escape or shift+escape", NONE),
+    ("leaveEditorMessage", "editorFocus && messageVisible", "escape", NONE),
+];
+
 const LISTED: &str = "editorTextFocus && suggestWidgetVisible && suggestWidgetHasFocusedSuggestion";
 const SEVERAL: &str = "editorTextFocus && suggestWidgetVisible && suggestWidgetMultipleSuggestions";
 
@@ -252,6 +263,7 @@ pub(super) fn written() -> impl Iterator<Item = (&'static str, &'static str)> {
         .chain(SNIPPET)
         .chain(PROBLEMS)
         .chain(HOVER)
+        .chain(GO)
         .chain(SUGGEST)
         .map(|&(command, _, every, own)| (command, every, own));
     KEYS.iter().copied().chain(find).flat_map(|(command, every, own)| {

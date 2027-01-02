@@ -12,7 +12,10 @@ fn start(attributes: &str) -> (Document, NodeId) {
     let (mut d, n) = page(attributes, TEXT);
     // The caret's blinking would have frames of its own.
     d.focus(User::FIRST, None, FocusFrom::Script);
-    d.code_editor_mut(n).unwrap().set_answers(Answers { hovers: true });
+    d.code_editor_mut(n).unwrap().set_answers(Answers {
+        hovers: true,
+        ..Default::default()
+    });
     set(
         &mut d,
         n,
@@ -47,7 +50,7 @@ fn to(d: &mut Document, n: NodeId, line: usize, letter: usize) {
 
 fn asked(d: &mut Document, n: NodeId) -> Option<Question> {
     d.take_code_question().map(|(node, question)| {
-        assert_eq!((node, question.ask), (n, Ask::Hover));
+        assert_eq!((node, &question.ask), (n, &Ask::Hover));
         question
     })
 }
@@ -262,7 +265,10 @@ fn its_button_shows_the_problem_in_the_text() {
 #[test]
 fn code_has_its_colors() {
     let (mut d, n) = page("theme=Night", "abc");
-    d.code_editor_mut(n).unwrap().set_answers(Answers { hovers: true });
+    d.code_editor_mut(n).unwrap().set_answers(Answers {
+        hovers: true,
+        ..Default::default()
+    });
     to(&mut d, n, 0, 1);
     at(&mut d, 0.3);
     let question = asked(&mut d, n).unwrap();

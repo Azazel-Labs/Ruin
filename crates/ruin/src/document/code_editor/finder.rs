@@ -112,6 +112,8 @@ pub(super) enum In {
     Box,
     /// The box that says what something is.
     Hover,
+    /// The field for another name.
+    Rename,
 }
 
 /// The markup of a find box. Tab goes through it in this order, which has the two fields one after the other.
@@ -249,8 +251,11 @@ impl Document {
         changed
     }
 
-    /// What someone typed in a field, which may be one of a find box's: its editor looks for that.
+    /// What someone typed in a field, which may be one of a find box's: its editor looks for that. Or it's for another name.
     pub(in crate::document) fn code_field_changed(&mut self, field: NodeId) {
+        if self.rename_changed(field) {
+            return;
+        }
         let list = self.code.list.iter().enumerate();
         let found = list.filter_map(|(i, view)| Some((i, view.find_box.as_ref()?)));
         let at = |f: &FindBox| f.fields.iter().position(|f| f.0 == field);
@@ -304,14 +309,14 @@ impl Document {
         Some((i, place))
     }
 
-    /// What an app hears of someone who typed in a find box: that something happened in the editor, as the field isn't one it
+    /// What an app hears of someone who typed in a find box, or another name: that something happened in the editor, as the field isn't one it
     /// knows of.
     pub(in crate::document) fn code_outcome(&self, outcome: KeyOutcome) -> KeyOutcome {
         use KeyOutcome as O;
         let (O::Edited(node) | O::Caret(node) | O::Copied(node) | O::Cut(node)) = outcome else {
             return outcome;
         };
-        let Some(i) = self.find_box_of(node) else {
+        let Some(i) = self.find_box_of(node).or_else(|| self.rename_box_of(node)) else {
             return outcome;
         };
         let editor = self.code.list[i].node;
@@ -378,7 +383,10 @@ impl Document {
         let node = self.code.list[i].node;
         let read_only = self.code_is_read_only(i);
         if read_only && (command.edits() || command == C::StartFindReplace) {
-            return KeyOutcome::Caret(node);
+            return match command {
+                C::StartFindReplace | C::Undo | C::Redo | C::Rename | C::AcceptRename => KeyOutcome::Caret(node),
+                _ => self.refuse_edit(i),
+            };
         }
         let place = self.finding_code(user).filter(|f| f.0 == i).map(|f| f.1);
         if command == C::StartFindReplace {
@@ -415,7 +423,11 @@ impl Document {
             | C::SelectPreviousPageSuggestion
             | C::SelectFirstSuggestion
             | C::SelectLastSuggestion
-            | C::CloseProblem => was,
+            | C::CloseProblem
+            | C::RevealDefinition
+            | C::AcceptRename
+            | C::CancelRename
+            | C::LeaveMessage => was,
             C::NextMatchFind
             | C::PreviousMatchFind
             | C::NextSelectionMatchFind
@@ -433,6 +445,13 @@ impl Document {
         };
         match command {
             C::StartFind => self.focus_find_field(user, i, In::Find),
+            C::Rename => {
+                self.ask_for_rename(user, i);
+                self.sync_rename(i);
+            }
+            C::AcceptRename | C::CancelRename => {
+                self.sync_rename(i);
+            }
             C::CloseFind | C::SelectAllMatches if place.is_some() => {
                 self.focus(user, Some(node), FocusFrom::Script);
             }

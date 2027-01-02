@@ -80,6 +80,8 @@ impl Shown {
 const FADED: u8 = 1;
 /// Text that names something that's going away.
 const OLD: u8 = 2;
+/// A click goes to where it's defined.
+const LINK: u8 = 4;
 
 /// The box that says what a problem is.
 #[derive(Clone, Copy)]
@@ -185,7 +187,7 @@ fn last_line(range: &Range<Place>) -> usize {
 /// The classes of a piece of text with these flags, after those of its colors.
 pub(super) fn tagged_class(class: &str, flags: u8) -> String {
     let mut class = class.to_owned();
-    for (flag, name) in [(FADED, " faded"), (OLD, " old")] {
+    for (flag, name) in [(FADED, " faded"), (OLD, " old"), (LINK, " link")] {
         if flags & flag != 0 {
             class += name;
         }
@@ -232,6 +234,7 @@ impl View {
                 let flags = if problem.unnecessary { FADED } else { 0 } | if problem.deprecated { OLD } else { 0 };
                 (range.clone(), flags)
             })
+            .chain(self.link.text.clone().map(|link| (link, LINK)))
             .collect();
     }
 

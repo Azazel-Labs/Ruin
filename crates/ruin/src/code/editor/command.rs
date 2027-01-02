@@ -142,6 +142,14 @@ commands! {
     NextProblemInFiles "editor.action.marker.nextInFiles",
     PreviousProblemInFiles "editor.action.marker.prevInFiles",
     CloseProblem "closeMarkersNavigation",
+    /// Goes to where what's at the cursor is defined, when the app says where that is: see [`Answers`](super::Answers).
+    RevealDefinition "editor.action.revealDefinition",
+    /// Asks for another name for what's at the cursor, when the app can rename it.
+    Rename "editor.action.rename",
+    AcceptRename "acceptRenameInput",
+    CancelRename "cancelRenameInput",
+    /// Takes away the message at the cursor, such as that there's no definition.
+    LeaveMessage "leaveEditorMessage",
     Undo "undo",
     Redo "redo",
     /// Indents what's selected or, with nothing selected, goes to the next tab stop.
@@ -248,6 +256,7 @@ impl Command {
         let same = match name {
             "lineInsertBefore" => "editor.action.insertLineBefore",
             "lineInsertAfter" => "editor.action.insertLineAfter",
+            "editor.action.goToDeclaration" => "editor.action.revealDefinition",
             "editor.action.changeAll" => "editor.action.selectHighlights",
             name => name,
         };
@@ -295,6 +304,8 @@ impl Command {
                 | C::RemoveBrackets
                 | C::ReplaceOne
                 | C::ReplaceAll
+                | C::Rename
+                | C::AcceptRename
                 | C::TriggerSuggest
                 | C::AcceptSelectedSuggestion
                 | C::AcceptAlternativeSelectedSuggestion
@@ -444,6 +455,11 @@ impl Editor {
             C::NextProblem | C::NextProblemInFiles => self.go_to_problem(false),
             C::PreviousProblem | C::PreviousProblemInFiles => self.go_to_problem(true),
             C::CloseProblem => self.close_problem(),
+            C::RevealDefinition => self.go_to_definition(),
+            C::Rename => self.start_rename(),
+            C::AcceptRename => self.accept_rename(),
+            C::CancelRename => self.stop_renaming(),
+            C::LeaveMessage => self.close_notice(),
             C::ToggleFindCaseSensitive => self.toggle_find(|find| find.match_case = !find.match_case),
             C::ToggleFindWholeWord => self.toggle_find(|find| find.whole_words = !find.whole_words),
             C::ToggleFindRegex => self.toggle_find(|find| find.regex = !find.regex),

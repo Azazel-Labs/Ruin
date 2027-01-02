@@ -197,6 +197,12 @@ impl Text {
         Place::new(place.line, line.floor_char_boundary(place.at))
     }
 
+    /// The same for both ends. One that ends before it starts is empty.
+    pub(super) fn nearest_range(&self, range: Range<Place>) -> Range<Place> {
+        let start = self.nearest(range.start);
+        start..self.nearest(range.end).max(start)
+    }
+
     /// How far into its line a place is in UTF-16, which VS Code counts in.
     pub(super) fn units(&self, place: Place) -> usize {
         self.line(place.line)[..place.at].encode_utf16().count()

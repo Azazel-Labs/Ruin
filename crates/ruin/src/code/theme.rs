@@ -184,6 +184,8 @@ impl Base {
             "inputOption.activeForeground" => ["#ffffff", "#000000", "#ffffff", "#292929"],
             "inputOption.activeBorder" => ["#007acc", "#007acc", "#6fc3df", "#0f4a85"],
             "inputValidation.errorBorder" => ["#be1100", "#be1100", "#6fc3df", "#0f4a85"],
+            "inputValidation.infoBorder" => ["#007acc", "#007acc", "#6fc3df", "#0f4a85"],
+            "editorLink.activeForeground" => ["#4e94ce", "#0000ff", "#00ffff", "#292929"],
             "toolbar.hoverBackground" => ["#5a5d5e50", "#b8b8b850", "", ""],
             "focusBorder" => ["#007fd4", "#0090f1", "#f38518", "#006bbd"],
             "disabledForeground" => ["#cccccc80", "#61616180", "#a5a5a5", "#7f7f7f"],
@@ -338,6 +340,8 @@ impl Theme {
                 Base::Dark | Base::Light => Some([0x80, 0x80, 0x80, 0xff]),
                 Base::DarkContrast | Base::LightContrast => self.color("editor.foreground"),
             }),
+            "editor.symbolHighlightBackground" => own().or_else(|| self.color("editor.findMatchHighlightBackground")),
+            "editor.symbolHighlightBorder" => own().or_else(|| self.color("editor.findMatchHighlightBorder")),
             "minimap.background" => own().or_else(|| self.color("editor.background")),
             "minimap.selectionHighlight" => own().or_else(|| self.color("editor.selectionBackground")),
             "minimap.findMatchHighlight" => own().or_else(|| match self.base {

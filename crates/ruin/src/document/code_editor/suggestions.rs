@@ -370,17 +370,12 @@ impl Document {
         if !shown.on {
             return None;
         }
-        let at = self.code_place_rect(view, view.editor.suggestions_at()?);
         // A line that was scrolled out of view has no list by it.
-        let inside = self.drawn_rect(view.boxes.scroll)?;
-        let seen = |r: &Rect| r.y + r.h / 2.0 > inside.y && r.y + r.h / 2.0 < inside.bottom();
-        let at = at.filter(seen);
+        let at = self.code_place_in_sight(view, view.editor.suggestions_at()?);
         let mut changed = self.set_class(shown.root, "away", at.is_none()).changed();
         changed |= self.set_class(shown.details, "away", at.is_none()).changed();
         let Some(at) = at else { return Some(changed) };
-        let (frame, _) = self.current.as_ref()?;
-        let (sx, sy) = self.page_scroll;
-        let window = Rect::new(sx, sy, frame.viewport.width, frame.viewport.height);
+        let window = self.window_rect()?;
         let (height, count) = (view.height, view.editor.suggestion_count());
         let full = count.clamp(1, PAGE) as f32 * height;
         let below = (window.bottom() - at.bottom() - AROUND).min(full);

@@ -106,7 +106,7 @@ impl Words {
 
 impl Editor {
     /// The word at a place, as the language has them.
-    pub(super) fn word_at(&self, place: Place) -> Option<Range<Place>> {
+    pub(crate) fn word_at(&self, place: Place) -> Option<Range<Place>> {
         let word = self.rules.words.at(self.text.line(place.line), place.at)?;
         Some(Place::new(place.line, word.start)..Place::new(place.line, word.end))
     }

@@ -129,6 +129,10 @@ const COLORS: &[&str] = &[
     "problemsInfoIcon.foreground",
     "peekViewTitleLabel.foreground",
     "peekViewTitleDescription.foreground",
+    "editorLink.activeForeground",
+    "editor.symbolHighlightBackground",
+    "editor.symbolHighlightBorder",
+    "inputValidation.infoBorder",
 ];
 
 /// What goes under a problem, over and over along it: how large a piece is, and its shapes. A hint has three dots, once.
@@ -318,4 +322,41 @@ fn sheet(theme: &Theme, pictures: &mut Vec<String>) -> String {
         );
     }
     css
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A color with no default is clear in a theme that doesn't have it, which nobody sees until they miss it.
+    #[test]
+    fn every_color_has_a_default_or_has_none_in_vs_code() {
+        let theme = Theme::new("{}", Base::Dark, |_| None).unwrap();
+        let none: Vec<&str> = COLORS
+            .iter()
+            .copied()
+            .filter(|name| theme.color(name).is_none())
+            .collect();
+        let in_vs_code = [
+            "editor.lineHighlightBackground",
+            "editorStickyScroll.border",
+            "editor.findMatchBorder",
+            "editor.findMatchHighlightBorder",
+            "editor.snippetTabstopHighlightBorder",
+            "editor.snippetFinalTabstopHighlightBackground",
+            "widget.border",
+            "input.border",
+            "editorSuggestWidget.focusOutline",
+            "editorError.background",
+            "editorError.border",
+            "editorWarning.background",
+            "editorWarning.border",
+            "editorInfo.background",
+            "editorInfo.border",
+            "editorHint.border",
+            "editorUnnecessaryCode.border",
+            "editor.symbolHighlightBorder",
+        ];
+        assert_eq!(none, in_vs_code);
+    }
 }

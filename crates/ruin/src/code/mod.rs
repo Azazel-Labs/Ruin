@@ -41,8 +41,8 @@ mod theme;
 
 pub use editor::{
     Answers, Ask, BracketPair, Command, Copied, Edit, Editor, Find, Fold, FoldWith, Hover, HoverPart, LineEnd, NotYet,
-    Place, Press, Problem, Question, SelectBy, Selection, Severity, SnippetPlace, SuggestReason, Suggested, Suggesting,
-    SuggestionsWanted, Tabs, Text,
+    Place, Press, Problem, Question, RenamePlace, SelectBy, Selection, Severity, SnippetPlace, SuggestReason,
+    Suggested, Suggesting, SuggestionsWanted, Tabs, Target, Text,
 };
 pub(crate) use editor::{Headings, Message, PAGE};
 pub use extensions::{Extensions, Language};

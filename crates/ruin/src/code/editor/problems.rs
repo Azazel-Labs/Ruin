@@ -150,7 +150,7 @@ impl Problems {
     }
 }
 
-fn holds(range: &Range<Place>, place: Place) -> bool {
+pub(super) fn holds(range: &Range<Place>, place: Place) -> bool {
     range.start <= place && place <= range.end
 }
 

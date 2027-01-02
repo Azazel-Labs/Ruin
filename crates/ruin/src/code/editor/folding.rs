@@ -321,6 +321,7 @@ impl Editor {
         self.check_closed();
         self.check_snippet();
         self.check_problem();
+        self.check_notice();
         let selected = self.fold_lines();
         if self.folds.update(&self.text, &self.rules.folding, &selected) {
             self.leave_hidden();

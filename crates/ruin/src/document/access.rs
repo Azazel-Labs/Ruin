@@ -708,6 +708,13 @@ impl Document {
             self.access_node(walk, hover, parent, tree, out);
         }
         #[cfg(feature = "code-editor")]
+        for part in [self.open_rename_box(node), self.open_message(node)]
+            .into_iter()
+            .flatten()
+        {
+            self.access_node(walk, part, parent, tree, out);
+        }
+        #[cfg(feature = "code-editor")]
         if let Some((list, details)) = self.open_list_box(node) {
             for part in [list].into_iter().chain(details) {
                 self.access_node(walk, part, parent, tree, out);

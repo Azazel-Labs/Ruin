@@ -14,6 +14,7 @@ mod delete;
 mod find;
 mod folding;
 mod folds;
+mod go;
 mod headings;
 mod indent;
 mod lines;
@@ -24,6 +25,7 @@ mod own_words;
 mod pairs;
 mod paste;
 mod problems;
+mod rename;
 mod replacement;
 mod rules;
 mod search;
@@ -41,7 +43,7 @@ use ruin_css::{Change, SetError};
 use super::{Extensions, Highlighter, Token};
 use crate::history::History;
 use ask::Asking;
-pub use ask::{Answers, Ask, Hover, HoverPart, Question};
+pub use ask::{Answers, Ask, Hover, HoverPart, Question, Target};
 use colors::Colors;
 pub use command::{Command, Press};
 use compose::Composing;
@@ -51,6 +53,7 @@ pub use find::Find;
 use find::Finder;
 pub use folding::{Fold, FoldWith};
 use folds::Folds;
+use go::Going;
 pub(crate) use headings::Headings;
 use matches::Finding;
 use motion::Columns;
@@ -60,6 +63,8 @@ pub use pairs::{BracketPair, NotYet};
 pub use paste::Copied;
 use problems::Problems;
 pub use problems::{Problem, Severity};
+pub use rename::RenamePlace;
+pub(crate) use rename::Renaming;
 pub(super) use rules::Rules;
 use snippets::Session;
 pub use snippets::SnippetPlace;
@@ -126,6 +131,8 @@ pub struct Editor {
     snippet: Option<Session>,
     problems: Problems,
     asking: Asking,
+    going: Going,
+    renaming: Option<Renaming>,
     suggest: Suggestions,
     variables: Variables,
     /// The text as one string, once something asked for it. An edit takes it away.
@@ -171,6 +178,8 @@ impl Editor {
             snippet: None,
             problems: Problems::default(),
             asking: Asking::default(),
+            going: Going::default(),
+            renaming: None,
             suggest: Suggestions::default(),
             variables: Variables::default(),
             whole: OnceLock::new(),
@@ -197,7 +206,7 @@ impl Editor {
         self.closed.clear();
         self.snippet = None;
         self.problems.start_over();
-        self.asking.start_over();
+        self.forget_answers();
         self.suggest.choice = None;
         self.close_suggestions();
         self.doing = Doing::Other;

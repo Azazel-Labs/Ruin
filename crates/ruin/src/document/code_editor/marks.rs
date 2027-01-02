@@ -9,6 +9,9 @@ use crate::document::letters;
 /// How far from the editor's side a cursor that's brought into view is, in pixels, as in VS Code.
 const BESIDE: f32 = 30.0;
 
+/// What's over a line that comes into view near the top, as in VS Code: at least so many lines, and so much of the editor.
+const NEAR_TOP: (f32, f32) = (5.0, 0.2);
+
 /// The boxes for them, which are used again as they come and go.
 #[derive(Default)]
 pub(super) struct Marks {
@@ -173,13 +176,18 @@ impl View {
         let around = (((tall / self.height - 2.0) / 2.0).floor()).clamp(0.0, self.headings.most as f32);
         let (above, below) = match how {
             Reveal::Pressed => (0.0, 0.0),
+            Reveal::Top => (around * self.height, (around - 1.0).max(0.0) * self.height),
             // The one after it is for the scroll bar, which lies over the last one.
             _ => (around * self.height, around.max(1.0) * self.height),
         };
         let (top, bottom) = (begins - above, begins + self.height + below);
         let to = match how {
             Reveal::Middle if top < y || bottom > y + tall => ((top + bottom - tall) / 2.0).round(),
-            Reveal::Middle => y,
+            Reveal::Top if top < y || bottom > y + tall => {
+                let over = (NEAR_TOP.0 * self.height).max(tall * NEAR_TOP.1);
+                (top - over).max(bottom - tall)
+            }
+            Reveal::Middle | Reveal::Top => y,
             _ => y.min(top).max(bottom - tall),
         };
         to.max(0.0)

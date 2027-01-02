@@ -133,6 +133,11 @@ impl Shown {
         self.of = None;
     }
 
+    /// The letter that `user`'s mouse is on.
+    pub(super) fn letter(&self, user: User) -> Option<Range<Place>> {
+        self.mouse.as_ref().filter(|mouse| mouse.user == user)?.on.clone()
+    }
+
     fn cancel(&mut self) {
         self.run = None;
         self.reacts = None;
@@ -328,7 +333,7 @@ impl Document {
     /// # let mut doc = ruin::Document::from_html("page", "<code-editor id=code>let a = 1;</code-editor>");
     /// # let node = doc.element_by_id("code").unwrap();
     /// // Once, when the editor is there:
-    /// doc.code_editor_mut(node).unwrap().set_answers(Answers { hovers: true });
+    /// doc.code_editor_mut(node).unwrap().set_answers(Answers { hovers: true, ..Default::default() });
     ///
     /// // In each frame, for all of the page's editors, however they were made:
     /// while let Some((editor, question)) = doc.take_code_question() {
@@ -365,7 +370,9 @@ impl Document {
             return;
         };
         let on_box = self.hover_box_of(target) == Some(i);
+        self.point_by_message(i, at);
         if pressed {
+            self.leave_link(user, i);
             if !on_box {
                 self.close_hover(i);
             }
@@ -388,6 +395,7 @@ impl Document {
         } else {
             hover.react(now, None);
         }
+        self.point_link(user, i);
     }
 
     /// `user`'s mouse isn't on the page any more.
@@ -401,6 +409,7 @@ impl Document {
         let mouse = &self.code.list[i].hover.mouse;
         if mouse.as_ref().is_some_and(|mouse| mouse.user == user) {
             self.close_hover(i);
+            self.leave_link(user, i);
             self.code.list[i].hover.mouse = None;
         }
     }
@@ -425,7 +434,7 @@ impl Document {
     }
 
     /// The letter that's at a point, when that's on the text and nothing is over it.
-    fn letter_under(&self, view: &View, target: NodeId, at: (f32, f32)) -> Option<Range<Place>> {
+    pub(super) fn letter_under(&self, view: &View, target: NodeId, at: (f32, f32)) -> Option<Range<Place>> {
         if !self.tree.is_inside(target, view.boxes.scroll)
             || self.is_in_code_box(target)
             || self.code_heading_at(view, target).is_some()
@@ -694,13 +703,10 @@ impl Document {
     fn move_hover_box(&mut self, view: &View) -> Option<bool> {
         let (showing, nodes) = (view.hover.showing.as_ref()?, view.hover.nodes?);
         let inside = self.drawn_rect(view.boxes.scroll)?;
-        let seen = |r: &Rect| r.y + r.h / 2.0 > inside.y && r.y + r.h / 2.0 < inside.bottom();
-        let at = self.code_place_rect(view, showing.anchor.start).filter(seen);
+        let at = self.code_place_in_sight(view, showing.anchor.start);
         let mut changed = self.set_class(nodes.root, "away", at.is_none()).changed();
         let Some(at) = at else { return Some(changed) };
-        let (frame, _) = self.current.as_ref()?;
-        let (sx, sy) = self.page_scroll;
-        let window = Rect::new(sx, sy, frame.viewport.width, frame.viewport.height);
+        let window = self.window_rect()?;
         let drawn = self.drawn_rect(nodes.root)?;
         // All of it, when it doesn't fit.
         let hidden = self.scroll_range(nodes.body).map_or(0.0, |(_, tall)| tall);
@@ -772,19 +778,6 @@ impl View {
         let (Some(start), Some(end)) = (ranges().map(|r| r.start).min(), ranges().map(|r| r.end).max()) else {
             return Vec::new();
         };
-        let rows = self
-            .rows
-            .iter()
-            .filter(|row| start.line <= row.line && row.line <= end.line);
-        rows.filter_map(|row| {
-            let text = Rows::of(frame, row.node)?;
-            let (x, style) = marks::mark_on(&text, row.line, &(start..end), 0.0)?;
-            Some(marks::Mark {
-                x,
-                y: row.down(self.height),
-                style: Some(style),
-            })
-        })
-        .collect()
+        self.marks_of(frame, &(start..end))
     }
 }

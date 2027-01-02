@@ -4,7 +4,7 @@
 use super::finder::{In, is_for_finding};
 use super::*;
 use crate::code::FoldWith;
-use crate::code::{Act, Chord, Command, Context, Copied, Found, Keymap, Place, Press, SelectBy};
+use crate::code::{Act, Answers, Chord, Command, Context, Copied, Found, Keymap, Place, Press, SelectBy};
 use crate::document::field::lines::Rows;
 use crate::document::input::{action, types};
 use crate::document::{Capitalize, InputMode, Key, KeyEvent, KeyOutcome, Platform, Response, TextInputHints, User};
@@ -35,6 +35,8 @@ struct Drag {
     /// As [`Press`] has them.
     adds: bool,
     columns: bool,
+    /// The line that was pressed on with the key for going to what's defined there.
+    goes: Option<usize>,
     /// Where the pointer is.
     at: (f32, f32),
 }
@@ -56,6 +58,10 @@ struct Now<'a> {
     telling: bool,
     /// Whether the box that says what something is is open.
     hovering: bool,
+    /// Whether a message is at the cursor, and whether the field for another name is open.
+    said: bool,
+    renaming: bool,
+    answers: Answers,
     /// How many suggestions are listed. `None` with no list.
     suggested: Option<usize>,
     /// Whether what's said about the chosen one is open.
@@ -84,6 +90,10 @@ impl Context for Now<'_> {
             "hasPrevTabstop" => self.goes.1,
             "inSnippetChoice" => self.picks,
             "markersNavigationVisible" => self.telling,
+            "messageVisible" => self.said,
+            "renameInputVisible" => self.renaming,
+            "editorHasDefinitionProvider" => self.answers.definitions,
+            "editorHasRenameProvider" => self.answers.renames,
             "suggestWidgetVisible" => self.suggested.is_some(),
             "suggestWidgetHasFocusedSuggestion" => self.suggested > Some(0),
             "suggestWidgetMultipleSuggestions" => self.suggested > Some(1),
@@ -100,12 +110,16 @@ impl Context for Now<'_> {
     }
 }
 
-/// What a key does to the editor's suggestions while they're listed, or to what's said of a problem, for a host that says what
-/// keys do.
+/// What a key does to the editor's suggestions while they're listed, or to what's said of a problem or at the cursor, for a
+/// host that says what keys do.
 fn for_list(editor: &Editor, key: Key, shift: bool) -> Option<Command> {
     use Command as C;
     if !editor.is_suggesting() {
-        return (key == Key::Escape && editor.told().is_some()).then_some(C::CloseProblem);
+        return match key {
+            Key::Escape if editor.notice().is_some() => Some(C::LeaveMessage),
+            Key::Escape if editor.told().is_some() => Some(C::CloseProblem),
+            _ => None,
+        };
     }
     let count = editor.suggestion_count();
     match key {
@@ -129,6 +143,12 @@ pub(super) struct Pointed {
     pub(super) gutter: bool,
     /// How many lines past the editor's bottom it is, or above its top when that's less than 0.
     pub(super) outside: f32,
+}
+
+impl Pointed {
+    pub(super) fn line(&self) -> usize {
+        self.place.line
+    }
 }
 
 impl Doing {
@@ -184,7 +204,7 @@ impl Document {
         }
     }
 
-    fn code_platform(&self) -> Platform {
+    pub(super) fn code_platform(&self) -> Platform {
         self.platform().unwrap_or(if cfg!(target_vendor = "apple") {
             Platform::MacOs
         } else if cfg!(windows) {
@@ -198,7 +218,9 @@ impl Document {
     pub(in crate::document) fn code_key(&mut self, user: User, k: &KeyEvent<'_>) -> Option<Response> {
         let (i, place) = (self.focused_code(user).map(|i| (i, In::Text)))
             .or_else(|| self.finding_code(user))
-            .or_else(|| self.hovering_code(user).map(|i| (i, In::Hover)))?;
+            .or_else(|| self.hovering_code(user).map(|i| (i, In::Hover)))
+            .or_else(|| self.renaming_code(user).map(|i| (i, In::Rename)))?;
+        self.link_key(user, i, k);
         if !k.down
             || matches!(
                 k.key,
@@ -225,15 +247,21 @@ impl Document {
             picks: view.editor.is_in_snippet_choice(),
             telling: view.editor.told().is_some(),
             hovering: view.hover.is_open(),
+            said: view.editor.notice().is_some(),
+            renaming: view.editor.renaming().is_some(),
+            answers: view.editor.answers(),
             suggested: view.editor.is_suggesting().then(|| view.editor.suggestion_count()),
             detailed: view.editor.has_suggestion_details(),
             language: view.editor.language().unwrap_or(""),
             platform,
         };
         let keys = self.code.keys.as_ref().unwrap_or_else(|| Keymap::usual(platform));
-        // In the find box the rest are its fields' own.
+        // In the boxes the rest are their fields' own.
         let found = keys.find(first, k, &now).filter(|found| match found {
-            Found::Act(Act::Run(command)) => place == In::Text || is_for_finding(*command),
+            Found::Act(Act::Run(Command::AcceptRename | Command::CancelRename)) => {
+                matches!(place, In::Text | In::Rename)
+            }
+            Found::Act(Act::Run(command)) => place == In::Text || (place != In::Rename && is_for_finding(*command)),
             Found::Act(Act::HideHover | Act::ScrollHover(_)) => place == In::Hover,
             _ => place == In::Text,
         });
@@ -268,7 +296,8 @@ impl Document {
         }
         if place != In::Text {
             // Enter goes to the next match, so a line break takes another key too.
-            let breaks = k.key == "Enter" && (k.mods.ctrl || k.mods.meta) && place != In::Box;
+            let breaks =
+                k.key == "Enter" && (k.mods.ctrl || k.mods.meta) && matches!(place, In::Find | In::Replacement);
             return breaks.then(|| {
                 self.insert_text(user, "\n");
                 Response::taken(KeyOutcome::Caret(self.code.list[i].node))
@@ -290,7 +319,9 @@ impl Document {
     pub(in crate::document) fn code_action(&mut self, user: User, key: Key, shift: bool) -> Option<KeyOutcome> {
         use Command as C;
         let Some(i) = self.focused_code(user) else {
-            return (self.hover_box_action(user, key)).or_else(|| self.find_box_action(user, key));
+            return (self.hover_box_action(user, key))
+                .or_else(|| self.rename_box_action(user, key))
+                .or_else(|| self.find_box_action(user, key));
         };
         let hid = self.code.list[i].hover.is_open();
         self.close_hover(i);
@@ -314,7 +345,7 @@ impl Document {
         };
         if key == Key::Enter || changes.is_some() {
             if self.code_is_read_only(i) {
-                return Some(KeyOutcome::Caret(self.code.list[i].node));
+                return Some(self.refuse_edit(i));
             }
             return Some(self.in_code(i, |editor| match changes {
                 Some(command) => editor.run(command),
@@ -347,7 +378,7 @@ impl Document {
                 self.copy_code(i, copied);
                 return KeyOutcome::Copied(node);
             }
-            Act::Cut if self.code_is_read_only(i) => return KeyOutcome::Caret(node),
+            Act::Cut if self.code_is_read_only(i) => return self.refuse_edit(i),
             Act::Cut => {
                 let view = &mut self.code.list[i];
                 let copied = view.editor.cut();
@@ -355,7 +386,7 @@ impl Document {
                 self.copy_code(i, copied);
                 return KeyOutcome::Cut(node);
             }
-            Act::Paste if self.code_is_read_only(i) => return KeyOutcome::Caret(node),
+            Act::Paste if self.code_is_read_only(i) => return self.refuse_edit(i),
             Act::Paste => return self.paste_from_clipboard(user, node),
             Act::ScrollLines(lines) => self.scroll_code(i, f32::from(lines)),
             Act::ScrollPages(pages) => {
@@ -394,8 +425,11 @@ impl Document {
         let node = self.code.list[i].node;
         // What a key does besides text comes as the key.
         let control = |c: char| c.is_control() && !matches!(c, '\n' | '\r' | '\t');
-        if text.is_empty() || text.chars().all(control) || self.code_is_read_only(i) {
+        if text.is_empty() || text.chars().all(control) {
             return Some(KeyOutcome::Caret(node));
+        }
+        if self.code_is_read_only(i) {
+            return Some(self.refuse_edit(i));
         }
         // Nobody types several lines at once: a host sends what's pasted that way.
         if text.contains(['\n', '\r']) {
@@ -408,8 +442,11 @@ impl Document {
     pub(in crate::document) fn paste_in_code(&mut self, user: User, text: &str) -> Option<KeyOutcome> {
         let i = self.focused_code(user)?;
         let node = self.code.list[i].node;
-        if text.is_empty() || self.code_is_read_only(i) {
+        if text.is_empty() {
             return Some(KeyOutcome::Caret(node));
+        }
+        if self.code_is_read_only(i) {
+            return Some(self.refuse_edit(i));
         }
         let plain = |text: &str| text.replace('\r', "");
         let copied = self.code.list[i].doing.copied.clone();
@@ -431,6 +468,7 @@ impl Document {
     ) -> Option<KeyOutcome> {
         let i = self.focused_code(user)?;
         if self.code_is_read_only(i) {
+            self.refuse_edit(i);
             return Some(KeyOutcome::Ignored);
         }
         Some(self.in_code(i, |editor| editor.compose(text, caret.unwrap_or(text.len()))))
@@ -500,6 +538,8 @@ impl Document {
             || self.is_in_list_box(node)
             || self.is_in_problem_box(node)
             || self.hover_box_of(node).is_some()
+            || self.rename_box_of(node).is_some()
+            || self.is_in_message(node)
     }
 
     pub(super) fn point_in_code(&self, view: &View, (x, y): (f32, f32)) -> Option<Pointed> {
@@ -574,6 +614,13 @@ impl Document {
             adds: alt && !columns,
             columns,
         };
+        let goes = (press
+            == Press {
+                place: pointed.place,
+                column: pointed.column,
+                ..Press::default()
+            })
+            && self.presses_link(user, i, target?, at);
         let out = self.in_code(i, |editor| editor.press(press));
         let view = &mut self.code.list[i];
         view.reveal = Some(Reveal::Pressed);
@@ -582,6 +629,7 @@ impl Document {
             user,
             adds: press.adds,
             columns,
+            goes: goes.then_some(pointed.place.line),
             at,
         });
         Some((view.node, out))
@@ -639,9 +687,20 @@ impl Document {
 
     /// The press on code editor `node` ends. It does nothing when it isn't one.
     pub(in crate::document) fn release_code(&mut self, node: NodeId) {
-        if let Some(view) = self.code.list.iter_mut().find(|v| v.node == node) {
-            view.doing.drag = None;
-            view.minimap.let_go();
+        let Some(i) = self.code.list.iter().position(|v| v.node == node) else {
+            return;
+        };
+        let view = &mut self.code.list[i];
+        let drag = view.doing.drag.take();
+        view.minimap.let_go();
+        let Some((drag, line)) = drag.and_then(|drag| Some((drag, drag.goes?))) else {
+            return;
+        };
+        // Someone who selected something, or went elsewhere with it, didn't click.
+        let at = self.point_in_code(&self.code.list[i], drag.at);
+        let clicked = self.code.list[i].editor.selections().iter().all(|s| s.is_empty());
+        if clicked && at.is_some_and(|pointed| pointed.line() == line) {
+            self.follow_link(i);
         }
     }
 
