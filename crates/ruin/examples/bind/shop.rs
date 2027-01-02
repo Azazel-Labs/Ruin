@@ -20,7 +20,7 @@ struct Item {
 
 #[calls]
 impl Shop {
-    // {money(gold)} shows what this returns.
+    // {{money(gold)}} shows what this returns.
     fn money(gold: u32) -> String {
         format!("{gold} g")
     }

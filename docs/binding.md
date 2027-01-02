@@ -86,7 +86,7 @@ struct Item {
 
 #[calls]
 impl Shop {
-    // {money(gold)} shows what this returns.
+    // {{money(gold)}} shows what this returns.
     fn money(gold: u32) -> String {
         format!("{gold} g")
     }
@@ -248,7 +248,7 @@ state.shop = state.shop ?? [
     #{ name: "Map", price: 40 },
 ];
 
-// {money(gold)} shows what this returns.
+// {{money(gold)}} shows what this returns.
 fn money(n) {
     `${n} g`
 }
