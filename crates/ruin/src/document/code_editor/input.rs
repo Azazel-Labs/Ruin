@@ -45,6 +45,9 @@ struct Now<'a> {
     tab_leaves: bool,
     selected: bool,
     several: bool,
+    /// Whether a snippet is being filled in, and whether it has a place after this one and before it.
+    snippet: bool,
+    goes: (bool, bool),
     language: &'a str,
     platform: Platform,
 }
@@ -62,6 +65,9 @@ impl Context for Now<'_> {
             "editorTabMovesFocus" => self.tab_leaves,
             "editorHasSelection" => self.selected,
             "editorHasMultipleSelections" => self.several,
+            "inSnippetMode" => self.snippet,
+            "hasNextTabstop" => self.goes.0,
+            "hasPrevTabstop" => self.goes.1,
             "isWindows" => self.platform == Platform::Windows,
             "isLinux" => matches!(self.platform, Platform::Linux | Platform::Kde),
             "isMac" => matches!(self.platform, Platform::MacOs | Platform::Ios),
@@ -162,6 +168,8 @@ impl Document {
             tab_leaves,
             selected: selections.iter().any(|s| !s.is_empty()),
             several: selections.len() > 1,
+            snippet: view.editor.is_in_snippet(),
+            goes: view.editor.snippet_goes(),
             language: view.editor.language().unwrap_or(""),
             platform,
         };

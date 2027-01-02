@@ -164,7 +164,9 @@ impl Editor {
     /// Opens or closes these, which are closed or open, and has no cursor in what's hidden by it.
     fn toggle_folds(&mut self, which: Vec<usize>) {
         if self.folds.toggle(&self.text, which) {
+            self.columns = None;
             self.leave_hidden();
+            self.check_snippet();
         }
     }
 
@@ -317,6 +319,7 @@ impl Editor {
     /// text as it is, and what a cursor was put in is opened.
     pub(super) fn settle(&mut self) {
         self.check_closed();
+        self.check_snippet();
         let selected = self.fold_lines();
         if self.folds.update(&self.text, &self.rules.folding, &selected) {
             self.leave_hidden();

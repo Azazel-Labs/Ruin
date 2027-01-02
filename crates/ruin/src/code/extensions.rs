@@ -6,6 +6,7 @@ use std::sync::Arc;
 use super::editor::Rules;
 use super::grammar::{Grammars, Highlighter};
 use super::json::Json;
+use super::snippets::NamedSnippet;
 use super::theme::{Base, Theme};
 
 /// A language: what it's called, which files are in it and the grammar that colors it.
@@ -32,6 +33,7 @@ pub struct Extensions {
     rules: HashMap<String, Arc<Rules>>,
     grammars: Grammars,
     themes: Vec<Theme>,
+    snippets: Vec<NamedSnippet>,
 }
 
 impl Extensions {
@@ -40,7 +42,7 @@ impl Extensions {
         Extensions::default()
     }
 
-    /// Adds what a VS Code extension has: its `package.json`'s languages, grammars and themes. `read` is asked for the files it
+    /// Adds what a VS Code extension has: its `package.json`'s languages, grammars, themes and snippets. `read` is asked for the files it
     /// names, by their paths in it (`./syntaxes/rust.tmLanguage.json`).
     ///
     /// It adds all it can, and says what it couldn't read: one for each file.
@@ -60,7 +62,25 @@ impl Extensions {
                 Err(problem) => problems.push(format!("{path}: {problem}")),
             }
         }
+        for json in listed(contributes, "snippets") {
+            let Some(path) = json.text_of("path") else { continue };
+            let text = read(path).ok_or_else(missing);
+            let wrong = text.and_then(|text| self.add_snippets(json.text_of("language"), &text));
+            problems.extend(wrong.err().map(|problem| format!("{path}: {problem}")));
+        }
         if problems.is_empty() { Ok(()) } else { Err(problems) }
+    }
+
+    /// Adds a file of snippets, `.code-snippets` or `rust.json`: those for the language `id`, or without one, for those that
+    /// each says in its `scope`. VS Code's `include` and `exclude`, which say what files a snippet is for, aren't read.
+    pub fn add_snippets(&mut self, id: Option<&str>, text: &str) -> Result<(), String> {
+        self.snippets.extend(NamedSnippet::read(id, text)?);
+        Ok(())
+    }
+
+    /// The snippets for the language `id`, in the order they were added.
+    pub fn snippets(&self, id: &str) -> impl Iterator<Item = &NamedSnippet> {
+        self.snippets.iter().filter(move |s| s.is_for(id))
     }
 
     /// Adds languages, and says what was wrong with the files that couldn't be read.

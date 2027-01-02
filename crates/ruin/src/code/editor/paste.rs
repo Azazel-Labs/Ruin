@@ -89,6 +89,7 @@ impl Editor {
                 .map(str::to_owned)
                 .collect()
         };
+        let mut starts = Vec::new();
         let deeds = if each.len() == count {
             let mut each = each.into_iter();
             self.each_in_order(|_, selection| Deed::replace(selection.range(), each.next().unwrap_or_default()))
@@ -99,13 +100,16 @@ impl Editor {
                 above &= selection.is_empty();
                 if above {
                     let start = Place::new(selection.caret.line, 0);
+                    starts.push(start);
                     let edits = vec![Edit::insert(start, text.clone())];
                     return Deed::around(selection, edits).keep(selection, Some(Side::After));
                 }
                 Deed::replace(selection.range(), text.clone())
             })
         };
-        self.perform(deeds, Doing::Other, Stops::Both);
+        self.above_snippet(&starts, |editor| {
+            editor.perform(deeds, Doing::Other, Stops::Both);
+        });
         self.settle();
     }
 }

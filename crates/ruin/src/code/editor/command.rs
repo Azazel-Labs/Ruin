@@ -210,6 +210,13 @@ commands! {
     GotoParentFold "editor.gotoParentFold",
     GotoPreviousFold "editor.gotoPreviousFold",
     GotoNextFold "editor.gotoNextFold",
+    /// To the next place of the snippet that's being filled in.
+    NextSnippetPlaceholder "jumpToNextSnippetPlaceholder",
+    PreviousSnippetPlaceholder "jumpToPrevSnippetPlaceholder",
+    /// Goes through the rest of a snippet to its end.
+    AcceptSnippet "acceptSnippet",
+    /// Stops filling a snippet in, with one cursor.
+    LeaveSnippet "leaveSnippet",
 }
 
 impl Command {
@@ -266,6 +273,9 @@ impl Command {
                 | C::RemoveBrackets
                 | C::ReplaceOne
                 | C::ReplaceAll
+                | C::NextSnippetPlaceholder
+                | C::PreviousSnippetPlaceholder
+                | C::AcceptSnippet
         )
     }
 }
@@ -405,6 +415,7 @@ impl Editor {
             C::TogglePreserveCase => self.toggle_find(|find| find.keep_case = !find.keep_case),
             C::ToggleFindInSelection => self.toggle_find_within(),
             C::SelectAllMatches => self.select_every_match(),
+            C::LeaveSnippet => self.leave_snippet(),
             _ => return false,
         }
         true
@@ -479,6 +490,10 @@ impl Editor {
             C::BlockComment => self.comment_selections(),
             C::ReplaceOne => self.replace_one(),
             C::ReplaceAll => self.replace_every(),
+            C::NextSnippetPlaceholder if self.snippet_goes().0 => self.go_in_snippet(true),
+            C::PreviousSnippetPlaceholder if self.snippet_goes().1 => self.go_in_snippet(false),
+            C::NextSnippetPlaceholder | C::PreviousSnippetPlaceholder => {}
+            C::AcceptSnippet => self.finish_snippet(),
             moves => debug_assert!(false, "{moves:?} is done by `select`"),
         }
     }

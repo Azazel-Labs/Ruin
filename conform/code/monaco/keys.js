@@ -52,6 +52,9 @@ const FOLDS = [...["fold", "unfold", "toggleFold"].flatMap((id) => [id, id, id, 
   "foldAllExcept", "unfoldAllExcept", "foldLevel1", "foldLevel2", "foldLevel3", "foldAllBlockComments", "foldAllMarkerRegions",
   "unfoldAllMarkerRegions", "createFoldingRangeFromSelection", "createFoldingRangeFromSelection", "removeManualFoldingRanges",
   "gotoParentFold", "gotoPreviousFold", "gotoNextFold"].map((id) => `editor.${id}`);
+const PARTS = ["foo", "bar ", " ", "x", "(", ")", "{", "}", ", ", "\n", "\n", "\n\t", "\n    ", "\t", "é", "$1", "$1", "$2", "$3", "$0", "${1:foo}", "${2:bar}",
+  "${3:a b}", "${0:end}", "${1:foo $2}", "${2:x${3:y}z}", "${1:}", "${1:a\nb}", "${1/(.*)/${1:/upcase}/}", "${2/o/0/g}", "${1:${2:in}}",
+  "$TM_SELECTED_TEXT", "${1:$TM_SELECTED_TEXT}", "$TM_LINE_NUMBER", "$CURSOR_INDEX", "${NOTHING:else}", "$TM_CURRENT_LINE", "\\$"];
 // Ruin makes an undo stop where these select, as with every other way to. VS Code doesn't, so one is made for it here.
 const NO_STOP = /FindMatch$|selectHighlights|addCursorsTo|AtEndOfEachLine/;
 
@@ -227,6 +230,33 @@ require(["vs/editor/editor.main"], async () => {
     if (/replace(One|All)/.test(id)) finder._model?._updateDecorationsScheduler.cancel();
     return ["run", id];
   };
+  const snippets = editor.getContribution("snippetController2");
+  const filling = () => {
+    const snippet = Array.from({ length: 1 + below(6) }, () => pick(PARTS)).join("");
+    // It asks for a place at its end when it's put in another, and a session has none that isn't in the text.
+    snippets.insert(snippet);
+    return ["snippet", snippet];
+  };
+  // Monaco mixes up what the cursors put in when some touch each other and they aren't in the text's order.
+  const touch = () => {
+    const all = editor.getSelections();
+    const sorted = [...all].sort(monaco.Range.compareRangesUsingStarts);
+    const near = sorted.some((s, i) => i > 0 && !sorted[i - 1].getEndPosition().isBefore(s.getStartPosition()));
+    return near && sorted.some((s, i) => s !== all[i]);
+  };
+  // The places of the snippets that are being filled in, and whether there's one after this and before it.
+  const places = (model) => {
+    // Undoing a snippet ends it in Monaco, but only once the cursor moves after that.
+    snippets._updateState();
+    if (!snippets.isInSnippet()) return null;
+    // One that was in a place that another snippet was put in is gone, but Monaco still marks where it was.
+    const marked = (s) => [...s._placeholderDecorations].filter(([of]) => s._placeholderGroups.some((group) => group.includes(of)));
+    const all = snippets._session._snippets.flatMap(marked).map(([of, id]) => {
+      const r = model.getDecorationRange(id);
+      return [...place(r.startLineNumber, r.startColumn), ...place(r.endLineNumber, r.endColumn), of.isFinalTabstop ? 1 : 0];
+    });
+    return { all, next: !!snippets._hasNextTabstop.get(), prev: !!snippets._hasPrevTabstop.get() };
+  };
   const press = (model) => {
     let to = anywhere(model);
     // Someone can only press a line that's in sight.
@@ -269,6 +299,13 @@ require(["vs/editor/editor.main"], async () => {
       trigger("keyboard", id, null);
       return ["run", id];
     }
+    if (fills && snippets.isInSnippet() && chance(0.4)) {
+      const { next, prev } = places(model);
+      const id = chance(0.05) ? "leaveSnippet" : prev && (!next || chance(0.3)) ? "jumpToPrevSnippetPlaceholder" : "jumpToNextSnippetPlaceholder";
+      trigger("keyboard", id, null);
+      return ["run", id];
+    }
+    if (fills && chance(snippets.isInSnippet() ? 0.06 : 0.35) && !touch()) return filling();
     const kind = random();
     if (kind < 0.1) {
       const count = pick([1, 1, 2, 3]);
@@ -313,6 +350,7 @@ require(["vs/editor/editor.main"], async () => {
   const cases = [];
   let finds = false;
   let folds = false;
+  let fills = false;
   for (let i = 0; i < Number(options.get("cases")); i++) {
     const language = pick(["plain", "rich", "rich"]);
     const tabs = pick([{ tabSize: 4, indentSize: 4, insertSpaces: true }, { tabSize: 4, indentSize: 4, insertSpaces: false }, { tabSize: 2, indentSize: 2, insertSpaces: true }]);
@@ -349,6 +387,7 @@ require(["vs/editor/editor.main"], async () => {
     const steps = [];
     find.change(IDLE, false);
     finds = chance(0.4);
+    fills = !finds && chance(0.4);
     if (!editor.hasTextFocus()) await focus();
     let before = text;
     for (let n = 0; n < Number(options.get("steps")); n++) {
@@ -372,7 +411,7 @@ require(["vs/editor/editor.main"], async () => {
       }
       if (broken) break;
       const now = model.getValue();
-      steps.push([op, what, selections(), now === before ? null : now, finds ? found() : null, brackets(model), folds ? folded() : null]);
+      steps.push([op, what, selections(), now === before ? null : now, finds ? found() : null, brackets(model), folds ? folded() : null, fills ? places(model) : null]);
       before = now;
       if (now.length > 4000) break;
     }

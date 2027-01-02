@@ -22,8 +22,10 @@ mod paste;
 mod replacement;
 mod rules;
 mod search;
+mod snippets;
 mod text;
 mod typing;
+mod variables;
 mod words;
 
 use std::sync::{Arc, OnceLock};
@@ -48,8 +50,11 @@ use operation::{Closed, Doing, Step};
 pub use pairs::{BracketPair, NotYet};
 pub use paste::Copied;
 pub(super) use rules::Rules;
+use snippets::Session;
+pub use snippets::SnippetPlace;
 use text::plain;
 pub use text::{Edit, LineEnd, Place, Selection, Text};
+use variables::Variables;
 
 /// How many steps can be undone.
 const STEPS: usize = 1000;
@@ -100,6 +105,10 @@ pub struct Editor {
     blank: Vec<usize>,
     composing: Option<Composing>,
     version: u64,
+    /// Which text this is of those that were: undoing goes back to an earlier one.
+    state: u64,
+    snippet: Option<Session>,
+    variables: Variables,
     /// The text as one string, once something asked for it. An edit takes it away.
     whole: OnceLock<String>,
 }
@@ -138,6 +147,9 @@ impl Editor {
             blank: Vec::new(),
             composing: None,
             version: 0,
+            state: 0,
+            snippet: None,
+            variables: Variables::default(),
             whole: OnceLock::new(),
         }
     }
@@ -159,6 +171,7 @@ impl Editor {
         self.last = 0;
         self.history.clear();
         self.closed.clear();
+        self.snippet = None;
         self.doing = Doing::Other;
         self.columns = None;
         self.blank.clear();
@@ -183,6 +196,7 @@ impl Editor {
 
     fn text_changed(&mut self) {
         self.version += 1;
+        self.state = self.version;
         self.whole.take();
     }
 

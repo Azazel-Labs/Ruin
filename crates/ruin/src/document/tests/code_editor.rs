@@ -503,6 +503,44 @@ fn bracketed(d: &Document, n: NodeId) -> Vec<(f32, f32)> {
 }
 
 #[test]
+fn tab_goes_through_a_snippets_places() {
+    let (mut d, n) = page("", "a\n");
+    let marks = |d: &Document, tag: &str| {
+        let on = |&c: &NodeId| d.tag_name(c) == Some(tag) && d.attr(c, "class") == Some("on");
+        let of = |c: NodeId| d.drawn_rect(c).map(|r| r.w);
+        d.tree.descendants(n).filter(on).filter_map(of).collect::<Vec<_>>()
+    };
+    let at = |d: &Document| d.code_editor(n).unwrap().selections()[0].range();
+    let range = |line, from, to| Place::new(line, from)..Place::new(line, to);
+    step(&mut d, |d| {
+        let editor = d.code_editor_mut(n).unwrap();
+        editor.insert_snippet("for ${1:i} in ${2} {\n\t$0\n}");
+    });
+    assert_eq!(at(&d), range(0, 4, 5));
+    let places = marks(&d, "ruin-code-place");
+    assert!(places.len() == 2 && places[0] > 2.0 && places[1] == 2.0, "{places:?}");
+    assert_eq!(marks(&d, "ruin-code-end").len(), 1);
+    step(&mut d, |d| key(d, "", "Tab"));
+    assert_eq!(at(&d), range(0, 9, 9));
+    step(&mut d, |d| key(d, "s", "Tab"));
+    assert_eq!(at(&d), range(0, 4, 5));
+    step(&mut d, |d| {
+        key(d, "", "Tab");
+        key(d, "", "Tab");
+    });
+    assert_eq!(at(&d), range(1, 4, 4));
+    assert!(marks(&d, "ruin-code-place").is_empty() && marks(&d, "ruin-code-end").is_empty());
+    // It's over, so this one indents.
+    step(&mut d, |d| key(d, "", "Tab"));
+    assert_eq!(at(&d), range(1, 8, 8));
+    step(&mut d, |d| {
+        d.code_editor_mut(n).unwrap().insert_snippet("$1,$2");
+        key(d, "", "Escape");
+    });
+    assert!(!d.code_editor(n).unwrap().is_in_snippet());
+}
+
+#[test]
 fn the_brackets_at_a_cursor_are_marked() {
     let (mut d, n) = page("", "f(a, b) {\n  g(1); // )\n}\n");
     let brackets = [(0, 1), (0, 6), (0, 8), (1, 3), (1, 5), (1, 11), (2, 0)];

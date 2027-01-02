@@ -75,7 +75,7 @@ ruin-code-piece.i { font-style: italic }
 ruin-code-piece.u { text-decoration: underline }
 ruin-code-piece.s { text-decoration: line-through }
 ruin-code-piece.u.s { text-decoration: underline line-through }
-ruin-code-current, ruin-code-selected, ruin-code-within, ruin-code-found, ruin-code-at, ruin-code-bracket, ruin-code-composing, ruin-code-caret, ruin-code-folded, ruin-code-more {
+ruin-code-current, ruin-code-selected, ruin-code-within, ruin-code-found, ruin-code-at, ruin-code-bracket, ruin-code-place, ruin-code-end, ruin-code-composing, ruin-code-caret, ruin-code-folded, ruin-code-more {
     display: block;
     position: absolute;
     box-sizing: border-box;
@@ -110,9 +110,19 @@ ruin-code-bracket {
     border: 1px solid var(--vscode-editorBracketMatch-border, light-dark(#b9b9b9, #888888));
     background-color: var(--vscode-editorBracketMatch-background, #0064001a);
 }
+ruin-code-place, ruin-code-end { z-index: 1 }
+ruin-code-place {
+    min-width: 2px;
+    outline: 1px solid var(--vscode-editor-snippetTabstopHighlightBorder, transparent);
+    background-color: var(--vscode-editor-snippetTabstopHighlightBackground, light-dark(#0a326433, #7c7c7c4d));
+}
+ruin-code-end {
+    outline: 1px solid var(--vscode-editor-snippetFinalTabstopHighlightBorder, light-dark(#0a326480, #525252));
+    background-color: var(--vscode-editor-snippetFinalTabstopHighlightBackground, transparent);
+}
 ruin-code-caret { width: 2px; background-color: var(--vscode-editorCursor-foreground, light-dark(#000000, #aeafad)) }
 ruin-code-composing { border-bottom: 1px solid currentColor }
-ruin-code-current.on, ruin-code-folded.on, ruin-code-more.on, ruin-code-selected.on, ruin-code-within.on, ruin-code-found.on, ruin-code-at.on, ruin-code-composing.on, code-editor:focus-within ruin-code-bracket.on, code-editor:focus ruin-code-caret.on { visibility: visible }
+ruin-code-current.on, ruin-code-folded.on, ruin-code-more.on, ruin-code-selected.on, ruin-code-within.on, ruin-code-found.on, ruin-code-at.on, ruin-code-place.on, ruin-code-end.on, ruin-code-composing.on, code-editor:focus-within ruin-code-bracket.on, code-editor:focus ruin-code-caret.on { visibility: visible }
 code-editor:focus ruin-code-caret.on { animation: ruin-caret-blink 1s step-end infinite }
 
 /* The find box. What a page says of its own fields isn't for these. */

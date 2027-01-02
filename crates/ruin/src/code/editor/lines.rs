@@ -323,10 +323,10 @@ impl Editor {
             at if at > first && at <= last + 1 => at - 1,
             at => at,
         };
+        // The rules see the line as it's indented now, as in VS Code.
         let code = self
             .colors
             .without_brackets(&self.text, last + 1, 0..self.text.line(last + 1).len());
-        let code = indentation(text).to_owned() + code.trim_start();
         self.good_at(
             first + 1,
             &order,

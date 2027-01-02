@@ -6,7 +6,9 @@ use std::fmt::Write as _;
 use std::ops::Range;
 
 use ruin::code::json::Json;
-use ruin::code::{Command, Copied, Editor, Extensions, Find, Fold, Place, Press, SelectBy, Selection, Tabs, Text};
+use ruin::code::{
+    Command, Copied, Editor, Extensions, Find, Fold, Place, Press, SelectBy, Selection, SnippetPlace, Tabs, Text,
+};
 
 /// Where VS Code leaves a cursor where it was, or puts it a line off, when the command did something above it for another
 /// cursor. Ruin's go with their text, so the cursors aren't compared, and the recording ends there.
@@ -123,6 +125,7 @@ fn step(editor: &mut Editor, op: &str, what: &Json) -> String {
         "copy" => assert_eq!(editor.copy(), copied()),
         "cut" => assert_eq!(editor.cut(), copied()),
         "paste" => editor.paste(&copied()),
+        "snippet" => editor.insert_snippet(what.text().unwrap()),
         "find" | "typed" => {
             let text = |name| what.text_of(name).unwrap().to_owned();
             let find = Find {
@@ -211,6 +214,32 @@ fn recorded_folds(json: &Json) -> Vec<[usize; 3]> {
     json.list().iter().map(three).collect()
 }
 
+/// The places of the snippet that's being filled in, in the text's order. The last number is 1 for where it ends.
+fn places(editor: &Editor) -> Vec<[usize; 5]> {
+    let text = editor.text();
+    let of = |p: SnippetPlace| {
+        let Range { start, end } = p.range;
+        [
+            start.line,
+            column(text, start),
+            end.line,
+            column(text, end),
+            usize::from(p.is_last),
+        ]
+    };
+    let mut all: Vec<_> = editor.snippet_places().into_iter().map(of).collect();
+    all.sort_unstable();
+    all
+}
+
+fn recorded_places(json: &Json) -> Vec<[usize; 5]> {
+    let five = |s: &Json| std::array::from_fn(|i| number(&s.list()[i]));
+    let all = json.get("all").map_or(&[][..], Json::list);
+    let mut all: Vec<_> = all.iter().map(five).collect();
+    all.sort_unstable();
+    all
+}
+
 fn open(extensions: &Extensions, case: &Json) -> Editor {
     let mut editor = Editor::new(case.text_of("text").unwrap());
     let tabs = case.get("tabs").unwrap();
@@ -264,7 +293,10 @@ fn does_what_monaco_does() {
             let marks = marked.as_ref().map(|_| brackets(&mut editor));
             let folded = recorded.get(6).filter(|json| **json != Json::Null).map(recorded_folds);
             let lines = folded.as_ref().map(|_| folds(&editor));
+            let filled = recorded.get(7).map(recorded_places);
+            let fills = filled.as_ref().map(|_| places(&editor));
             let same = done.is_ok()
+                && filled == fills
                 && whole(&editor) == expected
                 && selections(&editor) == wanted
                 && finds == find
@@ -308,6 +340,9 @@ fn does_what_monaco_does() {
                 }
                 if lines != folded {
                     _ = writeln!(all, "  monaco folds {folded:?}\n  ruin   folds {lines:?}");
+                }
+                if fills != filled {
+                    _ = writeln!(all, "  monaco fills {filled:?}\n  ruin   fills {fills:?}");
                 }
                 let kind = if op == "run" { name } else { op.to_owned() };
                 problems.entry(kind).or_default().push(all);

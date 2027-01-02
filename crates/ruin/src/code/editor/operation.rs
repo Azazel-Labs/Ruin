@@ -159,6 +159,8 @@ pub(super) struct Step {
     changes: Vec<Arc<Change>>,
     before: Vec<Selection>,
     after: Vec<Selection>,
+    /// The editor's `state` before it and after.
+    states: [u64; 2],
 }
 
 struct Change {
@@ -374,6 +376,7 @@ impl Editor {
         for Owned { edit, by, nth, .. } in nothing {
             places[by.expect("a cursor gave it")][nth] = edit.range;
         }
+        let was = self.state;
         let change = self.make(edits, &mut kept, &mut places);
         let closed = closes.iter().filter(|(i, _)| !gone[*i]).map(|&(i, (open, close))| {
             let end = places[i].last().expect("it has an edit").end;
@@ -397,7 +400,7 @@ impl Editor {
                 None => kept.selection,
             });
         }
-        self.land(change, before, after, doing);
+        self.land(change, [before, after], was, doing);
         self.doing = doing;
         true
     }
@@ -424,11 +427,49 @@ impl Editor {
             Some(_) => Vec::new(),
             None => before.iter().map(|&selection| Kept::growing(selection)).collect(),
         };
+        let was = self.state;
         let change = self.make(edits, &mut kept, &mut []);
         let after = after.unwrap_or_else(|| kept.into_iter().map(|kept| kept.selection).collect());
-        self.land(change, before, after, Doing::Other);
+        self.land(change, [before, after], was, Doing::Other);
         self.doing = Doing::Other;
         true
+    }
+
+    /// Makes one edit for each cursor, in their order, and puts the cursors where `to` says, which is given where the edits'
+    /// texts are.
+    pub(super) fn replace_each(
+        &mut self,
+        edits: Vec<Edit>,
+        to: impl FnOnce(&mut Editor, &[Range<Place>]) -> Vec<Selection>,
+    ) {
+        let before = self.selections();
+        let mut made: Vec<Vec<Range<Place>>> = edits.iter().map(|edit| vec![edit.range.clone()]).collect();
+        // An edit that changes nothing isn't made, but its place goes with the others'.
+        let here = |edit: &Edit| Kept::new(Selection::at(edit.range.start), Side::Before);
+        let mut kept: Vec<Kept> = edits.iter().map(here).collect();
+        let owned = edits.into_iter().enumerate().map(|(i, edit)| Owned {
+            edit,
+            by: Some(i),
+            nth: 0,
+            indents: false,
+        });
+        let mut edits: Vec<Owned> = owned
+            .filter(|o| !o.edit.range.is_empty() || !o.edit.text.is_empty())
+            .collect();
+        let some: Vec<usize> = edits.iter().filter_map(|o| o.by).collect();
+        edits.sort_by_key(|o| (o.edit.range.end, o.edit.range.start));
+        let was = self.state;
+        let change = (!edits.is_empty()).then(|| self.make(edits, &mut kept, &mut made));
+        let mut ranges: Vec<Range<Place>> = made.into_iter().flatten().collect();
+        for (i, kept) in kept.iter().enumerate().filter(|(i, _)| !some.contains(i)) {
+            ranges[i] = kept.selection.range();
+        }
+        let after = to(self, &ranges);
+        match change {
+            Some(change) => self.land(change, [before, after], was, Doing::Other),
+            None => self.put_cursors(after.into_iter().map(Cursor::new).collect()),
+        }
+        self.doing = Doing::Other;
     }
 
     /// Makes edits that are undone by themselves, and puts the cursors somewhere.
@@ -490,6 +531,9 @@ impl Editor {
         }
         self.colors.edited(&done);
         self.finder.edited(&done, &undo);
+        if let Some(snippet) = &mut self.snippet {
+            snippet.edited(&done, &undo);
+        }
         self.folds
             .edited(&self.text, self.tabs.width, &self.rules.folding, &done, &undo);
         self.text_changed();
@@ -545,8 +589,8 @@ impl Editor {
         self.replace_apart(edits.into_iter().map(|o| o.edit).collect(), cursors);
     }
 
-    /// Puts the cursors where they go, and remembers the change for undoing it.
-    fn land(&mut self, change: Change, before: Vec<Selection>, after: Vec<Selection>, doing: Doing) {
+    /// Puts the cursors where they go, and remembers the change for undoing it, which goes back to the state there was.
+    fn land(&mut self, change: Change, [before, after]: [Vec<Selection>; 2], was: u64, doing: Doing) {
         let near = |place| self.text.nearest(place);
         let after = after
             .into_iter()
@@ -557,6 +601,7 @@ impl Editor {
             changes: vec![Arc::new(change)],
             before,
             after: self.selections(),
+            states: [was, self.state],
         };
         if std::mem::take(&mut self.apart) {
             self.history.record(doing.label(), step);
@@ -566,6 +611,7 @@ impl Editor {
                     changes: last.changes.iter().chain(&new.changes).cloned().collect(),
                     before: last.before.clone(),
                     after: new.after.clone(),
+                    states: [last.states[0], new.states[1]],
                 })
             });
         }
@@ -591,6 +637,7 @@ impl Editor {
             tabs,
             version,
             whole,
+            snippet,
             ..
         } = self;
         let mut apply = |edits: &[Edit]| {
@@ -598,23 +645,27 @@ impl Editor {
             follow_all(closed, Vec::new(), edits, &back);
             colors.edited(edits);
             finder.edited(edits, &back);
+            if let Some(snippet) = snippet {
+                snippet.edited(edits, &back);
+            }
             folds.edited(text, tabs.width, &rules.folding, edits, &back);
             *version += 1;
             whole.take();
         };
-        let mut cursors = Vec::new();
+        let (mut cursors, mut state) = (Vec::new(), 0);
         let went = if again {
             history.redo(|step: &Step| {
                 step.changes.iter().for_each(|change| apply(&change.done));
-                cursors.clone_from(&step.after);
+                (cursors, state) = (step.after.clone(), step.states[1]);
             })
         } else {
             history.undo(|step: &Step| {
                 step.changes.iter().rev().for_each(|change| apply(&change.undo));
-                cursors.clone_from(&step.before);
+                (cursors, state) = (step.before.clone(), step.states[0]);
             })
         };
         if went {
+            self.state = state;
             self.blank.clear();
             self.apart = true;
             self.doing = Doing::Other;

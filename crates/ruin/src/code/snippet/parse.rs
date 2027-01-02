@@ -303,15 +303,22 @@ fn share(nodes: &mut [Node]) {
 }
 
 fn find_first(nodes: &[Node], first: &mut HashMap<u32, Vec<Node>>) {
+    each_stop(nodes, &mut |stop| {
+        if stop.number != 0 && !stop.nodes.is_empty() && !first.contains_key(&stop.number) {
+            first.insert(stop.number, stop.nodes.clone());
+        }
+    });
+}
+
+/// Calls `see` with each stop, those in others too.
+fn each_stop(nodes: &[Node], see: &mut impl FnMut(&Stop)) {
     for node in nodes {
         match node {
             Node::Stop(stop) => {
-                if stop.number != 0 && !stop.nodes.is_empty() && !first.contains_key(&stop.number) {
-                    first.insert(stop.number, stop.nodes.clone());
-                }
-                find_first(&stop.nodes, first);
+                see(stop);
+                each_stop(&stop.nodes, see);
             }
-            Node::Variable(variable) => find_first(&variable.nodes, first),
+            Node::Variable(variable) => each_stop(&variable.nodes, see),
             Node::Text(_) | Node::Choice(_) => {}
         }
     }
@@ -331,6 +338,12 @@ impl Sharing<'_> {
             match node {
                 Node::Stop(stop) => match self.first.get(&stop.number) {
                     Some(shared) if stop.nodes.is_empty() || self.seen.contains(&stop.number) => {
+                        // What was the first of its number counts, though it gives way here.
+                        each_stop(&stop.nodes, &mut |gone| {
+                            if !gone.nodes.is_empty() {
+                                self.seen.insert(gone.number);
+                            }
+                        });
                         stop.nodes = self.copy(shared, &mut Vec::new());
                     }
                     _ => {

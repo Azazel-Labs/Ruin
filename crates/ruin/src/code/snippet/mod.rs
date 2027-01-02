@@ -7,7 +7,7 @@ mod transform;
 use std::ops::Range;
 use std::sync::Arc;
 
-use transform::Transform;
+pub(super) use transform::Transform;
 
 /// A snippet as it's written. Its variables have no values yet.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -47,6 +47,10 @@ pub(super) struct Written {
     pub(super) text: String,
     /// In the order they begin, each after the one it's in.
     pub(super) places: Vec<Spot>,
+    /// Whether there's text outside them.
+    pub(super) has_text: bool,
+    /// Whether there's nothing to go through in it.
+    pub(super) is_plain: bool,
 }
 
 /// A stop of a snippet that's put in.
@@ -61,6 +65,8 @@ pub(super) struct Spot {
     pub(super) options: Vec<String>,
     /// The one it's in.
     pub(super) parent: Option<usize>,
+    /// Whether it has text besides that of those in it.
+    pub(super) has_text: bool,
 }
 
 /// What a variable's value is by its name, with the text before it in the snippet, if there's any.
@@ -94,13 +100,20 @@ impl Snippet {
         }
     }
 
-    /// Whether it's only text, or text that ends at its end.
+    /// Makes a place, with its name there, of each variable that isn't `known` and says nothing for when it has no value.
+    /// VS Code does so for the snippets in files, as `${name}` was often meant as one.
+    pub(super) fn mend(&mut self, known: &dyn Fn(&str) -> bool) {
+        let mut last = 0;
+        each_stop(&self.nodes, &mut |stop| last = last.max(stop.number));
+        mend(&mut self.nodes, known, &mut (last, Vec::new()));
+    }
+
+    /// Whether there's nothing to go through in it: it has no stops, or one that's where it ends, after all its text.
     pub(super) fn is_plain(&self) -> bool {
-        match &self.nodes[..] {
-            [] | [Node::Text(_)] => true,
-            [Node::Stop(stop)] | [Node::Text(_), Node::Stop(stop)] => stop.number == 0 && stop.nodes.is_empty(),
-            _ => false,
-        }
+        let mut count = 0;
+        each_stop(&self.nodes, &mut |_| count += 1);
+        let ends = matches!(self.nodes.last(), Some(Node::Stop(stop)) if stop.number == 0 && stop.nodes.is_empty());
+        count == 0 || (count == 1 && ends)
     }
 
     /// Gives its variables their values.
@@ -108,13 +121,17 @@ impl Snippet {
         fill(&mut self.nodes, &mut None, values);
     }
 
-    /// Changes its text, piece by piece.
-    pub(super) fn each_text(&mut self, change: &mut dyn FnMut(&mut String)) {
-        each_text(&mut self.nodes, change);
+    /// Indents its lines after the first by what's before them where it goes, and writes its indentation as `normal` does.
+    /// What's picked from stays as it's written.
+    pub(super) fn indent(&mut self, before: &str, normal: &dyn Fn(&str) -> String) {
+        indent(&mut self.nodes, &mut None, before, normal);
     }
 
     pub(super) fn written(&self) -> Written {
-        let mut written = Written::default();
+        let mut written = Written {
+            is_plain: self.is_plain(),
+            ..Written::default()
+        };
         write(&self.nodes, None, &mut written);
         written
     }
@@ -133,12 +150,52 @@ fn each_stop(nodes: &[Node], see: &mut dyn FnMut(&Stop)) {
     }
 }
 
-fn each_text(nodes: &mut [Node], change: &mut dyn FnMut(&mut String)) {
+/// `numbers` has the last one there is, and those the names have got.
+fn mend(nodes: &mut [Node], known: &dyn Fn(&str) -> bool, numbers: &mut (u32, Vec<(String, u32)>)) {
     for node in nodes {
         match node {
-            Node::Text(text) => change(text),
-            Node::Choice(options) => options.iter_mut().for_each(&mut *change),
-            Node::Stop(Stop { nodes, .. }) | Node::Variable(Variable { nodes, .. }) => each_text(nodes, change),
+            Node::Variable(v) if v.nodes.is_empty() && !known(&v.name) => {
+                let (last, given) = &mut *numbers;
+                let number = given.iter().find(|(name, _)| *name == v.name).map(|g| g.1);
+                let number = number.unwrap_or_else(|| {
+                    *last += 1;
+                    given.push((v.name.clone(), *last));
+                    *last
+                });
+                *node = Node::Stop(Stop {
+                    number,
+                    transform: None,
+                    nodes: vec![Node::Text(std::mem::take(&mut v.name))],
+                });
+            }
+            Node::Stop(Stop { nodes, .. }) | Node::Variable(Variable { nodes, .. }) => mend(nodes, known, numbers),
+            Node::Text(_) | Node::Choice(_) => {}
+        }
+    }
+}
+
+/// `last` is the character before the next piece of text, if there is one.
+fn indent(nodes: &mut [Node], last: &mut Option<char>, before: &str, normal: &dyn Fn(&str) -> String) {
+    for node in nodes {
+        match node {
+            Node::Text(text) => {
+                let mut lines = text.split('\n').enumerate().map(|(i, line)| match (i, *last) {
+                    (0, None) => normal(line),
+                    (0, Some(c)) if c != '\n' => line.to_owned(),
+                    _ => normal(&format!("{before}{line}")),
+                });
+                let mut out = lines.next().unwrap_or_default();
+                for line in lines {
+                    out.push('\n');
+                    out.push_str(&line);
+                }
+                *last = out.chars().next_back().or(*last);
+                *text = out;
+            }
+            Node::Choice(options) => *last = options[0].chars().next_back().or(*last),
+            Node::Stop(Stop { nodes, .. }) | Node::Variable(Variable { nodes, .. }) => {
+                indent(nodes, last, before, normal)
+            }
         }
     }
 }
@@ -165,10 +222,13 @@ fn fill(nodes: &mut [Node], before: &mut Option<String>, values: &mut Values<'_>
 
 fn write(nodes: &[Node], parent: Option<usize>, written: &mut Written) {
     for node in nodes {
-        match node {
-            Node::Text(text) => written.text.push_str(text),
-            Node::Choice(options) => written.text.push_str(&options[0]),
-            Node::Variable(variable) => write(&variable.nodes, parent, written),
+        let text = match node {
+            Node::Text(text) => text,
+            Node::Choice(options) => &options[0],
+            Node::Variable(variable) => {
+                write(&variable.nodes, parent, written);
+                continue;
+            }
             Node::Stop(stop) => {
                 let (at, start) = (written.places.len(), written.text.len());
                 let options = match &stop.nodes[..] {
@@ -181,10 +241,17 @@ fn write(nodes: &[Node], parent: Option<usize>, written: &mut Written) {
                     transform: stop.transform.clone(),
                     options,
                     parent,
+                    has_text: false,
                 });
                 write(&stop.nodes, Some(at), written);
                 written.places[at].range.end = written.text.len();
+                continue;
             }
+        };
+        written.text.push_str(text);
+        match parent {
+            Some(parent) => written.places[parent].has_text |= !text.is_empty(),
+            None => written.has_text |= !text.is_empty(),
         }
     }
 }

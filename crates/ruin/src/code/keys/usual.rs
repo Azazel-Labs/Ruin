@@ -135,7 +135,7 @@ pub(super) fn bindings(system: usize) -> Vec<Binding> {
         let when = WHEN.iter().find(|w| w.0 == command).map_or("", |w| w.1);
         (command, when, every, own)
     });
-    for (command, when, every, own) in usual.chain(FIND.iter().copied()) {
+    for (command, when, every, own) in usual.chain(SNIPPET.iter().copied()).chain(FIND.iter().copied()) {
         for keys in [every, own[system]].into_iter().flat_map(|keys| keys.split(" or ")) {
             // A test has read each of them on each system, so none is left out.
             if let (Some(act), Ok(keys)) = (act(command), read_keys(&keys.replace("mod", held))) {
@@ -153,6 +153,14 @@ pub(super) fn bindings(system: usize) -> Vec<Binding> {
 /// The find box's keys: what each is for, when, on every system, and on each. They're tried before the others, as closing it
 /// comes before taking back a selection.
 type FindKeys = (&'static str, &'static str, &'static str, [&'static str; 3]);
+
+/// The same for a snippet that's being filled in: Tab goes to its next place before it indents.
+#[rustfmt::skip]
+const SNIPPET: &[FindKeys] = &[
+    ("jumpToNextSnippetPlaceholder", "editorTextFocus && hasNextTabstop && inSnippetMode", "tab", NONE),
+    ("jumpToPrevSnippetPlaceholder", "editorTextFocus && hasPrevTabstop && inSnippetMode", "shift+tab", NONE),
+    ("leaveSnippet", "editorTextFocus && inSnippetMode", "escape or shift+escape", NONE),
+];
 
 const SHOWN: &str = "findWidgetVisible";
 const IN_TEXT: &str = "editorTextFocus";
@@ -186,7 +194,10 @@ const FIND: &[FindKeys] = &[
 /// Each key as it's written, for the test that reads them all.
 #[cfg(test)]
 pub(super) fn written() -> impl Iterator<Item = (&'static str, &'static str)> {
-    let find = FIND.iter().map(|&(command, _, every, own)| (command, every, own));
+    let find = FIND
+        .iter()
+        .chain(SNIPPET)
+        .map(|&(command, _, every, own)| (command, every, own));
     KEYS.iter().copied().chain(find).flat_map(|(command, every, own)| {
         let all = [every, own[0], own[1], own[2]];
         (all.into_iter().flat_map(|keys| keys.split(" or ")))

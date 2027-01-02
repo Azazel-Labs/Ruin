@@ -2,7 +2,7 @@
 
 use super::rows::MOST_COLORED;
 use super::*;
-use crate::code::{Place, Selection};
+use crate::code::{Place, Selection, SnippetPlace};
 use crate::document::field::lines::{Rows, over};
 use crate::document::letters;
 
@@ -23,6 +23,8 @@ pub(super) struct Marks {
     found: Vec<NodeId>,
     at: Vec<NodeId>,
     brackets: Vec<NodeId>,
+    places: Vec<NodeId>,
+    ends: Vec<NodeId>,
     folded: Vec<NodeId>,
     /// What says after a folded line that there's more.
     pub(super) more: Vec<NodeId>,
@@ -136,6 +138,35 @@ fn mark_on(text: &Rows<'_>, line: usize, range: &Range<Place>, half: f32) -> Opt
     (!pieces.is_empty()).then(|| over(&pieces))
 }
 
+/// Where the places are of the snippet that's being filled in, and where it ends.
+fn places(view: &View, frame: &Frame, half: f32) -> [Vec<Mark>; 2] {
+    let mut all = [Vec::new(), Vec::new()];
+    let places = view.editor.snippet_places();
+    for row in view.rows.iter().filter(|_| !places.is_empty()) {
+        let on = |p: &&SnippetPlace| p.range.start.line <= row.line && row.line <= p.range.end.line;
+        let mut here = places.iter().filter(on).peekable();
+        let Some(text) = here.peek().and_then(|_| Rows::of(frame, row.node)) else {
+            continue;
+        };
+        let y = row.down(view.height);
+        for place in here {
+            let mark = if place.range.is_empty() {
+                let (x, ..) = text.caret(place.range.start.at.min(text.shown().len()));
+                Some((x, "width: 0".to_owned()))
+            } else {
+                mark_on(&text, row.line, &place.range, half)
+            };
+            let style = |(x, style)| Mark {
+                x,
+                y,
+                style: Some(style),
+            };
+            all[place.is_last as usize].extend(mark.map(style));
+        }
+    }
+    all
+}
+
 impl Document {
     /// Puts an editor's cursors and selections where the live frame has the text they're in, and brings in the main cursor when
     /// that was asked for. Says whether that changed anything.
@@ -233,6 +264,7 @@ impl Document {
                 brackets.push(Mark { x, y, style });
             }
         }
+        let [places, ends] = places(view, frame, half);
         let within = (found.within.iter())
             .map(|&y| Mark { x: 0.0, y, style: None })
             .collect::<Vec<_>>();
@@ -251,6 +283,8 @@ impl Document {
         changed |= self.place_code_marks(&mut view.marks.found, under, "ruin-code-found", &matches);
         changed |= self.place_code_marks(&mut view.marks.at, under, "ruin-code-at", &at);
         changed |= self.place_code_marks(&mut view.marks.brackets, under, "ruin-code-bracket", &brackets);
+        changed |= self.place_code_marks(&mut view.marks.places, under, "ruin-code-place", &places);
+        changed |= self.place_code_marks(&mut view.marks.ends, under, "ruin-code-end", &ends);
         changed |= self.place_code_marks(&mut view.marks.composing, over, "ruin-code-composing", &composing);
         changed |= self.place_code_marks(&mut view.marks.more, over, "ruin-code-more", &more);
         if self.place_code_marks(&mut view.marks.carets, over, "ruin-code-caret", &carets) {

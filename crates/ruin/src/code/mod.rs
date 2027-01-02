@@ -32,14 +32,16 @@ mod keys;
 mod pattern;
 mod plist;
 mod snippet;
+mod snippets;
 mod theme;
 
 pub use editor::{
     BracketPair, Command, Copied, Edit, Editor, Find, Fold, FoldWith, LineEnd, NotYet, Place, Press, SelectBy,
-    Selection, Tabs, Text,
+    Selection, SnippetPlace, Tabs, Text,
 };
 pub use extensions::{Extensions, Language};
 pub use grammar::{Highlighter, Scopes, State, Token};
 pub use keys::Keymap;
 pub(crate) use keys::{Act, Chord, Context, Found};
+pub use snippets::NamedSnippet;
 pub use theme::{Base, Look, Theme};

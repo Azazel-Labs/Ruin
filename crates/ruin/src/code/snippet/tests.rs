@@ -137,6 +137,8 @@ fn stops_of_one_number_begin_with_the_same() {
             "nest1 nest2 nest3 nest1 nest2 nest3",
         ),
         ("${1:${foo:${1}}}", ""),
+        // The first of a number counts though the stop that it's in takes what another has.
+        ("${1:a}${1:${2:in}}${2:bar}", "aain"),
         ("${0:end} $0", "end "),
     ] {
         assert_eq!(text(source), as_text, "{source}");
@@ -267,4 +269,14 @@ fn variables_have_their_values_or_what_they_are_without() {
     });
     let saw = |name: &str, text: Option<&str>| (name.to_owned(), text.map(str::to_owned));
     assert_eq!(before, [saw("a", None), saw("b", Some("\n\t")), saw("d", Some("c"))]);
+}
+
+#[test]
+fn a_files_unknown_variables_are_places() {
+    let mut snippet = Snippet::read("${2:x} $foo ${bar} ${foo} $known ${else:y}");
+    snippet.mend(&|name| name == "known");
+    let written = snippet.written();
+    assert_eq!(written.text, "x foo bar foo  y");
+    let numbers: Vec<_> = written.places.iter().map(|p| p.number).collect();
+    assert_eq!(numbers, [2, 3, 4, 3]);
 }
